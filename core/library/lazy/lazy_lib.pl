@@ -44,13 +44,13 @@ nums_from(X) := [X | nums_from(X+1)].
 nums_from_inc(X, Y) := [X | nums_from_inc(X+Y, Y)].
 
 :- pred repeat(+X,-List): term * var => term * list(term) # "@var{List} is
-   unified with an infinite list of the term @var{Y}".
+   unified with an infinite list of the term @var{X}".
 
 :- lazy fun_eval repeat/1.
 repeat(X) := [X | repeat(X)].
 
 :- pred cycle(+X,-List): term * var => term * list(term) # "@var{List} is
-   unified with an infinite list of the term @var{Y} repeated infinite
+   unified with an infinite list of the term @var{X} repeated infinite
    times".
 
 :- lazy fun_eval cycle/1.
