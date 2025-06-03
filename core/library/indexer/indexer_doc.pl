@@ -50,7 +50,7 @@
      @item The complexity of the hashing function currently used is
      @math{O(n)} with @math{n} the number of characters in the textual
      representation of the term. Thus, even if the search tree is
-     reduced, performance can be much slower in some cases that the
+     reduced, performance can be much slower in some cases than the
      cheaper internal (1st argument, 1st level) indexing used in Ciao.
      @end{itemize}
 
