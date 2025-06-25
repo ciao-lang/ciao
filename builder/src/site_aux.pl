@@ -9,7 +9,7 @@
 
 :- use_module(library(persdb/datadir), [ensure_datadir/2]). % TODO: sure?
 
-:- use_module(library(bundle/bundle_paths), [bundle_path/3, bundle_path/4]).
+:- use_module(library(bundle/bundle_paths), [bundle_path/4]).
 :- use_module(library(pathnames), [path_is_absolute/1]).
 :- use_module(library(pathnames), [path_concat/3, path_split/3]).
 :- use_module(library(system_extra), [mkpath/1]).
@@ -27,7 +27,12 @@ glob_cp(InDir, Glob, OutDir) :-
 :- export(site_glob_cp/4).
 % Copy bundle files to a site-relative To path
 site_glob_cp(Bundle, From, Glob, To) :-
-    AbsFrom = ~bundle_path(Bundle, From),
+    site_glob_cp(Bundle, src, From, Glob, To).
+
+:- export(site_glob_cp/5).
+% Copy bundle files to a site-relative To path
+site_glob_cp(Bundle, Location, From, Glob, To) :-
+    AbsFrom = ~bundle_path(Bundle, Location, From),
     AbsTo = ~bundle_site_path(Bundle, To),
     mkpath(AbsTo),
     glob_cp(AbsFrom, Glob, AbsTo).
