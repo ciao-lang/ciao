@@ -1,6 +1,6 @@
 :- module(nqueens, [queens/2], [fsyntax]).
 
-% N-queens puzzle (plai Prolog)
+% N-queens puzzle (plain Prolog)
 
 % Examples:
 % ?- queens(10, R).

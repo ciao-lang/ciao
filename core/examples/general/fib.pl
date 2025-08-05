@@ -1,6 +1,6 @@
 :- module(fib, [fib/2], []).
 
-% Compite the nth Fibinacci number
+% Compute the nth Fibonacci number
 % Example: ?- fib(100,F).
 
 fib(N,F):-

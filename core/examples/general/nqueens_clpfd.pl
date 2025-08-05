@@ -1,7 +1,7 @@
 :- module(nqueens_clpfd, [queens_clpfd/2], [clpfd]).
 
 % N-queens puzzle using CLP(fd).
-% It solves much larger instances than queens.pl
+% It solves much larger instances than nqueens.pl
 
 % Example: ?- queens_clpfd(50, R).
 
