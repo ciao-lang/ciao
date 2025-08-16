@@ -16,7 +16,7 @@
    reduces the search space of the predicates without altering the
    Prolog semantics.
 
-   In the most general case, predicate clauses are tryed on
+   In the most general case, predicate clauses are tried on
    backtracking one after the other, in sequential order. We can call
    this list of clauses a @em{try-list}. Indexing is based on removing
    clauses that are known to fail without any observable output (no
@@ -36,7 +36,7 @@
    The selection of the try-list is based on computing a hash value
    for the terms (or part of them) to be indexed upon. Given this, the
    optimization pays off only when the amount of clashing that your
-   original predicate causes without indexing superseeds the cost of
+   original predicate causes without indexing supersedes the cost of
    the hashing function. Such amount of course depends on the number
    and form of the facts in your predicate, and the calling modes.
 
@@ -103,7 +103,7 @@
 :- index foo(+,?,*,i), foo(?,?,?,i).
 @end{verbatim}
    declares indexing for @tt{foo/4} either on a combination of the first,
-   third, and fourht arguments, or only on the last argument, which is an
+   third, and fourth arguments, or only on the last argument, which is an
    integer. In the first case, only the principal functor of the first 
    argument will be used for hashing; the third argument will be used in
    its entirety.
