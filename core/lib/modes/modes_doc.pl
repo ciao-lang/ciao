@@ -148,7 +148,7 @@
 :- doc( go/1,"The argument is ground by the predicate, if it
    succeeds.").
 
-:- doc( go/2,"The argument is ground by the predicate to a ground term
+:- doc( go/2,"The argument is bound by the predicate to a ground term
    that is @em{compatible} with the indicated type or property, if the
    predicate succeeds.").
 
