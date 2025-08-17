@@ -22,6 +22,7 @@ function find_source_() { # [paths]
 
 function find_source__() { # PATH
     find "$1" \
+         \( -type l ! -exec test -e {} \; -prune \) -o \
          -name '.svn' -prune -o \
          -name '.git' -prune -o \
          -name 'NOSEARCH' -prune -o \
