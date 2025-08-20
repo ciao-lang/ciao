@@ -454,11 +454,13 @@ an_body(G0, G, StVs0, StVs) :- G0 = 'xcontrol_rt:\6\assign'(Var,_), !,
     G = G0,
     rec_stvar(Var, StVs0, StVs).
 an_body(G, G, StVs0, StVs) :- !,
-    rec_stvars_goal(G, StVs0, StVs).
-
-rec_stvars_goal(Head, StVs0, StVs) :-
-    Head =.. [_|Args],
-    rec_stvars_args(Args, StVs0, StVs).
+    % TODO: look recursively instead?
+    % (special cases where Args = ''(...))
+    ( G = 'hiord_rt:call'(_, Args) -> Args =.. [_|As]
+    ; G = 'hiord_rt:$pa_call'(_, Args) -> Args =.. [_|As]
+    ; G =.. [_|As]
+    ),
+    rec_stvars_args(As, StVs0, StVs).
 
 % TODO: indeed we'd only need to replace '\6\after'
 rec_stvars_args([], StVs, StVs).
