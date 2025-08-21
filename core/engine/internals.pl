@@ -862,8 +862,11 @@ initialization(M) :- '$initialization'(M).
 uses_runtime_module_expansion.
 ciaopp_expansion :- fail.
 
+% TODO:[oc-merge] move somewhere else?
 :- export(goal_trans/3).
 :- data goal_trans/3.
+:- export(clause_translations/3).
+:- data clause_translations/3.
 
 :- include(library(compiler/mexpand)).
 mexpand_meta_args(M, P) :-

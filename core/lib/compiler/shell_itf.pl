@@ -207,14 +207,20 @@ shell_expand(RawQuery, ShMod, VarNames, Query) :-
 
 % ---------------------------------------------------------------------------
 
-:- doc(subsection, "Translation hooks (goal)").
+:- doc(subsection, "Translation hooks (goal, clause)").
 
-:- use_module(library(goal_trans), [add_goal_trans/3]).
+:- use_module(library(goal_trans), [add_goal_trans/3, add_clause_trans/3]).
 
 do_add_goal_trans(P, Prior, ShMod) :-
     ( goal_trans:add_goal_trans(ShMod, P, Prior) ->
         true
     ; shell_error(declaration_failed(add_goal_trans(P, Prior)))
+    ).
+
+do_add_clause_trans(P, Prior, ShMod) :-
+    ( goal_trans:add_clause_trans(ShMod, P, Prior) ->
+        true
+    ; shell_error(declaration_failed(add_clause_trans(P, Prior)))
     ).
 
 % ---------------------------------------------------------------------------
@@ -252,6 +258,7 @@ is_known_decl(load_compilation_module(_)).
 is_known_decl(add_sentence_trans(_, _)).
 is_known_decl(add_term_trans(_, _)).
 is_known_decl(add_goal_trans(_, _)).
+is_known_decl(add_clause_trans(_, _)).
 is_known_decl(multifile(_)).
 is_known_decl(compilation_fact(_)).
 
@@ -271,6 +278,7 @@ process_decl(load_compilation_module(A), ShMod) :- do_load_compilation_module(A,
 process_decl(add_sentence_trans(A, B), ShMod) :- do_add_sentence_trans(A, B, ShMod).
 process_decl(add_term_trans(A, B), ShMod) :- do_add_term_trans(A, B, ShMod).
 process_decl(add_goal_trans(A, B), ShMod) :- do_add_goal_trans(A, B, ShMod).
+process_decl(add_clause_trans(A, B), ShMod) :- do_add_clause_trans(A, B, ShMod).
 process_decl(multifile(A), ShMod) :- '$shell_call_in_mod'(ShMod, multifile(A)).
 process_decl(compilation_fact(A), ShMod) :- add_condcomp_fact(A, ShMod).
 

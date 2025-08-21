@@ -386,6 +386,9 @@ parse_body('hiord_rt:$pa_def'(static, ShVs, PACode, PA), _, G) :- !,
 :- else.
 parse_body('hiord_rt:$pa_def'(static, ShVs, PACode, PA), _, G) :- !,
     % (PA code is interpreted) % TODO: much slower but needed for interpreted code
+    % TODO: wrong! Body is not treated, unlike in "AUXPRED IDIOM"!
+    %   E.g., P={_(Q) :- Q={_(X):-X=1}}, P(Q), Q(A)
+    %   (See toplevel_pbody/2)
     copy_term(ShVs-PACode, PASh-clause(Head,Body)), % rename all vars
     PA = '$:'('PAEnv'(ShVs, 'PA'(PASh,Head,Body))),
     G = 'basiccontrol:NOP IDIOM'.

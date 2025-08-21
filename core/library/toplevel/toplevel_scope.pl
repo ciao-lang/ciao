@@ -38,10 +38,25 @@
 
 :- if(defined(optim_comp)).
 :- use_module(engine(debugger_support), ['$start_trace'/0, '$stop_trace'/0]).
+% TODO: merge xsyntax support (see "support for 'after_mexp' toplevel clause translations")
 :- '$pragma'(allow_runtime_expansions).
 '$shell_call'(X) :- '$start_trace', call(X), '$stop_trace'.
 :- else.
+:- if(defined(no_toplevel_clause_translation)).
 '$shell_call'(X) :- call(X).
+:- else.
+% support for 'after_mexp' toplevel clause translations
+:- use_module(engine(hiord_rt), ['$meta_exp'/3]).
+% TODO: allow more advanced query compilation; relate with wellformed body check
+% TODO: should 'goal' expansion do '\6\query' too?
+'$shell_call'(srcdbg_spy(Goal, Pred, Src, L0, L1, D, Number)) :- !,
+    '$meta_exp'('\6\query', Goal, Goal2),
+    call(srcdbg_spy(Goal2, Pred, Src, L0, L1, D, Number)).
+'$shell_call'(Goal) :-
+    '$meta_exp'('\6\query', Goal, Goal2),
+    call(Goal2).
+
+:- endif.
 :- endif.
 
 aborting :- '$shell_abort'.

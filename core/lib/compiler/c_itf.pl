@@ -2701,6 +2701,8 @@ set_ciaopp_expansion(false) :-
 
 ciaopp_expansion :- current_fact(ciaopp_expansion_enabled).
 
+clause_translations(_,_,_) :- fail. % TODO: only for '\6\query' metatype and after_mexp expansion; currently ignored here, look at expand_clause
+
 :- include(library(compiler/mexpand)).
 
 mexpand_meta_args(M, P) :-

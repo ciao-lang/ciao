@@ -15,11 +15,6 @@
 
 %! \title Term, sentence, clause, and goal translations
 
-:- meta_predicate add_sentence_trans_and_init(+, spec, +).
-:- meta_predicate add_sentence_trans(+, spec, +).
-:- meta_predicate add_term_trans(+, spec, +).
-:- meta_predicate add_clause_trans(+, spec, +).
-
 :- use_module(engine(hiord_rt), ['$meta_call'/1]).
 :- use_module(engine(internals), [term_to_meta/2]).
 :- use_module(library(lists), [append/3]).
@@ -36,12 +31,14 @@ expand_term(X0, M, Dict, X2) :-
 
 % (like add_sentence_trans/3, but invokes translation of '0', used for
 %  translation initialization)
+:- meta_predicate add_sentence_trans_and_init(+, spec, +).
 add_sentence_trans_and_init(M, S, Prior) :-
     check_priority(Prior),
     meta_spec_trans(M, S, Tr),
     do_translation(Tr, 0, [], _), % Initialize transl. for this module
     record_sentence_trans(M, Tr, Prior).
 
+:- meta_predicate add_sentence_trans(+, spec, +).
 add_sentence_trans(M, S, Prior) :-
     check_priority(Prior),
     meta_spec_trans(M, S, Tr),
@@ -81,10 +78,11 @@ append_clauses([], L, L) :- !.
 append_clauses([C|Cs], L, [C|R]) :- !, append(Cs, L, R).
 append_clauses(C, L, [C|L]).
 
-%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+% ---------------------------------------------------------------------------
 
 :- data term_translations/2.
 
+:- meta_predicate add_term_trans(+, spec, +).
 add_term_trans(M, S, Prior) :-
     check_priority(Prior),
     meta_spec_trans(M, S, Tr),
@@ -124,7 +122,7 @@ term_trans_args(N, X, Ts, Dict, Y) :-
     term_translation_t(Xn, Ts, Dict, Yn),
     term_trans_args(N1, X, Ts, Dict, Y).
 
-%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+% ---------------------------------------------------------------------------
 
 expand_clause(Phase, H, B, M, Dict, H1, B1) :-
     clause_translations(M, Phase, KVs),
@@ -133,39 +131,15 @@ expand_clause(Phase, H, B, M, Dict, H1, B1) :-
     do_translations(Ts, clause(H,B), Dict, clause(H1,B1)).
 expand_clause(_Phase, H, B,_M,_Dict, H, B).
 
-:- data clause_translations/3.
-
-add_clause_trans(M, S, Prior) :-
-    check_priority(Prior),
-    ( Prior > 100000 -> Phase = after_mexp ; Phase = before_mexp ),
-    meta_spec_trans(M, S, Tr),
-    ( retract_fact(clause_translations(M,Phase,Ts0)) -> true ; Ts0 = [] ),
-    pqueue_insert(Ts0, Prior, Tr, Ts),
-    asserta_fact(clause_translations(M,Phase,Ts)).
-
-del_clause_trans(M) :-
-    retractall_fact(clause_translations(M,_,_)).
-
-%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+% ---------------------------------------------------------------------------
+% Goal and clause translations
 
 :- data goal_trans/3.
+:- data clause_translations/3.
 
 :- include(library(compiler/add_goal_trans)).
 
-%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
-
-meta_spec_trans(M, S, Tr) :-
-    term_to_meta(T/A, S),
-    atom(T),
-    create_trans(A, T, M, Tr).
-
-create_trans(2, T,_M, T).
-create_trans(3, T, M, Tr) :-
-    functor(Tr, T, 1),
-    arg(1, Tr, M).
-create_trans(4, T, M, Tr) :-
-    functor(Tr, T, 2),
-    arg(1, Tr, M).
+% ---------------------------------------------------------------------------
 
 do_translations([], X, _, X).
 do_translations([T|Ts], X, Dict, Y) :-

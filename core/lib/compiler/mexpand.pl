@@ -8,6 +8,7 @@
 %  multifile/3  - MODULE defines multifile F/A
 %  defines/3    - MODULE defines F/A
 %  goal_trans/3 - MODULE defines goal translation G
+%  clause_translation/3 - MODULE defines (after_mexp) clause translation
 
 :- use_module(engine(hiord_rt), ['$meta_call'/1]).
 :- use_module(engine(meta_inc)).
@@ -279,6 +280,10 @@ expand_meta_of_type(goal, Goal, M, QM, Mode, NGoal):- !,
     body_expansion(Goal, M, QM, Mode, NGoal).
 expand_meta_of_type(inside, Goal, M, QM, Mode, NGoal):- !,
     body_expansion(Goal, M, QM, Mode, NGoal).
+expand_meta_of_type('\6\query', Goal, M, QM, Mode, NGoal):- !,
+    % TODO: special for (xcontrol) after_mexp clause expansion in toplevel_scope, generalize?
+    body_expansion(Goal, M, QM, Mode, Goal2),
+    mexpand__clause_trans(M, clause('\6\TOPLEVEL_QUERY', Goal2), clause(_, NGoal)).
 expand_meta_of_type(pred(0), Goal, M, QM, Mode, NGoal):- !,
     body_expansion(Goal, M, QM, Mode, NGoal).
 expand_meta_of_type(pred(N), P, M, QM, Mode, NP):-
@@ -387,3 +392,24 @@ runtime_module_expansion('basiccontrol:,'(P, R), Type,_Mode, Primitive, M, QM, X
     uses_runtime_module_expansion,
     P = 'internals:rt_module_exp'(X, Type, M, QM, Primitive, NX).
 runtime_module_expansion(G,_Type,_Mode,_Primitive,_M,_QM, X, X, G).
+
+% ---------------------------------------------------------------------------
+
+% (after_mexp clause translations)
+mexpand__clause_trans(M, Cl0, Cl) :-
+    clause_translations(M, after_mexp, KVs), !,
+    mexpand__clause_trans_(KVs, Cl0, Cl).
+mexpand__clause_trans(_, Cl, Cl).
+
+mexpand__clause_trans_([K-Tr|Trs], Cl0, Cl) :- K > 100000, !,
+    functor(Tr, N, 1),
+    arg(1, Tr, M),
+    functor(TrG, N, 3),
+    arg(1, TrG, Cl0),
+    arg(2, TrG, Cl1),
+    arg(3, TrG, M),
+    '$meta_call'(TrG),
+    mexpand__clause_trans_(Trs, Cl1, Cl).
+mexpand__clause_trans_([_|Trs], Cl0, Cl) :- !,
+    mexpand__clause_trans_(Trs, Cl0, Cl).
+mexpand__clause_trans_([], Cl, Cl).
