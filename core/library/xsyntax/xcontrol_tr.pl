@@ -27,7 +27,8 @@
 :- export(tr_clause/3).
 tr_clause(Cl, Cl2, M) :- Cl = clause(_, _),
     tr_clause_(Cl, M, [], clause(Head,Body)),
-    anot_linking_vars(Head, Body, Body2),
+    anot_linking_vars(Head, Body, Body1),
+    tr_parse_body(Head, Body1, Body2),
     Cl2 = clause(Head,Body2).
 
 tr_clause_(clause(H, B), M, ParentEnv, clause(H2, B2)) :-
@@ -658,3 +659,43 @@ rename_vars(Vs, X, Y) :-
     ord_subtract(XVs, Vs2, Sh),
     copy_term(Sh-X, Sh-Y).
 
+% ===========================================================================
+%! # Post process clause
+% (based on parse_body from pl2wam.pl, only for interpreted)
+
+tr_parse_body('\6\TOPLEVEL_QUERY', Body, Body2) :- !,
+    % TODO: require query variables?
+    parse_body_interp(Body, Body2).
+tr_parse_body(_, Body, Body).
+    
+% TODO: Preprocessing similar to pl2wam:parse_body/3, for interpreted
+%   code (see basiccontrol:interpret_goal/2). This compiles '$pa_def'/4
+%   and '$pa_call'/2 as interpreted code.
+parse_body_interp(P0, P) :- var(P0), !, P = 'hiord_rt:call'(P0).
+% (predicate abstractions)
+parse_body_interp('hiord_rt:$pa_def'(_, ShVs, PACode, V), G) :- !,
+    % (PA code is interpreted)
+    copy_term(ShVs-PACode, PASh-clause(Head,Body)), % rename all vars
+    % TODO: allow compilation
+    parse_body_interp(Body, Body2),
+    PA = '$:'('PAEnv'(ShVs, 'PA'(PASh,Head,Body2))),
+    G = 'term_basic:='(PA,V).
+parse_body_interp('hiord_rt:$pa_call'(P0, PArgs), G) :- !,
+    G = 'basiccontrol:,'('term_basic:='('$:'(P), P0), CallG), % no rt_module_exp, only PA
+    CallG = 'hiord_rt:call'(P, PArgs).
+parse_body_interp('basiccontrol:;'(P0,Q0), 'basiccontrol:;'(P,Q)) :- !,
+    parse_body_interp(P0, P),
+    parse_body_interp(Q0, Q).
+parse_body_interp('basiccontrol:->'(P0,Q0), 'basiccontrol:->'(P,Q)) :- !,
+    parse_body_interp(P0, P),
+    parse_body_interp(Q0, Q).
+parse_body_interp('basiccontrol:\\+'(P0), 'basiccontrol:\\+'(P)) :- !,
+    parse_body_interp(P0, P).
+parse_body_interp('basiccontrol:,'(P0,Q0), 'basiccontrol:,'(P,Q)) :- !,
+    parse_body_interp(P0, P),
+    parse_body_interp(Q0, Q).
+parse_body_interp('basiccontrol:if'(P0,Q0,R0), 'basiccontrol:if'(P,Q,R)) :- !,
+    parse_body_interp(P0, P),
+    parse_body_interp(Q0, Q),
+    parse_body_interp(R0, R).
+parse_body_interp(P, P).
