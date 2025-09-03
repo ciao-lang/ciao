@@ -316,7 +316,7 @@ norm_body((PD                 ),t,(PD::true:true=>true+true#"")):-!.%00000
 % ----------------------------------------------------------------- % ----
 
 %% ---------------------------------------------------------------------------
-:- pred normalize_properties(Ass,NAss,in(M,moddesc),out(predname),Opts,AType,S,LB,LE) 
+:- pred normalize_properties(Ass,NAss,in(moddesc,M),out(predname),Opts,AType,S,LB,LE) 
 %   : nabody(Ass) => nabody(NAss) % TODO: wrong types with rtchecks (EMM)
    # "The body of @var{NAss} contains the normalized versions of the
      properties in the head and body of @var{Ass}. Body @em{structure}

@@ -612,8 +612,8 @@ norm_normal_props(FinalProp,[FinalProp]).
 
 %% ---------------------------------------------------------------------------
 :- pred check_body_properties(
-   in(CurrentMod,moddesc),in(AssrtMod,moddesc),
-   in(F,atm),in(A,int),in(NAss,nabody),in(S),in(LB),in(LE))
+   in(moddesc,CurrentMod),in(moddesc,AssrtMod),
+   in(atm,F),in(int,A),in(nabody,NAss),in(S),in(LB),in(LE))
 
     # "Checks each property in the body of assertion @var{NAss}
       (see @pred{check_property/4}). Checks only assertions in the
@@ -630,11 +630,9 @@ check_body_properties(M,AM,_Functor,_Arity,_NAss,_S,_LB,_LE):-
     M \== AM.
 
 %% ---------------------------------------------------------------------------
-:- pred check_properties(Props,in(F,atm),in(A,int),in(M,moddesc),
-                     in(S,atm),in(LB,int),in(LE,int))
-
+:- pred check_properties(Props,in(atm,F),in(int,A),in(moddesc,M),
+                     in(atm,S),in(int,LB),in(int,LE))
     : list(Props)
-
     # "Checks each property in @var{Props} (see @pred{check_property/4}).".
 %% ---------------------------------------------------------------------------
 
@@ -644,8 +642,8 @@ check_properties([Prop|Props],F,A,M,S,LB,LE) :-
     check_properties(Props,F,A,M,S,LB,LE).
 
 %% ---------------------------------------------------------------------------
-:- pred check_property(+Prop,in(F,atm),in(A,int),in(M,moddesc),
-                   in(S,atm),in(LB,int),in(LE,int)) 
+:- pred check_property(+Prop,in(atm,F),in(int,A),in(moddesc,M),
+                   in(atm,S),in(int,LB),in(int,LE)) 
 
 # "Checks that, for a property @var{Prop} (which appears in a
    declaration for @var{F}/@var{A} in module @var{M}), a definition
