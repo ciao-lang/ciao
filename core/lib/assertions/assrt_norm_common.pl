@@ -423,8 +423,6 @@ transform_head_arg_props(
     transform_head_arg_props(
             Arg,Last,PD,NPD,DPT,CPT,APT,GPT,F,A,M,Opts,AType,S,LB,LE).
 
-:- use_module(library(streams)).
-
 %% Handling of ISO standard-like "modes" and properties which appear 
 %% literally in the head.
 %% 
@@ -445,15 +443,7 @@ get_arg_props(PDA,NPDA,NDP,NCP,NAP,NGP,NPD,_F,_A,M,Opts,AType,S,LB,LE) :-
     %% This M below forces modedefs to be in the file
     %% i.e., they must be in the file or in includes...
     %% But they could possibly also be imported from a module?
-    % TODO:[new-modedef-order] automatic revmode if needed
-    % TODO:[new-modedef-order] automatic revmode if needed
-    ( functor(Prop,_,2) ->
-        ( arg(1,Prop,PropA1), ground(PropA1) -> Prop2 = revmode(Prop)
-        ; Prop2 = Prop, display(user_error, using_old_modedef(Prop)), nl(user_error)
-        )
-    ; Prop2 = Prop
-    ),
-    get_assertion_of(Prop2,M,_AStatus,modedef,NPropAss,_Dict,_AS,_ALB,_ALE),
+    get_assertion_of(Prop,M,_AStatus,modedef,NPropAss,_Dict,_AS,_ALB,_ALE),
     (  member('-modes',Opts), 
        \+ propfunctor(AType)
     -> %% Keep modes (and their properties!): do nothing.
@@ -513,16 +503,6 @@ with_or_without_arg(PDA,NPDA,Prop) :-
     var(NPDA),
     ground(Args0),
     !,
-    ( functor(PDA,_,2) -> display(user_error, ok_w_modedef_prop(PDA)), nl(user_error) ; true ),
-    Prop = PDA.
-%% with argument variable, e.g., p(+(X)), p(in(X,foo))
-% TODO:[new-modedef-order] deprecate
-with_or_without_arg(PDA,NPDA,Prop) :-
-    PDA =.. [_,NPDA|Rest],
-    var(NPDA),
-    ground(Rest),
-    !,
-    ( functor(PDA,_,2) -> display(user_error, deprecate_w_modedef_prop(PDA)), nl(user_error) ; true ),
     Prop = PDA.
 
 resolve_applications([],[],_S,_LB,_LE) :- 
