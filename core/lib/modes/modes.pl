@@ -39,19 +39,10 @@
 :- modedef --(P,A) : var(A) => P(A).
 :- modedef  ?(P,A) :: P(A).
 :- modedef  @(P,A) :: P(A) + not_further_inst(A).
-:- modedef  revmode(+(P,A)) : (nonvar(A),P(A)).           % Obviously implies nonvar(A)
-:- modedef  revmode(-(P,A))          => (nonvar(A),P(A)).
-:- modedef revmode(--(P,A)) : var(A) => P(A).
-:- modedef  revmode(?(P,A)) :: P(A).
-:- modedef  revmode(@(P,A)) :: P(A) + not_further_inst(A).
 
 :- modedef in(P,A)  : (ground(A),P(A)) => ground(A). 
 :- modedef ++(P,A)  : (ground(A),P(A)) => ground(A). % Optional alias...
 :- modedef out(P,A) : var(A) => (ground(A),P(A)).
 :- modedef go(P,A)           => (ground(A),P(A)).
-:- modedef revmode(in(P,A))  : (ground(A),P(A)) => ground(A). 
-:- modedef revmode(++(P,A))  : (ground(A),P(A)) => ground(A). % Optional alias...
-:- modedef revmode(out(P,A)) : var(A) => (ground(A),P(A)).
-:- modedef revmode(go(P,A))           => (ground(A),P(A)).
 
 :- pop_prolog_flag(read_hiord).

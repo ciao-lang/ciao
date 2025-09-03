@@ -25,12 +25,5 @@
 :- modedef in(X,A)  :: X(A) : ground(A) => ground(A).
 :- modedef out(X,A) :: X(A) : var(A)    => ground(A).
 :- modedef go(X,A)  :: X(A)             => ground(A).
-:- modedef revmode('+'(X,A)) :: X(A) : nonvar(A).
-:- modedef revmode('-'(X,A)) :: X(A) : var(A).
-:- modedef revmode('?'(X,A)) :: X(A).
-:- modedef revmode('@'(X,A)) :: X(A) + not_further_inst(A).
-:- modedef revmode(in(X,A))  :: X(A) : ground(A) => ground(A).
-:- modedef revmode(out(X,A)) :: X(A) : var(A)    => ground(A).
-:- modedef revmode(go(X,A))  :: X(A)             => ground(A).
 
 :- pop_prolog_flag(read_hiord).
