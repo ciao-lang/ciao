@@ -34,21 +34,21 @@
 
 %% Parametric versions of above
 %% TODO: hiord order? (Need to change in assrt) 
-:- modedef  +(A,P) : (nonvar(A),P(A)).           % Obviously implies nonvar(A)
-:- modedef  -(A,P)          => (nonvar(A),P(A)).
-:- modedef --(A,P) : var(A) => P(A).
-:- modedef  ?(A,P) :: P(A).
-:- modedef  @(A,P) :: P(A) + not_further_inst(A).
+:- modedef  +(P,A) : (nonvar(A),P(A)).           % Obviously implies nonvar(A)
+:- modedef  -(P,A)          => (nonvar(A),P(A)).
+:- modedef --(P,A) : var(A) => P(A).
+:- modedef  ?(P,A) :: P(A).
+:- modedef  @(P,A) :: P(A) + not_further_inst(A).
 :- modedef  revmode(+(P,A)) : (nonvar(A),P(A)).           % Obviously implies nonvar(A)
 :- modedef  revmode(-(P,A))          => (nonvar(A),P(A)).
 :- modedef revmode(--(P,A)) : var(A) => P(A).
 :- modedef  revmode(?(P,A)) :: P(A).
 :- modedef  revmode(@(P,A)) :: P(A) + not_further_inst(A).
 
-:- modedef in(A,P)  : (ground(A),P(A)) => ground(A). 
-:- modedef ++(A,P)  : (ground(A),P(A)) => ground(A). % Optional alias...
-:- modedef out(A,P) : var(A) => (ground(A),P(A)).
-:- modedef go(A,P)           => (ground(A),P(A)).
+:- modedef in(P,A)  : (ground(A),P(A)) => ground(A). 
+:- modedef ++(P,A)  : (ground(A),P(A)) => ground(A). % Optional alias...
+:- modedef out(P,A) : var(A) => (ground(A),P(A)).
+:- modedef go(P,A)           => (ground(A),P(A)).
 :- modedef revmode(in(P,A))  : (ground(A),P(A)) => ground(A). 
 :- modedef revmode(++(P,A))  : (ground(A),P(A)) => ground(A). % Optional alias...
 :- modedef revmode(out(P,A)) : var(A) => (ground(A),P(A)).
