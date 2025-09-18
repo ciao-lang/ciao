@@ -320,7 +320,7 @@ parse_text_(Layout, _PrevC, StrHead, StrTail, Envs) -->
     skip_blanks(_),
     sc_char(C),
     sc_str("end{verbatim}"),
-    { Envs1 = [env(codeblock("text"), CodeBlock)|Envs0] },
+    { Envs1 = [env(codeblock("text",""), CodeBlock)|Envs0] },
     parse_text(Layout, Envs0).
 parse_text_(Layout, _PrevC, StrHead, StrTail, Envs) -->
     % Some binary text decorator (e.g., [[...][...]])
@@ -447,7 +447,7 @@ parse_front1(Layout, EmptyAbove, Envs) -->
     !,
     { CodeBaseCol = Col },
     parse_indented_block(CodeBaseCol, CodeBlock),
-    { Envs = [env(codeblock("text"), CodeBlock)|Envs0] },
+    { Envs = [env(codeblock("text",""), CodeBlock)|Envs0] },
     %
     parse_front2(Layout, Envs0).
 parse_front1(Layout, _EmptyAbove, Envs) -->
@@ -461,12 +461,13 @@ parse_front1(Layout, _EmptyAbove, Envs) -->
     skip_blanks_nonl,
     match_lang_id(LangStr0), % ('' if none)
     skip_blanks_nonl,
+    match_lang_attr(Attr),
     sc_nl,
     !,
     { LangStr0 = "" -> LangStr = "text" ; LangStr = LangStr0 },
     parse_backtick_block(CodeBlock0, Fence),
     { tidy_blanks(Col, CodeBlock0, CodeBlock) },
-    { Envs = [env(codeblock(LangStr), CodeBlock)|Envs0] },
+    { Envs = [env(codeblock(LangStr,""), CodeBlock)|Envs0] },
     %
     parse_front2(Layout, Envs0).
 parse_front1(Layout0, EmptyAbove, Envs) -->
@@ -683,6 +684,11 @@ parse_indented_term(Layout, Term) -->
 match_lang_id([C|Cs]) --> sc_char(C), { \+ is_blank_or_nl(C) }, !,
     match_lang_id(Cs).
 match_lang_id([]) --> [].
+
+% Match language attributes (markdown extension)
+match_lang_attr(Text) -->
+    sc_char(0'{), !, match_until_nonl(Text, "}").
+match_lang_attr("") --> [].
 
 % ---------------------------------------------------------------------------
 % Match a valid identifier for LPdoc command names

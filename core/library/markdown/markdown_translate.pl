@@ -126,6 +126,16 @@ env_to_docstring_(env(Cmd, Arg), _A0, A) --> { functor(Cmd, Cmd0, 1) }, !,
     arg_to_docstring_(Arg0, nonl, _), "}{",
     arg_to_docstring_(Arg, nonl, _), "}",
     { A = nonl }.
+env_to_docstring_(env(Cmd, Arg), _A0, A) --> { functor(Cmd, Cmd0, 2) }, !,
+    { arg(1, Cmd, Arg0) },
+    { arg(2, Cmd, Arg1) },
+    % @h{<Arg0>}{<Arg1>}{<Arg>}
+    { atom_codes(Cmd0, Cmd0S) },
+    "@", s(Cmd0S), "{",
+    arg_to_docstring_(Arg0, nonl, _), "}{",
+    arg_to_docstring_(Arg1, nonl, _), "}{",
+    arg_to_docstring_(Arg, nonl, _), "}",
+    { A = nonl }.
 env_to_docstring_(env(Cmd, Arg), A0, A) -->
     % (a section cmd)
     { is_section_cmd(Cmd) },
