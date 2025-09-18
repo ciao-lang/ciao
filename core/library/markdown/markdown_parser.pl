@@ -467,7 +467,7 @@ parse_front1(Layout, _EmptyAbove, Envs) -->
     { LangStr0 = "" -> LangStr = "text" ; LangStr = LangStr0 },
     parse_backtick_block(CodeBlock0, Fence),
     { tidy_blanks(Col, CodeBlock0, CodeBlock) },
-    { Envs = [env(codeblock(LangStr,""), CodeBlock)|Envs0] },
+    { Envs = [env(codeblock(LangStr,Attr), CodeBlock)|Envs0] },
     %
     parse_front2(Layout, Envs0).
 parse_front1(Layout0, EmptyAbove, Envs) -->
