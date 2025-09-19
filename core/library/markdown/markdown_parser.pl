@@ -462,6 +462,7 @@ parse_front1(Layout, _EmptyAbove, Envs) -->
     match_lang_id(LangStr0), % ('' if none)
     skip_blanks_nonl,
     match_lang_attr(Attr),
+    skip_blanks_nonl,
     sc_nl,
     !,
     { LangStr0 = "" -> LangStr = "text" ; LangStr = LangStr0 },
