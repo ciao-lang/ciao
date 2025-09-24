@@ -1126,14 +1126,15 @@ setup_paths :-
     % Load bundleregs (if available)
     reload_bundleregs,
     % Fill use_cache_dir
-    ( c_get_env('CIAOCCACHE', '0') -> % TODO: build/engine option instead?
-        true
-    ; fill_cache_dir
-    ).
+    update_cache_dir.
 
 :- use_module(engine(system_info), [ciao_c_headers_dir/1]).
 
-fill_cache_dir :- % cachedir relative to the workspace
+:- export(update_cache_dir/0).
+% Update use_cache_dir/2 (use when ciao_path/1 or ciao_root/1 changes)
+update_cache_dir :- c_get_env('CIAOCCACHE', '0'), !, % TODO: disabled; build/engine option instead?
+    true.
+update_cache_dir :- % cachedir relative to the workspace
     ( % Detect if we are using build/ or build-boot/
       ciao_root(Root),
       ciao_c_headers_dir(HDir),
@@ -1142,6 +1143,7 @@ fill_cache_dir :- % cachedir relative to the workspace
         RelCacheDir = 'build-boot/cache'
     ; RelCacheDir = 'build/cache'
     ),
+    retractall_fact(use_cache_dir(_,_)),
     ( % (failure-driven loop)
       ciao_wksp(Wksp, WkspBase),
         atom_concat(WkspBase, '/', Prefix),
