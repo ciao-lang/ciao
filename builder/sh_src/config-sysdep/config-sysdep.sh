@@ -495,7 +495,7 @@ case "$CIAOOS$CIAOARCH" in
 -s NODEJS_CATCH_EXIT=0 \
 -s NODEJS_CATCH_REJECTION=0 \
 -s EXPORTED_FUNCTIONS='[\
-  \"_free\"]' \
+  \"_free\",\"_setenv\"]' \
 -s EXPORTED_RUNTIME_METHODS='[\
   \"FS\",\
   \"FS_createPath\",\
