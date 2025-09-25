@@ -34,14 +34,17 @@ get_bundlereg_dir(Wksp, BundleRegDir) :-
 :- export(ciao_path/1).
 :- data ciao_path/1.
 
-:- export(get_ciaopath/0).
+% :- export(get_ciaopath/0). % NOTE: called only from internals:reload_wksps/0
 % Update ciao_path/1 with paths in CIAOPATH (or add default if none)
 get_ciaopath :-
     get_ciaopath_(CiaoPaths),
     % assert in ciao_path/1
     retractall_fact(ciao_path(_)),
     ( member(X, CiaoPaths),
-        assertz_fact(ciao_path(X)),
+        ( ciao_root(X) -> true % avoid repetitions
+        ; ciao_path(X) -> true % avoid repetitions
+        ; assertz_fact(ciao_path(X))
+        ),
         fail
     ; true
     ).
@@ -80,7 +83,7 @@ ciao_wksp(Wksp, WkspBase) :-
 % :- use_module(library(system), [file_exists/2, directory_files/2]).
 :- import(system, [file_exists/2, directory_files/2]).
 
-:- export(reload_bundleregs/0).
+% :- export(reload_bundleregs/0). % NOTE: called only from internals:reload_wksps/0
 % (Re)Load all bundleregs (registered bundles)
 reload_bundleregs :-
     clean_bundlereg_db,

@@ -1121,12 +1121,15 @@ setup_paths :-
     assertz_fact(library_directory(LibraryPath)),
     path_concat(CiaoRoot, 'core/engine', Engine),
     assertz_fact(file_search_path(engine, Engine)),
-    % Setup path for bundles (using CIAOPATH if available)
-    get_ciaopath,
-    % Load bundleregs (if available)
-    reload_bundleregs,
-    % Fill use_cache_dir
-    update_cache_dir.
+    reload_wksps.
+
+:- export(reload_wksps/0).
+% (Re)load the workspace data (when CIAOPATH or bundles changes)
+% TODO: make it incremental and fine-grained
+reload_wksps :-
+    get_ciaopath, % fill ciao_path/1 from CIAOPATH
+    reload_bundleregs, % (re)load bundleregs
+    update_cache_dir. % fill use_cache_dir
 
 :- use_module(engine(system_info), [ciao_c_headers_dir/1]).
 
