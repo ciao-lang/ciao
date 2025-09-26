@@ -422,7 +422,16 @@ add_goal_trans(P, Prior) :-
     process_decl(add_goal_trans(P, Prior), ShMod).
 
 % ---------------------------------------------------------------------------
+:- doc(subsection, "Bundle support").
 
+:- multifile use_bundle_hook/1.
+
+:- export(use_bundle/1).
+% TODO: document
+use_bundle(Bundle) :- use_bundle_hook(Bundle), !, true. % (use hook)
+use_bundle(_Bundle) :- throw(error(not_implemented_in_this_backend, use_bundle/1)).
+
+% ---------------------------------------------------------------------------
 :- doc(subsection, "Debugger support").
 
 debugger_info :-
