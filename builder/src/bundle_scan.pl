@@ -25,7 +25,7 @@
 % ---------------------------------------------------------------------------
 :- doc(section, "Scan bundles at given workspace").
 
-:- use_module(engine(internals), [reload_bundleregs/0]).
+:- use_module(engine(internals), [reload_wksps/0]).
 
 % Note: scanning bundles must be done before configuration
 % Note: bundle_path/? cannot be used until bundles are scanned (may
@@ -57,7 +57,7 @@ scan_bundles_at_path_(Path) :- % (requires find_bundles/2 data)
     % Remove orphan bundleregs (including configuration)
     swipe_bundlereg_dir(Path),
     % Finally reload bundleregs
-    reload_bundleregs.
+    reload_wksps. % TODO: was reload_bundleregs; make more incremental?!
 
 swipe_bundlereg_dir(Wksp) :-
     get_bundlereg_dir(Wksp, BundleRegDir),
