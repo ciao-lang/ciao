@@ -484,6 +484,9 @@ case "$CIAOOS$CIAOARCH" in
         #   surprisingly "-s ASSERTIONS=0" makes it slower
         # TODO: future flags: -sJSPI (node requires --experimental-wasm-jspi, performance seems OK)
         LDFLAGS="$LDFLAGS \
+-s MODULARIZE=1 \
+-s EXPORT_ES6=1 \
+-s EXPORT_NAME='CIAOENG' \
 -s ASSERTIONS=2 \
 -s SAFE_HEAP=0 \
 -s MAIN_MODULE=2 \
