@@ -186,6 +186,11 @@ ppb(true(B),Tab,K,S) :- B=(_,_), !, % (special case)
     write(S,'true(('),
     nl_tab(S,NTab2), ppb(B,NTab2,K,S),
     nl_tab(S,Tab), write(S,'))').
+ppb(true(B),Tab,K,S) :- B=(_;_), !, % (special case)
+    NTab2 is Tab+4,
+    write(S,'true('),
+    nl_tab(S,NTab2), ppb(B,NTab2,K,S),
+    nl_tab(S,Tab), write(S,')').
 % ppb(true(B),Tab,K,S) :- !,
 %     NTab2 is Tab+4,
 %     write(S,'true('),
