@@ -432,7 +432,7 @@ function mtsys_evalmod() {
             cpp -DSYSTEM=ciao -DCIAO -DOPT_MASK=0 -C -P < ${mod}.pl > ${mtsys_outdir}/${temp}.pl
             # TODO: missing get size of object
             echo > ${mtsys_outdir}/${temp}.object
-            echo -ne "use_module('${mtsys_outdir}/${temp}.pl').\nmain, halt.\n" | CIAOARCH=wasm32 node "$ciaoroot"/build/site/js/ciao-prolog.js
+            echo -ne "use_module('${mtsys_outdir}/${temp}.pl').\nmain, halt.\n" | CIAOARCH=wasm32 "$ciaoroot"/build/bin/ciaosh-wasm
             sizefield "${mtsys_outdir}/${temp}.object"
             ;;
         ciaowasm64 )
@@ -441,7 +441,7 @@ function mtsys_evalmod() {
             cpp -DSYSTEM=ciao -DCIAO -DOPT_MASK=0 -C -P < ${mod}.pl > ${mtsys_outdir}/${temp}.pl
             # TODO: missing get size of object
             echo > ${mtsys_outdir}/${temp}.object
-            echo -ne "use_module('${mtsys_outdir}/${temp}.pl').\nmain, halt.\n" | CIAOARCH=wasm64 node "$ciaoroot"/build/site/js/ciao-prolog.js
+            echo -ne "use_module('${mtsys_outdir}/${temp}.pl').\nmain, halt.\n" | CIAOARCH=wasm64 "$ciaoroot"/build/bin/ciaosh-wasm
             sizefield "${mtsys_outdir}/${temp}.object"
             ;;
         ciaowasm32p64 )
@@ -450,7 +450,7 @@ function mtsys_evalmod() {
             cpp -DSYSTEM=ciao -DCIAO -DOPT_MASK=0 -C -P < ${mod}.pl > ${mtsys_outdir}/${temp}.pl
             # TODO: missing get size of object
             echo > ${mtsys_outdir}/${temp}.object
-            echo -ne "use_module('${mtsys_outdir}/${temp}.pl').\nmain, halt.\n" | CIAOARCH=wasm32p64 node "$ciaoroot"/build/site/js/ciao-prolog.js
+            echo -ne "use_module('${mtsys_outdir}/${temp}.pl').\nmain, halt.\n" | CIAOARCH=wasm32p64 "$ciaoroot"/build/bin/ciaosh-wasm
             sizefield "${mtsys_outdir}/${temp}.object"
             ;;
         sicstus )
