@@ -1,33 +1,23 @@
 /**
- * @file Common HTML/CSS/JS Ciao menu interface for Ciao.
+ * @file ciao_menu.js
+ * @module MenuModule
  *
  * @author Jose F. Morales
  * @author Marco Ciccalè Baztán
  * @copyright 2017
- */
-
-/*
- *  ciao_menu.js
  *
- *  Common HTML/CSS/JS Ciao menu interface for Ciao.
- *
- *  Copyright (C) 2017 Jose F. Morales
- *
- *  NOTE: Extracted module from ciao-playground-ui.js:
- *  - Generalize HTML tags for browser and vscode environments.
- *  - Adapted code to ES2020 JavaScript standard:
- *    - classes syntax.
- *    - prefer `const` and `let` to `var`.
- *    - for-of loops.
- *
- *  NOTE: To generate the type declarations:
- *  npx -p typescript tsc ciao-menu-html.js --declaration --allowJs --emitDeclarationOnly --outDir .
- */
-
-/**
+ * @description
  * Common HTML/CSS/JS Ciao menu interface for Ciao.
  *
- * @module MenuModule
+ * Extracted module from `ciao-playground-ui.js`:
+ *  - Generalize HTML tags for browser and vscode environments.
+ *  - Adapted code to ES2020 JavaScript standard:
+ *    - classes syntax,
+ *    - `const`/`let` instead of `var`,
+ *    - for-of loops.
+ *
+ *  NOTE: To generate the type declarations, run:
+ *    npx -p typescript tsc ciao-menu-html.js --declaration --allowJs --emitDeclarationOnly --outDir .
  */
 
 /**
@@ -60,7 +50,7 @@ function prologQuoteString(str) {
 /**
  * @class Menu definition
  */
-class Menu {
+export class Menu {
   /**
    * @param {string} title The title of the menu.
    * @param {CiaoMenuOption[]} menudef Definition of a menu retrieved from Ciao.
@@ -489,21 +479,23 @@ function clear_combo(combo) {
   }
 }
 
-/**
- * Auxiliar function to append a HTML element to a parent node.
- * @param {HTMLElement} elm Parent node.
- * @param {string} text Content of the new node.
- */
-function add_html(elm, text) {
-  elm.appendChild(elements_from_string(text));
-}
-
-/**
- * Auxiliar function to create a text HTML element.
- * @param {string} str Content of the text node.
- */
-function elements_from_string(str) {
-  const t = document.createElement('template');
-  t.innerHTML = str;
-  return t.content; /* a DocumentFragment */
-}
+// [JF] unused?
+//
+// /**
+//  * Auxiliar function to append a HTML element to a parent node.
+//  * @param {HTMLElement} elm Parent node.
+//  * @param {string} text Content of the new node.
+//  */
+// function add_html(elm, text) {
+//   elm.appendChild(elements_from_string(text));
+// }
+// 
+// /**
+//  * Auxiliar function to create a text HTML element.
+//  * @param {string} str Content of the text node.
+//  */
+// function elements_from_string(str) {
+//   const t = document.createElement('template');
+//   t.innerHTML = str;
+//   return t.content; /* a DocumentFragment */
+// }
