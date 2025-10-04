@@ -65,14 +65,16 @@ clterm := ~cgoal.
 body(X):- body(X).
 
 :- doc(doinclude,flag/1).
-:- doc(flag/1,
-    "A keyword @tt{ask/1} flags whether to output @em{asks} or
-     @em{whens} and @tt{nl/1} whether to separate clauses with
-     a blank line or not.").
+:- doc(flag/1, "A keyword to control output: @tt{ask/1} flags whether
+   to output @em{asks} or @em{whens}; @tt{nl/1} whether to separate
+   clauses with a blank line or not; @tt{comment_true/1} wheter to
+   display true/1 information as comments or not.").
+
 :- regtype flag(X)
     # "@var{X} is a flag for the pretty-printer.".
 flag(ask(A)):- ok_ans(A).
 flag(nl(B)):- ok_ans(B).
+flag(comment_true(A)):- ok_ans(A).
 
 :- regtype ok_ans(X)
     # "@var{X} is an answer for yes/no questions.".
@@ -80,15 +82,16 @@ ok_ans(yes).
 ok_ans(no).
 
 % options from flags
-curr_opts(L,opts(A,B)):- opts(L,no,A,no,B).
+curr_opts(L,opts(A,B,C)):- opts(L,no,A,no,B,no,C).
 
-opts([],A,A,B,B).
-opts([X|Xs],A0,A,B0,B):-
-    opt(X,A0,B0,A1,B1),
-    opts(Xs,A1,A,B1,B).
+opts([],A,A,B,B,C,C).
+opts([X|Xs],A0,A,B0,B,C0,C):-
+    opt(X,A0,A1,B0,B1,C0,C1),
+    opts(Xs,A1,A,B1,B,C1,C).
 
-opt(ask(A),_A,B,A,B):- ok_ans(A).
-opt(nl(B),A,_B,A,B):- ok_ans(B).
+opt(ask(A), _,A, B,B, C,C):- ok_ans(A).
+opt(nl(B), A,A, _,B, C,C):- ok_ans(B).
+opt(comment_true(C), A,A, B,B, _C,C):- ok_ans(C).
 
 %% -----------------------------------------------------------------------
 
@@ -138,7 +141,7 @@ pretty_print0(S,Cl,D,Opts):-
     nl(S),
     separator(Opts,S).
 
-separator(opts(_,yes),S) :- !, nl(S).
+separator(opts(_,yes,_),S) :- !, nl(S).
 separator(_,_).
 
 pp(directive(D),_Opts,S):- !,
@@ -162,6 +165,15 @@ pp(clause(H,B),Opts,S):- !,
 pp(H,Opts,S):-
     pp(clause(H,true),Opts,S).
 
+% Support for comment_true(yes): print true/1 as comments, add new
+%   true/0 if needed to make parseable.  Assume that conjunctions
+%   nested from right to left.
+ppb((A,B),Tab,Opts,S) :- A=true(_), Opts=opts(_,_,yes), !, % (comment_true(yes))
+    write(S, '% '), ppg(A,Tab,Opts,S),
+    nl_tab(S,Tab), ppb(B,Tab,Opts,S).
+ppb(A,Tab,Opts,S) :- A=true(_), Opts=opts(_,_,yes), !, % (comment_true(yes))
+    ppb((A,true),Tab,Opts,S).
+%
 ppb((A,B),Tab,Opts,S) :- !,
     ppb(A,Tab,Opts,S),
     write(S,','),
@@ -252,11 +264,11 @@ ppc(A,Tab,Opts,S) :-
     ppb(A,Tab,Opts,S).
 
 % when/2 to a guarded ask
-ppg(when(A,B),Tab,opts(yes,_),S) :- !,
+ppg(when(A,B),Tab,opts(yes,_,_),S) :- !,
     ppb((ask(A)->B),Tab,ask,S),
     write(S,' & ').
 % complex-ask with an &
-ppg(ask(A,B),_Tab,opts(yes,_),S) :- !,
+ppg(ask(A,B),_Tab,opts(yes,_,_),S) :- !,
     writeq(S,ask(A,B)),
     write(S,' & ').
 % simple or qualified atomic goal
