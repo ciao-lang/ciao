@@ -1,8 +1,4 @@
-:- module(pretty_print, [ 
-    pretty_print/2,
-    pretty_print/3,
-    pretty_print/4
-], [assertions, regtypes, fsyntax]).
+:- module(pretty_print, [], [assertions, regtypes, fsyntax]).
 
 :- doc(title,"A simple pretty-printer for Ciao programs").
 :- doc(author, "The Ciao Development Team").
@@ -27,15 +23,6 @@
 :- use_module(library(write)).
 
 %% -----------------------------------------------------------------------
-
-:- pred pretty_print(Cls,Flags) : clauses * list(flag)
-    # "Prints each clause in the list @var{Cls} after numbering its
-      variables.".
-
-:- pred pretty_print(Cls,Flags,Ds) : clauses * list(flag) * varnamedict
-    # "Prints each clause in the list @var{Cls} after using the 
-      corresponding variable names dictionary in @var{Ds} to
-      name its variables.".
 
 :- doc(doinclude,clauses/1).
 
@@ -92,182 +79,194 @@ flag(nl(B)):- ok_ans(B).
 ok_ans(yes).
 ok_ans(no).
 
-% check hooks:
-curr_hooks(L,A,B):- hooks(L,no,A,no,B).
+% options from flags
+curr_opts(L,opts(A,B)):- opts(L,no,A,no,B).
 
-hooks([],A,A,B,B).
-hooks([X|Xs],A0,A,B0,B):-
-    hook(X,A0,B0,A1,B1),
-    hooks(Xs,A1,A,B1,B).
+opts([],A,A,B,B).
+opts([X|Xs],A0,A,B0,B):-
+    opt(X,A0,B0,A1,B1),
+    opts(Xs,A1,A,B1,B).
 
-hook(ask(A),_A,B,A,B):- ok_ans(A).
-hook(nl(B),A,_B,A,B):- ok_ans(B).
+opt(ask(A),_A,B,A,B):- ok_ans(A).
+opt(nl(B),A,_B,A,B):- ok_ans(B).
 
 %% -----------------------------------------------------------------------
 
-pretty_print(Cls,Hooks):-
-    pretty_print(Cls,Hooks,_nodict).
+:- export(pretty_print/2).
+:- pred pretty_print(Cls,Flags) : clauses * list(flag)
+    # "Prints each clause in the list @var{Cls} after numbering its
+      variables.".
 
-pretty_print(Cls,Hooks,Ds):-
+pretty_print(Cls,Flags):-
+    pretty_print(Cls,Flags,_NoDict).
+
+:- export(pretty_print/3).
+:- pred pretty_print(Cls,Flags,Ds) : clauses * list(flag) * varnamedict
+    # "Prints each clause in the list @var{Cls} after using the 
+      corresponding variable names dictionary in @var{Ds} to
+      name its variables.".
+
+pretty_print(Cls,Flags,Ds):-
     current_output(CO),
-    pretty_print(CO,Cls,Hooks,Ds).
+    pretty_print(CO,Cls,Flags,Ds).
 
-pretty_print(S,Cls,Hooks,Ds):-
-    curr_hooks(Hooks,Key,Nl),
-    pretty_printK(S,Cls,Ds,Key,Nl).
+:- export(pretty_print/4). % same with a stream
+pretty_print(S,Cls,Flags,Ds):-
+    curr_opts(Flags,Opts),
+    pretty_printK(S,Cls,Ds,Opts).
 
-pretty_printK(_,[],_Ds,_Key,_Nl):- !.
-pretty_printK(S,[(Cl,_)|T],[D|Ds],Key,Nl) :- !,
-    \+ \+ pretty_print0(S,Cl,D,Key,Nl),
-    pretty_printK(S,T,Ds,Key,Nl).
-pretty_printK(S,[Cl|T],[D|Ds],Key,Nl) :- !,
-    \+ \+ pretty_print0(S,Cl,D,Key,Nl),
-    pretty_printK(S,T,Ds,Key,Nl).
-pretty_printK(S,(Cl,_),D,Key,Nl) :- !,
-    \+ \+ pretty_print0(S,Cl,D,Key,Nl).
-pretty_printK(S,Cl,D,Key,Nl) :- 
-    \+ \+ pretty_print0(S,Cl,D,Key,Nl).
+pretty_printK(_,[],_Ds,_Opts):- !.
+pretty_printK(S,[(Cl,_)|T],[D|Ds],Opts) :- !,
+    \+ \+ pretty_print0(S,Cl,D,Opts),
+    pretty_printK(S,T,Ds,Opts).
+pretty_printK(S,[Cl|T],[D|Ds],Opts) :- !,
+    \+ \+ pretty_print0(S,Cl,D,Opts),
+    pretty_printK(S,T,Ds,Opts).
+pretty_printK(S,(Cl,_),D,Opts) :- !,
+    \+ \+ pretty_print0(S,Cl,D,Opts).
+pretty_printK(S,Cl,D,Opts) :- 
+    \+ \+ pretty_print0(S,Cl,D,Opts).
 
-pretty_print0(S,Cl,D,K,N):- var(D), !,
+pretty_print0(S,Cl,D,Opts):- var(D), !,
     numbervars(Cl,0,_),
-    pp(Cl,K,S),
+    pp(Cl,Opts,S),
     nl(S),
-    separator(N,S).
-pretty_print0(S,Cl,D,K,N):-
+    separator(Opts,S).
+pretty_print0(S,Cl,D,Opts):-
     rename(Cl,D),
-    pp(Cl,K,S),
+    pp(Cl,Opts,S),
     nl(S),
-    separator(N,S).
+    separator(Opts,S).
 
-separator(yes,S):- nl(S).
-separator(no,_).
+separator(opts(_,yes),S) :- !, nl(S).
+separator(_,_).
 
-pp(directive(D),_K,S):- !,
+pp(directive(D),_Opts,S):- !,
     write(S,':- '), 
     writeq(S,D),
     write(S,'.').
-pp((H :- B),K,S):- !,
-    pp(clause(H,B),K,S).
-pp(clause(H,true),_K,S):- !,
+pp((H :- B),Opts,S):- !,
+    pp(clause(H,B),Opts,S).
+pp(clause(H,true),_Opts,S):- !,
     writeq(S,H),
     write(S,'.').
-pp(clause(H,!),_K,S):- !,
+pp(clause(H,!),_Opts,S):- !,
     writeq(S,H),
     write(S,' :- !.').
-pp(clause(H,B),K,S):- !,
+pp(clause(H,B),Opts,S):- !,
     Tab=4,
     writeq(S,H),
     write(S,' :-'),
-    nl_tab(S,Tab), ppb(B,Tab,K,S),
+    nl_tab(S,Tab), ppb(B,Tab,Opts,S),
     write(S,'.').
-pp(H,K,S):-
-    pp(clause(H,true),K,S).
+pp(H,Opts,S):-
+    pp(clause(H,true),Opts,S).
 
-ppb((A,B),Tab,K,S) :- !,
-    ppb(A,Tab,K,S),
+ppb((A,B),Tab,Opts,S) :- !,
+    ppb(A,Tab,Opts,S),
     write(S,','),
-    nl_tab(S,Tab), ppb(B,Tab,K,S).
-ppb('&'(A,B),Tab,K,S) :- !,
-    ppc(A,Tab,K,S),
+    nl_tab(S,Tab), ppb(B,Tab,Opts,S).
+ppb('&'(A,B),Tab,Opts,S) :- !,
+    ppc(A,Tab,Opts,S),
     write(S,' &'),
-    nl_tab(S,Tab), ppc(B,Tab,K,S).
-% ppb('&>'(A,B),Tab,K,S) :- !,
-%       ppc(A,Tab,K,S),
+    nl_tab(S,Tab), ppc(B,Tab,Opts,S).
+% ppb('&>'(A,B),Tab,Opts,S) :- !,
+%       ppc(A,Tab,Opts,S),
 %       write(S,' &> '),
-%       ppb(B,0,K,S).
-% ppb('<&'(A),Tab,K,S) :- !,
-%       ppc(A,Tab,K,S),
+%       ppb(B,0,Opts,S).
+% ppb('<&'(A),Tab,Opts,S) :- !,
+%       ppc(A,Tab,Opts,S),
 %       write(S,' <&').
-ppb(('&'(A)),Tab,K,S) :- !,
-    ppb(A,Tab,K,S),
+ppb(('&'(A)),Tab,Opts,S) :- !,
+    ppb(A,Tab,Opts,S),
     write(S,' &').
-ppb(true(B),Tab,K,S) :- B=(_,_), !, % (special case)
+ppb(true(B),Tab,Opts,S) :- B=(_,_), !, % (special case)
     NTab2 is Tab+4,
     write(S,'true(('),
-    nl_tab(S,NTab2), ppb(B,NTab2,K,S),
+    nl_tab(S,NTab2), ppb(B,NTab2,Opts,S),
     nl_tab(S,Tab), write(S,'))').
-ppb(true(B),Tab,K,S) :- B=(_;_), !, % (special case)
+ppb(true(B),Tab,Opts,S) :- B=(_;_), !, % (special case)
     NTab2 is Tab+4,
     write(S,'true('),
-    nl_tab(S,NTab2), ppb(B,NTab2,K,S),
+    nl_tab(S,NTab2), ppb(B,NTab2,Opts,S),
     nl_tab(S,Tab), write(S,')').
-% ppb(true(B),Tab,K,S) :- !,
+% ppb(true(B),Tab,Opts,S) :- !,
 %     NTab2 is Tab+4,
 %     write(S,'true('),
-%     nl_tab(S,NTab2), ppc(B,NTab2,K,S),
+%     nl_tab(S,NTab2), ppc(B,NTab2,Opts,S),
 %     nl_tab(S,Tab), write(S,')').
-ppb((A->B;C),Tab,K,S) :- !,
+ppb((A->B;C),Tab,Opts,S) :- !,
     NTab1 is Tab+2,
     NTab2 is Tab+4,
     write(S,'( '),
-    ppb(A,NTab1,K,S),
+    ppb(A,NTab1,Opts,S),
     write(S,' ->'),
-    nl_tab(S,NTab2), ppb(B,NTab2,K,S),
+    nl_tab(S,NTab2), ppb(B,NTab2,Opts,S),
     nl_tab(S,Tab), write(S,'; '),
-    ppb(C,NTab1,K,S),
+    ppb(C,NTab1,Opts,S),
     nl_tab(S,Tab), write(S,')').
-ppb((A->B),Tab,K,S) :- !,
+ppb((A->B),Tab,Opts,S) :- !,
     NTab1 is Tab+2,
     NTab2 is Tab+4,
     write(S,'( '),
-    ppb(A,NTab1,K,S),
+    ppb(A,NTab1,Opts,S),
     write(S,' ->'),
-    nl_tab(S,NTab2), ppb(B,NTab2,K,S),
+    nl_tab(S,NTab2), ppb(B,NTab2,Opts,S),
     nl_tab(S,Tab), write(S,')').
-ppb((A;B),Tab,K,S) :- !,
+ppb((A;B),Tab,Opts,S) :- !,
     NTab is Tab+2,
     write(S,'( '),
-    ppb(A,NTab,K,S),
+    ppb(A,NTab,Opts,S),
     nl_tab(S,Tab), write(S,'; '),
-    ppb(B,NTab,K,S),
+    ppb(B,NTab,Opts,S),
     nl_tab(S,Tab), write(S,')').
-ppb('=>'(A,B),Tab,K,S) :- !,
+ppb('=>'(A,B),Tab,Opts,S) :- !,
     write(S,'( '),
     NTab is Tab+2,
-    ppb(A,NTab,K,S),
+    ppb(A,NTab,Opts,S),
     nl_tab(S,Tab), write(S,'=>'),
-    nl_tab(S,NTab), ppb(B,NTab,K,S),
+    nl_tab(S,NTab), ppb(B,NTab,Opts,S),
     nl_tab(S,Tab), write(S,')').
-ppb(A,Tab,K,S) :-
-    ppg(A,Tab,K,S).
+ppb(A,Tab,Opts,S) :-
+    ppg(A,Tab,Opts,S).
 
-ppc('&'(A,B),Tab,K,S) :- !,
-    ppc(A,Tab,K,S),
+ppc('&'(A,B),Tab,Opts,S) :- !,
+    ppc(A,Tab,Opts,S),
     write(S,' &'),
-    nl_tab(S,Tab), ppc(B,Tab,K,S).
-% ppc('&>'(A,B),Tab,K,S) :- !,
-%       ppc(A,Tab,K,S),
+    nl_tab(S,Tab), ppc(B,Tab,Opts,S).
+% ppc('&>'(A,B),Tab,Opts,S) :- !,
+%       ppc(A,Tab,Opts,S),
 %       write(S,' &> '),
-%       ppb(B,0,K,S).
-% ppc('<&'(A),Tab,K,S) :- !,
-%       ppc(A,Tab,K,S),
+%       ppb(B,0,Opts,S).
+% ppc('<&'(A),Tab,Opts,S) :- !,
+%       ppc(A,Tab,Opts,S),
 %       write(S,' <&').
-ppc(X,Tab,K,S) :- X = (_,_), !,
+ppc(X,Tab,Opts,S) :- X = (_,_), !,
     % functor(X,F,2), ( F=',' ; F='=>' ; F=';' ; F='->' ), !,
     % for the rest, '(' is written by ppb itself:
     NTab is Tab+2,
     write(S,'( '),
-    ppb(X,NTab,K,S),
+    ppb(X,NTab,Opts,S),
     write(S,' )').
-ppc(A,Tab,K,S) :-
-    ppb(A,Tab,K,S).
+ppc(A,Tab,Opts,S) :-
+    ppb(A,Tab,Opts,S).
 
 % when/2 to a guarded ask
-ppg(when(A,B),Tab,yes,S) :- !,
+ppg(when(A,B),Tab,opts(yes,_),S) :- !,
     ppb((ask(A)->B),Tab,ask,S),
     write(S,' & ').
 % complex-ask with an &
-ppg(ask(A,B),_Tab,yes,S) :- !,
+ppg(ask(A,B),_Tab,opts(yes,_),S) :- !,
     writeq(S,ask(A,B)),
     write(S,' & ').
 % simple or qualified atomic goal
-ppg(A,_Tab,_K,S) :-
+ppg(A,_Tab,_Opts,S) :-
     functor(A,F,_),
     current_op(X,_,F),
     current_op(Y,_,','),
     X >= Y, !,
     write(S,'( '), writeq(S,A), write(S,' )').
-ppg(A,_Tab,_K,S) :-
+ppg(A,_Tab,_Opts,S) :-
     writeq(S,A).
 
 nl_tab(S,Tab) :- nl(S), tab(S,Tab).
