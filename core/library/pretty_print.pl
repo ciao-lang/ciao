@@ -226,11 +226,8 @@ ppb((A->B),Tab,Opts,S) :- !,
     nl_tab(S,NTab2), ppb(B,NTab2,Opts,S),
     nl_tab(S,Tab), write(S,')').
 ppb((A;B),Tab,Opts,S) :- !,
-    NTab is Tab+2,
     write(S,'( '),
-    ppb(A,NTab,Opts,S),
-    nl_tab(S,Tab), write(S,'; '),
-    ppb(B,NTab,Opts,S),
+    ppd((A;B),Tab,Opts,S),
     nl_tab(S,Tab), write(S,')').
 ppb('=>'(A,B),Tab,Opts,S) :- !,
     write(S,'( '),
@@ -241,6 +238,15 @@ ppb('=>'(A,B),Tab,Opts,S) :- !,
     nl_tab(S,Tab), write(S,')').
 ppb(A,Tab,Opts,S) :-
     ppg(A,Tab,Opts,S).
+
+ppd((A;B),Tab,Opts,S) :- !,
+    NTab is Tab+2,
+    ppb(A,NTab,Opts,S),
+    nl_tab(S,Tab), write(S,'; '),
+    ppd(B,Tab,Opts,S).
+ppd(A,Tab,Opts,S) :-
+    NTab is Tab+2,
+    ppb(A,NTab,Opts,S).
 
 ppc('&'(A,B),Tab,Opts,S) :- !,
     ppc(A,Tab,Opts,S),
