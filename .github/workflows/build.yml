@@ -88,9 +88,7 @@ jobs:
           ./ciao-boot.sh install
           if [ $WASM == yes ]; then
               eval "$(build/bin/ciao-env --sh)" # update PATH, etc.
-              ciao_playground/build.sh
-              ciao custom_run website fetch_externals
-              ciao custom_run website dist
+              ciaowasm/build.sh --all # (ciao_playground, website, and other bundles)
           fi
       # Release
       - name: Prepare release assets (bin)
