@@ -78,11 +78,6 @@ exec_builder() {
     enable_rlwrap=no rlexec_builder "$@"
 }
 
-# TODO: port; fix for global installation
-exec_oc_builder() {
-    exec "$boot_ciaoroot"/builder/src/oc_builder.bash "$@"
-}
-
 # ----------------------------------------------------------------
 # NOTE: General help driver is in builder/src/ciaocl_help.pl
 
@@ -124,8 +119,25 @@ needs_oc_builder() {
     return 1 # Not an oc:* action 
 }
 
+# Detect calls to ciaowasm build wrapper
+# TODO: UNDOCUMENTED! (move 'wasm:' into the target, not the action)
+needs_wasm_builder() {
+    while [ $# -gt 0 ]; do
+	case $1 in
+	    wasm:*) return 0 ;; # An wasm:* action 
+	    *)    break
+	esac
+	shift
+    done
+    return 1 # Not an oc:* action 
+}
+
+# TODO: port; fix for global installation
 if needs_oc_builder "$@"; then
-    exec_oc_builder "$@"
+    # TODO: port; fix for global installation
+    exec "$boot_ciaoroot"/builder/src/oc_builder.bash "$@"
+elif needs_wasm_builder "$@"; then
+    exec "$boot_ciaoroot"/builder/src/wasm_builder.sh "$@"
 fi
 
 if [ $# = 0 ]; then
