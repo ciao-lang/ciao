@@ -29,7 +29,7 @@ resolve_bundles() {
     done
 }
 
-# (Note: Use builder/etc/publish-bundle.sh to publish directly to ciao-lang.org)
+# (Note: Use builder/etc/deploy-bundle.sh to deploy directly to ciao-lang.org)
 # This will install all the bundles that contains a playground/ directory
 get_extra_bundles() {
     if has_bundle "ciao_playground"; then
@@ -249,7 +249,7 @@ do_install() {
         dist_"$1"
     else # default
         # TODO: better way? this installs html files into the playground/ directory
-        # TODO: both in builder/etc/publish-bundle.sh and bndls/ciao_playground/build.sh
+        # TODO: both in builder/etc/deploy-bundle.sh and bndls/ciao_playground/build.sh
         ciao custom_run ciao_playground dist_playground "$1"
     fi
 }
