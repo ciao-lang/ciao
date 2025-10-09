@@ -86,7 +86,7 @@ check_version() { # tool current required
 }
 
 node_required() {
-    echo "24.1.0"
+    echo "22.20.0"
 }
 node_get_version() {
     node -v 2>/dev/null | sed 's/^v//'
