@@ -42,7 +42,7 @@ get_extra_bundles() {
 get_root_bundles() {
     # TODO: ad-hoc
     root_bundles="ciao_playground builder website lpdoc exfilter ciaopp typeslib"
-    root_bundles="ciaowasm $(filter_available $root_bundles)"
+    root_bundles="ciaowasm core $(filter_available $root_bundles)"
 }
 
 # Filter available bundles
@@ -138,8 +138,6 @@ check_req() {
 
 # ---------------------------------------------------------------------------
 # Custom rules for ciaowasm
-
-# NOTE: grade_wasm.pl prepares a 'core' distribution when 'ciaowasm' is specified
 
 preconf_ciaowasm() {
     check_req
@@ -237,8 +235,12 @@ do_install() {
     check_bundle "$1"
     #
     maybe preconf "$1"
-    ciao build --bin "$1"
-    ciao build --grade=wasm "$1"
+    if [ "$1" = "core" ]; then
+        true # Do not build core (assume up-to-date)
+    else
+        ciao build --bin "$1"
+        ciao build --grade=wasm "$1"
+    fi
     maybe postbuild "$1"
     ciao install --grade=wasm "$1"
     maybe postconf "$1"
