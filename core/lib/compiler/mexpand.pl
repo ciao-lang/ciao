@@ -32,25 +32,49 @@ body_expansion(QM:G, M, QM0, Mode, NG) :- !,
         body_expansion(G, M, QM, Mode, NG)
     ; body_expansion(hiord_rt:call(QM:G), M, QM0, Mode, NG)
     ).
-body_expansion((A,B), M, QM, Mode, (NA,NB)):- ciaopp_expansion, !,
-    body_expansion(A, M, QM, Mode, NA),
-    body_expansion(B, M, QM, Mode, NB).
-body_expansion((A;B), M, QM, Mode, (NA;NB)):- ciaopp_expansion, !,
-    body_expansion(A, M, QM, Mode, NA),
-    body_expansion(B, M, QM, Mode, NB).
-body_expansion((A->B), M, QM, Mode, (NA->NB)):- ciaopp_expansion, !,
-    body_expansion(A, M, QM, Mode, NA),
-    body_expansion(B, M, QM, Mode, NB).
-body_expansion((X^A), M, QM, Mode, (X^NA)):- ciaopp_expansion, !,
-    body_expansion(A, M, QM, Mode, NA).
-body_expansion((\+ A), M, QM, Mode, (\+ NA)):- ciaopp_expansion, !,
-    body_expansion(A, M, QM, Mode, NA).
-body_expansion(if(A,B,C), M, QM, Mode, if(NA,NB,NC)) :- ciaopp_expansion, !,
-    body_expansion(A, M, QM, Mode, NA),
-    body_expansion(B, M, QM, Mode, NB),
-    body_expansion(C, M, QM, Mode, NC).
-body_expansion(!, _M, _QM, _Mode, !):- ciaopp_expansion, !.
-body_expansion(true,     _M, _QM, _Mode, true):- ciaopp_expansion, !.
+%% (special for p_unit -- not needed with unexpand_control)
+%
+% body_expansion((A,B), M, QM, Mode, (NA,NB)):- ciaopp_expansion, !,
+%     body_expansion(A, M, QM, Mode, NA),
+%     body_expansion(B, M, QM, Mode, NB).
+% body_expansion((A;B), M, QM, Mode, (NA;NB)):- ciaopp_expansion, !,
+%     body_expansion(A, M, QM, Mode, NA),
+%     body_expansion(B, M, QM, Mode, NB).
+% body_expansion((A->B), M, QM, Mode, (NA->NB)):- ciaopp_expansion, !,
+%     body_expansion(A, M, QM, Mode, NA),
+%     body_expansion(B, M, QM, Mode, NB).
+% body_expansion((X^A), M, QM, Mode, (X^NA)):- ciaopp_expansion, !,
+%     body_expansion(A, M, QM, Mode, NA).
+% body_expansion((\+ A), M, QM, Mode, (\+ NA)):- ciaopp_expansion, !,
+%     body_expansion(A, M, QM, Mode, NA).
+% body_expansion(if(A,B,C), M, QM, Mode, if(NA,NB,NC)) :- ciaopp_expansion, !,
+%     body_expansion(A, M, QM, Mode, NA),
+%     body_expansion(B, M, QM, Mode, NB),
+%     body_expansion(C, M, QM, Mode, NC).
+% body_expansion(!, _M, _QM, _Mode, !):- ciaopp_expansion, !.
+% body_expansion(true,     _M, _QM, _Mode, true):- ciaopp_expansion, !.
+%
+%% (hardwired -- it makes expansion a little faster) % TODO: do it from engine? (low level)
+% body_expansion((A,B), M, QM, Mode, 'basiccontrol:,'(NA,NB)) :- !,
+%     body_expansion(A, M, QM, Mode, NA),
+%     body_expansion(B, M, QM, Mode, NB).
+% body_expansion((A;B), M, QM, Mode, 'basiccontrol:;'(NA,NB)) :- !,
+%     body_expansion(A, M, QM, Mode, NA),
+%     body_expansion(B, M, QM, Mode, NB).
+% body_expansion((A->B), M, QM, Mode, 'basiccontrol:->'(NA,NB)) :- !,
+%     body_expansion(A, M, QM, Mode, NA),
+%     body_expansion(B, M, QM, Mode, NB).
+% body_expansion((X^A), M, QM, Mode, 'aggregates:^'(X,NA)) :- !,
+%     body_expansion(A, M, QM, Mode, NA).
+% body_expansion((\+ A), M, QM, Mode, 'basiccontrol:\\+'(NA)) :- !,
+%     body_expansion(A, M, QM, Mode, NA).
+% body_expansion(if(A,B,C), M, QM, Mode, 'basiccontrol:if'(NA,NB,NC)) :- !,
+%     body_expansion(A, M, QM, Mode, NA),
+%     body_expansion(B, M, QM, Mode, NB),
+%     body_expansion(C, M, QM, Mode, NC).
+% body_expansion(!, _M, _QM, _Mode, 'basiccontrol:!') :- !.
+% body_expansion(true,     _M, _QM, _Mode, 'basiccontrol:true') :- !.
+%%
 body_expansion(A, M, QM, Mode, NC) :-
     current_fact(goal_trans(M,_,_)) ->
     expand_goal(A, M, QM, NB), !,

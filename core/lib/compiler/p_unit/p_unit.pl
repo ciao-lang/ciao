@@ -1107,8 +1107,9 @@ deactivate_second_translation(_Base, M) :-
     del_clause_trans(M).
 
 module_expand(Head, Body, M, VarNames, H, B, Source, Line0, Line1) :-
-    ( module_expansion(Head,Body,M,VarNames,asr,Source,Line0,Line1,_,_,H,B) ->
-        (VarNames = [], ! ; true)
+    ( module_expansion(Head,Body,M,VarNames,asr,Source,Line0,Line1,_,_,H,B0) ->
+        (VarNames = [], ! ; true),
+        unexpand_control(B0, B)
     ;
 %%          error_message( loc(Source,Line0,Line1),
 %%                         "Unable to expand~n  ~q :- ~q",[Head,Body]),
@@ -1129,6 +1130,30 @@ module_expansion(H, B, Module, Dict, Mode, Src, Ln0, Ln1, H1, B1, H2, B2):-
     ; display(user_error,internal_error(H,B)), nl(user_error) % TODO: wrong
     ),
     erase(Ref).
+
+% TODO: make CiaoPP work internally with them without translation?
+%unexpand_control(A, B) :- !, B = A. % (disabled)
+%
+unexpand_control('basiccontrol:,'(A,B), (NA,NB)) :- !,
+    unexpand_control(A, NA),
+    unexpand_control(B, NB).
+unexpand_control('basiccontrol:;'(A,B), (NA;NB)) :- !,
+    unexpand_control(A, NA),
+    unexpand_control(B, NB).
+unexpand_control('basiccontrol:->'(A,B), (NA->NB)) :- !,
+    unexpand_control(A, NA),
+    unexpand_control(B, NB).
+unexpand_control('aggregates:^'(X,A), (X^NA)) :- !,
+    unexpand_control(A, NA).
+unexpand_control('basiccontrol:\\+'(A), (\+ NA)) :- !,
+    unexpand_control(A, NA).
+unexpand_control('basiccontrol:if'(A,B,C), if(NA,NB,NC)) :- !,
+    unexpand_control(A, NA),
+    unexpand_control(B, NB),
+    unexpand_control(C, NC).
+unexpand_control('basiccontrol:!', !) :- !.
+unexpand_control('basiccontrol:true', true) :- !.
+unexpand_control(A, A).
 
 % ---------------------------------------------------------------------------
 %! ## Read/write asr files
