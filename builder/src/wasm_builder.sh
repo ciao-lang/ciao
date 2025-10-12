@@ -12,7 +12,9 @@ set -e
 
 # ---------------------------------------------------------------------------
 
-ciaoroot=$_base/../.. # TODO: only works for monorepo!
+ciaoroot=$_base/../.. # TODO: assume we are at builder/src
+
+sitedir="$ciaoroot"/build/site
 
 has_bundle() {
     ciao info "$1" > /dev/null 2>&1
@@ -136,19 +138,51 @@ check_req() {
     check_tool "node"
 }
 
+ensure_dir_no_symlink() { # path
+    [ -L "$1" ] && rm "$1" # remove if symlink
+    mkdir -p "$1" # create path (if needed)
+}
+
+# (only for TEMPDEPLOY)
+copy_dist_docs() { # manuals...
+    if [ "$TEMPDEPLOY" = yes ]; then
+        ensure_dir_no_symlink "$sitedir"/ciao/build/doc
+        for m in "$@"; do
+            p="$ciaoroot"/build/doc/"$m".html
+            [ -e "$p" ] || continue # silent skip if missing
+            cp -R "$p" "$sitedir"/ciao/build/doc
+        done
+    fi
+}
+
+# (only for TEMPDEPLOY)
+# for bundles that call site_link_npm_node_modules/0
+copy_dist_node_modules() {
+    if [ "$TEMPDEPLOY" = yes ]; then
+        ensure_dir_no_symlink "$sitedir"/node_modules
+        for m in "$@"; do
+            base=$(dirname "$m")
+            p="$ciaoroot"/third-party/3rd-npm/node_modules/"$m"
+            [ -e "$p" ] || continue # silent skip if missing
+            mkdir -p "$sitedir"/node_modules/"$base" # create base
+            cp -R "$p" "$sitedir"/node_modules/"$base" # copy
+        done
+    fi
+}
+
 # ---------------------------------------------------------------------------
 # Custom rules for ciaowasm
 
-preconf_ciaowasm() {
+preconf__ciaowasm() {
     check_req
     # (fetch externals)
-    if [ x"$NO_FETCH" = x"yes" ]; then # make sure engine is rebuilt
+    if [ "$NO_FETCH" = "yes" ]; then # make sure engine is rebuilt
         true # TODO: allow npm '--prefer-offline' option
     else
         ciao custom_run ciaowasm fetch_externals
     fi
     # (clean if needed)
-    if [ x"$FORCE_ENG_REBUILD" = x"yes" ]; then # make sure engine is rebuilt
+    if [ "$FORCE_ENG_REBUILD" = "yes" ]; then # make sure engine is rebuilt
         if [ -r "$ciaoroot"/core/engine/ciaoengine_common.pl ]; then
             touch "$ciaoroot"/core/engine/ciaoengine_common.pl
             rm -rf "$ciaoroot"/build/eng/ciaoengwasm/
@@ -161,61 +195,71 @@ EOF
     fi
 }
 
-dist_ciaowasm() {
-    true # nothing
+dist__ciaowasm() {
+    true # nothing (all node_modules statically linked)
 }
 
 # ---------------------------------------------------------------------------
 # Custom rules for website
 
-dist_website() {
-    # rm -rf "$ciaoroot"/build/site/index.cachedoc; ciao custom_run website dist
+dist__website() {
+    # TODO: allow force rebuild?
+    # rm -rf "$sitedir"/index.cachedoc; ciao custom_run website dist
     ciao custom_run website dist
+    if [ "$TEMPDEPLOY" = yes ]; then
+        # (Remove doc build cache)
+        rm -rf "$sitedir"/*.cachedoc
+    fi
 }
 
 # ---------------------------------------------------------------------------
 # Custom rules for ciao_playground
 
-preconf_ciao_playground() {
+preconf__ciao_playground() {
     check_req
     # (fetch externals)
-    if [ x"$NO_FETCH" = x"yes" ]; then # make sure engine is rebuilt
+    if [ "$NO_FETCH" = "yes" ]; then # make sure engine is rebuilt
         true # TODO: allow npm '--prefer-offline' option
     else
         ciao custom_run ciao_playground fetch_externals
     fi
 }
 
-postbuild_ciao_playground() {
-    # TODO: also for other bundles? only for html? option to rebuild?
-    #
-    # rm -rf "$ciaoroot"/build/doc/ciao_playground.*
-    ciao build --docs ciao_playground
+postbuild__ciao_playground() {
+    # TODO: option to rebuild docs?
+    #   rm -rf "$ciaoroot"/build/doc/ciao_playground.*
+    if [ "$NO_BUILD" != "yes" ]; then
+        ciao build --docs ciao_playground
+    fi
     ciao install ciao_playground # TODO: needed? maybe for docs?
 }
 
-dist_ciao_playground() {
+dist__ciao_playground() {
     ciao custom_run ciao_playground dist
+    # TODO: add to 'dist' hook in Prolog
+    copy_dist_docs "ciao_playground" # install manual
+    copy_dist_node_modules "monaco-editor/min" "mathjax"
 }
 
 # ---------------------------------------------------------------------------
 # Custom rules for CiaoPP
 
 # (special case for ciaopp)
-preconf_ciaopp() {
+preconf__ciaopp() {
     ciaopp_lite=`ciao configure --get-flag ciaopp:lite`
-    if [ x"$ciaopp_lite" = x"no" ]; then
+    if [ "$ciaopp_lite" = "no" ]; then
         echo ":: Temporarily switch to ciaopp lite version"
         ciao clean --bin ciaopp
         ciao configure ciaopp --ciaopp:lite=yes
+        must_rebuild="yes" # force build
     fi
 }
-postbuild_ciaopp() {
+postbuild__ciaopp() {
     ciaopp --gen-lib-cache # update lib cache
 }
-postconf_ciaopp() {
+postconf__ciaopp() {
     # (switch back to non-lite if needed)
-    if [ x"$ciaopp_lite" = x"no" ]; then
+    if [ "$ciaopp_lite" = "no" ]; then
         echo ":: Going back to non-lite ciaopp version"
         ciao clean --bin ciaopp
         ciao configure ciaopp --ciaopp:lite=no
@@ -228,30 +272,35 @@ postconf_ciaopp() {
 # Generic wasm:install command
 
 maybe() { # step bundle
-    if command -v "$1"_"$2" >/dev/null 2>&1; then "$1"_"$2"; fi
+    if command -v "$1"__"$2" >/dev/null 2>&1; then "$1"__"$2"; fi
 }
 
 do_install() {
     check_bundle "$1"
     #
+    must_rebuild=no
     maybe preconf "$1"
+    # Build
     if [ "$1" = "core" ]; then
         true # Do not build core (assume up-to-date)
+    elif [ "$NO_BUILD" = "yes" ] && [ "$must_rebuild" = "no" ]; then
+        true # build was disabled (and it is not mandatory)
     else
         ciao build --bin "$1"
         ciao build --grade=wasm "$1"
     fi
     maybe postbuild "$1"
+    # Copy to dist
     ciao install --grade=wasm "$1"
-    maybe postconf "$1"
-    #
-    if command -v dist_"$1" >/dev/null 2>&1; then
-        dist_"$1"
+    if command -v dist__"$1" >/dev/null 2>&1; then
+        dist__"$1"
     else # default
         # TODO: better way? this installs html files into the playground/ directory
         # TODO: both in builder/etc/deploy-bundle.sh and bndls/ciao_playground/build.sh
         ciao custom_run ciao_playground dist_playground "$1"
     fi
+    #
+    maybe postconf "$1"
 }
 
 # ---------------------------------------------------------------------------
