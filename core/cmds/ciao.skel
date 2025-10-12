@@ -23,6 +23,7 @@ boot_ciaoengine={{boot_ciaoengine}}
 
 ciao_builder_bin="$_base"/ciao_builder
 ciao_publish_bin="$_base"/ciao_publish
+ciao_deploy_bin="$boot_ciaoroot"/builder/src/deploy.sh
 ciaosh_bin="$_base"/ciaosh
 ciao_shell_bin="$_base"/ciao-shell
 ciaoc_bin="$_base"/ciaoc
@@ -152,6 +153,7 @@ case $action in
     run)      exec "$ciao_shell_bin" "$@" ;;
     comp)     exec "$ciaoc_bin" "$@" ;;
     publish)  exec "$ciao_publish_bin" "$@" ;;
+    deploy)   exec "$ciao_deploy_bin" "$@" ;;
     help|-h|--help) do_help "$@" ;;
     *)        rlexec_builder "$action" "$@"
 esac

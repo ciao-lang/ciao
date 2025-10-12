@@ -143,6 +143,11 @@ ensure_dir_no_symlink() { # path
     mkdir -p "$1" # create path (if needed)
 }
 
+# If TEMPDEPLOY=yes we must produce self-contained site/ directory (no
+# symlinks to node_module or docs).
+
+# TODO: integrate better with grade_wasm.pl
+
 # (only for TEMPDEPLOY)
 copy_dist_docs() { # manuals...
     if [ "$TEMPDEPLOY" = yes ]; then
