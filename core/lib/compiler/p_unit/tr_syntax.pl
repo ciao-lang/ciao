@@ -2,7 +2,7 @@
 
 :- use_module(library(compiler/p_unit/program_keys), [clause_key/2, last_clause/1, make_atom/2]).
 :- use_module(library(compiler/p_unit/native), [native_builtin/2]).
-:- use_module(library(compiler/p_unit), [new_predicate/3]).
+:- use_module(library(compiler/p_unit), [new_predicate/3, unexpand_control/2]).
 :- use_module(library(compiler/p_unit/p_unit_db), [clause_locator/2, add_clause_locator/2]).
 %
 :- use_module(library(lists), [member/2, length/2, append/3]).
@@ -589,12 +589,15 @@ meta_call_('hiord_rt:call'(_G,Args), Meta) :-
 
 meta_arg(goal).
 meta_arg(pred(_N)).
+meta_arg(primitive(goal)). % TODO: new, fix treatment [JF]
+meta_arg(primitive(pred(_N))). % TODO: new, fix treatment [JF]
 
 :- pred peel_meta_call_args(Args,MetaArgs,GList,NoGList)
    : (list(Args), list(MetaArgs)) => (list(GList), list(NoGList)).
 peel_meta_call_args([],[],[],[]).
-peel_meta_call_args([A|Args],[MetaArg|Metaargs],[A|GList],NoGList):-
+peel_meta_call_args([A|Args],[MetaArg|Metaargs],[A2|GList],NoGList):-
     meta_arg(MetaArg), !, 
+    unexpand_control(A, A2), % TODO: make this unnecessary (JF)
     peel_meta_call_args(Args,Metaargs,GList,NoGList).
 peel_meta_call_args([A|Args],[_|Metaargs],GList,[A|NoGList]):-
     peel_meta_call_args(Args,Metaargs,GList,NoGList).

@@ -1131,9 +1131,11 @@ module_expansion(H, B, Module, Dict, Mode, Src, Ln0, Ln1, H1, B1, H2, B2):-
     ),
     erase(Ref).
 
+:- export(unexpand_control/2).
 % TODO: make CiaoPP work internally with them without translation?
 %unexpand_control(A, B) :- !, B = A. % (disabled)
 %
+unexpand_control(A, B) :- var(A), !, B = A.
 unexpand_control('basiccontrol:,'(A,B), (NA,NB)) :- !,
     unexpand_control(A, NA),
     unexpand_control(B, NB).
