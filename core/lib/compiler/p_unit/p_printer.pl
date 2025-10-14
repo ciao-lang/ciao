@@ -180,7 +180,12 @@ print_clause(clause(H1,B1):Clid*Dic, M, S) :-
     ),
     clause_remove_litkey(clause(H, B), Cl1b),
     transform_clause_list([Cl1b], M, Cls2),
-    pretty_print(S, Cls2, [], [Dic]).
+    pretty_print_flags(Flags),
+    pretty_print(S, Cls2, Flags, [Dic]).
+
+pretty_print_flags(Flags) :-
+    hook_print_opts(Flags0), !, Flags=Flags0.
+pretty_print_flags([]).
 
 clause_remove_litkey(clause(A, B), clause(A, BT)) :- !,
     body_remove_litkey(B, BT).
@@ -474,7 +479,7 @@ complete_goal_dic__([], _, _, Dic, Dic).
 %   % line1
 %   % line2
 % Trailing newlines for each comment string are ignored.
-
+:- export(write_comment/2).
 write_comment(C, S) :-
     comment_string(C, C2),
     format(S, "~s~n", [C2]).

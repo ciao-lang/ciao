@@ -12,6 +12,7 @@
 % Hooks for p_printer
 :- multifile hook_pp_info_clause/3.
 :- multifile hook_pp_info_lit/4.
+:- multifile hook_print_opts/1.
 
 % Hooks for regtypes
 :- multifile hook_legal_regtype/1.

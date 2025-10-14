@@ -2026,6 +2026,7 @@ cleanup_commented_assrt :-
     retractall_fact(commented_assrt(_)).
 
 % TODO: changing 'fromwhere' may be avoided
+:- export(add_commented_assertion/1).
 :- pred add_commented_assertion(A) : term(A)
    # "Add assertion @var{A} to the commented assertions DB.".
 add_commented_assertion(A) :-

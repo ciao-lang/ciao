@@ -58,7 +58,6 @@
 :- include(library(assertions/native_props_sideff)).
 :- include(library(assertions/native_props_cardinality)).
 :- include(library(assertions/native_props_cost)).
-
 % ===========================================================================
 :- doc(section, "Meta-properties: instance and compat").
 % TODO: should be at the beginning? in assertions?
@@ -122,6 +121,43 @@ valid_type([Type|Rest]) :-
     atom(Type),
     valid_type(Rest).
 :- endif.
+
+%! This properties are used by CiaoPP's output to enhance the
+%  information provided. All of them appear accompanying a predicate
+% `true` assertion or inside a program-point `true/1` assertion as
+% they complement the information appearing in them.
+
+:- prop by(Goal,Proof) 
+   # "Justification of the information provided by the `true`
+     assertion.  Currently is only of the form `by(domain(AbsInt))`
+     pointing to the domain that as been used to infer that info. Can
+     also be somethig like `by((texec N))`.".
+:- export(by/2).
+:- impl_defined(by/2).
+
+:- prop by(Proof)
+   # "Program-point version of `by/2`.".
+:- export(by/1).
+:- impl_defined(by/1).
+
+:- prop version_id(Goal,Id)
+   # "Provides the identifier of the analysis
+   version that corresponds to the information appearing on the `true`
+   assertion.".
+:- export(version_id/2).
+:- impl_defined(version_id/2).
+
+:- prop version_id(Id)
+   # "Program-point version of `version_id/1`".
+:- export(version_id/1).
+:- impl_defined(version_id/1).
+
+:- prop callers(Goal,Callers) 
+   # "Is a list of tuples `(LitKey,Id)`. Meaning that the `true`
+   assertion that is complemented by this property is called from
+   `LitKey` in the analysis version `Id`.".
+:- export(callers/2).
+:- impl_defined(callers/2).
 
 % --------------------------------------------------------------------------
 
