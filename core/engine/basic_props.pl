@@ -665,13 +665,21 @@ flag_values(L):- list(atm,L).
 :- meta_predicate pe_type(goal).
 pe_type(Goal) :- call(Goal).
 
-% Program-point assertions
+%! # Program-point assertions
+
+%! Program-point assertions are marked as meta_predicates so the
+%! properties inside of them are expanded by the compilers.
+
+:- meta_predicate check(goal).
 :- export(check/1).
 check(_).
+:- meta_predicate trust(goal).
 :- export(trust/1).
 trust(_).
+:- meta_predicate true(goal).
 :- export(true/1).
 true(_).
+:- meta_predicate false(goal).
 :- export(false/1).
 false(_).
 % TODO: Decide a better place for this.
