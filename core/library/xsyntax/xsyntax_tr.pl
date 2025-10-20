@@ -31,7 +31,7 @@
 % defunc(FuncItem, PredItem, Module) :- PredItem is a clause, query or
 % command which is equivalent to FuncItem but without functions.
 
-% defunc(0, _, Mod) :- !, % no need for initialization
+% defunc(0, _, _Mod) :- !. % no need for initialization
 defunc(end_of_file, end_of_file, Mod) :- !,
     retractall_fact(fun_eval(_,Mod,_)),
     retractall_fact(eval_arith(Mod,_)),
@@ -49,17 +49,21 @@ defunc((FuncHeadVal | OptRest), Clauses, Mod) :- % move := outwards % TODO: new 
     enabled_flag(funhead, Mod),
     !,
     defunc((FuncHead := (FuncVal1 | OptRest)), Clauses, Mod).
-% TODO: simplify? these rules are used to split into individual clauses (JFMC)
 defunc((FuncHead := FuncValOpts), Clauses, Mod) :-
+    % TODO: simplify? these rules are used to split into individual clauses (JFMC)
     nonvar(FuncValOpts),
-    FuncValOpts = (FuncVal1 | FuncValR),
+    FuncValOpts = (_|_),
     enabled_flag(funhead, Mod),
     !,
-    Clauses = [Clause1 | ClauseR],
-    defunc((FuncHead := FuncVal1), Clause1, Mod),
-    defunc((FuncHead := FuncValR), ClauseR, Mod).
-defunc(Def, Clauses, Mod) :-
-    defunc_pred(Def, Clauses, Mod).
+    defunc_opts(FuncValOpts, FuncHead, Mod, Clauses, []).
+defunc(Def, Clause, Mod) :-
+    defunc_pred(Def, Clause, Mod).
+
+defunc_opts(FuncVal, FuncHead, Mod, Cs, Cs0) :- nonvar(FuncVal), FuncVal = (FuncValA|FuncValB), !,
+    defunc_opts(FuncValA, FuncHead, Mod, Cs, Cs1),
+    defunc_opts(FuncValB, FuncHead, Mod, Cs1, Cs0).
+defunc_opts(FuncVal, FuncHead, Mod, [ClauseR|Cs], Cs) :-
+    defunc_pred((FuncHead := FuncVal), ClauseR, Mod).
 
 defunc_pred((FuncHead := CondFuncVal), (Head :- Body), Mod) :-
     nonvar(CondFuncVal),
