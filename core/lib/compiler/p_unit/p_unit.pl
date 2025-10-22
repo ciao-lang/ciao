@@ -1415,9 +1415,11 @@ normalize_clauses(M):-
     split(P0,Cls0,Ds0),
     % --- DTM: This should be separated into 2 tranforms: one to
     %          remove cuts and another to remove disjuntions.
-    % TODO: why twice? reuse compiler code instead?
-    traverse_clauses(Cls0,Ds0,Cls1,Ds1), % TODO: delay clause_key/2 if traverse_clauses/4 do not need them
-    traverse_clauses(Cls1,Ds1,Cls,Ds),
+    % TODO: reuse compiler code instead?
+    % TODO: why twice? <- JF: changed to only once; it seems to work
+%    traverse_clauses(Cls0,Ds0,Cls1,Ds1), % TODO: delay clause_key/2 if traverse_clauses/4 do not need them
+%    traverse_clauses(Cls1,Ds1,Cls,Ds),
+    traverse_clauses(Cls0,Ds0,Cls,Ds), % TODO: delay clause_key/2 if traverse_clauses/4 do not need them
     pr_key_clean(M), % (clean all keys for M)
     assert_program(Cls,Ds,M).
 
