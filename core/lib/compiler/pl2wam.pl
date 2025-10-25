@@ -356,43 +356,9 @@ parse_body(P, _, 'hiord_rt:call'(P)) :- var(P), !.
 parse_body('hiord_rt:$pa_def'(dynamic, ShVs, PACode, V), _, G) :- !,
     parse_body('hiord_rt:$pa_def'(static, ShVs, PACode, PA), outer, G1),
     G = 'basiccontrol:,'(G1,'term_basic:='(PA,V)).
-:- if(defined(optim_pa)).
-% TODO:[oc-merge] see static_predabs in optim-comp
 parse_body('hiord_rt:$pa_def'(static, ShVs, PACode, PA), _, G) :- !,
-    % (emit auxiliary pred for PA code)
-    copy_term(ShVs-PACode, PASh-clause(Head,Body)), % rename all vars
-    % PASh = [S1,...,Sm]
-    functor(Head, F, N), Head =.. [''|Args],                  % Head = F(A1,...,An)
-    append(Args, PASh, ArgsFull), FullHead =.. [''|ArgsFull], % FullHead = F(A1,...,An,S1,...,Sm)
-    %
-    functor(H, F, N), H =.. [''|HArgs],                       % H = F(A1',...,An') (fresh)
-    append(HArgs, PASh, HArgsFull), HFull =.. [''|HArgsFull], % HFull = F(A1',...,An',S1,...,Sm)
-    Cls = [(FullHead :- Body)], % TODO: allow more than one clause
-    %
-    % (emit auxiliary pred for PA code)
-    internal_name(aux, AuxName),
-    HFull =.. [''|HArgsFull],
-    PABody =.. [AuxName|HArgsFull],
-    PA = '$:'('PAEnv'(ShVs, 'PA'(PASh,H,PABody))),
-    ( cyclic_term(ShVs) -> % static recursive PA! (cyclic terms in shared context)
-        % Horrible hack: propagate ShVs into PASh, which will
-        % instantiate all recursive PA (and their shared context)
-        % inside Cls. Then prune those cyclic terms.
-        ShVs = PASh,
-        prune_recpa_cls(Cls, Cls2)
-    ; Cls2 = Cls
-    ),
-    G = 'hiord_rt:AUXPRED IDIOM'(AuxName,Cls2).
-:- else.
-parse_body('hiord_rt:$pa_def'(static, ShVs, PACode, PA), _, G) :- !,
-    % (PA code is interpreted) % TODO: much slower but needed for interpreted code
-    % TODO: wrong! Body is not treated, unlike in "AUXPRED IDIOM"!
-    %   E.g., P={_(Q) :- Q={_(X):-X=1}}, P(Q), Q(A)
-    %   (See toplevel_pbody/2)
-    copy_term(ShVs-PACode, PASh-clause(Head,Body)), % rename all vars
-    PA = '$:'('PAEnv'(ShVs, 'PA'(PASh,Head,Body))),
-    G = 'basiccontrol:NOP IDIOM'.
-:- endif.
+    % TODO:[oc-merge] see static_predabs in optim-comp
+    parse_static_pa_def(ShVs, PACode, PA, -, G).
 % (hiord_rt:call/N and similar)
 parse_body('hiord_rt:$pa_call'(P, PArgs), _, X) :-
     % (partial evaluate call to a PA known statically)
@@ -400,17 +366,7 @@ parse_body('hiord_rt:$pa_call'(P, PArgs), _, X) :-
     nonvar(A1), A1 = 'PAEnv'(ShVs, PA),
     nonvar(PA), PA = 'PA'(PASh,Head,Body),
     !,
-    ( cyclic_term(ShVs) -> % static recursive PA!
-        % (cyclic terms in shared context) Horrible hack: prune cyclic
-        % terms from both lists of shared variables and goals
-        prune_recpa_list(ShVs, ShVs0),
-        prune_recpa_list(PASh, PASh0),
-        prune_recpa_g(Head, Head0),
-        prune_recpa_g(Body, Body0),
-        copy_term(PASh0-Head0-Body0, ShVs0-PArgs-Body2)
-    ; copy_term(PASh-Head-Body, ShVs-PArgs-Body2)
-    ),
-    X = Body2.
+    parse_static_pa_call(ShVs, PASh, Head, Body, PArgs, X).
 parse_body('hiord_rt:$pa_call'(P0,Args), _, G) :- !,
     % length(Args,N), G = 'basiccontrol:,'('internals:rt_module_exp'(PA0,pred(N),M,-,true,PA), CallG),
     G = 'basiccontrol:,'('term_basic:='('$:'(P), P0), CallG), % no rt_module_exp, only PA
@@ -443,23 +399,10 @@ parse_body('basiccontrol:if'(P0,Q0,R0), _,
     parse_body(R0, outer, R).
 parse_body(P, _, P).
 
-prune_recpa_cls([], []).
-prune_recpa_cls([(H :- B)|Cls], [(H2 :- B)|Cls2]) :-
-    prune_recpa_g(H, H2),
-    prune_recpa_cls(Cls, Cls2).
+pa_internal_name(_, AuxName) :-
+    internal_name(aux, AuxName).
 
-prune_recpa_g(G0, G) :-
-    G0 =.. [N|Args0],
-    prune_recpa_list(Args0, Args),
-    G =.. [N|Args].
-
-prune_recpa_list([], []).
-prune_recpa_list([X|Xs], Ys) :-
-    nonvar(X), X = '$:'(_), cyclic_term(X),
-    !,
-    prune_recpa_list(Xs, Ys).
-prune_recpa_list([X|Xs], [X|Ys]) :-
-    prune_recpa_list(Xs, Ys).
+:- include(.(pa_def)).
 
 parse_negate_goal('term_typing:var'(X), 'term_typing:nonvar'(X)) :- !.
 parse_negate_goal('term_typing:nonvar'(X), 'term_typing:var'(X)) :- !.
