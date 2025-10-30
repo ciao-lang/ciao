@@ -1,7 +1,13 @@
 build/**
 build-boot/**
-regr-db/**
 core/bootstrap/backup/**
-bndls/testsuite/multisystem/out/**
 core/cmds/cxref/**
 third-party/**
+core/tests/p_unit/**
+bndls/testsuite/multisystem/out/**
+bndls/ciaopp_extra/extra/Experiments/Modular/Benchmarks/modes/ciaopp-pe/**
+bndls/ciaopp_extra/tests/benchs/modular/ciaopp-pe/**
+regr-db/**
+*.pl-*
+**/Attic/**
+
