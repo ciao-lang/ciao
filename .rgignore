@@ -1,0 +1,7 @@
+build/**
+build-boot/**
+regr-db/**
+core/bootstrap/backup/**
+bndls/testsuite/multisystem/out/**
+core/cmds/cxref/**
+third-party/**
