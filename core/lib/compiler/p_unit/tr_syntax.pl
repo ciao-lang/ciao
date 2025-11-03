@@ -1,4 +1,4 @@
-:- module(tr_syntax, [cleanup_tr_syntax/0, traverse_clauses/4], [assertions, basicmodes, datafacts]).
+:- module(tr_syntax, [], [assertions, basicmodes, datafacts]).
 
 :- use_module(library(compiler/p_unit/program_keys), [clause_key/2, last_clause/1, make_atom/2]).
 :- use_module(library(compiler/p_unit/native), [native_builtin/2]).
@@ -12,8 +12,6 @@
 % TODO: refactor
 
 % (See Attic/tr_syntax.pl for old support for CGE (conditional graph expressions))
-
-:- doc(bug,"1. Make predicate change/2 disappear.").
 
 % :- doc(bug,"2. Clauses result from remove cut are no processed by
 %                 remove_disjuntions.").
@@ -74,15 +72,19 @@ clause_key_loc(H, Id, Loc) :-
     clause_key(H, Id),
     add_clause_locator(Id, Loc).
 
-:- doc(cleanup_tr_syntax,"Cleanups internal database.").
-cleanup_tr_syntax:-
+:- export(cleanup_tr_syntax/0).
+:- pred cleanup_tr_syntax # "Cleanups internal database.".
+cleanup_tr_syntax :-
     retractall_fact(meta(_)),
     retractall_fact(cut(_,_)).
 
 % ---------------------------------------------------------------------------
 
-:- pred traverse_clauses(+Cls,+Ds,-NewCls,-NewDs) # "It traverses
-   program clauses @var{Cls} suitably changing the format for the
+% NOTE: PCls is a list of pcl(Cl,K,D)
+
+:- export(traverse_clauses/2).
+:- pred traverse_clauses(+PCls,-NewCls) # "It traverses
+   program clauses @var{PCls} suitably changing the format for the
    following step (analysis, annotation, etc).  In general, it will
    have to remove disjunctions, if-then-elses, remote cuts, etc.  In
    doing this, the old clauses will be transformed and new clauses
@@ -98,69 +100,33 @@ cleanup_tr_syntax:-
 %       the clauses do not appear together, the new clauses will not appear
 %       at the end of the predicate.  Difference lists are used.
 
-traverse_clauses(Cls,Ds,NewCls,NewDs):-
-    traverse(Cls,Ds,NewCls0,NewDs),
-    change(NewCls0,NewCls).
+traverse_clauses(PCls, NewCls):-
+    traverse(PCls, NewCls, []).
 
-change([],[]).
-change([(Cl,K)|P0s],[Cl:K|Ps]):-
-    change(P0s,Ps).
+traverse([], NewCls, NewCls).
+traverse([PCl|PCls], NewCls, NewCls0):-
+    traverse_clause(PCl, NewCls, NewCls1),
+    traverse(PCls, NewCls1, NewCls0).
 
-clause_id(Cl:K,Cl,K).
-clause_id((Cl,K),Cl,K).
-
-traverse([Clause|Cls],Ds,NewCls,NewDs):-
-    clause_id(Clause,Cl,K),
-    clause_pred(Cl,Id),
-    traverse_([(Cl,K)|Cls],Ds,Id,NewCls,NewDs,NCls,NCls,NDs,NDs).
-traverse([],[],[],[]).
-
-traverse_([],[],_,NewCls,NewDs,NCls,TCls,NDs,TDs):- !,
-    NewCls = NCls,
-    NewDs  = NDs,
-    TCls = [],
-    TDs  = [].
-traverse_([(Cl,Clid)|Cls],[D|Ds],Id,NewCls,NewDs,NCls,TCls,NDs,TDs):-
-    clause_pred(Cl,Id), !,
-    traverse_clause((Cl,Clid),D,NewCls,NewDs,TNewCls,TNewDs,TCls,TNCls,TDs,TNDs),
-    traverse_(Cls,Ds,Id,TNewCls,TNewDs,NCls,TNCls,NDs,TNDs).
-traverse_(Cls,Ds,_,NCls,NDs,NCls0,Cls,NDs0,Ds):-
-    traverse(NCls0,NDs0,NCls,NDs).
-
-clause_pred(directive(_),directive).
-clause_pred(clause(Head,_),F/A):-
-    functor(Head,F,A).
-
-:- pred traverse_clause(+Cl,+D,-NewCls,-NewDs,-TNewCls,-TNewDs,-NCls,-TNCls,-NDs,-TNDs).
-
-traverse_clause(Cl,_D,NCls,NDs,NCls,NDs,Cls,Cls,Ds,Ds):- 
-    var(Cl),
-    % var(D),
-    !. % TODO: why? (JF)
-traverse_clause(Cl,D,NCls,NDs,TNCls,TNDs,Cls,TCls,Ds,TDs) :- 
-    Cl = (directive(_),_),
+traverse_clause(Cl,NCls,TNCls) :- 
+    Cl = pcl(directive(_),_,_),
     !,
-    NCls=[Cl|TNCls],
-    NDs=[D|TNDs],
-    TCls = Cls,
-    TDs = Ds.
-traverse_clause(Cl,D,NewCls,NewDs,TNewCls,TNewDs,NCls,TNCls,NDs,TNDs):-
-    Cl = (clause(_,_),Id),
-    !,
-    ( clause_locator(Id,Loc) -> true ; true ),
+    NCls=[Cl|TNCls].
+traverse_clause(Cl, NewCls, NewCls0):-
     % TODO: similar to pl2wam:compile_all/3
     parse_clause(Cl, Cl2),
-    traverse_clause_(Cl2,D,NewCls,NewDs,TNewCls,TNewDs,NCls,TNCls,NDs,TNDs,Loc).
-traverse_clause(Cl, _ND1, _NewCls, _NewDs, _TNewCls, _TNewDs, _TNCls1, _TNCls, _TNDs1, _TNDs) :-
-    throw(error(unrecognized_clause(Cl), traverse_clause/10)).
+    traverse_clause_(Cl2, NewCls, NewCls1, NCls, []),
+    traverse(NCls, NewCls1, NewCls0).
 
 % TODO: similar to pl2wam:compile_internals/3 -- merge with straight_auxcls_
-traverse_clause_(Cl,D,NewCls,NewDs,TNewCls,TNewDs,NCls,TNCls,NDs,TNDs,Loc) :-
-    transform_remote_cut(Cl,D,NCl1,ND1,NCls,TNCls1,NDs,TNDs1,Loc),
-    transform_clause(NCl1, ND1, NewCls, NewDs, TNewCls, TNewDs,TNCls1, TNCls, TNDs1, TNDs, Loc).
+traverse_clause_(Cl,NewCls,TNewCls,NCls,TNCls) :-
+    Cl = pcl(_,Id,_),
+    ( clause_locator(Id,Loc) -> true ; true ),
+    transform_remote_cut(Cl,NCl1,NCls,TNCls1,Loc),
+    transform_clause(NCl1, NewCls, TNewCls, TNCls1, TNCls, Loc).
 
 % TODO: similar to pl2wam:parse_clause/4 (but cut treatment missing here)
-parse_clause((clause(H,B),Id), (clause(H,B1),Id)) :-
+parse_clause(pcl(clause(H,B),Id,D), pcl(clause(H,B1),Id,D)) :-
     parse_body(B, Id, B1).
 
 % ===========================================================================
@@ -232,14 +198,13 @@ pa_internal_name(Id, AuxName) :-
 %%      remote_cut(B,Name,Var,NB),
 %%      cut_idiom_clause(Name,Var,H,D,NH,ND).
 
-transform_remote_cut((clause(H,B),Id),D,(clause(H,NB),Id),ND,Cls,TCls,Ds,TDs,Loc):-
+transform_remote_cut(pcl(clause(H,B),Id,D),pcl(clause(H,NB),Id,ND),Cls,TCls,Loc):-
     remote_cut(B,Name,Var,BodyCut),
     cut_idiom_clause(Name,Var,H,D,NH,NewD), !,
-    choice_idiom_clause(Var,H,BodyCut,D,NH,NB,ND,NewCl,Loc),
+    choice_idiom_clause(Var,H,BodyCut,D,NH,NB,ND,NewD,NewCl,Loc),
 %       make_state_consistent,                                %jcf-20.12.2004%
-    Cls=[NewCl|TCls],
-    Ds=[NewD|TDs].
-transform_remote_cut(Cl,D,Cl,D,Cls,Cls,Ds,Ds,_Loc).
+    Cls=[NewCl|TCls].
+transform_remote_cut(Cl,Cl,Cls,Cls,_Loc).
 
 % TODO: cut here or in caller of cut_idiom_clause/6 when nonvar(Sw)? (JF)
 cut_idiom_clause(Sw,Var,H,D,NH,ND):-
@@ -248,7 +213,7 @@ cut_idiom_clause(Sw,Var,H,D,NH,ND):-
     choice_point_as_arg(H,Var,NH).
 %% cut_idiom_clause(_Name,_Var,H,D,H,D).
 
-choice_idiom_clause(Var,H,BCut,D,NH,(Choice,NH),ND,(clause(NH,BCut),NId),Loc):-
+choice_idiom_clause(Var,H,BCut,D,NH,(Choice,NH),ND,CutD,pcl(clause(NH,BCut),NId,CutD),Loc):-
     choice_idiom(Var,Choice),
     clause_key_loc(NH,NId,Loc),
     complete_dict_(D,Var,NewD),
@@ -349,14 +314,14 @@ put_cut_to(P,_,_,P).
 %       copy_term(p(Cut,D,B),p(cut(H,Choice,NH),D,B)),
 %       complete_dict_(D,Choice,ND),
 %       clause_key(NH,Id),
-%       NCls=[(clause(NH,B),Id)|Cls0],
+%       NCls=[pcl(clause(NH,B),Id,ND)|Cls0],
 %       NDs=[ND|Ds0],
 %       choice_idiom_rename_clauses(Cls,Cuts,CCls,Ds,Cls0,TCls,Ds0,TDs).
 % choice_idiom_rename_clauses([Cl|Cls],Cuts,CCls,[D|Ds],NCls,TCls,NDs,TDs):-
 %       Cl=(clause(H,B),OldId),
 %       ord_member(OldId,CCls), !,
 %       clause_key(H,Id),
-%       NCls=[(clause(H,B),Id)|Cls0],
+%       NCls=[pcl(clause(H,B),Id,D)|Cls0],
 %       NDs=[D|Ds0],
 %       choice_idiom_rename_clauses(Cls,Cuts,CCls,Ds,Cls0,TCls,Ds0,TDs).
 % choice_idiom_rename_clauses([C|Cls],Cs,CCs,[D|Ds],[C|NCls],TCls,[D|NDs],TDs):-
@@ -375,7 +340,7 @@ put_cut_to(P,_,_,P).
 %       substring(SS,More).
 % 
 % choice_idiom_new_clauses([],NCls,NCls,NDs,NDs).
-% choice_idiom_new_clauses([Cut|Cuts],[(NCl,Id)|NCls],TCls,[D|NDs],TDs):-
+% choice_idiom_new_clauses([Cut|Cuts],[pcl(NCl,Id,D)|NCls],TCls,[D|NDs],TDs):-
 %       Cut=key(_,cut(H,Var,Goal)),
 %       choice_idiom(Var,Choice),
 %       NCl=clause(H,(Choice,Goal)),
@@ -412,48 +377,47 @@ choice_idiom(Var,G):- native_builtin(G,metachoice(Var)), !.
 %% variables of the clause it refers to, and that each clause has its
 %% own unique variables
 
-transform_clause(newcl(H,B),D,NCls,NDs,TNCls,TNDs,Cls,TCls,Ds,TDs,Loc):- !,
+transform_clause(newcl(H,B,D),NCls,TNCls,Cls,TCls,Loc):- !,
     clause_key_loc(H,Clid,Loc),
-    Cl2 = (clause(H,B),Clid),
-    cl_copy_term(t(Cl2,D),t(NCl2,D2)),
-    transform_clause(NCl2,D2,NCls,NDs,TNCls,TNDs,Cls,TCls,Ds,TDs,Loc).
-transform_clause((clause(H,B),Clid),D,NCls,NDs,TNCls,TNDs,Cls,TCls,Ds,TDs,Loc):- 
-    transform_clause_(H,B,Clid,D,NCls,NDs,TNCls,TNDs,Cls,TCls,Ds,TDs,Loc).
+    Cl2 = pcl(clause(H,B),Clid,D),
+    cl_copy_term(Cl2,NCl2),
+    transform_clause(NCl2,NCls,TNCls,Cls,TCls,Loc).
+transform_clause(pcl(clause(H,B),Clid,D),NCls,TNCls,Cls,TCls,Loc):- 
+    transform_clause_(H,B,Clid,D,NCls,TNCls,Cls,TCls,Loc).
 
-transform_clause_(H,B,Clid,D,NCls,NDs,TNCls,TNDs,Cls,TCls,Ds,TDs,_):- 
+transform_clause_(H,B,Clid,D,NCls,TNCls,Cls,TCls,_):- 
     var(B), !,
-    NCl=(clause(H,call(B)),Clid),
-    prune_dict_(NCl,D,ND),
+    prune_pcl(H, call(B), Clid, D, NCl),
     NCls=[NCl|TNCls],
-    NDs=[ND|TNDs],
-    TCls = Cls,
-    TDs = Ds.
-transform_clause_(H,(B1->B2),Clid,D,NCls,NDs,TNCls,TNDs,Cls,TCls,Ds,TDs,Loc):- 
+    TCls = Cls.
+transform_clause_(H,(B1->B2),Clid,D,NCls,TNCls,Cls,TCls,Loc):- 
     \+(B1=ask(_)),
     last_clause(Clid), !,
-    NCl = (clause(H,(B1,!,B2)),Clid),
-    transform_clause(NCl,D,NCls,NDs,TNCls,TNDs,Cls,TCls,Ds,TDs,Loc).
-transform_clause_(H,(B1->B2;B3),Clid,D,NCls,NDs,TNCls,TNDs,Cls,TCls,Ds,TDs,Loc):- 
+    NCl = pcl(clause(H,(B1,!,B2)),Clid,D),
+    transform_clause(NCl,NCls,TNCls,Cls,TCls,Loc).
+transform_clause_(H,(B1->B2;B3),Clid,D,NCls,TNCls,Cls,TCls,Loc):- 
     last_clause(Clid), !,
-    NCl1 = (clause(H,(B1,!,B2)),Clid),
-    prune_dict_(NCl1,D,D1),
-    transform_clauses([NCl1,newcl(H,B3)],[D1,D],NCls,NDs,TNCls,TNDs,Cls,TCls,Ds,TDs,Loc).
-transform_clause_(H,(B1;B2),Clid,D,NCls,NDs,TNCls,TNDs,Cls,TCls,Ds,TDs,Loc):- 
+    prune_pcl(H, (B1,!,B2), Clid, D, NCl1),
+    transform_clauses([NCl1,newcl(H,B3,D)],NCls,TNCls,Cls,TCls,Loc).
+transform_clause_(H,(B1;B2),Clid,D,NCls,TNCls,Cls,TCls,Loc):- 
     % to keep local scope we need this and the change below for '->'  PBC
     \+ B1 = (_ -> _), !,
-    NCl1 = (clause(H,B1),Clid),
-    prune_dict_(NCl1,D,D1),
-    transform_clauses([NCl1,newcl(H,B2)],[D1,D],NCls,NDs,TNCls,TNDs,Cls,TCls,Ds,TDs,Loc).
-transform_clause_(H,B,Clid,D,[NCl|TNCls],[ND|TNDs],TNCls,TNDs,Cls,TCls,Ds,TDs,Loc):- 
+    prune_pcl(H, B1, Clid, D, NCl1),
+    transform_clauses([NCl1,newcl(H,B2,D)],NCls,TNCls,Cls,TCls,Loc).
+transform_clause_(H,B,Clid,D,[NCl|TNCls],TNCls,Cls,TCls,Loc):- 
     init_rest(H, Rest),
-    straight_body(B,Rest,D,NB,Clid,0,_,Cls,TCls,Ds,TDs,Loc),
-    NCl = (clause(H,NB),Clid),
-    prune_dict_(NCl,D,ND).
+    straight_body(B,Rest,D,NB,Clid,0,_,Cls,TCls,Loc),
+    prune_pcl(H, NB, Clid, D, NCl).
 
-transform_clauses([],[],NCls,NDs,NCls,NDs,Cls,Cls,Ds,Ds,_).
-transform_clauses([InCl|InCls],[InD|InDs],NCls,NDs,TNCls,TNDs,Cls,TCls,Ds,TDs,Loc):- 
-    transform_clause(InCl,InD,NCls,NDs,TNCls1,TNDs1,Cls,TCls0,Ds,TDs0,Loc),
-    transform_clauses(InCls,InDs,TNCls1,TNDs1,TNCls,TNDs,TCls0,TCls,TDs0,TDs,Loc).
+prune_pcl(H, B, Clid, D, Cl) :-
+    Cl0 = clause(H,B),
+    prune_dict_(Cl0,D,ND),
+    Cl = pcl(Cl0,Clid,ND).
+
+transform_clauses([],NCls,NCls,Cls,Cls,_).
+transform_clauses([InCl|InCls],NCls,TNCls,Cls,TCls,Loc):- 
+    transform_clause(InCl,NCls,TNCls1,Cls,TCls0,Loc),
+    transform_clauses(InCls,TNCls1,TNCls,TCls0,TCls,Loc).
 
 % ---------------------------------------------------------------------------
 
@@ -502,60 +466,60 @@ rest_g_prune(P,P).
 
 % ---------------------------------------------------------------------------
 
-straight_body(P,Rest,D,NP,Id,In,Out,Cls,TCls,Ds,TDs,Loc) :-
-    straight_body_(P,Rest,D,NP0,Id,In,Out,Cls,TCls,Ds,TDs,Loc),
+straight_body(P,Rest,D,NP,Id,In,Out,Cls,TCls,Loc) :-
+    straight_body_(P,Rest,D,NP0,Id,In,Out,Cls,TCls,Loc),
     ( NP0 = 'basiccontrol:NOP IDIOM' -> NP = true % basiccontrol:true
     ; NP = NP0
     ).
 
-straight_body_(P,_,_,call(P),_,In,In,Cls,Cls,Ds,Ds,_):-
+straight_body_(P,_,_,call(P),_,In,In,Cls,Cls,_):-
     var(P), !.
-straight_body_('hiord_rt:call'(P),Rest,D,NSg,Id,In,Out,Cls,TCls,Ds,TDs,Loc):-
+straight_body_('hiord_rt:call'(P),Rest,D,NSg,Id,In,Out,Cls,TCls,Loc):-
     nonvar(P), !, % TODO: keep sync with mexpand semantics
-    straight_body_(P,Rest,D,NSg,Id,In,Out,Cls,TCls,Ds,TDs,Loc).
-straight_body_('hiord_rt:call'(P,Args),Rest,D,NSg,Id,In,Out,Cls,TCls,Ds,TDs,Loc):-
+    straight_body_(P,Rest,D,NSg,Id,In,Out,Cls,TCls,Loc).
+straight_body_('hiord_rt:call'(P,Args),Rest,D,NSg,Id,In,Out,Cls,TCls,Loc):-
     nonvar(P), !, % TODO: keep sync with mexpand semantics
     P =.. PredL,
     Args =.. [_| ArgsL],
     append(PredL,ArgsL,FullPL),
     FullP =.. FullPL,
-    straight_body_(FullP,Rest,D,NSg,Id,In,Out,Cls,TCls,Ds,TDs,Loc).
-straight_body_('hiord_rt:AUXPRED IDIOM'(AuxName,AuxCls),_Rest,D,NSg,_Id,In,Out,Cls,TCls,Ds,TDs,Loc):- !, %[loops]
+    straight_body_(FullP,Rest,D,NSg,Id,In,Out,Cls,TCls,Loc).
+straight_body_('hiord_rt:AUXPRED IDIOM'(AuxName,AuxCls),_Rest,D,NSg,_Id,In,Out,Cls,TCls,Loc):- !, %[loops]
     Out = In,
-    straight_auxcls(AuxName,AuxCls,D,NSg,Cls,TCls,Ds,TDs,Loc).
-straight_body_(\+(P),Rest,D,NSg,Id,In,Out,Cls,TCls,Ds,TDs,Loc):- !,
-    straight_body_(((P -> fail);true),Rest,D,NSg,Id,In,Out,Cls,TCls,Ds,TDs,Loc).
-straight_body_(G,Rest,D,NSg,Id,In,Out,Cls,TCls,Ds,TDs,Loc):- G = ((P -> Q);R), !,
+    straight_auxcls(AuxName,AuxCls,D,NSg,Cls,TCls,Loc).
+straight_body_(\+(P),Rest,D,NSg,Id,In,Out,Cls,TCls,Loc):- !,
+    straight_body_(((P -> fail);true),Rest,D,NSg,Id,In,Out,Cls,TCls,Loc).
+straight_body_(G,Rest,D,NSg,Id,In,Out,Cls,TCls,Loc):- G = ((P -> Q);R), !,
     Out is In+1,
     newsubg(G,Rest,NSg,_,Id,Out,'$disj'),
-    transform_clauses([newcl(NSg,(P,!,Q)), newcl(NSg,R)],[D,D],Cls,Ds,TCls0,TDs0,TCls0,TCls,TDs0,TDs,Loc).
-straight_body_(G,Rest,D,NSg,Id,In,Out,Cls,TCls,Ds,TDs,Loc):- G = (P;Q), !,
+    transform_clauses([newcl(NSg,(P,!,Q),D), newcl(NSg,R,D)],Cls,TCls0,TCls0,TCls,Loc).
+straight_body_(G,Rest,D,NSg,Id,In,Out,Cls,TCls,Loc):- G = (P;Q), !,
     Out is In+1,
     newsubg(G,Rest,NSg,_,Id,Out,'$disj'),
-    transform_clauses([newcl(NSg,P), newcl(NSg,Q)],[D,D],Cls,Ds,TCls0,TDs0,TCls0,TCls,TDs0,TDs,Loc).
+    transform_clauses([newcl(NSg,P,D), newcl(NSg,Q,D)],Cls,TCls0,TCls0,TCls,Loc).
 % ask which is like when:
 %% straight_body_(((ask(C)->G)&),Rest,D,P1,Id,In,Out,Cls,TCls,Ds,TDs):-
 %%      peel_meta_call(when(C,G),B,Args),
 %%      build_meta_call(when/2,NB,Args,P1),
 %%      straight_meta(B,(Rest,Args),D,NB,Id,In,Out,Cls,TCls,Ds,TDs).
 % ask which is not like when:
-straight_body_((ask(C)->G),Rest,D,P1,Id,In,Out,Cls,TCls,Ds,TDs,Loc):-
+straight_body_((ask(C)->G),Rest,D,P1,Id,In,Out,Cls,TCls,Loc):-
     existentiate_constraint(C,Rest,C0),
-    straight_body_((ask(C0),G),Rest,D,P1,Id,In,Out,Cls,TCls,Ds,TDs,Loc).
+    straight_body_((ask(C0),G),Rest,D,P1,Id,In,Out,Cls,TCls,Loc).
 % concurrent goals:
 %% straight_body_((G&),Rest,D,P1,Id,In,Out,Cls,TCls,Ds,TDs):-
 %%      straight_body_(G,Rest,D,P1,Id,In,Out,Cls,TCls,Ds,TDs).
-straight_body_(G,Rest,D,NSg,Id,In,Out,Cls,TCls,Ds,TDs,Loc):- G = (P -> Q), !,
+straight_body_(G,Rest,D,NSg,Id,In,Out,Cls,TCls,Loc):- G = (P -> Q), !,
 %  the only safe possibility is to create a new subgoal GPS 
 %       straight_body_((P,!,Q),Rest,NSg,Id,In,Out).
     Out is In+1,
     newsubg(G,Rest,NSg,_,Id,Out,'$disj'),
-    transform_clause(newcl(NSg,(P,!,Q)),D,Cls,Ds,TCls0,TDs0,TCls0,TCls,TDs0,TDs,Loc).
-straight_body_((P,Q),Rest,D,Plainconj,Id,In,Out,Cls,TCls,Ds,TDs,Loc):- !,
+    transform_clause(newcl(NSg,(P,!,Q),D),Cls,TCls0,TCls0,TCls,Loc).
+straight_body_((P,Q),Rest,D,Plainconj,Id,In,Out,Cls,TCls,Loc):- !,
     rest_add(Rest, Q, RestQ),
     rest_add(Rest, P, RestP),
-    straight_body_(P,RestQ,D,P1,Id,In,O1,Cls,TCls0,Ds,TDs0,Loc),
-    straight_body_(Q,RestP,D,Q1,Id,O1,Out,TCls0,TCls,TDs0,TDs,Loc),
+    straight_body_(P,RestQ,D,P1,Id,In,O1,Cls,TCls0,Loc),
+    straight_body_(Q,RestP,D,Q1,Id,O1,Out,TCls0,TCls,Loc),
     add_conj(P1,Q1,Plainconj).
 %% straight_body_((P&Q),Rest,D,Plainconj,Id,In,Out,Cls,TCls,Ds,TDs):- !,
 %%      straight_body_(P,(Rest,Q),D,P1,Id,In,O1,Cls,TCls0,Ds,TDs0),
@@ -565,39 +529,36 @@ straight_body_((P,Q),Rest,D,Plainconj,Id,In,Out,Cls,TCls,Ds,TDs,Loc):- !,
 %%      straight_body_(P,(Rest,Q),D,P1,Id,In,O1,Cls,TCls0,Ds,TDs0),
 %%      straight_body_(Q,(Rest,P),D,Q1,Id,O1,Out,TCls0,TCls,TDs0,TDs),
 %%      add_ppconj(P1,Q1,Plainconj).
-straight_body_(P,Rest,D,P1,Id,In,Out,Cls,TCls,Ds,TDs,Loc):-
+straight_body_(P,Rest,D,P1,Id,In,Out,Cls,TCls,Loc):-
     meta_call(P), !,
     process_meta_call(P,Bs,NoGList,NBs,P1),
-    straight_meta_list(Bs,metarest(Rest,Bs,NoGList),D,NBs,Id,In,Out,Cls,TCls,Ds,TDs,Loc).
-straight_body_(P,_,_,P,_,In,In,Cls,Cls,Ds,Ds,_):- !.  %true,!,etc
+    straight_meta_list(Bs,metarest(Rest,Bs,NoGList),D,NBs,Id,In,Out,Cls,TCls,Loc).
+straight_body_(P,_,_,P,_,In,In,Cls,Cls,_):- !.  %true,!,etc
 
-straight_meta_list([],_,_,[],_,In,In,Cls,Cls,Ds,Ds,_).
-straight_meta_list([B|Bs],metarest(Rest,[B|Bs],NGs),D,[NB|NBs],Id,In,Out,Cls,TCls,Ds,TDs,Loc):-
-    straight_meta(B,metarest(Rest,Bs,NGs),D,NB,Id,In,O1,Cls,TCls0,Ds,TDs0,Loc),
-    straight_meta_list(Bs,metarest(Rest,Bs,[B|NGs]),D,NBs,Id,O1,Out,TCls0,TCls,TDs0,TDs,Loc).
+straight_meta_list([],_,_,[],_,In,In,Cls,Cls,_).
+straight_meta_list([B|Bs],metarest(Rest,[B|Bs],NGs),D,[NB|NBs],Id,In,Out,Cls,TCls,Loc):-
+    straight_meta(B,metarest(Rest,Bs,NGs),D,NB,Id,In,O1,Cls,TCls0,Loc),
+    straight_meta_list(Bs,metarest(Rest,Bs,[B|NGs]),D,NBs,Id,O1,Out,TCls0,TCls,Loc).
 
-straight_meta(X,_,_,NX,_,In,Out,Cls,TCls,Ds,TDs,_):-
+straight_meta(X,_,_,NX,_,In,Out,Cls,TCls,_):-
     var(X), !,
     NX = X,
     Out = In,
-    Cls=TCls,
-    Ds=TDs.
-straight_meta(X,Rest,D,NX,Id,In,Out,Cls,TCls,Ds,TDs,Loc):-
+    Cls=TCls.
+straight_meta(X,Rest,D,NX,Id,In,Out,Cls,TCls,Loc):-
     functor(X,F,2),
     ( F=',' ; F='=>' ; F='&' ; F=(\&) ), !,
     %
     inc_meta(N1),
     newsubg(X,Rest,NX,_,Id,N1,'$meta'),
     %
-    straight_body(X,Rest,D,NB,Id,In,Out,TCls0,TCls,TDs0,TDs,Loc),
+    straight_body(X,Rest,D,NB,Id,In,Out,TCls0,TCls,Loc),
     clause_key_loc(NX,Clid,Loc),
-    Cl = (clause(NX,NB),Clid),
-    prune_dict_(Cl,D,ND0),
-    cl_copy_term(t(Cl,ND0),t(NCl,ND)),
-    Cls=[NCl|TCls0],
-    Ds=[ND|TDs0].
-straight_meta(X,Rest,D,NX,Id,In,Out,Cls,TCls,Ds,TDs,Loc):-
-    straight_body(X,Rest,D,NX,Id,In,Out,Cls,TCls,Ds,TDs,Loc).
+    prune_pcl(NX, NB, Clid, D, Cl),
+    cl_copy_term(Cl,NCl),
+    Cls=[NCl|TCls0].
+straight_meta(X,Rest,D,NX,Id,In,Out,Cls,TCls,Loc):-
+    straight_body(X,Rest,D,NX,Id,In,Out,Cls,TCls,Loc).
 
 % TODO: create a list, then switch back to conj; change ciaopp later to use lists internally for bodies
 add_conj('basiccontrol:NOP IDIOM',Y,Z) :- !, Z = Y.
@@ -608,37 +569,37 @@ add_conj(X,Y,(X,Y)).
 
 %[loops]
 % TODO: similar to pl2wam:trans_auxcls
-trans_auxcls([],_,_,[]).
-trans_auxcls([(H :- B)|AuxCls],Newname,Loc,[Cl|Cls]) :-
+trans_auxcls([],_,_,_,[]).
+trans_auxcls([(H :- B)|AuxCls],D,Newname,Loc,[Cl|Cls]) :-
     H =.. [''|As],
     AuxSg =.. [Newname|As],
     unexpand_control(B, B1), % TODO: make this unnecessary (JF)
     %
     clause_key_loc(AuxSg,Clid,Loc),
-    Cl0 = (clause(AuxSg,B1),Clid),
+    Cl0 = pcl(clause(AuxSg,B1),Clid,D), % TODO: prune D?? (JF)
     parse_clause(Cl0, Cl),
     %
-    trans_auxcls(AuxCls,Newname,Loc,Cls).
+    trans_auxcls(AuxCls,D,Newname,Loc,Cls).
 
 %[loops]
 % TODO: similar to pl2wam:trans_goal
 % TODO: missing treatment of dictionary
-straight_auxcls(AuxName,AuxCls,D,NSg,Cls,TCls,Ds,TDs,Loc) :-
+straight_auxcls(AuxName,AuxCls,D,NSg,Cls,TCls,Loc) :-
     AuxCls = [(FullHead :- _)|_], % TODO: just for arity
     functor(FullHead, _, A),
     %
     new_predicate(AuxName,A,Newname),
     NSg = 'basiccontrol:NOP IDIOM',
-    trans_auxcls(AuxCls,Newname,Loc,AuxCls2),
-    straight_auxcls_(AuxCls2,D,Cls,TCls,Ds,TDs,Loc).
+    trans_auxcls(AuxCls,D,Newname,Loc,AuxCls2),
+    straight_auxcls_(AuxCls2,Cls,TCls).
 
-straight_auxcls_(AuxCls2,D,Cls,TCls,Ds,TDs,Loc) :-
-    straight_auxcls__(AuxCls2,D,Cls,Ds,TCls0,TDs0, TCls0,TCls, TDs0,TDs, Loc).
+straight_auxcls_(AuxCls2,Cls,TCls) :-
+    straight_auxcls__(AuxCls2,Cls,TCls0, TCls0,TCls).
 
-straight_auxcls__([],_,NCls,NDs,NCls,NDs,Cls,Cls,Ds,Ds,_).
-straight_auxcls__([Cl0|AuxCls],D,NCls,NDs,TNCls,TNDs,Cls,TCls,Ds,TDs,Loc):- 
-    traverse_clause_(Cl0,D,NCls,NDs,TNCls1,TNDs1,Cls,TCls0,Ds,TDs0,Loc),
-    straight_auxcls__(AuxCls,D,TNCls1,TNDs1,TNCls,TNDs,TCls0,TCls,TDs0,TDs,Loc).
+straight_auxcls__([],NCls,NCls,Cls,Cls).
+straight_auxcls__([Cl0|AuxCls],NCls,TNCls,Cls,TCls):- 
+    traverse_clause_(Cl0,NCls,TNCls1,Cls,TCls0),
+    straight_auxcls__(AuxCls,TNCls1,TNCls,TCls0,TCls).
 
 cl_copy_term(X,Y) :- copy_term(X,Y). % TODO: check if this copy_term is needed! (dicts seems the same but in different order) (JF)
 % cl_copy_term(X,X).

@@ -224,7 +224,7 @@
 :- reexport(library(compiler/p_unit/p_unit_basic), [type_of_goal/2]).
 
 :- use_module(library(compiler/c_itf), [cleanup_c_itf_data/0]).
-:- use_module(library(compiler/p_unit/tr_syntax), [cleanup_tr_syntax/0, traverse_clauses/4]).
+:- use_module(library(compiler/p_unit/tr_syntax), [cleanup_tr_syntax/0, traverse_clauses/2]).
 
 :- include(library(compiler/p_unit/p_unit_hooks)).
 
@@ -1411,17 +1411,11 @@ split1([(Cl,K,D)|P0s],[Cl:K|Ps],[D|Ds]):-
     split1(P0s,Ps,Ds).
 
 normalize_clauses(M):-
-    findall((Cl,Key,Dict),program_clause(M,Cl,Key,Dict),P0),
-    split(P0,Cls0,Ds0),
-    % --- DTM: This should be separated into 2 tranforms: one to
-    %          remove cuts and another to remove disjuntions.
-    % TODO: reuse compiler code instead?
-    % TODO: why twice? <- JF: changed to only once; it seems to work
-%    traverse_clauses(Cls0,Ds0,Cls1,Ds1), % TODO: delay clause_key/2 if traverse_clauses/4 do not need them
-%    traverse_clauses(Cls1,Ds1,Cls,Ds),
-    traverse_clauses(Cls0,Ds0,Cls,Ds), % TODO: delay clause_key/2 if traverse_clauses/4 do not need them
+    findall(pcl(Cl,Key,Dict),program_clause(M,Cl,Key,Dict),P0),
+    % TODO: reuse more pl2wam code
+    traverse_clauses(P0,P), % TODO: delay clause_key/2 if traverse_clauses/4 do not need them
     pr_key_clean(M), % (clean all keys for M)
-    assert_program(Cls,Ds,M).
+    assert_program(P,M).
 
 program_clause(M,Cl,Key,Dict):-
     retract_fact(clause_read(M,Head,Body,VarNames,Source,LB,LE)),
@@ -1441,15 +1435,11 @@ program_clause(M,Cl,Key,Dict):-
       complete_dict(Dict0,(Head,Body),Dict)
     ).
 
-split([],[],[]).
-split([(Cl,K,D)|P0s],[Cl:K|Ps],[D|Ds]):-
-    split(P0s,Ps,Ds).
-
-assert_program([],[],_M).
-assert_program([Cl:Key|Cls],[D|Ds],M):-
+assert_program([],_M).
+assert_program([pcl(Cl,Key,D)|Cls],M):-
     rewrite_source_clause(Cl,Key,Clause), % TODO: use rewrite_source_all_clauses/2?
     add_clause(M,Key,Clause,D),
-    assert_program(Cls,Ds,M).
+    assert_program(Cls,M).
 
 % ---------------------------------------------------------------------------
 
