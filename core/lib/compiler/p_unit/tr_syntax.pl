@@ -243,6 +243,7 @@ remote_cut((P->Q;R),Switch,Var,(P->S)):- !,
     put_cut_to((Q;R),Switch,Var,S).
 remote_cut((P->Q),Switch,Var,(P->S)):- !,
     put_cut_to(Q,Switch,Var,S).
+remote_cut(P,_,_,P1) :- pp_assrt(P), !, P = P1.
 remote_cut(P,Switch,Var,P1):-
     meta_call(P), !,
     process_meta_call(P,Bs,_,NBs,P1), % TODO: review semantics of cuts in meta args! [JF]
@@ -278,6 +279,18 @@ put_cut_to((P->Q),Switch,Var,(R->S)):- !,
     put_cut_to(P,Switch,Var,R),
     put_cut_to(Q,Switch,Var,S).
 put_cut_to(P,_,_,P).
+
+pp_assrt('basic_props:trust'(_)).
+pp_assrt('basic_props:check'(_)).
+pp_assrt('basic_props:checked'(_)).
+pp_assrt('basic_props:true'(_)).
+pp_assrt('basic_props:false'(_)).
+
+pp_assrt_replace('basic_props:trust'(_), G, 'basic_props:trust'(G)).
+pp_assrt_replace('basic_props:check'(_), G, 'basic_props:check'(G)).
+pp_assrt_replace('basic_props:checked'(_), G, 'basic_props:checked'(G)).
+pp_assrt_replace('basic_props:true'(_), G, 'basic_props:true'(G)).
+pp_assrt_replace('basic_props:false'(_), G, 'basic_props:false'(G)).
 
 % %-------------------------------------------------------------------------
 % % add remote choices
@@ -476,7 +489,8 @@ straight_body_(P,_,_,call(P),_,In,In,Cls,Cls,_):-
     var(P), !.
 straight_body_('hiord_rt:call'(P),Rest,D,NSg,Id,In,Out,Cls,TCls,Loc):-
     nonvar(P), !, % TODO: keep sync with mexpand semantics
-    straight_body_(P,Rest,D,NSg,Id,In,Out,Cls,TCls,Loc).
+    unexpand_control(P, P1), % TODO: make this unnecessary (JF)
+    straight_body_(P1,Rest,D,NSg,Id,In,Out,Cls,TCls,Loc).
 straight_body_('hiord_rt:call'(P,Args),Rest,D,NSg,Id,In,Out,Cls,TCls,Loc):-
     nonvar(P), !, % TODO: keep sync with mexpand semantics
     P =.. PredL,
@@ -529,6 +543,12 @@ straight_body_((P,Q),Rest,D,Plainconj,Id,In,Out,Cls,TCls,Loc):- !,
 %%      straight_body_(P,(Rest,Q),D,P1,Id,In,O1,Cls,TCls0,Ds,TDs0),
 %%      straight_body_(Q,(Rest,P),D,Q1,Id,O1,Out,TCls0,TCls,TDs0,TDs),
 %%      add_ppconj(P1,Q1,Plainconj).
+straight_body_(P,_,_,P1,_,In,Out,Cls,TCls,_) :- pp_assrt(P), !,
+    arg(1, P, G),
+    unexpand_control(G, G1), % TODO: make this unnecessary? (JF)
+    pp_assrt_replace(P, G1, P1),
+    Out = In,
+    TCls = Cls.
 straight_body_(P,Rest,D,P1,Id,In,Out,Cls,TCls,Loc):-
     meta_call(P), !,
     process_meta_call(P,Bs,NoGList,NBs,P1),
