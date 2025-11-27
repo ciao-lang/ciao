@@ -1,0 +1,39 @@
+# Ciao's EditorConfig file (https://editorconfig.org)
+#
+# See Emacs' manual entry for `.editorconfig` support:
+#   https://www.gnu.org/software/emacs/manual/html_node/emacs/EditorConfig-support.html
+#
+# 51.2.5.1 - Per-Directory Variables via EditorConfig: "If you want
+#   Emacs to obey the settings from `.editorconfig` files, you need to
+#   enable the `editorconfig-mode` global minor mode.  This is usually
+#   all that is needed: when the mode is activated, whenever a file is
+#   visited, Emacs will look for `.editorconfig` in the file’s directory
+#   and its parent directories, ..."  However, this built-in mode was
+# introduced in Emacs >= 30.1.
+
+# Stop searching upwards when we find this file.
+root = true
+
+# Most-general-settings (can be overwritten)
+[*]
+charset = utf-8
+
+# Prolog, LPdoc, and Markdown files
+[*.{pl,lpdoc,md}]
+indent_style = space
+indent_size = 4
+
+# {Java,Type}Script files
+[*.{js,cjs,mjs,ts}]
+indent_style = space
+indent_size = 2
+
+# JSON files
+[*.json]
+indent_style = space
+indent_size = 2
+
+# YAML files
+[*.{yml,yaml}]
+indent_style = space
+indent_size = 2
