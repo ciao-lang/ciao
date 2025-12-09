@@ -229,9 +229,9 @@ foldr_([X|Xs], P, Z, R) :-
 % ---------------------------------------------------------------------------
 
 :- meta_predicate minimum(_, pred(2), _).
-:- pred minimum(?List, +SmallerThan, ?Minimum) : list * cgoal *
-    term # "@var{Minimum} is the smaller in the nonempty list
-    @var{List} according to the relation @var{SmallerThan}:
+:- pred minimum(?List, +SmallerThan, ?Minimum) : non_empty_list *
+    cgoal * term # "@var{Minimum} is the smaller in the nonempty
+    list @var{List} according to the relation @var{SmallerThan}:
     @pred{SmallerThan(X, Y)} succeeds iff X is smaller than Y.".
 
 minimum([X|Xs], Pred, Min) :- minimum_carry(Xs, Pred, X, Min).
