@@ -603,10 +603,12 @@ assertion_body(Pred,Compat,Call,Succ,Comp,Comm,
 
 % (hook)
 % TODO: different in ciaopp
-% No disjunctions supported yet... 
+% No disjunctions supported yet...
 norm_normal_props((Prop,Rest),[Prop|NRest]) :- !,
-    norm_normal_props(Rest,NRest). 
-norm_normal_props(FinalProp,[FinalProp]).
+    nonvar(Prop),
+    norm_normal_props(Rest,NRest).
+norm_normal_props(FinalProp,[FinalProp]) :-
+    nonvar(FinalProp).
 
 % ===========================================================================
 
