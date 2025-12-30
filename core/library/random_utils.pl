@@ -13,8 +13,12 @@
 %  enumerate all solutions on backtracking:
 %
 %   - `rand`: uniformly random permutation (without replacement)
-%   - `affine`: affine random permutation (uniform as permutation,
-%      but not as a random process, only considers φ(n)*n permutations).
+%   - `affine`: affine random permutation (uniform as permutation, but
+%      not as a random process, linear and only considers φ(n)*n
+%      permutations).
+%   - `hash`: hash-based random permutation based on a Feistel network
+%      (non-linear, if N=2^k, then the number of possible permutations
+%      is roughly (2^(k/2))^(r*2^(k/2))).
 %   - `sample_k(K)`: sample K elements (with replacement, incomplete)
 
 :- doc(stability, beta).
@@ -54,7 +58,20 @@ random_range(Min, Max, Xs) :-
     random_permutation(Xs0, Xs).
 
 % ---------------------------------------------------------------------------
-%! # Randomized operations
+%! # Generic random interface
+
+:- export(between_rnd/4).
+:- pred between_rnd(Strategy, Min, Max, X) : (nonvar(Strategy), int(Min), int(Max)) => int(X)
+   # "Randomized version of @pred{between/3} using @var{Strategy}
+     (@tt{rand}, @tt{affine}, @tt{sample_k(K)}".
+
+between_rnd(rand, Min, Max, X) :- between_rand(Min, Max, X).
+between_rnd(affine, Min, Max, X) :- between_affine(Min, Max, X).
+between_rnd(hash, Min, Max, X) :- between_hash(Min, Max, X).
+between_rnd(sample_k(K), Min, Max, X) :- between_sample_k(K, Min, Max, X).
+
+% ---------------------------------------------------------------------------
+%! # Randomized using uniform random permutation
 
 :- export(member_rand/2).
 :- pred member_rand(X, Xs) : list(Xs)
@@ -65,15 +82,6 @@ member_rand(X, Xs) :-
     random_permutation(Xs, Ys),
     member(X, Ys).
 
-:- export(between_rnd/4).
-:- pred between_rnd(Strategy, Min, Max, X) : (nonvar(Strategy), int(Min), int(Max)) => int(X)
-   # "Randomized version of @pred{between/3} using @var{Strategy}
-     (@tt{rand}, @tt{affine}, @tt{sample_k(K)}".
-
-between_rnd(rand, Min, Max, X) :- between_rand(Min, Max, X).
-between_rnd(affine, Min, Max, X) :- between_affine(Min, Max, X).
-between_rnd(sample_k(K), Min, Max, X) :- between_sample_k(K, Min, Max, X).
-
 :- export(between_rand/3).
 :- pred between_rand(Min, Max, X) : (int(Min), int(Max)) => int(X)
    # "Randomized version of @pred{between/3}. Equivalent to
@@ -82,6 +90,9 @@ between_rnd(sample_k(K), Min, Max, X) :- between_sample_k(K, Min, Max, X).
 between_rand(Min, Max, X) :-
     random_range(Min, Max, Xs),
     member(X, Xs).
+
+% ---------------------------------------------------------------------------
+%! # Randomized using affine permutations
 
 :- export(between_affine/3).
 :- pred between_affine(Min, Max, X) : (int(Min), int(Max)) => int(X)
@@ -105,7 +116,7 @@ between_affine(Min, Max, X) :-
     affine_nth(Params, K, Xk),
     X is Min + Xk.
 
-:- export(affine_params/2).
+:- export(affine_params/2). % TODO: provide Seed (optional?)
 :- pred affine_params(N, Params) : int(N) => term(Params)
    # "Generate the parameters of a random affine permutation of the
    integers @tt{0..N-1}.".
@@ -124,6 +135,9 @@ affine_params(N, affine_params(N, D, A)) :-
 affine_nth(affine_params(N, D, A), K, X) :-
     X is (A+K*D) mod N.
 
+% ---------------------------------------------------------------------------
+%! # Randomized using sampling
+
 :- export(between_sample_k/4).
 :- pred between_sample_k(K, Min, Max, X) : (int(K), int(Min), int(Max)) => int(X)
    # "Randomized variant of @pred{between/3} based on sampling with
@@ -133,6 +147,78 @@ affine_nth(affine_params(N, D, A), K, X) :-
 between_sample_k(K, Min, Max, X) :-
     between(1, K, _), % repeat
     random(Min, Max, X).
+
+% ---------------------------------------------------------------------------
+%! # Randomized using hash-based pseudorandom permutation
+
+:- export(between_hash/3).
+:- pred between_hash(Min, Max, X) : (int(Min), int(Max)) => int(X)
+   # "Randomized version of @pred{between/3} using hash permutations
+   (O(1) memory usage, no repetitions, more random looking than affine)".
+
+between_hash(Min, Max, X) :-
+    N is Max - Min + 1,
+    N > 0,
+    hash_params(N, Params),
+    %
+    N1 is N - 1,
+    between(0, N1, K), 
+    hash_nth(Params, K, Xk),
+    X is Min + Xk.
+
+:- export(hash_params/2). % TODO: provide Seed (optional?)
+hash_params(N, hash(N, Seed, LogN)) :-
+    ceil_log2(N, LogN),
+    random(0, 0xFFFFFFFF, Seed).
+
+:- export(hash_nth/3).
+% X is the Ith element in the hash based permutation of 0..N-1 from seed Seed
+hash_nth(hash(N, Seed, LogN), I, X) :-
+    hash_nth_(I, N, Seed, LogN, X).
+
+% Cycle-walking (repeat when X is greater or equal than N)
+hash_nth_(X0, N, Seed, LogN, X) :-
+    prp(X0, Seed, LogN, X1),
+    ( X1 < N -> X = X1
+    ; hash_nth_(X1, N, Seed, LogN, X)
+    ).
+
+% Smallest power of two to fit N
+ceil_log2(N, K) :- N =< 1, !, K = 0.
+ceil_log2(N, K) :-
+    '$msb'(N, K0),
+    ( N /\ (N-1) =:= 0 -> % N is a power of 2
+        K = K0
+    ; K is K0 + 1
+    ).
+
+% A 4-round Feistel network
+prp(X, Seed, K, X2) :-
+    Half is K // 2,
+    Mask is (1 << Half) - 1,
+    L0 is X >> Half,
+    R0 is X /\ Mask,
+    round(0, Seed, Mask, L0, R0, L1, R1),
+    round(1, Seed, Mask, L1, R1, L2, R2),
+    round(2, Seed, Mask, L2, R2, L3, R3),
+    round(3, Seed, Mask, L3, R3, L4, R4),
+    X2 is (L4 << Half) \/ R4.
+
+round(Round, Seed, Mask, L0, R0, L, R) :-
+    Rs is R0 # (Seed + Round),
+    mix32(Rs, Mix),
+    F is Mix /\ Mask,
+    L = R0,
+    R is L0 # F.
+
+% Non-cryptographic integer mixing function
+mix32(X0, X) :-
+    X1 is X0 + 0x9e3779b9,
+    X2 is X1 # (X1 >> 16),
+    X3 is X2 * 0x85ebca6b,
+    X4 is X3 # (X3 >> 13),
+    X5 is X4 * 0xc2b2ae35,
+    X is X5 # (X5 >> 16).
 
 % ---------------------------------------------------------------------------
 % TODO: move somewhere else?
