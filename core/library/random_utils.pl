@@ -9,12 +9,15 @@
 %  
 %  Predicates prefixed by `random_` produce a randomized solution.
 %
-%  Predicates ending in `_rand` produce, on backtracking, a uniformly
-%  random permutation of all their solutions.
+%  Predicates ending in `_<<Strategy>>` uses a particular strategy to
+%  enumerate all solutions on backtracking:
 %
-%  Predicates ending in `_affine` produce, on backtracking, an affine
-%  random permutation of all their solutions (uniform as permutation,
-%  but not as a random process).
+%   - `rand`: uniformly random permutation (without replacement)
+%   - `affine`: affine random permutation (uniform as permutation,
+%      but not as a random process, only considers φ(n)*n permutations).
+%   - `sample_k(K)`: sample K elements (with replacement, incomplete)
+
+:- doc(stability, beta).
 
 :- use_module(library(random), [random/3]).
 :- use_module(library(sort), [sort/2]).
@@ -61,6 +64,15 @@ random_range(Min, Max, Xs) :-
 member_rand(X, Xs) :-
     random_permutation(Xs, Ys),
     member(X, Ys).
+
+:- export(between_rnd/4).
+:- pred between_rnd(Strategy, Min, Max, X) : (nonvar(Strategy), int(Min), int(Max)) => int(X)
+   # "Randomized version of @pred{between/3} using @var{Strategy}
+     (@tt{rand}, @tt{affine}, @tt{sample_k(K)}".
+
+between_rnd(rand, Min, Max, X) :- between_rand(Min, Max, X).
+between_rnd(affine, Min, Max, X) :- between_affine(Min, Max, X).
+between_rnd(sample_k(K), Min, Max, X) :- between_sample_k(K, Min, Max, X).
 
 :- export(between_rand/3).
 :- pred between_rand(Min, Max, X) : (int(Min), int(Max)) => int(X)
@@ -111,6 +123,16 @@ affine_params(N, affine_params(N, D, A)) :-
 
 affine_nth(affine_params(N, D, A), K, X) :-
     X is (A+K*D) mod N.
+
+:- export(between_sample_k/4).
+:- pred between_sample_k(K, Min, Max, X) : (int(K), int(Min), int(Max)) => int(X)
+   # "Randomized variant of @pred{between/3} based on sampling with
+   replacement.  Generates @var{K} elements (O(1) memory usage,
+   possible repetitions)".
+
+between_sample_k(K, Min, Max, X) :-
+    between(1, K, _), % repeat
+    random(Min, Max, X).
 
 % ---------------------------------------------------------------------------
 % TODO: move somewhere else?
