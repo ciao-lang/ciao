@@ -168,7 +168,9 @@ between_hash(Min, Max, X) :-
 
 :- export(hash_params/2). % TODO: provide Seed (optional?)
 hash_params(N, hash(N, Seed, LogN)) :-
-    ceil_log2(N, LogN),
+    ceil_log2(N, LogN0),
+    % Feistel network requires LogN to be even! (see Test 1)
+    ( LogN0 /\ 1 =:= 1 -> LogN is LogN0 + 1 ; LogN = LogN0 ),
     random(0, 0xFFFFFFFF, Seed).
 
 :- export(hash_nth/3).
@@ -205,20 +207,49 @@ prp(X, Seed, K, X2) :-
     X2 is (L4 << Half) \/ R4.
 
 round(Round, Seed, Mask, L0, R0, L, R) :-
-    Rs is R0 # (Seed + Round),
+    Key0 is Seed + Round,
+    mix32(Key0, Key),
+    Rs is R0 # Key,
     mix32(Rs, Mix),
     F is Mix /\ Mask,
     L = R0,
     R is L0 # F.
 
-% Non-cryptographic integer mixing function
+% Non-cryptographic integer mixing function (MurmurHash3 finalizer)
 mix32(X0, X) :-
-    X1 is X0 + 0x9e3779b9,
-    X2 is X1 # (X1 >> 16),
-    X3 is X2 * 0x85ebca6b,
-    X4 is X3 # (X3 >> 13),
-    X5 is X4 * 0xc2b2ae35,
-    X is X5 # (X5 >> 16).
+    Mask = 0xffffffff,
+    X1 is (X0 + 0x9e3779b9) /\ Mask,
+    X2 is ((X1 # (X1 >> 16)) * 0x85ebca6b) /\ Mask,
+    X3 is ((X2 # (X2 >> 13)) * 0xc2b2ae35) /\ Mask,
+    X is X3 # (X3 >> 16).
+
+% % Test 1: check that all values can be obtained on first call
+% :- export(test1/0).
+% test1 :-
+%     ( between(1, 100, N), between(0, N, R),
+%         ( between(1,1000,_), ( between_rnd(hash, 0, N, I) -> true ; fail ), I=R -> true
+%         ; throw(could_not_get(N, R))
+%         ),
+%         fail
+%     ; true
+%     ).
+
+% % Test 2: check we obtain all values
+% :- use_module(library(aggregates), [findall/3]).
+% :- use_module(library(sort), [sort/2]).
+% :- use_module(library(lists), [length/2]).
+% :- export(test2/0).
+% test2 :-
+%     ( between(1, 100, N),
+%         findall(I, between_rnd(hash, 0, N, I), Is),
+%         sort(Is, Is2),
+%         length(Is2, Len),
+%         ( Len =:= N+1 -> true
+%         ; throw(missing(Is, N, Len))
+%         ),
+%         fail
+%     ; true
+%     ).
 
 % ---------------------------------------------------------------------------
 % TODO: move somewhere else?
