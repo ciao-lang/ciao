@@ -1,4 +1,4 @@
-:- module(_, [], [assertions]).
+:- module(_, [], [assertions, regtypes]).
 
 %! \title Random operations on data structures
 %
@@ -7,19 +7,14 @@
 %  \module This module provides random operations on data structures
 %  (currently only lists). 
 %  
-%  Predicates prefixed by `random_` produce a randomized solution.
+%  Predicates prefixed by `random_` produce a randomized solution
+%  (using uniformly random permutations).
 %
-%  Predicates ending in `_<<Strategy>>` uses a particular strategy to
-%  enumerate all solutions on backtracking:
+%  Predicates ending in `_rnd` enumerates all solutions using a
+%  particular strategy (see @regtype{rndstg/1}). 
 %
-%   - `rand`: uniformly random permutation (without replacement)
-%   - `affine`: affine random permutation (uniform as permutation, but
-%      not as a random process, linear and only considers φ(n)*n
-%      permutations).
-%   - `hash`: hash-based random permutation based on a Feistel network
-%      (non-linear, if N=2^k, then the number of possible permutations
-%      is roughly (2^(k/2))^(r*2^(k/2))).
-%   - `sample_k(K)`: sample K elements (with replacement, incomplete)
+%  Predicates ending in `_<<Strategy>>` uses a particular strategy (to
+%  enumerate all solutions on backtracking.
 
 :- doc(stability, beta).
 
@@ -60,8 +55,23 @@ random_range(Min, Max, Xs) :-
 % ---------------------------------------------------------------------------
 %! # Generic random interface
 
+:- regtype rndstg/1 # "Random permutation strategy: 
+  - `rand`: uniformly random permutation (without replacement)
+  - `affine`: affine random permutation (uniform as permutation, but
+     not as a random process, linear and only considers φ(n)*n
+     permutations).
+  - `hash`: hash-based random permutation based on a Feistel network
+     (non-linear, if N=2^k, then the number of possible permutations
+     is roughly (2^(k/2))^(r*2^(k/2))).
+  - `sample_k(K)`: sample K elements (with replacement, incomplete)
+".
+rndstg(rand).
+rndstg(affine).
+rndstg(hash).
+rndstg(sample_k(K)) :- int(K).
+
 :- export(between_rnd/4).
-:- pred between_rnd(Strategy, Min, Max, X) : (nonvar(Strategy), int(Min), int(Max)) => int(X)
+:- pred between_rnd(Strategy, Min, Max, X) : (rndstg(Strategy), int(Min), int(Max)) => int(X)
    # "Randomized version of @pred{between/3} using @var{Strategy}
      (@tt{rand}, @tt{affine}, @tt{sample_k(K)}".
 
@@ -258,4 +268,57 @@ range(Min, Max, Xs) :- Min > Max, !, Xs = [].
 range(Min, Max, [Min|Xs]) :-
     Min1 is Min + 1,
     range(Min1, Max, Xs).
+
+% ---------------------------------------------------------------------------
+%! # Randomized clause access
+
+% TODO: engine-level support?
+% TODO: allow caching in gen_chain/2? (to do that we may need to reproduce selection of indexing chain)
+% TODO: caching with dynamic predicates require invalidations
+
+:- use_package(datafacts).
+
+% TODO: add space for weights to support adaptive?
+:- data chain/3.
+:- data cnt/1.
+
+:- use_module(library(dynamic/dynamic_rt), ['$clause'/3]).
+
+:- export(clause_rnd/3).
+:- meta_predicate clause_rnd(?,fact,?).
+:- pred clause_rnd(Strategy, Head, Body) : rndstg(Strategy)
+   # "Randomized version of @pred{clause/3} using @var{Strategy}
+     for clause selection".
+
+clause_rnd(Strategy, Head, Body) :-
+    % TODO: abort if Head is not compiled as interpreted
+    gen_chain(Head, Cnt),
+    Cnt1 is Cnt - 1,
+    between_rnd(Strategy, 0, Cnt1, Id),
+    current_fact(chain(Id, Ptr, Rank)),
+    '$clause'(Head, Body, '$ref'(Ptr, Rank)).
+
+cnt_reset :-
+    retractall_fact(cnt(_)),
+    assertz_fact(cnt(0)).
+
+cnt_inc :-
+    retract_fact(cnt(C0)),
+    C1 is C0 + 1,
+    assertz_fact(cnt(C1)).
+
+add_chain('$ref'(Ptr, Rank)) :-
+    cnt(Cnt),
+    assertz_fact(chain(Cnt, Ptr, Rank)),
+    cnt_inc.
+
+gen_chain(Head, Cnt) :-
+    retractall_fact(chain(_,_,_)),
+    cnt_reset,
+    ( '$clause'(Head, _, Ref), % NOTE: use indexing to reduce total count
+        add_chain(Ref),
+        fail
+    ; true
+    ),
+    cnt(Cnt).
 
