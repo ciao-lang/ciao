@@ -78,8 +78,7 @@ asserta(Clause) :-
     '$asserta'(Head, Body).
 :- else.
 asserta(Clause) :-
-    term_to_meta(Clause, Clause2),
-    dynamic_clauses(Clause2, Root, Ptr0, asserta/1),
+    dynamic_clauses(Clause, Root, Ptr0, asserta/1),
     '$inserta'(Root, Ptr0).
 :- endif.
 
@@ -98,8 +97,7 @@ asserta(Clause, Ref) :-
     '$asserta_ref'(Head, Body, Ref).
 :- else.
 asserta(Clause, Ref) :-
-    term_to_meta(Clause, Clause2),
-    dynamic_clauses(Clause2, Root, Ptr0, asserta/2),
+    dynamic_clauses(Clause, Root, Ptr0, asserta/2),
     '$inserta'(Root, Ptr0),
     '$ptr_ref'(Ptr0, Ref).
 :- endif.
@@ -119,8 +117,7 @@ assertz(Clause) :-
     '$assertz'(Head, Body).
 :- else.
 assertz(Clause) :-
-    term_to_meta(Clause, Clause2),
-    dynamic_clauses(Clause2, Root, Ptr0, assertz/1),
+    dynamic_clauses(Clause, Root, Ptr0, assertz/1),
     '$insertz'(Root, Ptr0).
 :- endif.
 
@@ -139,8 +136,7 @@ assertz(Clause, Ref) :-
     '$assertz_ref'(Head, Body, Ref).
 :- else.
 assertz(Clause, Ref) :-
-    term_to_meta(Clause, Clause2),
-    dynamic_clauses(Clause2, Root, Ptr0, assertz/2),
+    dynamic_clauses(Clause, Root, Ptr0, assertz/2),
     '$insertz'(Root, Ptr0),
     '$ptr_ref'(Ptr0, Ref).
 :- endif.
@@ -159,8 +155,7 @@ assert(Clause) :-
     '$assertz'(Head, Body).
 :- else.
 assert(Clause) :-
-    term_to_meta(Clause, Clause2),
-    dynamic_clauses(Clause2, Root, Ptr0, assert/1),
+    dynamic_clauses(Clause, Root, Ptr0, assert/1),
     '$insertz'(Root, Ptr0).
 :- endif.
 
@@ -178,8 +173,7 @@ assert(Clause, Ref) :-
     '$assertz_ref'(Head, Body, Ref).
 :- else.
 assert(Clause, Ref) :-
-    term_to_meta(Clause, Clause2),
-    dynamic_clauses(Clause2, Root, Ptr0, assert/2),
+    dynamic_clauses(Clause, Root, Ptr0, assert/2),
     '$insertz'(Root, Ptr0),
     '$ptr_ref'(Ptr0, Ref).
 :- endif.
@@ -192,7 +186,8 @@ dynamic_clauses(CL, Head, Body, Goal) :-
     ; throw(error(type_error(clause, CL), Goal-1))
     ).
 :- else.
-dynamic_clauses(CL, Root, Ptr0, Goal) :-
+dynamic_clauses(Clause, Root, Ptr0, Goal) :-
+    term_to_meta(CL, Clause),
     ( canonical_clause(CL, Head, Body0),
       wellformed_body(Body0, +, Body) ->
         dynamic1(Head, Goal),
@@ -270,8 +265,6 @@ retract(Clause) :-
     '$current_instance'(Head, Body, Root, Ptr, no_block),
     '$erase'(Ptr),
     '$unlock_predicate'(Root).
-
-%HERE remove term_to_meta
 :- endif.
 
 :- if(defined(optim_comp)).
@@ -314,7 +307,7 @@ retractall_(_).
 :- if(defined(optim_comp)).
 :- meta_predicate abolish(primitive(spec)).
 :- else.
-:- meta_predicate abolish(spec). % TODO: we have primitive now in core! simplify me!
+:- meta_predicate abolish(spec).
 :- endif.
 :- pred abolish(+Spec) : predname + (iso, native)
    # "Erase all clauses of the predicate specified by the predicate
