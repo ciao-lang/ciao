@@ -3,75 +3,84 @@
 :- use_module(library(aggregates), [findall/4]).
 :- use_module(library(lists), [append/3]).
 
-:- data toexport/2.
-:- data id_pred/2.
-:- data id_call/2.
-:- data only_first/1.
+:- data to_export/3.
+:- data id_pred/3.
+:- data id_call/3.
+:- data only_first/3.
 
 :- use_module(library(compiler/c_itf)).
 
-idclause(end_of_file, Cls , _) :- 
-    !,
-    retractall_fact(id_call(_,_)),
+clean_db(M) :-
+    retractall_fact(to_export(_,_,M)),
+    retractall_fact(id_pred(_,_,M)),
+    retractall_fact(id_call(_,_,M)),
+    retractall_fact(only_first(_,_,M)).
+
+idclause(0, 0, M) :- !, % clean up db
+    clean_db(M).
+idclause(end_of_file, Cls, M) :- !,
+    retractall_fact(id_call(_,_,M)),
     aggregates:findall(CL,
-                       (retract_fact(id_pred(H,B)),
-                        interpr(H,B,CL)
+                       (retract_fact(id_pred(H,B,M)),
+                        interpr(H,B,CL,M)
                        ),
-                       Cls,Exportados),
+                       Cls,Exported),
     aggregates:findall((:- export(F/A)),
-                       retract_fact(toexport(F,A)),
-                       Exportados,[end_of_file]),
-    retractall_fact(only_first(_)).
+                       retract_fact(to_export(F,A,M)),
+                       Exported,[end_of_file]),
+    retractall_fact(only_first(_,_,M)).
 
 idclause((:- iterative(Call,Init,Formul)),
-         (C :- '$iterdeep'(NC,Formul,unlimited)),_) :- 
+         (C :- '$iterdeep'(NC,Formul,unlimited)),M) :- 
     !,
     Call = H/A,
     functor(C,H,A),
     C =.. [Name|L],
     atom_concat('$$',Name,NewName),
     NC =.. [NewName,0,Init,C,_|L],
-    asserta_fact(id_call(H,A)).
+    asserta_fact(id_call(H,A,M)).
 
 idclause((:- iterative(Call,Init,Formul,MaxDepth)),
-         (C :- '$iterdeep'(NC,Formul,MaxDepth)),_) :- 
+         (C :- '$iterdeep'(NC,Formul,MaxDepth)),M) :- 
     !,
     Call = H/A,
     functor(C,H,A),
     C =.. [Name|L],
     atom_concat('$$',Name,NewName),
     NC =.. [NewName,0,Init,C,_|L],
-    asserta_fact(id_call(H,A)).
+    asserta_fact(id_call(H,A,M)).
 idclause((:- D),(:- D),_):- !.	
 idclause(0,[],_):-
     !.
-idclause((H :- B),Tr,_):- !,
+idclause((H :- B),Tr,M):- !,
     functor(H,F,A),
-    ( id_call(F,A) -> Tr = []
-    ; Tr = (H :- B)),
-    assertz_fact(id_pred(H, B)).
-idclause((H),Tr,_):- 
+    ( id_call(F,A,M) -> Tr = []
+    ; Tr = (H :- B)
+    ),
+    assertz_fact(id_pred(H, B, M)).
+idclause((H),Tr,M):- 
     !,
     functor(H,F,A),
-    ( id_call(F,A) -> Tr = []
-    ; Tr = (H)),
-    assertz_fact(id_pred(H,true)).
+    ( id_call(F,A,M) -> Tr = []
+    ; Tr = (H)
+    ),
+    assertz_fact(id_pred(H,true,M)).
 
-interpr(H,_,CL):-
+% (nondet)
+interpr(H,_,CL,M):-
     functor(H,F,A),
-    ( only_first(F) -> fail
-    ; asserta_fact(only_first(F)),
+    ( only_first(F,A,M) -> fail
+    ; asserta_fact(only_first(F,A,M)),
       NA is A + 4,
       atom_concat('$$',F,NF),
       functor(NH,NF,NA),
       arg(1,NH,Depth),
       arg(2,NH,Cut),
       arg(3,NH,Goal),        
-      asserta_fact(toexport(NF,NA)),
+      asserta_fact(to_export(NF,NA,M)),
       CL = (NH :- Depth > Cut, asserta_fact('$more_sol'(Goal)), !,fail)
     ).
-
-interpr(H,B, (NH :-  '$$$replacebody'(B,Depth,Cut,Goal,DepthSol))) :- 
+interpr(H,B, (NH :-  '$$$replacebody'(B,Depth,Cut,Goal,DepthSol)), M) :- 
     H =.. [Name|L],
     atom_concat('$$',Name,NewName),
     NH =.. [NewName,Depth,Cut,Goal,DepthSol|L]. 
