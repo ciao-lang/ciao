@@ -16,9 +16,6 @@
 	Goal =.. [_,_,_,_,DepthSol|_],
 	call(Goal),
 	DepthSol > OldCut.
-
-
-
 '$ideep'(Goal,Formul,MaxDepth,_) :-
 	Goal =.. [Name,Depth,Cut,ActualGoal|R],
 	'$more_sol'(ActualGoal),
@@ -29,16 +26,13 @@
 	!,
 	'$ideep'(NGoal,Formul,MaxDepth,Cut).
 
-
-
-
 '$max_depthsol'(L,X):-
 	'$$max'(L,0,X).
 
-'$$max'([],X,X):-
-	!.
+'$$max'([],X,X):- !.
 '$$max'([H|B],M,R):-
-	(H > M -> NM = H
-	; NM = M),
-	!,  
-	'$$max'(B,NM,R).
+    ( H > M -> NM = H
+    ; NM = M
+    ),
+    !,  
+    '$$max'(B,NM,R).
