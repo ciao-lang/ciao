@@ -3,10 +3,19 @@
 :- use_module(library(aggregates), [findall/4]).
 :- use_module(library(lists), [append/3]).
 
-:- data to_export/3.
-:- data id_pred/3.
-:- data id_call/3.
-:- data only_first/3.
+% HERE add versions
+%    without formula
+%    with other costs
+%    with heuristic function
+%    etc.
+% add iterative all
+% and iterative none
+% and iterative opt
+
+:- data to_export/3. % TODO: this extends interface to annotate versions!
+:- data id_pred/3. % id_pred(H,B,M)
+:- data id_call/3. % id_call(F,A,M)
+:- data only_first/3. % only_first(F,A,M).
 
 :- use_module(library(compiler/c_itf)).
 
@@ -29,63 +38,62 @@ idclause(end_of_file, Cls, M) :- !,
                        retract_fact(to_export(F,A,M)),
                        Exported,[end_of_file]),
     retractall_fact(only_first(_,_,M)).
-
-idclause((:- iterative(Call,Init,Formul)),
-         (C :- '$iterdeep'(NC,Formul,unlimited)),M) :- 
-    !,
-    Call = H/A,
-    functor(C,H,A),
-    C =.. [Name|L],
-    atom_concat('$$',Name,NewName),
-    NC =.. [NewName,0,Init,C,_|L],
-    asserta_fact(id_call(H,A,M)).
-
-idclause((:- iterative(Call,Init,Formul,MaxDepth)),
-         (C :- '$iterdeep'(NC,Formul,MaxDepth)),M) :- 
-    !,
-    Call = H/A,
-    functor(C,H,A),
-    C =.. [Name|L],
-    atom_concat('$$',Name,NewName),
-    NC =.. [NewName,0,Init,C,_|L],
-    asserta_fact(id_call(H,A,M)).
+idclause((:- iterative(Call,Init,Formul)),Cl,M) :- !,
+    iterdeep_cl(Call, Init, Formul, unlimited, M, Cl).
+idclause((:- iterative(Call,Init,Formul,MaxDepth)),Cl,M) :- !,
+    iterdeep_cl(Call, Init, Formul, MaxDepth, M, Cl).
 idclause((:- D),(:- D),_):- !.	
-idclause(0,[],_):-
-    !.
 idclause((H :- B),Tr,M):- !,
     functor(H,F,A),
     ( id_call(F,A,M) -> Tr = []
     ; Tr = (H :- B)
     ),
     assertz_fact(id_pred(H, B, M)).
-idclause((H),Tr,M):- 
-    !,
+idclause((H),Tr,M):- !,
     functor(H,F,A),
     ( id_call(F,A,M) -> Tr = []
     ; Tr = (H)
     ),
     assertz_fact(id_pred(H,true,M)).
 
+iterdeep_cl(Call, Init, Formul, MaxDepth, M, Cl) :-
+    Call = F/A,
+    functor(C,F,A),
+    idvers_head(C, 0, Init, C, _, NC),
+    asserta_fact(id_call(F,A,M)),
+    Cl = (C :- '$iterdeep'(NC,Formul,MaxDepth)).
+
+% Head for predicates executed in iterative deepening
+idvers_head(H, Depth, Cut, Goal, DepthSol, NH) :-
+    H =.. [Name|L],
+    atom_concat('<id>.',Name,NewName),
+    NH =.. [NewName,Depth,Cut,Goal,DepthSol|L]. 
+
+% The predicate Name/A has an iterative deepening version (in this module or in an imported one)
+% TODO: module qualification? see mexpand_extra.pl (JF)
+pred_has_idvers(Name, A, M) :-
+    atom_concat('<id>.',Name,NewName),
+    NA is A + 4,
+    ( defines(M,NewName,NA)
+    ; imports(M,_,NewName,NA,_)
+    ),
+    !.
+
 % (nondet)
 interpr(H,_,CL,M):-
     functor(H,F,A),
     ( only_first(F,A,M) -> fail
     ; asserta_fact(only_first(F,A,M)),
-      NA is A + 4,
-      atom_concat('$$',F,NF),
-      functor(NH,NF,NA),
-      arg(1,NH,Depth),
-      arg(2,NH,Cut),
-      arg(3,NH,Goal),        
+      functor(H0, F, A),
+      idvers_head(H0, Depth, Cut, Goal, _, NH),
+      functor(NH, NF, NA),
       asserta_fact(to_export(NF,NA,M)),
       CL = (NH :- Depth > Cut, asserta_fact('$more_sol'(Goal)), !,fail)
     ).
-interpr(H,B, (NH :-  '$$$replacebody'(B,Depth,Cut,Goal,DepthSol)), M) :- 
-    H =.. [Name|L],
-    atom_concat('$$',Name,NewName),
-    NH =.. [NewName,Depth,Cut,Goal,DepthSol|L]. 
+interpr(H,B, (NH :- '\6\id_body'(B,Depth,Cut,Goal,DepthSol)), _) :- 
+    idvers_head(H, Depth, Cut, Goal, DepthSol, NH).
 
-trbody(clause(H,('$$$replacebody'(B,Depth,Cut,Goal,DepthSol))),clause(H,Body),M):-
+trbody(clause(H,('\6\id_body'(B,Depth,Cut,Goal,DepthSol))),clause(H,Body),M):-
     interbody(B,NDepth,Cut,Goal,ListDepthSol,NB,Deeper,M),
     ( Deeper == yes  -> Body = (NDepth is Depth + 1,(NB,'$max_depthsol'(ListDepthSol,DepthSol)))
     ; Body = (NB,DepthSol = Depth) 
@@ -97,14 +105,9 @@ interbody((A,B),Depth,Cut,Goal,ListDepthSol,(NA,NB),Deeper,M) :- !,
     append(LA,LB,ListDepthSol).
 interbody(true,_,_,_,[],true,_,_):- !.
 interbody(B,Depth,Cut,Goal,ListDepthSol,NB,Deeper,M) :-
-    functor(B,_,A),
-    B =.. [Name|L],
-    atom_concat('$$',Name,NewName),
-    NA is A + 4,
-    ( ( defines(M,NewName,NA)
-      ; imports(M,_,NewName,NA,_)
-      ) -> 
-        NB =.. [NewName,Depth,Cut,Goal,DepthSol|L],
+    functor(B,Name,A),
+    ( pred_has_idvers(Name,A,M) ->
+        idvers_head(B, Depth, Cut, Goal, DepthSol, NB),
         ListDepthSol = [DepthSol], 
         Deeper = yes
     ; NB = B, ListDepthSol = []
