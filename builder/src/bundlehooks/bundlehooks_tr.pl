@@ -157,7 +157,7 @@ gen_third_party_flag(Bundle, Props, Clause) :-
     Clause = '$bundleconfig_entry'(Name, Bundle, Opts).
 
 gen_third_party_flag_(Bundle, Props, preinstalled, [
-    comment("Use preinstalled "||Name3rd),
+    comment("Use system-preinstalled "||Name3rd),
     valid_values(ValidValues),
     rule_default(Value,
     default_preinstalled(third_party_preinstalled(Bundle),
