@@ -495,9 +495,6 @@ main(Args) :-
 :- flag_based_option(use_global_module_options, no, '-np',
     "Ignore global module options.").
 %
-:- flag_based_option(read_assertions, no, '-na',
-    "Do not read the assertions in the code.").
-%
 :- flag_based_option(runtime_checks, yes, '-rc',
     "Generate code with runtime checks; requires reading assertions.").
 %
