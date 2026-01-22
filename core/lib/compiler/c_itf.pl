@@ -2634,9 +2634,14 @@ uses_runtime_module_expansion :- % Called from engine(mexpand)
     ; asserta_fact(runtime_module_exp)
     ).
 
+% Enable or disable custom module expansion required by ciaopp
+% TODO: enabled in p_unit, it should be deprecated
+:- data ciaopp_expansion_enabled/0.
+
 del_compiler_pass_data :-
     retractall_fact(mexpand_error),
     retractall_fact(runtime_module_exp),
+    retractall_fact(ciaopp_expansion_enabled), % (see TODO)
     retractall_fact(location(_,_,_)),
     retractall_fact(compiling_src(_)),
     retractall_fact(last_error_in_src(_)).
@@ -2687,17 +2692,6 @@ module_warning_mess(short_pred_abs(PA,N), error,
 
 % ---------------------------------------------------------------------------
 :- doc(section, "Instance of 'mexpand' for compiler_pass").
-
-% Enable or disable custom module expansion required by ciaopp
-:- data ciaopp_expansion_enabled/0.
-
-:- export(set_ciaopp_expansion/1).
-set_ciaopp_expansion(true) :-
-    current_fact(ciaopp_expansion_enabled), !.
-set_ciaopp_expansion(true) :-
-    asserta_fact(ciaopp_expansion_enabled).
-set_ciaopp_expansion(false) :-
-    retractall_fact(ciaopp_expansion_enabled).
 
 ciaopp_expansion :- current_fact(ciaopp_expansion_enabled).
 

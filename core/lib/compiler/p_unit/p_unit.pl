@@ -174,7 +174,7 @@
 %%      relevant when using package pure for properties cgoal/1 and iso/1 in
 %%      basiccontrol. This was part of the previous bug: now solved.").
 
-%% Solved with set_ciaopp_expansion(true)
+%% Solved with ciaopp_expansion_enabled
 %% :- doc(bug,"11. Things like this won't work:
 %%    current_itf(imports,,(rt_module_exp(_483,fact,mmatrixpaco,-,fail,_488),
 %%                          set_fact(_488)),_197)
@@ -207,7 +207,7 @@
 :- use_module(library(messages)).
 
 :- use_module(library(aggregates), [findall/3, setof/3]).
-:- use_module(library(compiler/c_itf), [opt_suffix/2, set_ciaopp_expansion/1]).
+:- use_module(library(compiler/c_itf), [opt_suffix/2]).
 
 :- use_module(library(lists), [member/2]).
 :- use_module(library(vndict),
@@ -229,8 +229,6 @@
 :- include(library(compiler/p_unit/p_unit_hooks)).
 
 % ---------------------------------------------------------------------------
-
-:- on_abort(set_ciaopp_expansion(false)). % TODO: (JF) be careful!
 
 :- initialization(opt_suffix(_,'')). % TODO: (JF) be careful!
 
@@ -258,16 +256,11 @@ p_unit_log(_Message).
 
 preprocessing_unit(Fs,Ms,E,Opts):-
     % cleanup_pasr, % TODO: already cleaned in cleanup_punit; keep this data to allow incremental loading
-    set_ciaopp_expansion(true),
     % NOTE: this includes splitting pred assertions into calls and success
     preprocessing_unit_internal(Fs, Ms, E, Opts),
 %       assert_curr_modules(Ms), % TODO: expected in ctchecks_plot?
 %       assert_curr_files(Fs,Ms),
-    !,
-    set_ciaopp_expansion(false). % TODO: move earlier?
-preprocessing_unit(_Fs,_Ms,_E,_Opts):-
-    set_ciaopp_expansion(false),
-    fail.
+    !.
 
 % ---------------------------------------------------------------------------
 %! # Preprocessing unit loading
@@ -448,10 +441,12 @@ my_process_file(File, Mode, Type, TreatP, StopP, SkipP, RedoP) :-
 my_cleanup_c_itf_data. % (cleaned up by process_file/7)
 :- endif.
 
+% TODO: merge with c_itf:compiler_pass/5
 treat_one_file(IsMain, Rel, M, Opts, Base) :-
 %    message(inform, ['KKlog ', Base]),
     p_unit_log(['{Processing module ', Base, ' (main=', IsMain, ')']),
     del_compiler_pass_data, % (mexpand_error/0, location/3, ...)
+    set_fact(ciaopp_expansion_enabled), % TODO: deprecate; disabled at del_compiler_pass_data/0
     c_itf:defines_module(Base, M),
     ( processed_file(Base,_PrevRel) ->
         % (this happens when the module was processed as non main before)
@@ -992,6 +987,7 @@ write_asr_assrts([A|As]) :-
 :- import(c_itf, [
     mexpand_error/0,
     del_compiler_pass_data/0,
+    ciaopp_expansion_enabled/0,
     end_brace_if_needed/0,
     assr_head_expansion/7
 ]).
@@ -1927,9 +1923,7 @@ inject_output_package(A) :-
 :- use_module(library(compiler/p_unit/unexpand), [regenerate_unexpanded_data/1]).
 
 load_package_info(M, File) :-
-    set_ciaopp_expansion(true), % TODO: try to avoid this
     ( preprocessing_unit_internal([File], _, _, [inject_pkg_into(M)]) -> true ; true ), % TODO: can it fail?
-    set_ciaopp_expansion(false),
     % TODO: update unexpanded data or wait until we've loaded everything?
     %   cleaning and recomputing all unexpanded data all the time makes sense (JF)
     regenerate_unexpanded_data(M).
