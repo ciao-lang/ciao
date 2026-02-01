@@ -1,10 +1,17 @@
-:- module(_,_,[id]).
+:- module(_,_,[id,hiord]).
 
-% All goals deeper than 2 will fail
-:- iterative(p/1,0,(_(X,Z) :- Z is X + 1),2).
+:- iterative(p/1,[
+    init_cutoff=0,
+    next_threshold_fun=(_(X,Y):- Y is X + 1),
+    max_cost=2 % goals deeper than 2 will fail
+]).
 
 % Change the solutions' order to goal p(X). 
-%:- iterative(p/1,1,(_(X,Z) :- Z is X + 3)).
+% :- iterative(p/1,[
+%     init_cutoff=1,
+%     next_threshold_fun=(_(X,Y):- Y is X + 3),
+%     max_cost=2 % goals deeper than 2 will fail
+% ]).
 
 p(X) :- q(X).
 p(a).
