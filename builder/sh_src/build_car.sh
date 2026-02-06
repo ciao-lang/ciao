@@ -793,8 +793,7 @@ EOF
     fi
     # Absolute path for cardir
     # TODO: required for some C flags; it may be a problem when executables are relocated
-    cardir=$(e=$cardir/.;while test -L "$e";do d=$(dirname "$e");e=$(readlink "$e");\
-        cd "$d";done;cd "$(dirname "$e")";pwd -P)
+    cardir=$(cd "$cardir"; pwd -P)
 
     if [ -r "$cardir"/native_modules ]; then
         oc_car=yes
