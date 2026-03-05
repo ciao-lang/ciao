@@ -9,7 +9,7 @@
 #
 # ---------------------------------------------------------------------------
 
-# TODO: docs are not updated yet except for ciao_playground!
+# TODO: docs are not updated yet except for ciao_playground and ciaopp!
 # TODO: make doc/bin update optional
 # TODO: use in .github/workflows/build.yml (may be outdated now)
 

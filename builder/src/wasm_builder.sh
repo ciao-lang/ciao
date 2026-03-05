@@ -273,6 +273,13 @@ postconf__ciaopp() {
     fi
 }
 
+dist__ciaopp() {
+    ciao build --docs ciaopp
+    # TODO: add to 'dist' hook in Prolog
+    copy_dist_docs "ciaopp" # install manual
+    copy_dist_docs "ciaopp_tutorials" # install manual
+}
+
 # ---------------------------------------------------------------------------
 # Generic wasm:install command
 
