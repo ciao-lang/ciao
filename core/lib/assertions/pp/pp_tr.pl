@@ -39,6 +39,8 @@ from_ciaopp(R) :-
 
 :- export(pp_sent/3).
 % TODO: perhaps pp_cmd/1 should be processed at a different priority level? (not a higher one)
+pp_sent(0, [], M) :- !,
+    cleanup(M). % (just in case)
 pp_sent((:- pp_cmd(Cmd)), [], M) :- from_ciaopp(no), \+ pp_load(M), !,
     add_pp_cmd(Cmd, M).
 pp_sent((:- pp_opt(Opt)), [], M) :- from_ciaopp(no), \+ pp_load(M), !,
@@ -68,6 +70,21 @@ pp_sent(end_of_file, Cs, M) :- from_ciaopp(no), \+ pp_load(M), !,
     ; M2 = M % load original file
     ),
     append([(:- include(M2)), (:- include(library(assertions/pp/dummy_end_of_file)))], [end_of_file], Cs).
+pp_sent(dummy_end_of_file,Out,M) :- !, % TODO: extremelly ugly:
+                                       % please fix the
+                                       % compiler such that it
+                                       % recomputes the clause
+                                       % tr context, at least
+                                       % for end_of_file? or
+                                       % include a special
+                                       % 'include' command that
+                                       % does it (since this is
+                                       % a trick that we need
+                                       % only for this pp
+                                       % package) | generalize
+                                       % this for "whole module
+                                       % translation pass"?
+    pp_sent(end_of_file,Out,M).
 pp_sent(end_of_file, end_of_file, M) :- !,
     from_ciaopp(R),
     trace(doing_cleanup(M, R)),
