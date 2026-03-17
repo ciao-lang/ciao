@@ -17,7 +17,7 @@
 
 :- doc(module, "This module provides predicates for printing in a
    unified way informational messages. It is designed to be small and
-   do not have (strict) dependencies with other larger printing and
+   without (strict) dependencies with other larger printing and
    formatting libraries in the system.").
 
 :- use_module(engine(internals), ['$quiet_flag'/2]).
