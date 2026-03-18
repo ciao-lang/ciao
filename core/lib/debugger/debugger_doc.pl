@@ -55,7 +55,7 @@ standalone way (i.e., from an operating system shell or terminal
 window) in the same way as classical Prolog debuggers, the most
 convenient way of debugging Ciao Prolog programs is within the
 programming environment(s) (e.g., @ref{Using Ciao inside GNU
-emacs}, the Playground, the Virtual Studio Code extension,
+emacs}, the Playground, the Ciao Visual Studio Code language extension,
 etc.). These environments have many debugging-related facilities,
 including displaying the source code for the module(s) corresponding
 to the procedure being executed, and highlighting dynamically the code
@@ -92,7 +92,7 @@ command:
 ?- debug_module_source(Module).
 @end{verbatim}
 
-@noindent which in addition instructs the debugger to keep track of
+@noindent which, in addition, instructs the debugger to keep track of
 the line numbers in the source file and to report them during
 debugging. This is most useful when running the top-level inside the
 IDEs (e.g., the @apl{emacs} editor, playground, VSC, etc.) since in
@@ -263,7 +263,7 @@ bar(X) :-
 
 @section{The procedure box control flow model}
 
-During debugging the interpreter prints out a sequence of goals in various
+During debugging, the interpreter prints out a sequence of goals in various
 states of instantiation in order to show the state that the program has
 reached in its execution.  However, in order to understand what is
 occurring it is necessary to understand when and why the interpreter prints
