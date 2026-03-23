@@ -48,18 +48,20 @@ extern tagged_t *tabling_stack_end;
 
 #define ALLOC_GLOBAL_TABLE(PTR,PTR_TYPE,SIZE)                           \
   {                                                                     \
+    intmach_t __tabling_cells = (SIZE) / sizeof(tagged_t*);             \
+    if (global_table_free + __tabling_cells > global_table_end)         \
+      SERIOUS_FAULT("tabling global table memory exhausted");           \
     (PTR) = (PTR_TYPE)global_table_free;                                \
-    global_table_free += (SIZE) / sizeof(tagged_t*);                    \
-    if (global_table_free >= global_table_end)                          \
-      fprintf(stderr, "Global table memory exhausted\n");               \
+    global_table_free += __tabling_cells;                               \
   }
 
 #define ALLOC_TABLING_STK(PTR,PTR_TYPE,SIZE)                            \
   {                                                                     \
+    intmach_t __tabling_cells = (SIZE) / sizeof(tagged_t*);             \
+    if (tabling_stack_free + __tabling_cells > tabling_stack_end)       \
+      SERIOUS_FAULT("tabling stack exhausted");                         \
     (PTR) = (PTR_TYPE)tabling_stack_free;                               \
-    tabling_stack_free += (SIZE) / sizeof(tagged_t*);                   \
-    if (tabling_stack_free >= tabling_stack_end)                        \
-      fprintf(stderr, "Tabling stack exhausted\n");                     \
+    tabling_stack_free += __tabling_cells;                              \
   }
 
 #define DEALLOC_GLOBAL_TABLE                                    \

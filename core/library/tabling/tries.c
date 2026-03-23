@@ -531,7 +531,7 @@ CFUN__PROTO(get_trie, tagged_t,
               intmach_t i;
               stack_vars = &stack_vars_base[index + 1];
               if (stack_vars > stack_args + 1)
-                fprintf(stderr, "\nTries module: TERM_STACK full");
+                SERIOUS_FAULT("tabling trie term stack exhausted");
               for (i = index; i > max_index; i--)
                 stack_vars_base[i] = 0;
               max_index = index;

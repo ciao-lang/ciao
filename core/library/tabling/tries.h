@@ -120,13 +120,13 @@ typedef struct trie_hash {
 #define POP_DOWN(STACK)                    *++STACK
 #define PUSH_UP(STACK, ITEM, STACK_TOP)                              \
         { if (STACK < STACK_TOP)                                     \
-            fprintf(stderr, "\nTries module: TERM_STACK full");      \
+            SERIOUS_FAULT("tabling trie term stack exhausted");      \
           *STACK = (tagged_t)(ITEM);                        \
           STACK--;                                                   \
         }
 #define PUSH_DOWN(STACK, ITEM, STACK_TOP)                            \
         { if (STACK > STACK_TOP)                                     \
-            fprintf(stderr, "\nTries module: TERM_STACK full");      \
+            SERIOUS_FAULT("tabling trie term stack exhausted");      \
           *STACK = (tagged_t)(ITEM);                        \
           STACK++;                                                   \
         }
