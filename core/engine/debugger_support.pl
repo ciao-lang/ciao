@@ -47,6 +47,7 @@ t_on_off(on).
 t_on_off(off).
 
 
+% (updates internal C variables to reflect the current debugger setting)
 :- export('$debugger_mode'/0).
 :- impl_defined('$debugger_mode'/0).
 :- trust pred '$debugger_mode'/0.

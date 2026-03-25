@@ -89,6 +89,8 @@ X=..Y :- X=..Y.
 const_head([Head|_]) :- constant(Head).
 
 % ---------------------------------------------------------------------------
+% TODO: cyclic terms not supported in copy_term/2
+
 :- export(copy_term/2).
 :- trust pred copy_term(Term, Copy) + ( sideff(free), native, iso )
     # "@var{Copy} is a renaming of @var{Term}, such that brand new

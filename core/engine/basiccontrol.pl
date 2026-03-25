@@ -117,12 +117,21 @@ if(P, Q, R) :- undefined_goal(if(P,Q,R)).
 :- impl_defined(repeat/0).
 
 
-:- trust pred '$metachoice'(X) => int(X)  +  native.
+:- trust pred '$metachoice'(X) => int(X)  +  native
+   # "@var{X} is unified with an identifier for the current choicepoint.
+      This identifier can later be passed to @pred{'$metacut'/1} to
+      discard the choicepoints created after it. This predicate is
+      intended for internal control constructs and low-level runtime
+      support.".
 :- impl_defined('$metachoice'/1).
 :- doc(hide,'$metachoice'/1).
 
 
-:- trust pred '$metacut'(X): int(X) => int(X) + native.
+:- trust pred '$metacut'(X): int(X) => int(X) + native
+   # "Perform a cut using the choicepoint identifier previously obtained
+      from @pred{'$metachoice'/1}. All newer choicepoints are discarded.
+      This predicate is intended for internal control constructs and
+      low-level runtime support.".
 :- impl_defined('$metacut'/1).
 :- doc(hide,'$metacut'/1).
 
