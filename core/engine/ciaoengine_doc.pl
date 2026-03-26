@@ -2,15 +2,19 @@
 
 :- doc(filetype, application).
 
-:- doc(title,"The Ciao engine"). 
+:- doc(title,"The Ciao Engine"). 
 
-:- doc(module,"
-   @begin{note}
-   Eventually, this should contain a description of the engine, as a
-   chapter of the Reference Manual.
-   @end{note}
+:- doc(module, "An efficient, high-performance, bytecode-based engine,
+   with garbage collection, unbound precision integer arithmetic,
+   built-in concurrency capabilities, and many other features.
 
-   NOTE: After Ciao v0.8 and before switching to SVN and Git, changes
-   to the engine C files where documented in the
-   @tt{Manifest/GlobalChangeLog} file.
-").
+   This is the program that loads and runs Ciao bytecode binaries.
+
+   @begin{alert}
+   Eventually, this should contain a description of the engine
+   @end{alert}
+   ").
+
+:- doc(usage, "The command @tt{ciao build core.engine} automatically
+   builds the engine binary, including auto-generated engine C
+   files. Do not compile this module directly.").
