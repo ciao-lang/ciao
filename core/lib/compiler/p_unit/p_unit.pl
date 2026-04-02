@@ -1446,14 +1446,24 @@ assert_program([pcl(Cl,Key,D)|Cls],M):-
 replace_program(Cls,Ds):-
     % TODO: only clauses, not directives; is it OK? (change done by 'jfc')
 %jcf%   retractall_fact(source_clause(_,_,_)),
+    % TODO: guess M: workaround problem with 'multifile:' module qualification
+    %   (eventually we should deprecate it and allow multifile per module)
+    %   This fix tries to guess the module from the first non-multifile clause.
+    %   It will not work when transformation works across modules.
+    ( member(_:Key, Cls), mod_from_pr_key(Key, M), M \= multifile -> true
+    ; pr_key_inv(M,_) -> true % all multifile? just take M from pr_key_inv
+    ; true
+    ),
+    %
     pr_key_clean(_), % (clean all keys for all modules)
     retractall_fact(source_clause(_,clause(_,_),_)),
-    add_all_clauses(Cls,Ds).
+    %
+    add_all_clauses(Cls,Ds,M).
 
-add_all_clauses([],[]).
-add_all_clauses([Cl:Key|Cls],[D|Ds]):-
-    add_clause(_M,Key,Cl,D), % (see pr_key_add/2, M is guessed)
-    add_all_clauses(Cls,Ds).
+add_all_clauses([],[],_M).
+add_all_clauses([Cl:Key|Cls],[D|Ds],M):-
+    add_clause(M,Key,Cl,D), % TODO: see pr_key_add/2, M is guessed if var
+    add_all_clauses(Cls,Ds,M).
 
 add_clause(M,Key,Cl,D) :-
     assertz_fact(source_clause(Key,Cl,D)),
