@@ -47,6 +47,30 @@
 :- import(hiord_rt, [call/2]). % TODO: import from hiord_rt instead?
 :- use_module(library(terms_check), [instance/2]). % for inst/2
 
+% ---------------------------------------------------------------------------
+% NATIVE REGTYPES (lattice primitives)
+%
+% The props below marked `+ (regtype, native)` are built-in lattice
+% points in typeslib/src/regtype_basic_lattice.pl:
+%   term, int, nnegint, flt, num, atm, struct, gnd, gndstr.
+%
+% Invariants (do not break):
+%  - The `native` marker is required. Without it, CiaoPP's front-end
+%    (p_unit.pl:init_regtype/2) treats the prop as a user regtype and
+%    approximates its procedural (operational) definition, degrading
+%    precision across all analyses.
+%  - When marked as `native`, the clause body is IGNORED by static
+%    analysis; the analyzer uses the lattice semantics directly. The
+%    body is used only at runtime (rtchecks, direct calls) and MUST
+%    remain semantically equivalent to the lattice point.
+%  - Adding/removing/renaming a native prop requires matching changes
+%    in regtype_basic_lattice.pl.
+%
+% Other regtypes in this file (constant, cgoal, callable, list, ...)
+% are NOT native and must be expressible as regular type rules, or
+% they fall back to `term`.
+% ---------------------------------------------------------------------------
+
 :- doc(term/1, "The most general type (includes all possible terms).").
 
 :- trust prop term(X) + (regtype, native) # "@var{X} is any term.".
