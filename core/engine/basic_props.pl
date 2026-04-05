@@ -147,7 +147,9 @@ num(X) :- number(X).
 atm(X) :- atom(X).
 
 :- doc(struct/1, "The type of compound terms, or terms with
-non-zeroary functors. By now there is a limit of 255 arguments.").
+non-zeroary functors. The maximum arity of a compound term is
+given by the @tt{max_arity} Prolog flag: 255 on 32-bit builds
+and 134217727 on 64-bit builds.").
 
 % TODO: struct/1 does not seem to be a regtype
 %       (see basic_props_rtc:rtc_struct/1 for details).
@@ -419,6 +421,10 @@ bytelist(T) :- list(int, T). % TODO: use byte/1 instead of int/1
 :- doc(predname(P),"@var{P} is a Name/Arity structure denoting
     a predicate name: @includedef{predname/1}").
 
+% Note: predicate arity is capped at 255 on all builds (see the
+% `max_procedure_arity` Prolog flag in library(runtime_control)).
+% This is independent of `max_arity`, which limits compound term
+% arity and can be much larger on 64-bit builds.
 :- prop predname(P) + regtype # "@var{P} is a predicate name.".
 :- trust comp predname(P) + sideff(free).
 :- trust comp predname(P) : ground(P) + eval.
