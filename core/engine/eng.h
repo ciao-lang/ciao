@@ -1480,14 +1480,54 @@ typedef unsigned short int instance_clock_t;
 #define IS_CLAUSE_TAIL(EP) (EP->objsize == 0)
 
 /* Terms recorded under a key or clauses of an interpreted predicate
-   are stored as a doubly linked list of records.  The forward link is
-   terminated by NULL; the backward link wraps around.  Each instance
-   points back to the beginning of the list.  The rank field defines a
-   total order on a list.  Two timestamps are associated with each
-   instance to support proper semantics for dynamic code
-   updates. (MCL, with help from the manual).  There are also two
-   pointers (one for unindexed and other for indexed accesses) to
-   queues which maintain the list of calls looking at each
+   are stored as a doubly linked list of records. The forward link is
+   terminated by NULL; the backward link wraps around. Each instance
+   points back to the beginning of the list.
+
+   rank is a per-predicate total-order key for instance_t nodes.
+
+   Assignment:
+   - inserta() assigns rank 0 to the first clause of an empty predicate,
+     otherwise first->rank - 1.
+   - insertz() assigns rank 0 to the first clause of an empty predicate,
+     otherwise last->rank + 1.
+   See dynamic_rt.c: inserta() and insertz().
+
+   rank is used where the runtime needs clause order, not just logical
+   update times.
+
+   1. Merging alternatives from different indexing chains
+      Dynamic clause lookup may produce candidates from different chains
+      (e.g., varcase, lstcase, hash bucket). Whenever two candidates are
+      simultaneously available, the runtime compares their ranks and picks
+      the smaller one first, so enumeration still follows predicate clause
+      order. See the rank comparisons in:
+      - jump_to_next_instance() in dynamic_rt.c
+      - the current-instance selection code in dynamic_rt.c
+      (tests of the form x2_insp->rank < x5_insp->rank).
+
+   2. Reclaiming dead clauses under logical update semantics
+      Logical visibility is controlled by birth/death clocks, but cleanup
+      also needs an order bound from older dynamic choicepoints. In
+      active_instance(), the runtime computes lorank, the minimum rank
+      still referenced by dynamic choicepoints for the same root, and uses
+      it in the reclaim test:
+          time >= i->death && lorank > i->rank
+      See active_instance() in dynamic_rt.c.
+
+   3. External clause references
+      '$ptr_ref'/2 exports '$ref'(Ptr,Rank), and ref_to_instance() checks
+      that both Ptr and rank still match a live node. This is only a
+      consistency check for references; rank is not a globally unique
+      clause identifier over time.
+
+   So:
+   - birth/death encode temporal visibility
+   - rank encodes clause order within one predicate
+   - both are required by the dynamic clause runtime
+
+   There are also two pointers (one for unindexed and other for indexed
+   accesses) to queues which maintain the list of calls looking at each
    instance. */
 
 struct instance_ {
@@ -1497,7 +1537,7 @@ struct instance_ {
   instance_t *next_forward;
   instance_t *next_backward;
   tagged_t key;
-  tagged_t rank;
+  tagged_t rank; /* Clause-order key within one predicate root */
   instance_clock_t birth, death;                          /* Dynamic clause lifespan */
 #if defined(ABSMACH_OPT__regmod2)
   tagged_t mark;

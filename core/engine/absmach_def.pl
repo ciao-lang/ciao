@@ -2198,6 +2198,9 @@ pred_enter_builtin_compile_term =>
 
 pred_enter_builtin_instance =>
     [[ update(mode(w)) ]],
+    % Execute the compiled instance pointed to by X(2). This is the
+    % low-level operation behind '$instance'/3: Head and Body are matched by
+    % jumping directly to the instance bytecode.
     % ASSERT: X(2) is a dereferenced integer
     pred_hook(tk_string("B")),
     load(hva, x(3)),
@@ -2211,7 +2214,8 @@ pred_enter_builtin_geler =>
     localv(tagged, T1, x(0)), deref_sw(T1,';'),
     localv(tagged, T3, x(1)), deref_sw(T3,';'),
     set_func(~find_definition(tk('predicates_location'),T3,addr((~w)^.structure),~true)),
-    % suspend the goal  t3  on  t1.  Func, must be live.
+    % Suspend Goal (T3) on Var (T1); this is the low-level primitive
+    % used by the old freeze/geler mechanism. Func must be live.
     [[ mode(M) ]],
     setmode(r),
     callstmt('CVOID__CALL', [tk('SUSPEND_T3_ON_T1'), (~func), T3, T1]),
@@ -3064,4 +3068,3 @@ iset_misc2 =>
 % Set declarations (globally) from the instruction set
 % TODO: hack, we need better control of context
 :- [[ collect_and_filter(instruction_set, '$decl'/1, G) ]], '$exec_decls'(G).
-

@@ -33,12 +33,14 @@ setarg(I, F, X):-
     '$setarg'(I, F, X, on).
 
 :- pred undo(Goal) : cgoal => cgoal
- # "@tt{call(@var{Goal})} is executed on backtracking.  This is a
-    major change to the normal @concept{control} of Ciao Prolog
-    execution.".
+ # "@tt{call(@var{Goal})} is executed when this branch is later undone
+    by backtracking.".
 
 :- meta_predicate undo(goal).
 
+% '$undo_goal'/1 stores an executable term, not a meta-argument.
+% Wrap Goal with hiord_rt:call/1 so the delayed execution uses the
+% normal runtime call semantics.
 undo('$:'(Goal)):-
     '$undo_goal'('hiord_rt:call'(Goal)).
 

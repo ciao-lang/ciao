@@ -65,12 +65,18 @@ calln(Pred, Args) :-
     throw(error(type_error(pred(N),Pred), call/n-1)).
 
 % ---------------------------------------------------------------------------
+% Internal: no meta_predicate declaration on purpose.
 :- export('SYSCALL'/1).
+:- doc('SYSCALL'(Goal), "Internal predicate. Behaves like
+   @pred{call/1}, but bypasses debugger hooks while preserving the
+   normal undefined-goal handling.").
 :- trust pred 'SYSCALL'(+cgoal).
 :- impl_defined('SYSCALL'/1).
 
 % ---------------------------------------------------------------------------
 :- export('$nodebug_call'/1).
+:- doc('$nodebug_call'(Goal), "Behaves like @pred{call/1}, but
+   bypasses debugger hooks and spypoints, and fails on undefined goals.").
 :- trust pred '$nodebug_call'(+cgoal).
 :- meta_predicate '$nodebug_call'(primitive(goal)).
 :- impl_defined('$nodebug_call'/1).
@@ -126,4 +132,3 @@ this_module(M, M).
 
 :- trust pred this_module(Module) => internal_module_id #
     "@var{Module} is the internal module identifier for current module.".
-

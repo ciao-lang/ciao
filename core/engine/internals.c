@@ -860,7 +860,9 @@ static CVOID__PROTO(make_undefined, definition_t *f) {
   /*Release_slock(prolog_predicates_l);*/
 }
 
-/* Really get rid of abolished predicate. */
+/* Free all predicate-definition payloads deferred in gcdef_bin.
+   This is not part of regular GC; it is a deferred cleanup step used
+   from toplevel/abort-style cleanup paths after abolish or redefinition. */
 CBOOL__PROTO(empty_gcdef_bin)
 {
   gcdef_t *g;
@@ -1016,6 +1018,20 @@ CBOOL__PROTO(abolish_multifile, definition_t *f, tagged_t mod) {
 #endif
 }
 
+/* Define or reinitialize a predicate.
+   X(0): predicate spec
+   X(1): mode term
+
+   X(1) is interpreted here as:
+     unprofiled  -> ENTER_COMPACTCODE
+     profiled    -> ENTER_PROFILEDCODE
+     any other accepted mode term (currently interpreted or consult)
+                  -> ENTER_INTERPRETED
+
+   If the predicate is already marked multifile, it is left unchanged and
+   succeeds here. Otherwise, any previous definition is first made
+   undefined, and the predicate is then initialized either as interpreted
+   code or as an incore compiled predicate according to X(1). */
 CBOOL__PROTO(define_predicate)
 {
   definition_t *f;
@@ -1069,6 +1085,10 @@ CBOOL__PROTO(define_predicate)
   return TRUE;
 }
 
+/* Physically free one emulated-clause object.
+   X(0) must be an emul_info reference. Unlike '$erase'/1, this does not
+   mark a dynamic instance as dead first; it immediately releases the
+   clause object itself. */
 CBOOL__PROTO(erase_clause)
 {
   intmach_t current_mem = total_mem_count;
@@ -1080,6 +1100,30 @@ CBOOL__PROTO(erase_clause)
   return TRUE;
 }
 
+/* Attach a compiled clause object to a predicate definition.
+   X(0): predicate spec
+   X(1): clause object (an emul_info record)
+   X(2): predicate mode term supplied by pl2wam/wamql; it is dereferenced
+         here but not otherwise inspected here
+   X(3): clause metadata term f(Type,Key[,Base,Woff,Roff])
+
+   Type is the first-argument classification bitmask produced in
+   core/lib/compiler/pl2wam.pl:
+     0x01  X0 may be a variable
+     0x02  X0 may be a number
+     0x04  X0 may be an atom
+     0x08  X0 may be a list
+     0x10  X0 may be a structure
+     0x20  this clause does an implicit cut
+     0x40  this clause contains an explicit cut
+
+   Key is the optional first-argument indexing key. If it is a variable,
+   it is treated here as "no key". If it is a structure, it is replaced
+   here with its functor before inserting the clause in the indexing
+   tables.
+
+   Currently, X(3) is emitted as f(EffType,EffKey); any optional extra
+   fields in f(Type,Key[,Base,Woff,Roff]) are ignored here. */
 CBOOL__PROTO(compiled_clause)
 {
   definition_t *f;
@@ -1167,6 +1211,28 @@ hashtab_node_t *hashtab_lookup(hashtab_t **swp, tagged_t k)
   }
 }
 
+/* Set an initialization-time property on an existing predicate.
+   X(0): predicate spec
+   X(1): property term
+
+   Currently handled properties are:
+     wait
+     dynamic
+     concurrent
+     multifile
+
+   This fails if X(0) does not denote an existing predicate definition, or
+   if the predicate is no longer in a state where these initialization-time
+   properties may be changed: compiled predicates after the first clause
+   has been attached, interpreted predicates after the first clause has
+   been attached, and predicate types above ENTER_FASTCODE_INDEXED other
+   than ENTER_INTERPRETED.
+
+   wait sets the wait property and refreshes the entry instruction.
+   dynamic and concurrent set the corresponding properties; if the
+   predicate is not interpreted yet, it is converted here to interpreted
+   form, and its behavior on failure is updated accordingly.
+   multifile sets the multifile property. */
 CBOOL__PROTO(set_property)
 {
   definition_t *f;
@@ -2027,7 +2093,11 @@ CBOOL__PROTO(undo)
   return TRUE;
 }
 
-/* x1 = constraints on x0, or '[]' if there are none */
+/* Return the frozen goal structure attached to X(0).
+   If X(0) is not a variable, fail. If X(0) is a CVA, unify X(1) with
+   its internal suspended-goal structure; otherwise unify X(1) with [].
+   This predicate is kept for old CVA-based freezing support and is
+   considered outdated/unused. */
 CBOOL__PROTO(frozen)
 {
   DEREF(X(0),X(0));
@@ -2079,6 +2149,11 @@ CBOOL__PROTO(compiling)
   return TRUE;
 }
 
+/* Read or update the global file-error flag.
+   X(0) is unified with the previous value, and X(1) becomes the new
+   value. Allowed values are the atoms on and off. When on, file and
+   filesystem-related operations report errors; when off, they fail
+   instead. */
 CBOOL__PROTO(ferror_flag)
 {
   CBOOL__UnifyCons(current_ferror_flag,X(0));
@@ -2188,9 +2263,10 @@ CFUN__PROTO(find_constraints, intmach_t, tagged_t *limit)
 
 /* --------------------------------------------------------------------------- */
 
-/* support for circularity checks:
-   $eq(X,Y) :- X==Y, occupies_same_location(X,Y).
- */
+/* Support for circularity checks.
+   After dereferencing both arguments, succeed iff they are the same
+   tagged value. This is the internal strict-identity test underlying
+   X == Y. */
 CBOOL__PROTO(prolog_eq)
 {
   DEREF(X(0),X(0));
@@ -2426,4 +2502,3 @@ CBOOL__PROTO(prolog_sourcepath)
   return TRUE;
 }
 */
-

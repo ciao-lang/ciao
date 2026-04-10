@@ -279,6 +279,9 @@ compiling_mode(unprofiled).
 :- if(defined(optim_comp)).
 :- '$props'('$current_clauses'/2, [impnat=cbool(current_clauses)]).
 :- else.
+:- doc('$current_clauses'(Head, Root), "Unify @var{Root} with the
+   internal clause-list root of the interpreted predicate
+   @var{Head}.").
 :- trust pred '$current_clauses'(Head,Root) : cgoal(Head) => int(Root).
 :- impl_defined('$current_clauses'/2).
 :- endif.
@@ -335,6 +338,11 @@ body((X,Xs)) :- cgoal(X), body(Xs).
 :- trust pred '$erase'(+Ptr) : int(Ptr).
 :- impl_defined('$erase'/1).
 %
+:- doc('$ptr_ref'(Ptr, Ref), "Convert between the internal instance
+   pointer and the external clause reference form
+   @tt{'$ref'(Ptr,Rank)}. @var{Rank} is the clause-order key of the
+   instance and is used only as a consistency check when resolving the
+   reference back to a live instance.").
 :- export('$ptr_ref'/2).
 :- trust pred '$ptr_ref'(Ptr,Ref) : int(Ptr) => ref(Ref).
 :- trust pred '$ptr_ref'(Ptr,Ref) : ref(Ref) => int(Ptr).
@@ -349,11 +357,19 @@ body((X,Xs)) :- cgoal(X), body(Xs).
 :- impl_defined('$insertz'/2).
 %
 :- export('$make_bytecode_object'/4).
+:- doc('$make_bytecode_object'(Size, Counters, Tokens, Obj), "Build
+   an internal bytecode object from the symbolic token list
+   @var{Tokens}. @var{Size} is the physical bytecode size, and
+   @var{Counters} is the number of profiling counters to reserve.").
 :- trust pred '$make_bytecode_object'(Size,Counters,Tokens,Obj) 
     : (int(Size), int(Counters), list(Tokens)) => int(Obj).
 :- impl_defined('$make_bytecode_object'/4).
 %
 :- export('$compile_term'/2).
+:- doc('$compile_term'(LClause, Ptr), "Compile the clause represented
+   as @tt{[Head|Body]} into a new internal clause instance and unify
+   @var{Ptr} with its tagged pointer. Cyclic structures are not
+   supported.").
 :- trust pred '$compile_term'(LClause,Ptr) : list_clause(LClause) => int(Ptr).
 :- impl_defined('$compile_term'/2).
 %
@@ -447,8 +463,10 @@ body((X,Xs)) :- cgoal(X), body(Xs).
 % Force dependency % TODO: polish, some executables may not require them!
 :- use_module(engine(ql_inout)).
 :- else.
+:- doc('$qread'(Stream, Term), "Read the next term from the Qload stream
+   @var{Stream}. On end of file, unify @var{Term} with @tt{-1}.").
 :- export('$qread'/2).
-:- trust pred '$qread'(Stream, Term) : stream(Stream) => int(Term). %jcf%Check that int is the right type!.
+:- trust pred '$qread'(Stream, Term) : stream(Stream).
 :- impl_defined('$qread'/2).
 
 :- export('$push_qlinfo'/0).
@@ -467,6 +485,17 @@ body((X,Xs)) :- cgoal(X), body(Xs).
 :- doc(section, "Internal for setarg").
 
 % TODO: move to terms_basic?
+:- doc('$setarg'(I, Term, Arg, Mode), "Overwrite argument @var{I} of
+   @var{Term} in place. With @tt{on}, the previous cell contents are
+   saved on the trail as an internal @tt{'$setarg'(I,Term,Old,off)}
+   undo action, and @var{Arg} is dereferenced before storing. Mode
+   @tt{off} is that undo mode: it restores the saved cell contents
+   without dereferencing @var{Arg}. Mode @tt{true} performs the write
+   without trailing. It is safe only when the stored value is itself
+   stable across the backtracking that the updated cell may survive
+   (e.g., an immediate tagged value, or a reference to data in
+   unconditional memory). A typical unsafe case is storing a younger
+   conditional value into an older unconditional structure.").
 :- export('$setarg'/4).
 :- if(defined(optim_comp)).
 :- '$props'('$setarg'/4, [impnat=cbool(setarg)]).
@@ -489,6 +518,8 @@ setarg_mode(true).
 :- if(defined(optim_comp)).
 :- '$props'('$undo_goal'/1, [impnat=cbool(undo)]).
 :- else.
+:- doc('$undo_goal'(Goal), "Arrange for the executable term
+   @var{Goal} to be executed on backtracking by trailing it.").
 :- trust pred '$undo_goal'(Goal) : cgoal(Goal).
 :- impl_defined('$undo_goal'/1). 
 :- endif.
@@ -541,6 +572,11 @@ setarg_mode(true).
 :- if(defined(optim_comp)).
 :- '$props'('$constraint_list'/2, [impnat=cbool(constraint_list)]).
 :- else.
+% Used by the commented call_residue/call_residue_top_list code in
+% odd.pl: given a saved heap reference Ref, it recovers the newer CVAs
+% so their suspended goals can be inspected.
+:- doc('$constraint_list'(Ref, List), "Unify @var{List} with the CVAs
+   more recent than the heap reference @var{Ref}.").
 :- trust pred '$constraint_list'/2. %jcf% Not used in Prolog code.
 :- impl_defined('$constraint_list'/2).
 :- endif.
@@ -1585,4 +1621,3 @@ run_main_entry :-
     ; message(error, '{Program ended with failure}'),
       halt(2)
     ).
-

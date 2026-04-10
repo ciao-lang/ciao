@@ -287,9 +287,13 @@ CINSNP__PROTO(current_instance, int_info_t *root, BlockingType block) {
    Blocking) where Head is the head clause, Body is the body clause ("true"
    for facts), Root is a small integer denoting the root of the predicate
    (obtained through '$current_clauses'/2), and Ptr is a number denoting the
-   particular clause (i.e., a pointer to the instance_t). "Blocking"
-   specifies whether the predicate must block or not on concurrent
-   predicates. */
+   particular clause (i.e., a pointer to the instance_t). On success, Head
+   and Body match one dynamic clause or database instance reachable from
+   Root; on backtracking, further matching instances are returned.
+   "Blocking" specifies whether the predicate must block or not on
+   concurrent predicates: block waits for a matching clause when the
+   predicate is still open, whereas no_block fails immediately if no
+   applicable clause is currently available. */
 CFUN__PROTO(current_instance0, instance_t *) {
   int_info_t *root;
   BlockingType block;
@@ -463,7 +467,11 @@ static CFUN__PROTO(current_instance_noconc, instance_t *)
 #endif
 }
 
-/* First-solution special case of the above. */
+/* Return the first available instance of a dynamic predicate.
+   X(0) is the root pointer for the instance chain; X(1) receives the
+   first instance pointer. This is the first-solution special case of the
+   instance traversal code and fails if no instance is currently
+   available. */
 #if defined(OPTIM_COMP)
 /* ASSERT: X(0) is a small integer,
            X(1) is a dereferenced unconditional unbound */
@@ -1388,6 +1396,11 @@ void move_queue(instance_handle_t **srcq,
 
 #define InstOrNull(Handle) Handle ? Handle->inst_ptr : NULL
 
+/* Erase one dynamic instance.
+   The instance is first marked dead by setting its death clock to the
+   current definition clock. It is then physically removed immediately
+   when safe to do so; otherwise it remains logically erased until the
+   active-instance checks can reclaim it. */
 CVOID__PROTO(prolog_erase_ptr, instance_t *node) {
   int_info_t *root;
   intmach_t current_mem;
@@ -1532,6 +1545,9 @@ CBOOL__PROTO(prolog_ptr_ref) {
 #if defined(OPTIM_COMP)
 CBOOL__PROTO(inserta, int_info_t *root, instance_t *n)
 #else
+/* Insert instance n at the beginning of the root instance chain and in
+   the corresponding indexing chain. This is the low-level operation
+   behind asserta/1,2 for dynamic predicates. */
 /* ASSERT: X(0) is a dereferenced integer. */
 CBOOL__PROTO(inserta)
 #endif
@@ -1628,6 +1644,9 @@ CBOOL__PROTO(inserta)
   CBOOL__PROCEED;
 }
 
+/* Insert instance n at the end of the root instance chain and in the
+   corresponding indexing chain. This is the low-level operation behind
+   assertz/1,2 for dynamic predicates. */
 /* ASSERT: X(0) is a (dereferenced) small integer */
 #if defined(OPTIM_COMP)
 CBOOL__PROTO(insertz, int_info_t *root, instance_t *n)

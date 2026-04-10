@@ -734,6 +734,21 @@ size_t compile_large_bc32(tagged_t t, bcp_t p) {
 }
 #endif
 
+/* Build one emul_info bytecode object from symbolic tokens.
+   X(0): physical bytecode size
+   X(1): number of profiling counters to reserve
+   X(2): symbolic bytecode token list
+   X(3): resulting emul_info object
+
+   Currently handled token forms are:
+     integer
+     counter            (with GAUGE)
+     functor(Name/Arity)
+     tagged(Term)
+     emul_entry(Spec)
+     builtin(I)
+     large(Term)
+     long(N) */
 CBOOL__PROTO(make_bytecode_object) {
   tagged_t num,list;
   emul_info_t *object;
@@ -1214,4 +1229,3 @@ CBOOL__PROTO(prolog_qread) {
   CBOOL__UnifyCons(MakeSmall(i),X(1));
   return TRUE;
 }
-

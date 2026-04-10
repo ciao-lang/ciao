@@ -1474,6 +1474,10 @@ static CBOOL__PROTO(cunify_aux, tagged_t x1, tagged_t x2)
 
 /* --------------------------------------------------------------------------- */
 
+/* Suspend goal t3 on variable t1.
+   If t1 is still a plain variable, convert it to a CVA. If it is
+   already a CVA, extend its suspension chain. Each suspension cell
+   stores the delayed goal and the definition to invoke when it wakes. */
 CVOID__PROTO(SUSPEND_T3_ON_T1, definition_t *func, tagged_t t3, tagged_t t1) {
   tagged_t t0;
   tagged_t *h = G->heap_top;
@@ -1645,4 +1649,3 @@ CBOOL__PROTO(prolog_dif, definition_t *address_dif)
   
   return TRUE;
 }
-
