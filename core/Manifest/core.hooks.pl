@@ -27,6 +27,12 @@
 '$builder_hook'(lib('library')).
 '$builder_hook'(src('examples')).
 
+% Conditional entry for internals manual (it may be absent)
+:- use_module(library(system), [file_exists/1]).
+:- use_module(library(bundle/bundle_paths), [bundle_path/3]).
+'$builder_hook'(manual('ciao_internals', [main='doc/internals/SETTINGS.pl'])) :-
+    file_exists(~bundle_path(core, 'doc/internals/SETTINGS.pl')).
+
 % ---------------------------------------------------------------------------
 % ciaobase: the minimum part needed for @apl{ciao_builder} to compile
 % the rest of the system.

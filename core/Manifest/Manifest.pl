@@ -11,5 +11,3 @@ alias_paths([
     %
     rtchecks = 'lib/rtchecks'
 ]).
-%
-manual('ciao_internals', [main='doc/internals/SETTINGS.pl']).
