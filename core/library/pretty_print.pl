@@ -75,6 +75,7 @@ body(X):- body(X).
 flag(ask(A)):- ok_ans(A).
 flag(nl(B)):- ok_ans(B).
 flag(comment_true(A)):- ok_ans(A).
+flag(base_indent(N)) :- nnegint(N).
 
 :- regtype ok_ans(X)
     # "@var{X} is an answer for yes/no questions.".
@@ -82,16 +83,17 @@ ok_ans(yes).
 ok_ans(no).
 
 % options from flags
-curr_opts(L,opts(A,B,C)):- opts(L,no,A,no,B,no,C).
+curr_opts(L,opts(A,B,C,D)):- opts(L,no,A,no,B,no,C,0,D).
 
-opts([],A,A,B,B,C,C).
-opts([X|Xs],A0,A,B0,B,C0,C):-
-    opt(X,A0,A1,B0,B1,C0,C1),
-    opts(Xs,A1,A,B1,B,C1,C).
+opts([],A,A,B,B,C,C,D,D).
+opts([X|Xs],A0,A,B0,B,C0,C,D0,D):-
+    opt(X,A0,A1,B0,B1,C0,C1,D0,D1),
+    opts(Xs,A1,A,B1,B,C1,C,D1,D).
 
-opt(ask(A), _,A, B,B, C,C):- ok_ans(A).
-opt(nl(B), A,A, _,B, C,C):- ok_ans(B).
-opt(comment_true(C), A,A, B,B, _C,C):- ok_ans(C).
+opt(ask(A), _,A, B,B, C,C, D,D):- ok_ans(A).
+opt(nl(B), A,A, _,B, C,C, D,D):- ok_ans(B).
+opt(comment_true(C), A,A, B,B, _,C, D,D):- ok_ans(C).
+opt(base_indent(D), A,A, B,B, C,C, _,D):- integer(D), D >= 0.
 
 %% -----------------------------------------------------------------------
 
@@ -141,37 +143,43 @@ pretty_print0(S,Cl,D,Opts):-
     nl(S),
     separator(Opts,S).
 
-separator(opts(_,yes,_),S) :- !, nl(S).
+separator(opts(_,yes,_,_),S) :- !, nl(S).
 separator(_,_).
 
-pp(directive(D),_Opts,S):- !,
+pp(directive(D),Opts,S):- !,
+    ppi(Opts,S),
     write(S,':- '), 
     writeq(S,D),
     write(S,'.').
 pp((H :- B),Opts,S):- !,
     pp(clause(H,B),Opts,S).
-pp(clause(H,true),_Opts,S):- !,
+pp(clause(H,true),Opts,S):- !,
+    ppi(Opts,S),
     writeq(S,H),
     write(S,'.').
-pp(clause(H,!),_Opts,S):- !,
+pp(clause(H,!),Opts,S):- !,
+    ppi(Opts,S),
     writeq(S,H),
     write(S,' :- !.').
 pp(clause(H,B),Opts,S):- !,
-    Tab=4,
+    ppi(Opts,S),
     writeq(S,H),
     write(S,' :-'),
+    indent_tab(Opts,Tab),
     nl_tab(S,Tab), ppb(B,Tab,Opts,S),
     write(S,'.').
 pp(H,Opts,S):-
     pp(clause(H,true),Opts,S).
 
+indent_tab(opts(_,_,_,Base),Tab) :- Tab is Base+4.
+
 % Support for comment_true(yes): print true/1 as comments, add new
 %   true/0 if needed to make parseable.  Assume that conjunctions
 %   nested from right to left.
-ppb((A,B),Tab,Opts,S) :- A=true(_), Opts=opts(_,_,yes), !, % (comment_true(yes))
+ppb((A,B),Tab,Opts,S) :- A=true(_), Opts=opts(_,_,yes,_), !, % (comment_true(yes))
     write(S, '% '), ppg(A,Tab,Opts,S),
     nl_tab(S,Tab), ppb(B,Tab,Opts,S).
-ppb(A,Tab,Opts,S) :- A=true(_), Opts=opts(_,_,yes), !, % (comment_true(yes))
+ppb(A,Tab,Opts,S) :- A=true(_), Opts=opts(_,_,yes,_), !, % (comment_true(yes))
     ppb((A,true),Tab,Opts,S).
 %
 ppb((A,B),Tab,Opts,S) :- !,
@@ -270,11 +278,11 @@ ppc(A,Tab,Opts,S) :-
     ppb(A,Tab,Opts,S).
 
 % when/2 to a guarded ask
-ppg(when(A,B),Tab,opts(yes,_,_),S) :- !,
+ppg(when(A,B),Tab,opts(yes,_,_,_),S) :- !,
     ppb((ask(A)->B),Tab,ask,S),
     write(S,' & ').
 % complex-ask with an &
-ppg(ask(A,B),_Tab,opts(yes,_,_),S) :- !,
+ppg(ask(A,B),_Tab,opts(yes,_,_,_),S) :- !,
     writeq(S,ask(A,B)),
     write(S,' & ').
 % simple or qualified atomic goal
@@ -288,3 +296,5 @@ ppg(A,_Tab,_Opts,S) :-
     writeq(S,A).
 
 nl_tab(S,Tab) :- nl(S), tab(S,Tab).
+
+ppi(opts(_,_,_,Base),S) :- tab(S,Base).
