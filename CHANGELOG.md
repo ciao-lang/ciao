@@ -2147,7 +2147,7 @@ behind. (Manuel Hermenegildo)
 
  - First module system implemented.
  - Implemented exceptions using catch/3 and throw/1.
- - Added functional & record syntax.
+ - Added functional & record syntax (functions, argnames).
  - Added modular sentence, term, and goal translations.
  - Implemented attributed variables.
  - First CLPQ/CLPR implementation.
