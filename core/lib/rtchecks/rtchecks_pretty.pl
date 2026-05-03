@@ -82,7 +82,7 @@ rtcheck_to_message_(Type, Pred, Prop, Valid, Text, Text1) :-
     type_text(Type, TypeMsg),
     Text = [''({Pred}), ' run-time check failure.\n',
         'Requires', TypeMsg, ': \n    ',
-        ''({Prop}), '.'|Text0],
+        ''({Prop}) | Text0],
     ( Valid = [] -> Text0 = Text1
     ;
         actual_props_to_messages(Valid,ActualProps,Text1),
