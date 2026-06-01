@@ -1275,6 +1275,101 @@ CFUN__PROTO(fu1_atan, tagged_t, tagged_t x0) {
   CFUN__LASTCALL(flt64_to_blob_GC, atan(TaggedToFloat(t)));
 }
 
+CFUN__PROTO(fu1_tan, tagged_t, tagged_t x0) {
+  ERR__FUNCTOR("arithmetic:$tan", 2);
+  tagged_t t=x0;
+  EvalArith1(Number, t);
+  CFUN__LASTCALL(flt64_to_blob_GC, tan(TaggedToFloat(t)));
+}
+
+CFUN__PROTO(fu1_asin, tagged_t, tagged_t x0) {
+  ERR__FUNCTOR("arithmetic:$asin", 2);
+  tagged_t t=x0;
+  EvalArith1(Number, t);
+  CFUN__LASTCALL(flt64_to_blob_GC, asin(TaggedToFloat(t)));
+}
+
+CFUN__PROTO(fu1_acos, tagged_t, tagged_t x0) {
+  ERR__FUNCTOR("arithmetic:$acos", 2);
+  tagged_t t=x0;
+  EvalArith1(Number, t);
+  CFUN__LASTCALL(flt64_to_blob_GC, acos(TaggedToFloat(t)));
+}
+
+/* atan2(Y,X) = atan(Y,X) (ISOcor2) */
+CFUN__PROTO(fu2_atan2, tagged_t, tagged_t x0, tagged_t x1) {
+  ERR__FUNCTOR("arithmetic:$atan2", 3);
+  tagged_t t=x0,u=x1;
+  EvalArith2(Number, t, u);
+  CFUN__LASTCALL(flt64_to_blob_GC, atan2(TaggedToFloat(t),TaggedToFloat(u)));
+}
+
+/* max/2 and min/2 (ISOcor2): evaluate both arguments and return the
+   greater (resp. lesser) one, keeping its original type. */
+CFUN__PROTO(fu2_max, tagged_t, tagged_t x0, tagged_t x1) {
+  ERR__FUNCTOR("arithmetic:$max", 3);
+  tagged_t t=x0,u=x1;
+  int t_ge_u;
+  EvalArith2(Number, t, u);
+  if (TaggedIsSmall(t) && TaggedIsSmall(u)) {
+    t_ge_u = (t>=u);
+  } else if (IsFloat(t) || IsFloat(u)) {
+    t_ge_u = (TaggedToFloat(t)>=TaggedToFloat(u));
+  } else if (TaggedIsSmall(t)) { /* u is bignum */
+    t_ge_u = !bn_positive(TaggedToBignum(u));
+  } else if (TaggedIsSmall(u)) { /* t is bignum */
+    t_ge_u = bn_positive(TaggedToBignum(t));
+  } else { /* both bignum */
+    t_ge_u = (bn_compare(TaggedToBignum(t),TaggedToBignum(u))>=0);
+  }
+  CFUN__PROCEED(t_ge_u ? t : u);
+}
+
+CFUN__PROTO(fu2_min, tagged_t, tagged_t x0, tagged_t x1) {
+  ERR__FUNCTOR("arithmetic:$min", 3);
+  tagged_t t=x0,u=x1;
+  int t_ge_u;
+  EvalArith2(Number, t, u);
+  if (TaggedIsSmall(t) && TaggedIsSmall(u)) {
+    t_ge_u = (t>=u);
+  } else if (IsFloat(t) || IsFloat(u)) {
+    t_ge_u = (TaggedToFloat(t)>=TaggedToFloat(u));
+  } else if (TaggedIsSmall(t)) { /* u is bignum */
+    t_ge_u = !bn_positive(TaggedToBignum(u));
+  } else if (TaggedIsSmall(u)) { /* t is bignum */
+    t_ge_u = bn_positive(TaggedToBignum(t));
+  } else { /* both bignum */
+    t_ge_u = (bn_compare(TaggedToBignum(t),TaggedToBignum(u))>=0);
+  }
+  CFUN__PROCEED(t_ge_u ? u : t);
+}
+
+/* (^)/2 (ISOcor2): integer power for an integer base and non-negative
+   integer exponent (result may overflow to a bignum); otherwise
+   floating-point power. */
+CFUN__PROTO(fu2_intpow, tagged_t, tagged_t x0, tagged_t x1) {
+  ERR__FUNCTOR("arithmetic:$^", 3);
+  tagged_t base=x0, e=x1;
+  EvalArith2(Number, base, e);
+  if (!IsFloat(base) && !IsFloat(e) && TaggedIsSmall(e) && (intval_t)GetSmall(e) >= 0) {
+    intval_t n = GetSmall(e);
+    tagged_t acc = MakeSmall(1);
+    tagged_t b = base;
+    /* Square-and-multiply. fu2_times may allocate a bignum and GC, so
+       the surviving root must be protected across each call. The
+       assignment target (acc resp. b) must NOT be protected: it is
+       reassigned to the post-GC return value, and POP_GC would
+       otherwise overwrite it with the stale pre-call value. */
+    while (n > 0) {
+      if (n & 1) { PROT_GC(acc = CFUN__EVAL(fu2_times, acc, b), b); }
+      n >>= 1;
+      if (n > 0) { PROT_GC(b = CFUN__EVAL(fu2_times, b, b), acc); }
+    }
+    CFUN__PROCEED(acc);
+  }
+  CFUN__LASTCALL(flt64_to_blob_GC, pow(TaggedToFloat(base), TaggedToFloat(e)));
+}
+
 /* --------------------------------------------------------------------------- */
 /* TODO:[JF] New arithmetic functions, integrated into is/2 ! */
 

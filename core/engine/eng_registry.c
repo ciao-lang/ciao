@@ -1085,6 +1085,13 @@ CFUN__PROTO(fu1_sqrt, tagged_t, tagged_t x0);
 CFUN__PROTO(fu1_sin, tagged_t, tagged_t x0);
 CFUN__PROTO(fu1_cos, tagged_t, tagged_t x0);
 CFUN__PROTO(fu1_atan, tagged_t, tagged_t x0);
+CFUN__PROTO(fu1_tan, tagged_t, tagged_t x0);
+CFUN__PROTO(fu1_asin, tagged_t, tagged_t x0);
+CFUN__PROTO(fu1_acos, tagged_t, tagged_t x0);
+CFUN__PROTO(fu2_atan2, tagged_t, tagged_t x0, tagged_t x1);
+CFUN__PROTO(fu2_max, tagged_t, tagged_t x0, tagged_t x1);
+CFUN__PROTO(fu2_min, tagged_t, tagged_t x0, tagged_t x1);
+CFUN__PROTO(fu2_intpow, tagged_t, tagged_t x0, tagged_t x1);
 CBOOL__PROTO(prolog_lsb);
 CBOOL__PROTO(prolog_msb);
 CBOOL__PROTO(prolog_popcount);
@@ -1234,9 +1241,10 @@ CBOOL__PROTO(prolog_dynunlink);
 
 static void define_functions(void)
 {
-   /* Note: the size of the hash table (64) needs to be expanded when
-      new functions are added */
-  switch_on_function = new_switch_on_key(64,NULL);
+   /* Note: the size of the hash table (a power of 2) needs to be
+      expanded when new functions are added (open addressing, no
+      automatic growth) */
+  switch_on_function = new_switch_on_key(128,NULL);
 
   deffunction("-",1,(void *)fu1_minus,0);
   deffunction("+",1,(void *)fu1_plus,1);
@@ -1275,6 +1283,15 @@ static void define_functions(void)
   deffunction_nobtin("sin",1,(void *)fu1_sin);
   deffunction_nobtin("cos",1,(void *)fu1_cos);
   deffunction_nobtin("atan",1,(void *)fu1_atan);
+  deffunction_nobtin("tan",1,(void *)fu1_tan); /* (ISO) */
+  deffunction_nobtin("asin",1,(void *)fu1_asin); /* (ISO) */
+  deffunction_nobtin("acos",1,(void *)fu1_acos); /* (ISO) */
+  deffunction_nobtin("atan2",2,(void *)fu2_atan2); /* (ISO) */
+  deffunction_nobtin("atan",2,(void *)fu2_atan2); /* atan/2 = atan2 (ISO) */
+  deffunction_nobtin("max",2,(void *)fu2_max); /* (ISO) */
+  deffunction_nobtin("min",2,(void *)fu2_min); /* (ISO) */
+  deffunction_nobtin("^",2,(void *)fu2_intpow); /* (ISO) */
+  deffunction_nobtin("xor",2,(void *)fu2_xor); /* ISO alias of #/2 */
 
   /* 41 & 42 are 68 & 79 in SICStus 2.1 */
   deffunction("ARG FUNCTION",2,(void *)fu2_arg,41);
