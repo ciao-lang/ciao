@@ -32,13 +32,23 @@ decode_errcode_(res, Arg, _, resource_error(Res)) :- resource_code(Arg, Res).
 decode_errcode_(user, _, _, user_error).
 decode_errcode_(eval, Arg, _, evaluation_error(Type)) :- evaluation_code(Arg, Type).
 decode_errcode_(repres, Arg, _, representation_error(Type)) :- representation_code(Arg, Type).
-decode_errcode_(type, Arg, Culprit, type_error(Type, Culprit)) :- type_code(Arg, Type).
+decode_errcode_(type, Arg, Culprit, type_error(Type, Reported)) :-
+    type_code(Arg, Type),
+    type_error_culprit(Type, Culprit, Reported).
 decode_errcode_(dom, Arg, Culprit, domain_error(Type, Culprit)) :- domain_code(Arg, Type).
 decode_errcode_(exist, Arg, Culprit, existence_error(Type, Culprit)) :- existence_code(Arg, Type).
 decode_errcode_(perm, Arg, Culprit, permission_error(Perm, Obj, Culprit)) :-
     split_perm_obj(Arg, Obj0, Perm0),
     permission_type_code(Perm0, Perm),
     permission_object_code(Obj0, Obj).
+
+% The culprit of a type_error(evaluable, _) must be reported as a
+% predicate indicator Name/Arity (ISOcore#p46, ISO+IEC+13211-1 cor1),
+% e.g. type_error(evaluable, foo/0) rather than type_error(evaluable, foo).
+type_error_culprit(evaluable, Culprit, PI) :-
+    nonvar(Culprit), functor(Culprit, Name, Arity), atom(Name), !,
+    PI = Name/Arity.
+type_error_culprit(_, Culprit, Culprit).
 
 % split_errcode(+Code, -ErrType, -ErrArg)
 split_errcode(Code, ErrType, ErrArg) :-
