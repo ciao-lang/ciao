@@ -256,6 +256,7 @@ typedef bool_t (*cbool0_t)(worker_t *);
 typedef bool_t (*cbool1_t)(worker_t *, tagged_t);
 typedef bool_t (*cbool2_t)(worker_t *, tagged_t, tagged_t);
 typedef bool_t (*cbool3_t)(worker_t *, tagged_t, tagged_t, tagged_t);
+typedef tagged_t (*ctagged0_t)(worker_t *);
 typedef tagged_t (*ctagged1_t)(worker_t *, tagged_t);
 typedef tagged_t (*ctagged2_t)(worker_t *, tagged_t, tagged_t);
 

@@ -112,8 +112,16 @@ static CFUN__PROTO(evaluate, tagged_t, tagged_t v) {
       }
     }
     goto err;
-  }, { /* other */
-    goto err;
+  }, { /* other: an atom may be a 0-arity evaluable functor (e.g. pi) */
+    /* hashtab_get returns an empty slot (proc==NULL) for unknown keys
+       without inserting, so this is just a read */
+#if defined(OPTIM_COMP)
+    void *proc = hashtab_get(switch_on_function,SetArity(v,0))->value.as_ptr;
+#else
+    void *proc = hashtab_get(switch_on_function,SetArity(v,0))->value.proc;
+#endif
+    if (proc==NULL) goto err;
+    CFUN__LASTCALL(((ctagged0_t)proc));
   });
  err:
   CFUN__PROCEED(v);
@@ -1294,6 +1302,12 @@ CFUN__PROTO(fu1_acos, tagged_t, tagged_t x0) {
   tagged_t t=x0;
   EvalArith1(Number, t);
   CFUN__LASTCALL(flt64_to_blob_GC, acos(TaggedToFloat(t)));
+}
+
+/* pi/0 (ISOcor2): the constant pi. A 0-arity evaluable functor,
+   dispatched from evaluate()'s atom branch. */
+CFUN__PROTO(fu0_pi, tagged_t) {
+  CFUN__LASTCALL(flt64_to_blob_GC, M_PI);
 }
 
 /* atan2(Y,X) = atan(Y,X) (ISOcor2) */
