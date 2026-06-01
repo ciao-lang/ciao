@@ -75,28 +75,43 @@ compound(T) :-
 
 :- pred sub_atom(+atm, ?int, ?int, ?int, ?atm) + iso.
 
-sub_atom(Atom, Before, Lenght, After, Sub_atom) :-
-    ( atom(Atom) ->
-      ( var(Sub_atom) ->
+sub_atom(Atom, Before, Length, After, Sub_atom) :-
+    % ISO argument checking (ISOcore#8.16.2.3)
+    ( var(Atom) -> throw(error(instantiation_error, sub_atom/5-1))
+    ; \+ atom(Atom) -> throw(error(type_error(atom, Atom), sub_atom/5-1))
+    ; true
+    ),
+    subatom_check_index(Before, sub_atom/5-2),
+    subatom_check_index(Length, sub_atom/5-3),
+    subatom_check_index(After, sub_atom/5-4),
+    ( nonvar(Sub_atom), \+ atom(Sub_atom) ->
+        throw(error(type_error(atom, Sub_atom), sub_atom/5-5))
+    ; true
+    ),
+    ( var(Sub_atom) ->
         atom_length(Atom, L),
         between(0, L, Before),
         L1 is L-Before,
-        between(0, L1, Lenght),
-        After is L1-Lenght,
-        sub_atom(Atom, Before, Lenght, Sub_atom)
-      ; atom(Sub_atom) ->
-        atom_length(Atom, L),
+        between(0, L1, Length),
+        After is L1-Length,
+        sub_atom(Atom, Before, Length, Sub_atom)
+    ; atom_length(Atom, L),
         atom_length(Sub_atom, SL),
-        Lenght = SL,
-        R is L-Lenght,
+        Length = SL,
+        R is L-Length,
         R >= 0,
         between(0, R, Before),
         After is R-Before,
-        sub_atom(Atom, Before, Lenght, Sub_atom)
-      )
-    ; var(Atom) ->
-      throw(error(instantiation_error, sub_atom/5-1))
-    ; throw(error(type_error(atom,Atom), sub_atom/5-1))
+        sub_atom(Atom, Before, Length, Sub_atom)
+    ).
+
+% An index argument (Before/Length/After) of sub_atom/5 must be a
+% non-negative integer when instantiated (ISOcore#8.16.2.3).
+subatom_check_index(X, Loc) :-
+    ( var(X) -> true
+    ; \+ integer(X) -> throw(error(type_error(integer, X), Loc))
+    ; X < 0 -> throw(error(domain_error(not_less_than_zero, X), Loc))
+    ; true
     ).
 
 % ---------------------------------------------------------------------------
