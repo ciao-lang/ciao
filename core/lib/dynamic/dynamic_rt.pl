@@ -503,12 +503,25 @@ clause(HEAD, Body, Ref) :-
    # "A predicate in @var{Module} is named @var{Spec}. @var{Module}
    never is an engine module.".
 
-current_predicate(F/A,M) :-
+current_predicate(Spec, M) :-
+    current_predicate_check(Spec),
+    Spec = F/A,
     current_module(M),
     module_concat(M,'',MPref),
     '$predicate_property'(P, _, _),
     functor(P, MF, A),
     atom_concat(MPref,F,MF).
+
+% The argument must be a (possibly partial) predicate indicator: a
+% variable, or Name/Arity with Name a var-or-atom and Arity a
+% var-or-integer; anything else is type_error(predicate_indicator,_)
+% (ISOcore#8.8.2.3). A valid-but-nonexistent indicator (e.g. an arity
+% beyond max_procedure_arity) is not an error, it just fails.
+current_predicate_check(Spec) :-
+    ( var(Spec) -> true
+    ; Spec = N/A, (var(N) ; atom(N)), (var(A) ; integer(A)) -> true
+    ; throw(error(type_error(predicate_indicator, Spec), current_predicate/1-1))
+    ).
 
 :- export(dynamic/1).
 :- meta_predicate dynamic(addmodule).
