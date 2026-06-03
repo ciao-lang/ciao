@@ -653,7 +653,7 @@ define_flag(max_connections, integer, 10).
 
 @begin{verbatim}
 :- multifile define_flag/3.
-define_flag(debug, [on,debug,trace,off], off).
+define_flag(verbosity, [low,medium,high], low).
 @end{verbatim}
 ").
 
