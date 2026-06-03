@@ -665,7 +665,17 @@ define_flag(debug, [on,debug,trace,off], off).
 % TODO: fix lpdoc
 :- pred set_prolog_flag(+atm, +term) => atm * term + iso.
 
-set_prolog_flag(X, Y) :- nonvar(X), prolog_flag(X, _, Y), !. /* ISO */
+set_prolog_flag(Flag, Value) :- /* ISO */
+    ( var(Flag) -> throw(error(instantiation_error, set_prolog_flag/2-1))
+    ; var(Value) -> throw(error(instantiation_error, set_prolog_flag/2-2))
+    ; \+ atom(Flag) -> throw(error(type_error(atom, Flag), set_prolog_flag/2-1))
+    ; \+ flag_exists(Flag) ->
+        throw(error(domain_error(prolog_flag, Flag), set_prolog_flag/2-1))
+    ; blt_flag_ro(Flag) ->
+        throw(error(permission_error(modify, flag, Flag), set_prolog_flag/2-1))
+    ; prolog_flag(Flag, _, Value) -> true
+    ; throw(error(domain_error(flag_value, Flag+Value), set_prolog_flag/2-2))
+    ).
 
 % ---------------------------------------------------------------------------
 :- export(current_prolog_flag/2).
@@ -674,11 +684,114 @@ set_prolog_flag(X, Y) :- nonvar(X), prolog_flag(X, _, Y), !. /* ISO */
        value currently associated with it.").
 :- pred current_prolog_flag/2 => atm * term.
 
-current_prolog_flag(X, Y) :- prolog_flag(X, Y, Y). /* ISO */
+current_prolog_flag(Flag, Value) :- /* ISO */
+    ( var(Flag) -> prolog_flag(Flag, Value, Value)
+    ; \+ atom(Flag) ->
+        throw(error(type_error(atom, Flag), current_prolog_flag/2-1))
+    ; \+ flag_exists(Flag) ->
+        throw(error(domain_error(prolog_flag, Flag), current_prolog_flag/2-1))
+    ; prolog_flag(Flag, Value, Value)
+    ).
+
+% ---------------------------------------------------------------------------
+% Builtin flag definitions
+
+:- discontiguous blt_flag/1.
+:- discontiguous blt_flag_ro/1.
+:- discontiguous blt_flag_upd/3.
+
+blt_flag(compiling).
+blt_flag_upd(compiling, Old, New) :-
+    flag_value(Old, New, [unprofiled, profiled]),
+    '$compiling'(Old, New).
+
+blt_flag(fileerrors).
+blt_flag_upd(fileerrors, Old, New) :-
+    flag_value(Old, New, [on, off]),
+    '$ferror_flag'(Old, New).
+
+blt_flag(gc).
+blt_flag_upd(gc, Old, New) :-
+    flag_value(Old, New, [on, off]),
+    '$gc_mode'(Old, New).
+
+blt_flag(gc_margin).
+blt_flag_upd(gc_margin, Old, New) :-
+    flag_value(Old, New, integer),
+    '$gc_margin'(Old, New).
+
+blt_flag(gc_trace).
+blt_flag_upd(gc_trace, Old, New) :-
+    flag_value(Old, New, [on, off, terse, verbose]),
+    '$gc_trace'(Old, New).
+
+blt_flag(unknown).
+blt_flag_upd(unknown, Old, New) :-
+    flag_value(Old, New, [error, fail, warning]),
+    '$unknown'(Old, New).
+
+blt_flag(quiet).
+blt_flag_upd(quiet, Old, New) :-
+    flag_value(Old, New, [on, error, warning, debug, off]),
+    '$quiet_flag'(Old, New).
+
+blt_flag(version_data).
+blt_flag_ro(version_data).
+blt_flag_upd(version_data, Version, Version) :-
+    '$ciao_version'(Major, Minor, Patch,
+                    CommitBranch, CommitId, CommitDate, CommitDesc),
+    CommitInfo = commit_info(CommitBranch, CommitId, CommitDate, CommitDesc),
+    Version = ciao(Major, Minor, Patch, CommitInfo).
+
+blt_flag(dialect).
+blt_flag_ro(dialect).
+blt_flag_upd(dialect, ciao, ciao).
+
+blt_flag(argv).
+blt_flag_ro(argv).
+blt_flag_upd(argv, Args, Args) :-
+    '$unix_argv'(Args).
+
+blt_flag(main_module).
+blt_flag_upd(main_module, Old, New) :- % TODO: why?
+    flag_value(Old, New, atom),
+    set_flag(main_module, '', Old, New).
+
+blt_flag(bounded).
+blt_flag_ro(bounded).
+blt_flag_upd(bounded, false, false). % ISO
+
+% max_integer/min_integer are valid ISO flag names but, since Ciao has
+% unbounded integers (bounded=false), they have no value: the query
+% fails (rather than raising domain_error(prolog_flag,_) for an unknown
+% flag). They are read-only, so setting them is a permission_error
+% rather than a domain_error(flag_value,_). ISOcore#7.11.1.
+blt_flag(max_integer).
+blt_flag_ro(max_integer).
+blt_flag_upd(max_integer, _, _) :- fail.
+blt_flag(min_integer).
+blt_flag_ro(min_integer).
+blt_flag_upd(min_integer, _, _) :- fail.
+
+blt_flag(double_quotes).
+blt_flag_upd(double_quotes, chars, chars). % ISO
+
+blt_flag(integer_rounding_function).
+blt_flag_ro(integer_rounding_function).
+blt_flag_upd(integer_rounding_function, toward_zero, toward_zero). % ISO
+
+blt_flag(max_arity).
+blt_flag_ro(max_arity).
+blt_flag_upd(max_arity, X, X) :- '$max_arity'(X). % ISO (for terms)
+
+blt_flag(max_procedure_arity).
+blt_flag_ro(max_procedure_arity).
+blt_flag_upd(max_procedure_arity, 255, 255). % not ISO (for predicates) 
 
 % ---------------------------------------------------------------------------
 :- export(prolog_flag/3).
 
+% TODO: deprecate
 :- doc(prolog_flag(FlagName, OldValue, NewValue), "@var{FlagName} is
        an existing flag. Unify @var{OldValue} with the value
        associated with it, and set it to new value @var{NewValue}. 
@@ -697,51 +810,20 @@ current_prolog_flag(X, Y) :- prolog_flag(X, Y, Y). /* ISO */
       strictly identical variables.".
 
 prolog_flag(Flag, Old, New) :- var(Flag), !,
-    prolog_flag_2(Flag, Old, New).
+    ( blt_flag(Flag),
+      blt_flag_upd(Flag, Old, New)
+    ; define_flag(Flag, Values, Default), % (nondet)
+      flag_value(Old, New, Values),
+      set_flag(Flag, Default, Old, New)
+    ).
 prolog_flag(Flag, Old, New) :-
-    prolog_flag_2(Flag, Old, New), !.
-
-prolog_flag_2(compiling, Old, New) :-
-    flag_value(Old, New, [unprofiled, profiled]),
-    '$compiling'(Old, New).
-prolog_flag_2(fileerrors, Old, New) :-
-    flag_value(Old, New, [on, off]),
-    '$ferror_flag'(Old, New).
-prolog_flag_2(gc, Old, New) :-
-    flag_value(Old, New, [on, off]),
-    '$gc_mode'(Old, New).
-prolog_flag_2(gc_margin, Old, New) :-
-    flag_value(Old, New, integer),
-    '$gc_margin'(Old, New).
-prolog_flag_2(gc_trace, Old, New) :-
-    flag_value(Old, New, [on, off, terse, verbose]),
-    '$gc_trace'(Old, New).
-prolog_flag_2(unknown, Old, New) :-
-    flag_value(Old, New, [error, fail, warning]),
-    '$unknown'(Old, New).
-prolog_flag_2(quiet, Old, New) :-
-    flag_value(Old, New, [on, error, warning, debug, off]),
-    '$quiet_flag'(Old, New).
-prolog_flag_2(version_data, Version, Version) :-
-    '$ciao_version'(Major, Minor, Patch,
-                    CommitBranch, CommitId, CommitDate, CommitDesc),
-    CommitInfo = commit_info(CommitBranch, CommitId, CommitDate, CommitDesc),
-    Version = ciao(Major, Minor, Patch, CommitInfo).
-prolog_flag_2(dialect, ciao, ciao).
-prolog_flag_2(argv, Args, Args) :-
-    '$unix_argv'(Args).
-prolog_flag_2(main_module, Old, New) :- % TODO: why?
-    flag_value(Old, New, atom),
-    set_flag(main_module, '', Old, New).
-prolog_flag_2(bounded, false, false). % ISO 
-prolog_flag_2(double_quotes, chars, chars). % ISO
-prolog_flag_2(integer_rounding_function, toward_zero, toward_zero). % ISO
-prolog_flag_2(max_arity, X, X) :- '$max_arity'(X). % ISO (for terms)
-prolog_flag_2(max_procedure_arity, 255, 255). % not ISO (for predicates) 
-prolog_flag_2(Flag, Old, New) :-
-    define_flag(Flag, Values, Default),
-    flag_value(Old, New, Values),
-    set_flag(Flag, Default, Old, New).
+    ( blt_flag(Flag) ->
+        blt_flag_upd(Flag, Old, New)
+    ; define_flag(Flag, Values, Default) ->
+        flag_value(Old, New, Values),
+        set_flag(Flag, Default, Old, New)
+    ; fail
+    ).
 
 flag_value(Old, New, _) :- var(New), !, Old==New.
 flag_value(_, New, Xs) :- flag_value_check(Xs, New).
@@ -750,6 +832,11 @@ flag_value_check(atom, X) :- !, atom(X).
 flag_value_check(integer, X) :- !, integer(X).
 flag_value_check([X|_], X) :- !.
 flag_value_check([_|Xs], X) :- flag_value_check(Xs, X).
+
+% A known flag is an engine built-in or one defined via define_flag/3.
+% Checked declaratively (no side effects, no flag evaluation).
+flag_exists(Flag) :- blt_flag(Flag), !.
+flag_exists(Flag) :- define_flag(Flag, _, _), !.
 
 :- data flag/2.
 set_flag(Flag, Default, Old, New) :-
