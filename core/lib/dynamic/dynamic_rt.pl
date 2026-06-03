@@ -25,6 +25,7 @@
 :- use_module(engine(atomic_basic)).
 :- use_module(engine(system_info)).
 :- use_module(engine(internals)).
+:- use_module(engine(runtime_control), [current_prolog_flag/2]).
 
 % ---------------------------------------------------------------------------
 
@@ -323,9 +324,37 @@ abolish(F/A) :-
 :- else.
 abolish(Spec) :-
     term_to_meta(F/A, Spec),
-    functor(Head, F, A), !,
+    !,
+    abolish_check_arity(A),
+    functor(Head, F, A),
     abolish_data_of(Head),
     '$abolish'(Head).
+abolish(Spec) :-
+    % term_to_meta/2 failed: Spec is a raw (malformed or incomplete)
+    % predicate indicator; raise the ISO error (ISOcore#8.9.1.3).
+    abolish_bad_spec(Spec).
+
+abolish_bad_spec(Spec) :-
+    ( var(Spec) -> throw(error(instantiation_error, abolish/1-1))
+    ; Spec = N/A -> abolish_bad_indicator(N, A)
+    ; throw(error(type_error(predicate_indicator, Spec), abolish/1-1))
+    ).
+
+abolish_bad_indicator(N, A) :-
+    ( var(N) -> throw(error(instantiation_error, abolish/1-1))
+    ; var(A) -> throw(error(instantiation_error, abolish/1-1))
+    ; \+ atom(N) -> throw(error(type_error(atom, N), abolish/1-1))
+    ; \+ integer(A) -> throw(error(type_error(integer, A), abolish/1-1))
+    ; A < 0 -> throw(error(domain_error(not_less_than_zero, A), abolish/1-1))
+    ; abolish_check_arity(A)
+    ).
+
+% Predicate arity is bounded by the max_procedure_arity flag (not ISO)
+abolish_check_arity(A) :-
+    current_prolog_flag(max_procedure_arity, Max),
+    ( A > Max -> throw(error(representation_error(max_procedure_arity), abolish/1-1))
+    ; true
+    ).
 :- endif.
 
 :- pred do_on_abolish(G) : cgoal(G).
