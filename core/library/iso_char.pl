@@ -24,8 +24,19 @@
 :- doc(char_code(Char,Code), "Succeeds iff the character code of
    the one char atom @var{Char} is @var{Code}.").
 
-char_code(Ch, C) :- 
-    atom_codes(Ch, [C]).
+char_code(Char, Code) :-
+    ( var(Char), var(Code) ->
+        throw(error(instantiation_error, char_code/2))
+    ; nonvar(Char), \+ one_char_atom(Char) ->
+        throw(error(type_error(character, Char), char_code/2-1))
+    ; nonvar(Code), \+ integer(Code) ->
+        throw(error(type_error(integer, Code), char_code/2-2))
+    ; nonvar(Code), Code < 0 ->
+        throw(error(representation_error(character_code), char_code/2-2))
+    ; atom_codes(Char, [Code]) % Char given: derive Code; Code given: derive Char
+    ).
+
+one_char_atom(X) :- atom(X), atom_length(X, 1).
 
 % Corrected assertions:
 :- pred atom_chars(+atm,?list(atm)) + iso.
@@ -40,15 +51,32 @@ char_code(Ch, C) :-
    successive characters of the name of atom @var{Atom}").
 
 atom_chars(Atom, Chars) :-
-    var(Atom), var(Chars), !,
-    throw(error(instantiation_error, atom_chars/2)).
-atom_chars(Atom, Chars) :-
-    atom(Atom), !,
-    atom_codes(Atom, S),
-    char_codes(Chars, S).
-atom_chars(Atom, Chars) :-
-    char_codes(Chars, S),
-    atom_codes(Atom, S).
+    ( nonvar(Atom) ->
+        ( atom(Atom) -> atom_codes(Atom, S), char_codes(Chars, S)
+        ; throw(error(type_error(atom, Atom), atom_chars/2-1))
+        )
+    ; var(Chars) -> throw(error(instantiation_error, atom_chars/2))
+    ; check_chars(Chars, atom_chars/2-2),
+      char_codes(Chars, S),
+      atom_codes(Atom, S)
+    ).
+
+% Check that Chars is a proper list of one-char atoms; otherwise raise
+% the corresponding ISO error (instantiation for a partial list or a
+% var element, type_error(list,_) for an improper list, and
+% type_error(character,_) for a non-character element).
+check_chars(Chars, Loc) :- check_chars_(Chars, Chars, Loc).
+
+check_chars_(L, _Orig, Loc) :- var(L), !,
+    throw(error(instantiation_error, Loc)).
+check_chars_([], _Orig, _Loc) :- !.
+check_chars_([X|Xs], Orig, Loc) :- !,
+    ( var(X) -> throw(error(instantiation_error, Loc))
+    ; one_char_atom(X) -> check_chars_(Xs, Orig, Loc)
+    ; throw(error(type_error(character, X), Loc))
+    ).
+check_chars_(_L, Orig, Loc) :-
+    throw(error(type_error(list, Orig), Loc)).
 
 
 :- pred number_chars(+num, ?list(atm)) + iso.
@@ -59,12 +87,15 @@ atom_chars(Atom, Chars) :-
    character sequence of @var{Number} which could be output").
 
 number_chars(Number, Chars) :-
-    number(Number), !,
-    number_codes(Number, S),
-    char_codes(Chars, S).
-number_chars(Number, Chars) :-
-    char_codes(Chars, S),
-    number_codes(Number, S).
+    ( nonvar(Number) ->
+        ( number(Number) -> number_codes(Number, S), char_codes(Chars, S)
+        ; throw(error(type_error(number, Number), number_chars/2-1))
+        )
+    ; var(Chars) -> throw(error(instantiation_error, number_chars/2))
+    ; check_chars(Chars, number_chars/2-2),
+      char_codes(Chars, S),
+      number_codes(Number, S)
+    ).
 
 
 :- pred char_codes(+list(atm), ?list(character_code)).
