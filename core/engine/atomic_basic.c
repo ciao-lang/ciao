@@ -115,14 +115,18 @@ CBOOL__PROTO(string_to_number,
 
   bool_t sign = FALSE;
   char *s = AtBuf;
+  char *numstart;
   int i, d;
-  i = *s++;
+  /* skip leading layout (ISO allows it before the number) */
+  while (*s==' '||*s=='\t'||*s=='\n'||*s=='\r'||*s=='\f'||*s=='\v') s++;
+  numstart = s;
+  i = (unsigned char)*s++;
   if (i=='-') {
     sign = TRUE;
-    i = *s++;
+    i = (unsigned char)*s++;
   }
-  /* special cases: nan and infinity */
   if (i=='0') {
+    /* special cases: nan and infinity (s points just after the '0') */
     if (strcmp(s, ".Nan")==0) {
       double num = sign ? -NAN : NAN;
       *strnum = BoxFloat(num);
@@ -132,22 +136,50 @@ CBOOL__PROTO(string_to_number,
       *strnum = BoxFloat(num);
       CBOOL__PROCEED;
     }
+    /* radix-prefixed integers (0x,0o,0b) and char code (0'c); only in
+       the default base, so number_codes/3 with an explicit base is
+       unaffected */
+    if (base==10) {
+      int c1 = (unsigned char)*s;
+      if (c1=='x'||c1=='o'||c1=='b') {
+        int pbase = (c1=='x') ? 16 : (c1=='o') ? 8 : 2;
+        char *digs = s+1, *q = digs;
+        while ((d = char_digit[(unsigned char)*q]) >= 0 && d < pbase) q++;
+        if (q!=digs && *q=='\0') { /* at least one digit, no trailing junk */
+          if (sign) { /* "-0x.." -> "-.." (drop the prefix, keep sign) */
+            memmove(numstart+1, digs, (size_t)(q-digs)+1);
+            StringToInt(numstart, pbase, *strnum, liveregs);
+          } else {
+            StringToInt(digs, pbase, *strnum, liveregs);
+          }
+          CBOOL__PROCEED;
+        }
+        CBOOL__FAIL;
+      } else if (c1=='\'') { /* 0'c : code of a single (ASCII) character */
+        int cc = (unsigned char)*(s+1);
+        if (cc!=0 && cc!='\\' && *(s+2)=='\0' && isValidRune(cc)) {
+          *strnum = MakeSmall(sign ? -cc : cc);
+          CBOOL__PROCEED;
+        }
+        CBOOL__FAIL; /* escapes / multibyte / malformed: not handled here */
+      }
+    }
   }
   /* integers or float */
   d = char_digit[i];
   while (0 <= d && d < base) {
-    i = *s++;
+    i = (unsigned char)*s++;
     d = char_digit[i];
   }
-  if ((s - AtBuf) - sign <= 1) {    
+  if ((s - numstart) - sign <= 1) {
     CBOOL__FAIL; /* No digit found! */
   }
   if (i=='\0') { /* ended in \0, integer (small or bignum) */
-    StringToInt(AtBuf, base, *strnum, liveregs);
+    StringToInt(numstart, base, *strnum, liveregs);
     CBOOL__PROCEED;
   } else if (i=='.') { /* maybe a float */ /* TODO: allow 1e0 syntax (see tokenize.pl too) */
     flt64_t num;
-    if (str_to_flt64(AtBuf, base, &num)) {
+    if (str_to_flt64(numstart, base, &num)) {
       *strnum = BoxFloat(num);
       CBOOL__PROCEED;
     } else {
