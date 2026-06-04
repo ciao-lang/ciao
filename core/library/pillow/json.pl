@@ -72,7 +72,7 @@ key_to_str(X) --> { number(X) }, !, { number_codes(X, Cs) }, string(Cs).
 key_to_str(X) --> { is_list(X) }, !, stringq(X).
 
 val_to_str(string(X)) --> !, "\"", stringq(X), "\"".
-val_to_str(X) --> { number(X), number_codes(X, Cs) }, string(Cs).
+val_to_str(X) --> { number(X) }, !, { number_codes(X, Cs) }, string(Cs).
 val_to_str(X) --> { X = json(_) }, !, obj_to_str(X).
 val_to_str(X) --> { is_list(X) }, !, list_to_str(X).
 val_to_str(true) --> !, "true".

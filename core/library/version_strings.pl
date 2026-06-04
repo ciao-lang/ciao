@@ -121,6 +121,6 @@ id_to_term(Cs, Id) :- nonneg_int_codes(Id0, Cs), !, Id = Id0.
 id_to_term(Cs, Id) :- atom_codes(Id, Cs). % alphanum % TODO: missing check
 
 nonneg_int_codes(N, Cs) :-
-    number_codes(N, Cs),
+    number_codes(N, 10, Cs),
     integer(N),
     N >= 0.

@@ -83,7 +83,7 @@ menu_values_from_json_([], []).
 menu_values_from_json_([Flag=Args|Fs], [(Menu,Flag,Value)|FVs]) :-
     % TODO: not very nice (decodes menu, flag, and value)
     Args = [string(Menu0),string(Level0),string(Value0)],
-    number_codes(Level, Level0),
+    number_codes(Level, 10, Level0),
     atom_codes(Menu1, Menu0),
     comp_menu_node(Menu1, Level, Menu),
     atom_codes(Value, Value0), % TODO: value may be numeric too!

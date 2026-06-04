@@ -56,7 +56,7 @@ http_crlf --> [10].
 
 :- export(integer_str/3).
 integer_str(L) --> 'PRINTING', !,
-    { number_codes(L,Codes) },
+    { number_codes(L,10,Codes) },
     string(Codes).
 integer_str(L) -->
     parse_integer(L).
@@ -65,7 +65,7 @@ integer_str(L) -->
 parse_integer(N) -->
     digit(D),
     parse_integer_rest(Ds),
-    { number_codes(N,[D|Ds]) }.
+    { number_codes(N,10,[D|Ds]) }.
 
 parse_integer_rest([D|Ds]) -->
     digit(D),

@@ -60,7 +60,7 @@ cgi_read_post -->
     [content_type(Type, Subtype, Params)],
     %
     { getenvstr('CONTENT_LENGTH', Len0) },
-    { number_codes(Len,Len0) },
+    { number_codes(Len,10,Len0) },
     [content_length(Len)],
     %
     { current_input(CI) },

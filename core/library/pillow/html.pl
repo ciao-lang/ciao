@@ -388,7 +388,7 @@ html_str(label(Label,Text)) --> !,
     html_str(Text),
     "</a>".
 html_str(heading(L,X)) -->
-    {number_codes(L,[N])}, !,
+    {number_codes(L,10,[N])}, !,
     html_env([0'h,N],X),
     newline.
 html_str(itemize(L)) --> !,

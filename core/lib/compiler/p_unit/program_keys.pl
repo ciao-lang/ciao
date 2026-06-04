@@ -140,7 +140,7 @@ warn_nokey(Lit) :- message(warning, ['This literal: ', ''(Lit), ' does not have 
 clid_of_atomid(GoalKey, ClauseKey) :-
     atom_codes(GoalKey, Gs),
     append(Cs, [0'/|GoalId], Gs),
-    number_codes(_, GoalId),
+    number_codes(_, 10, GoalId),
     atom_codes(ClauseKey, Cs).
 
 %---------------------------------------------------------------------------

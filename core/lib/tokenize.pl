@@ -472,13 +472,13 @@ read_digits(4, 0'., S, S0, N, Dict, Tokens) :- !,
     getct(Ch, Typ),
     read_after_period(Typ, Ch, S, S0, N, Dict, Tokens).
 read_digits(5, 0'', [], S0, N, Dict, Tokens) :-
-    number_codes(Base, S0),
+    number_codes(Base, 10, S0),
     Base >= 2,
     Base =< 36, !,
     read_based_int(Base, S1, EndTyp, EndCh),
     based_int_or_quoted(S1, Base, N, EndTyp, EndCh, Dict, Tokens).
 read_digits(Typ, Ch, [], S0, N, Dict, Tokens) :-
-    number_codes(N, S0),
+    number_codes(N, 10, S0),
     read_tokens(Typ, Ch, Dict, Tokens).
 
 read_after_period(3, D, [0'.,D|S], S0, N, Dict, Tokens) :- !,
@@ -491,7 +491,7 @@ read_after_period(2, 0'I, [], "0", Inf, Dict, Tokens) :- !,
     getct(Ch, Typ),
     read_inf_or_nan(Ch, Typ, 0'I, Inf, Dict, Tokens).
 read_after_period(Typ, Ch, [], S0, N, Dict, Tokens) :-
-    number_codes(N, S0),
+    number_codes(N, 10, S0),
     read_fullstop(Typ, Ch, Dict, Tokens).
 
 read_after_float(3, D, [D|S], S0, N, Dict, Tokens) :- !,
@@ -504,7 +504,7 @@ read_after_float(2, 0'E, S, S0, N, Dict, Tokens) :- !,
     getct(Ch, Typ),
     read_after_float_e(Typ, Ch, 0'E, S, S0, N, Dict, Tokens).
 read_after_float(Typ, Ch, [], S0, N, Dict, Tokens) :-
-    number_codes(N, S0),
+    number_codes(N, 10, S0),
     read_tokens(Typ, Ch, Dict, Tokens).
 
 read_after_float_e(3, D, E, [E,D|S], S0, N, Dict, Tokens) :- !,
@@ -517,21 +517,21 @@ read_after_float_e(4, 0'-, E, S, S0, N, Dict, Tokens) :- !,
     getct(Ch, Typ),
     read_after_float_e_sign(Typ, Ch, E, 0'-, S, S0, N, Dict, Tokens).
 read_after_float_e(Typ, Ch, E, [], S0, N, Dict, Tokens) :-
-    number_codes(N, S0),
+    number_codes(N, 10, S0),
     token_start_e(E, Typ, Ch, Dict, Tokens).
 
 read_after_float_e_sign(3, D, E, Sign, [E,Sign,D|S], S0, N, Dict, Tokens):-!,
     getct(Ch, Typ),
     read_after_exp(Typ, Ch, S, S0, N, Dict, Tokens). 
 read_after_float_e_sign(Typ, Ch, E, Sign, [], S0, N, Dict, Tokens) :-
-    number_codes(N, S0),
+    number_codes(N, 10, S0),
     token_start_e_sign(E, Sign, Typ, Ch, Dict, Tokens).
 
 read_after_exp(3, D, [D|S], S0, N, Dict, Tokens) :- !,
     getct(Ch, Typ),
     read_after_exp(Typ, Ch, S, S0, N, Dict, Tokens).
 read_after_exp(Typ, Ch, [], S0, N, Dict, Tokens) :-
-    number_codes(N, S0),
+    number_codes(N, 10, S0),
     read_tokens(Typ, Ch, Dict, Tokens).
 
 token_start_e(0'e, Typ, Ch, Dict, [Atom|Tokens]) :-
@@ -564,10 +564,10 @@ read_inf_or_nan(Ch, Typ, Char0, Num, Dict, Tokens) :- !,
     read_name(Typ, Ch, S0, NextCh, NextTyp),
     string_bytes(S, S2),
     ( S2 = "Nan" ->
-        number_codes(Num,"0.Nan"), % Num is 0/0
+        number_codes(Num,10,"0.Nan"), % Num is 0/0
         Tokens = Tokens0
     ; S2 = "Inf" ->
-        number_codes(Num,"0.Inf"), % Num is 1/0
+        number_codes(Num,10,"0.Inf"), % Num is 1/0
         Tokens = Tokens0
     ; % none, read as a 0+'.'+variable
       Num = 0,

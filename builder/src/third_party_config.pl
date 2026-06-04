@@ -50,7 +50,7 @@ foreign_config_version(Bundle, Foreign, Version) :-
 
 % Parse dot separated numbers, drop non-numeric parts (E.g., "1.3pre" -> [1,3])
 parse_version([X|Xs]) -->
-    parse_num(Cs), { number_codes(X, Cs) },
+    parse_num(Cs), { number_codes(X, 10, Cs) },
     ( skip_dot -> parse_version(Xs) ; { Xs = [] } ).
 
 parse_num([C|Cs]) --> [C], { digit(C) }, parse_num0(Cs).
