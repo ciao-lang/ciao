@@ -107,8 +107,18 @@ no
 %% This predicate is defined on p51 of the Dec-10 Prolog manual.
 
 setof(Template, Filter, Set) :-
+    check_result_list(Set, setof/3-3),
     bagof(Template, Filter, Bag),
     sort(Bag, Set).
+
+% ISO: the result argument of findall/3, bagof/3 and setof/3 must be a
+% proper or partial list; otherwise type_error(list, Arg).
+check_result_list(L, _) :- proper_or_partial_list(L), !.
+check_result_list(L, Loc) :- throw(error(type_error(list, L), Loc)).
+
+proper_or_partial_list(L) :- var(L), !.
+proper_or_partial_list([]).
+proper_or_partial_list([_|T]) :- proper_or_partial_list(T).
 
 :- doc(bagof(Template, Generator, Bag), "Finds all the instances of
    the @var{Template} produced by the @var{Generator}, and returns them
@@ -136,6 +146,11 @@ setof(Template, Filter, Set) :-
 %   the common case when there are no free variables.
 
 bagof(Template, Generator, Bag) :-
+    check_result_list(Bag, bagof/3-3),
+    bagof_(Template, Generator, Bag).
+
+:- meta_predicate bagof_(?,goal,?).
+bagof_(Template, Generator, Bag) :-
     free_variables(Generator, Template, [], Vars),
     Vars \== [], !,
     (   length(Vars, N),
@@ -148,7 +163,7 @@ bagof(Template, Generator, Bag) :-
     keysort(OmniumGatherum, Gamut), !,
     concordant_subset(Gamut, Key, Answer),
     Bag = Answer.
-bagof(Template, Generator, Bag) :-
+bagof_(Template, Generator, Bag) :-
     findall(Template, Generator, Bag),
     Bag \== [].
 
@@ -165,6 +180,7 @@ bagof(Template, Generator, Bag) :-
 %%  this has not.
 
 findall(Template, Generator, List) :-
+    check_result_list(List, findall/3-3),
     save_solutions(-Template, Generator),
     list_solutions(List, []).
 

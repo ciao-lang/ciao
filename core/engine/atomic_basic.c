@@ -397,7 +397,13 @@ CBOOL__PROTO(prolog_atom_length) {
   }
 
   DEREF(X(1),X(1));
-  if (!IsInteger(X(1)) && !IsVar(X(1))) {
+  if (IsInteger(X(1))) {
+    bool_t neg = TaggedIsSmall(X(1)) ? (GetSmall(X(1)) < 0)
+                                     : !bn_positive(TaggedToBignum(X(1)));
+    if (neg) {
+      BUILTIN_ERROR(ERR_domain_error(not_less_than_zero),X(1),2);
+    }
+  } else if (!IsVar(X(1))) {
     BUILTIN_ERROR(ERR_type_error(integer),X(1),2);
   }
 
