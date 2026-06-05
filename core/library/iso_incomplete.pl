@@ -195,12 +195,14 @@ close(S) :-
 :- pred close(@stream_or_alias,@close_options). 
 close(S, Opts) :-
     get_close_opts(Opts, false, Force),
-    ( Force == false -> true
-    ; throw(bug(force_not_implemented)) % TODO: Force option is ignored! (JF)
-    ),
     chk_resolve_stream_alias(S, S2, close/2),
     remove_stream_data(S2),
-    stream_basic:close(S2).
+    ( Force == true ->
+        % force(true): an error raised while closing is ignored, the
+        % stream is closed anyway (ISO 8.11.6.1)
+        catch(stream_basic:close(S2), _, true)
+    ; stream_basic:close(S2)
+    ).
     
 :- export(close_options/1).
 :- prop close_options(L) + regtype
