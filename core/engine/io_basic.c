@@ -1529,7 +1529,7 @@ CBOOL__PROTO(prolog_fast_read_in_c_aux,
       CHECK_HEAP_SPACE;
       CBOOL__PROCEED;
     case 'F':
-      CVOID__CALL(string_to_number, Atom_Buffer, 10, out, 2);
+      CVOID__CALL(string_to_number, Atom_Buffer, 10, TRUE, out, 2);
       CHECK_HEAP_SPACE;
       CBOOL__PROCEED;
     case 'A':

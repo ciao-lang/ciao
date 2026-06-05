@@ -1159,14 +1159,22 @@ bignum_size_t bn_from_string(char *x, bignum_t *z, bignum_t *zmax, int base) {
   bignum_t t, digit;
   /* unsigned int radix = GetSmall(current_radix); */
 
-  if (*x=='+') {
-    x++;
-    sx = TRUE;
-  } else if (*x=='-') {
-    x++;
+  /* A negative base requests negating the result. This lets a caller
+     parse a sign-less digit string (e.g. the digits after a "0x" radix
+     prefix) as a negative number, without splicing a '-' in front of
+     the digits -- and thus without modifying the input buffer `x`. */
+  if (base < 0) {
+    base = -base;
     sx = FALSE;
   } else {
     sx = TRUE;
+  }
+
+  if (*x=='+') {
+    x++;
+  } else if (*x=='-') {
+    x++;
+    sx = !sx;
   }
 
   zlen = 2;

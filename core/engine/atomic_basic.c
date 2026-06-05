@@ -92,6 +92,7 @@ static inline bool_t str_to_flt64(char *AtBuf, int base, flt64_t *rnum) {
 CBOOL__PROTO(string_to_number,
              char *AtBuf,
              int base,
+             bool_t allow_radix,
              tagged_t *strnum,
              int liveregs) {
   static const char char_digit[] = {
@@ -136,22 +137,19 @@ CBOOL__PROTO(string_to_number,
       *strnum = BoxFloat(num);
       CBOOL__PROCEED;
     }
-    /* radix-prefixed integers (0x,0o,0b) and char code (0'c); only in
-       the default base, so number_codes/3 with an explicit base is
-       unaffected */
-    if (base==10) {
+    /* radix-prefixed integers (0x,0o,0b) and char code (0'c); only on
+       the default-base path (number_codes/2 and the reader), so
+       number_codes/3 with an explicit base is unaffected */
+    if (allow_radix) {
       int c1 = (unsigned char)*s;
       if (c1=='x'||c1=='o'||c1=='b') {
         int pbase = (c1=='x') ? 16 : (c1=='o') ? 8 : 2;
         char *digs = s+1, *q = digs;
         while ((d = char_digit[(unsigned char)*q]) >= 0 && d < pbase) q++;
         if (q!=digs && *q=='\0') { /* at least one digit, no trailing junk */
-          if (sign) { /* "-0x.." -> "-.." (drop the prefix, keep sign) */
-            memmove(numstart+1, digs, (size_t)(q-digs)+1);
-            StringToInt(numstart, pbase, *strnum, liveregs);
-          } else {
-            StringToInt(digs, pbase, *strnum, liveregs);
-          }
+          /* Parse the prefix-less digits. A negative base asks
+             StringToInt to negate the result. */
+          StringToInt(digs, sign ? -pbase : pbase, *strnum, liveregs);
           CBOOL__PROCEED;
         }
         CBOOL__FAIL;
@@ -328,8 +326,14 @@ static CBOOL__PROTO(prolog_constant_codes,
       //printf("--9--\n");
       BUILTIN_ERROR(ERR_domain_error(source_sink),X(1),2); // TODO:[JF] add new radix error
     }
-    if (CBOOL__SUCCEED(string_to_number, Atom_Buffer, base, &result, ci+1)) {
+    if (CBOOL__SUCCEED(string_to_number, Atom_Buffer, base, (ci==1), &result, ci+1)) {
       CBOOL__LASTUNIFY(result, X(0));
+    }
+    if (!atomp && ci==1) {
+      /* number_codes/2: a malformed number is an ISO syntax_error.
+         (name/2 has atomp=TRUE and falls through to an atom below;
+         number_codes/3 has ci==2 and keeps the fail.) */
+      BUILTIN_ERROR(ERR_syntax_error(illegal_number), X(ci), ci+1);
     }
   }
   CBOOL__TEST(atomp);

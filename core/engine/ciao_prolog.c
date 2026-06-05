@@ -488,6 +488,7 @@ ciao_term ciao_put_number_chars_s(ciao_ctx ctx, char *number_string) {
     (void)CBOOL__SUCCEED(string_to_number,
                          number_string,
                          GetSmall(current_radix),
+                         TRUE,
                          &result,
                          0);
   });

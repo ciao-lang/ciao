@@ -23,7 +23,7 @@
 #define ERR_representation_error(D) _enc_error(repres, _representation_err(D))
 #define ERR_evaluation_error(D) _enc_error(eval,_evaluation_err(D))
 #define ERR_resource_error(D) _enc_error(res,_resource_err(D))
-#define ERR_syntax_error _enc_error(syntax,0)
+#define ERR_syntax_error(D) _enc_error(syntax, _syntax_err(D))
 #define ERR_system_error _enc_error(system,0)
 #define ERR_foreign_error _enc_error(foreign,0)
 #define ERR_user_exception _enc_error(user,0)
@@ -126,6 +126,9 @@
 #define _resource_err(KEY) _resource_err__##KEY
 #define _resource_err__r_undefined 0
 #define _resource_err__r_stack 1
+
+#define _syntax_err(KEY) _syntax_err__##KEY
+#define _syntax_err__illegal_number 0
 
 #endif /* !defined(OPTIM_COMP) */ 
 

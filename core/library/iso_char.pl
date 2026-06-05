@@ -94,7 +94,15 @@ number_chars(Number, Chars) :-
     ; var(Chars) -> throw(error(instantiation_error, number_chars/2))
     ; check_chars(Chars, number_chars/2-2),
       char_codes(Chars, S),
-      number_codes(Number, S)
+      % number_chars/2 must share number_codes/2 parsing (radix, 0'c,
+      % layout), so route through /2 (not the strict /3). A malformed
+      % S makes /2 fail today and (after the planned C change) throw a
+      % syntax_error; in either case report it with number_chars/2
+      % context.
+      ( catch(number_codes(Number0, S), error(syntax_error(_),_), fail) ->
+          Number = Number0
+      ; throw(error(syntax_error(illegal_number), number_chars/2))
+      )
     ).
 
 

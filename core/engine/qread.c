@@ -646,7 +646,7 @@ CVOID__PROTO(getbytecode32, FILE *f,
 //#if BC_SCALE==2
 //      fprintf(stderr, "trace: reading number %s\n", Atom_Buffer);
 //#endif
-      if (!string_to_number(w, Atom_Buffer, 10, &t, 5)) {
+      if (!string_to_number(w, Atom_Buffer, 10, TRUE, &t, 5)) {
         SERIOUS_FAULT("$qread: wrong number!");
       }
       int sz;

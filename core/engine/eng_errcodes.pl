@@ -31,8 +31,8 @@ err_representation_error(D) := ~enc_errcode(repres, ~representation_err(~'$ccons
 err_evaluation_error(D) := ~enc_errcode(eval, ~evaluation_err(~'$ccons'('A0',unknown))).
 :- pred err_resource_error/2 + lowentrymacrofun([iany], intmach, 'ERR_resource_error').
 err_resource_error(D) := ~enc_errcode(res, ~resource_err(~'$ccons'('A0',unknown))).
-:- pred err_syntax_error/1 + lowentrymacrocons(intmach, 'ERR_syntax_error').
-err_syntax_error := ~enc_errcode(syntax, 0).
+:- pred err_syntax_error/2 + lowentrymacrofun([iany], intmach, 'ERR_syntax_error').
+err_syntax_error(D) := ~enc_errcode(syntax, ~syntax_err(~'$ccons'('A0',unknown))).
 :- pred err_system_error/1 + lowentrymacrocons(intmach, 'ERR_system_error').
 err_system_error := ~enc_errcode(system, 0).
 :- pred err_foreign_error/1 + lowentrymacrocons(intmach, 'ERR_foreign_error').
@@ -163,5 +163,10 @@ evaluation_err(X) := ~'$keytable'(X, [
 resource_err(X) := ~'$keytable'(X, [
     case(r_undefined, 0),
     case(r_stack, 1)
+]).
+
+:- pred syntax_err/2 + lowentrymacrofuncons([iany], intmach, '_syntax_err').
+syntax_err(X) := ~'$keytable'(X, [
+    case(illegal_number, 0)
 ]).
 

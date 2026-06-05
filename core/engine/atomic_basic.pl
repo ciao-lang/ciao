@@ -60,7 +60,11 @@
 :- export(number_codes/2).
 :- doc(number_codes(Number,String), "@var{String} is the list of the
    ASCII codes of the characters comprising a representation of
-   @var{Number}.").
+   @var{Number}. When parsing (@var{Number} unbound), @var{String} may
+   use leading layout and the @tt{0x}/@tt{0o}/@tt{0b} radix and
+   @tt{0'c} character-code notations; an
+   @tt{error(syntax_error(illegal_number),_)} is raised if @var{String}
+   does not represent a number.").
 
 :- trust pred number_codes(+num,?string) + eval.
 :- trust pred number_codes(-num,+string) + eval.
@@ -78,7 +82,11 @@
 :- export(number_codes/3).
 :- doc(number_codes(Number,Base,String), "@var{String} is the list
    of the ASCII codes of the characters comprising a representation of
-   @var{Number} in base @var{Base}.").
+   @var{Number} in base @var{Base}. The digits are read strictly in the
+   given @var{Base} (the @tt{0x}/@tt{0o}/@tt{0b} and @tt{0'c} notations
+   are not recognized), and a @var{String} that is not a valid number
+   @em{fails} rather than raising a syntax error. The base argument is a
+   Ciao extension, not part of the ISO standard.").
 
 :- trust pred number_codes(+num,+int,?string) + eval.
 :- trust pred number_codes(-num,+int,+string) + eval.

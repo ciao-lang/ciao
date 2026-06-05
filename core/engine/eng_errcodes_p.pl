@@ -27,7 +27,7 @@ decode_errcode(Code, Culprit, ErrTerm) :-
 
 decode_errcode_(foreign, _, Culprit, foreign_error(Culprit)).
 decode_errcode_(system, _, _, system_error).
-decode_errcode_(syntax, _, _, syntax_error).
+decode_errcode_(syntax, Arg, _, syntax_error(Type)) :- syntax_code(Arg, Type).
 decode_errcode_(res, Arg, _, resource_error(Res)) :- resource_code(Arg, Res).
 decode_errcode_(user, _, _, user_error).
 decode_errcode_(eval, Arg, _, evaluation_error(Type)) :- evaluation_code(Arg, Type).
@@ -145,3 +145,5 @@ evaluation_code(4, zero_divisor).
 
 resource_code(0, undefined).
 resource_code(1, heap).
+
+syntax_code(0, illegal_number).
