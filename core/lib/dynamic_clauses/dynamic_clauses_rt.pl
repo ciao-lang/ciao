@@ -78,10 +78,31 @@ decomp_assert(Clause, Term, Goal, ClHead, ClBody, SrcHead, SrcBody) :-
     check_head(ClHead, Goal-1, SrcHead),
     clause_head_and_body(Term, true, _, SrcBody0),
     ( wellformed_body(SrcBody0, +, SrcBody) -> true
+    ; body_callable_culprit(SrcBody0, Culprit) ->
+        throw(error(type_error(callable, Culprit), Goal-1))
     ; throw(error(type_error(clause, Term), Goal-1))
     ),
     dynamic1(ClHead, Goal),
     dynamic1(SrcHead, Goal).
+
+% A body goal that is neither a variable nor a callable term is an ISO
+% type_error(callable, Goal). Walk the control constructs (mirroring
+% wellformed_body/3) to report the offending leaf as the culprit.
+body_callable_culprit(B, _) :- var(B), !, fail.
+body_callable_culprit(!, _) :- !, fail.
+body_callable_culprit((A,B), C) :- !,
+    ( body_callable_culprit(A, C) -> true ; body_callable_culprit(B, C) ).
+body_callable_culprit((A;B), C) :- !,
+    ( body_callable_culprit(A, C) -> true ; body_callable_culprit(B, C) ).
+body_callable_culprit((A->B), C) :- !,
+    ( body_callable_culprit(A, C) -> true ; body_callable_culprit(B, C) ).
+body_callable_culprit((\+ A), C) :- !, body_callable_culprit(A, C).
+body_callable_culprit(if(A,B,D), C) :- !,
+    ( body_callable_culprit(A, C) -> true
+    ; body_callable_culprit(B, C) -> true
+    ; body_callable_culprit(D, C) ).
+body_callable_culprit(_^A, C) :- !, body_callable_culprit(A, C).
+body_callable_culprit(G, G) :- \+ callable(G).
 
 % Decompose a clause (for retract-like predicates)
 decomp_retract(Clause,_Term,Goal,_ClHead,_ClBody,_SrcHead,_SrcBody) :-
@@ -342,6 +363,16 @@ abolish_hooks(_).
 
 clause(Head0, _) :- var(Head0), !,
     throw(error(instantiation_error, clause/2)).
+clause(Head0, _) :- \+ callable(Head0), !,
+    throw(error(type_error(callable, Head0), clause/2)).
+clause(_, Body) :- nonvar(Body), \+ callable(Body), !,
+    throw(error(type_error(callable, Body), clause/2)).
+clause(Head0, _) :-
+    '$predicate_property'(Head0, _, Prop),
+    Prop/\2 =:= 0, !,  % not dynamic: a static (private) procedure
+    functor(Head0, QF, A),
+    ( module_split(QF, _, F) -> true ; F = QF ), % drop module qualifier
+    throw(error(permission_error(access, private_procedure, F/A), clause/2)).
 clause(Head0, Body) :-
     check_head0(Head0, SrcHead),
     term_to_meta(SrcHead, SrcHead2),
