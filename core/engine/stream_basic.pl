@@ -237,6 +237,29 @@ io_mode(append).
 :- endif.
 
 % ---------------------------------------------------------------------------
+% Low-level stream repositioning support (used by set_stream_position/2)
+:- export(stream_byte_position/2).
+:- doc(stream_byte_position(Stream,ByteNo), "@var{ByteNo} is the current
+   byte offset of @var{Stream} (0 if not seekable).").
+:- trust pred stream_byte_position(+stream,?int) + native.
+:- if(defined(optim_comp)).
+:- '$props'(stream_byte_position/2, [impnat=cbool(stream_byte_position)]).
+:- else.
+:- impl_defined(stream_byte_position/2).
+:- endif.
+
+:- export(stream_set_position/5).
+:- doc(stream_set_position(Stream,CharNo,LineNo,LinePos,ByteNo), "Seek
+   @var{Stream} to byte offset @var{ByteNo}, restoring its character and
+   line counters. Fails if @var{Stream} cannot be repositioned.").
+:- trust pred stream_set_position(+stream,+int,+int,+int,+int) + native.
+:- if(defined(optim_comp)).
+:- '$props'(stream_set_position/5, [impnat=cbool(stream_set_position)]).
+:- else.
+:- impl_defined(stream_set_position/5).
+:- endif.
+
+% ---------------------------------------------------------------------------
 :- export(flush_output/1).
 :- doc(flush_output(Stream), "Flush any buffered data to output
    stream @var{Stream}.").

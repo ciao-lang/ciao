@@ -9,8 +9,6 @@
 
 :- doc(bug, "Introduce iso_incomplete/1 property? Or wait until we can merge them?"). 
 
-:- doc(bug, "set_stream_position(_,_) :- not_yet_implemented.").
- 
 :- doc(bug, "char_conversion(_,_) :- not_yet_implemented.").
 :- doc(bug, "current_char_conversion(_,_) :- not_yet_implemented.").
 
@@ -269,7 +267,20 @@ stream_property(S, P) :-
     ; P = end_of_stream(EOS), stream_state(S, EOS)
     ; P = input, Mode = read
     ; P = output, \+ Mode = read
+    ; P = reposition(R), stream_reposition_prop(S, R)
+    ; P = position(Pos), stream_position_prop(S, Pos)
     ).
+
+stream_reposition_prop(S, R) :-
+    ( '$stream_reposition'(S, true) -> R = true ; R = false ).
+
+% The position property is only available for repositionable streams.
+stream_position_prop(S, '$stream_position'(CharNo, LineNo, LinePos, ByteNo)) :-
+    '$stream_reposition'(S, true),
+    character_count(S, CharNo),
+    line_count(S, LineNo),
+    line_position(S, LinePos),
+    stream_byte_position(S, ByteNo).
 
 % TODO: special cases, fix
 usr_stream_property(user_output, P) :- 
@@ -331,6 +342,8 @@ is_stream_property(mode(_)).
 is_stream_property(type(_)).
 is_stream_property(alias(_)).
 is_stream_property(end_of_stream(_)).
+is_stream_property(position(_)).
+is_stream_property(reposition(_)).
 
 :- prop end_of_stream_t(Type) + regtype
    # "@var{Type} depends on the current position of the stream in the file:
@@ -356,16 +369,18 @@ end_of_stream_t(not).
 
 :- export(set_stream_position/2).
 set_stream_position(Stream, Pos) :-
-    chk_resolve_stream_alias(Stream, _S2, set_stream_position/2),
+    chk_resolve_stream_alias(Stream, S2, set_stream_position/2),
     chk_domain_nonvar(stream_position, Pos, set_stream_position/2),
-    throw(not_implemented).
-%    ( iso_incomplete:current_input(Stream), var(Pos) ->
-%        throw(error(instantiation_error, not_implemented)) % TODO: check (JF)
-%    ; ( integer(Pos) ->
-%          iso_incomplete:close(Stream)
-%      ; throw(error(domain_error(stream_position, Pos), not_implemented)) % TODO: check (JF)
-%      )
-%    ).
+    ( stream_is_open(S2) -> true
+    ; throw(error(existence_error(stream, Stream), set_stream_position/2))
+    ),
+    ( '$stream_reposition'(S2, true) -> true
+    ; throw(error(permission_error(reposition, stream, Stream), set_stream_position/2))
+    ),
+    Pos = '$stream_position'(CharNo, LineNo, LinePos, ByteNo),
+    ( stream_set_position(S2, CharNo, LineNo, LinePos, ByteNo) -> true
+    ; throw(error(permission_error(reposition, stream, Stream), set_stream_position/2))
+    ).
 
 :- export(set_input/1). 
 set_input(S) :-
@@ -774,7 +789,8 @@ check_ty(in_character_code, X) :- is_in_character_code(X).
 check_ty(operator_specifier, X) :- nonvar(X), is_operator_specifier(X).
 check_ty(operator_priority, X) :- is_operator_priority(X).
 check_ty(stream_property, X) :- nonvar(X), is_stream_property(X).
-check_ty(stream_position, X) :- nonvar(X), X = '$pos'(_). % TODO: implement
+check_ty(stream_position, X) :- nonvar(X), X = '$stream_position'(C,L,LP,B),
+    integer(C), integer(L), integer(LP), integer(B).
 check_ty(io_mode, X) :- nonvar(X), io_mode(X).
 
 % Common types:

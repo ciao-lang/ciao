@@ -722,6 +722,54 @@ CBOOL__PROTO(line_count) {
 }
 
 /*----------------------------------------------------------------*/
+/* Stream repositioning (set_stream_position/2 support) */
+
+/* stream_byte_position(Stream, ByteNo): the current byte offset of the
+   stream (ftell); 0 if the stream is not seekable. */
+CBOOL__PROTO(stream_byte_position) {
+  ERR__FUNCTOR("stream_basic:stream_byte_position", 2);
+  int errcode;
+  stream_node_t *stream;
+  long byteno;
+
+  stream = stream_to_ptr_check(X(0), 'x', &errcode);
+  if (!stream) {
+    BUILTIN_ERROR(errcode,X(0),1);
+  }
+  byteno = (stream->streamfile != NULL) ? ftell(stream->streamfile) : -1;
+  if (byteno < 0) byteno = 0;
+  CBOOL__LASTUNIFY(IntmachToTagged((intmach_t)byteno),X(1));
+}
+
+/* stream_set_position(Stream, CharNo, LineNo, LinePos, ByteNo): seek the
+   stream to the byte offset ByteNo and restore its character/line
+   counters. Fails if the underlying file cannot be repositioned. */
+CBOOL__PROTO(stream_set_position) {
+  ERR__FUNCTOR("stream_basic:stream_set_position", 5);
+  int errcode;
+  stream_node_t *stream;
+  intmach_t charno, lineno, linepos, byteno;
+
+  stream = stream_to_ptr_check(X(0), 'x', &errcode);
+  if (!stream) {
+    BUILTIN_ERROR(errcode,X(0),1);
+  }
+  DEREF(X(1),X(1)); charno = TaggedToIntmach(X(1));
+  DEREF(X(2),X(2)); lineno = TaggedToIntmach(X(2));
+  DEREF(X(3),X(3)); linepos = TaggedToIntmach(X(3));
+  DEREF(X(4),X(4)); byteno = TaggedToIntmach(X(4));
+  if (stream->streamfile == NULL ||
+      fseek(stream->streamfile, (long)byteno, SEEK_SET) != 0) {
+    CBOOL__FAIL;
+  }
+  stream->rune_count = charno;
+  stream->nl_count = lineno;
+  stream->last_nl_pos = charno - linepos;
+  stream->pending_rune = RUNE_VOID;
+  CBOOL__PROCEED;
+}
+
+/*----------------------------------------------------------------*/
 
 CBOOL__PROTO(flush_output) {
   if (Output_Stream_Ptr->streammode != 's') { /* not a socket */
