@@ -84,6 +84,26 @@ static inline bool_t str_to_flt64(char *AtBuf, int base, flt64_t *rnum) {
  /* FLOAT :== [minus]{digit}.{digit}[exp[sign]{digit}] */
  /* ATOM :== {char} */
 
+/* Map an ISO single-character escape (the character after a backslash,
+   e.g. the 'n' in 0'\n) to its character code, or -1 if it is not a
+   recognized single-char escape (hex/octal escapes are not handled). */
+static int single_char_escape(int e) {
+  switch (e) {
+  case 'a': return 7;   /* alert */
+  case 'b': return 8;   /* backspace */
+  case 'f': return 12;  /* form feed */
+  case 'n': return 10;  /* newline */
+  case 'r': return 13;  /* carriage return */
+  case 't': return 9;   /* horizontal tab */
+  case 'v': return 11;  /* vertical tab */
+  case '\\': return '\\';
+  case '\'': return '\'';
+  case '"': return '"';
+  case '`': return '`';
+  default: return -1;
+  }
+}
+
 /* string_to_number() tries to convert the string pointed to by AtBuf in a
    number contained in the tagged word *strnum.  If this cannot be done
    (e.g., AtBuf does not correspond syntactically to a number), FALSE is
@@ -153,13 +173,21 @@ CBOOL__PROTO(string_to_number,
           CBOOL__PROCEED;
         }
         CBOOL__FAIL;
-      } else if (c1=='\'') { /* 0'c : code of a single (ASCII) character */
+      } else if (c1=='\'') { /* 0'c : code of a single character or escape */
         int cc = (unsigned char)*(s+1);
-        if (cc!=0 && cc!='\\' && *(s+2)=='\0' && isValidRune(cc)) {
+        if (cc=='\\') { /* 0'\n and other single-char escape sequences */
+          int code = single_char_escape((unsigned char)*(s+2));
+          if (code >= 0 && *(s+3)=='\0') {
+            *strnum = MakeSmall(sign ? -code : code);
+            CBOOL__PROCEED;
+          }
+          CBOOL__FAIL; /* hex/octal/multi-char escapes: not handled here */
+        }
+        if (cc!=0 && *(s+2)=='\0' && isValidRune(cc)) {
           *strnum = MakeSmall(sign ? -cc : cc);
           CBOOL__PROCEED;
         }
-        CBOOL__FAIL; /* escapes / multibyte / malformed: not handled here */
+        CBOOL__FAIL; /* multibyte / malformed: not handled here */
       }
     }
   }
