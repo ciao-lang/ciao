@@ -259,6 +259,16 @@ io_mode(append).
 :- impl_defined(stream_set_position/5).
 :- endif.
 
+:- export(stream_is_repositionable/1).
+:- doc(stream_is_repositionable(Stream), "@var{Stream} can be
+   repositioned (it is not a terminal and its file can be seeked).").
+:- trust pred stream_is_repositionable(+stream) + native.
+:- if(defined(optim_comp)).
+:- '$props'(stream_is_repositionable/1, [impnat=cbool(stream_is_repositionable)]).
+:- else.
+:- impl_defined(stream_is_repositionable/1).
+:- endif.
+
 % ---------------------------------------------------------------------------
 :- export(flush_output/1).
 :- doc(flush_output(Stream), "Flush any buffered data to output

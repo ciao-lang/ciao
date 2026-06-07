@@ -109,12 +109,26 @@ open(File, Mode, Stream) :-
 open(File, Mode, Stream, Opts) :-
     chk_nonvar(File, open/4),
     chk_domain_nonvar(io_mode, Mode, open/4),
-    get_open_opts(Opts, OtherOpts, text, Type, Aliases, error, EofAction, true, Reposition),
+    get_open_opts(Opts, OtherOpts, text, Type, Aliases, error, EofAction, false, ReqReposition),
     stream_basic:open(File, Mode, Stream, OtherOpts),
     set_stream_type(Stream, Type),
     set_aliases(Aliases, Stream),
     set_eof_action(Stream, EofAction),
-    set_reposition(Stream, Reposition).
+    set_open_reposition(Stream, ReqReposition).
+
+% Record the actual repositionability of the just-opened Stream (it does
+% not depend on the reposition option, only on the device). If
+% reposition(true) was requested but the stream cannot be repositioned,
+% close it and raise a permission error (ISO 7.10.2.11).
+set_open_reposition(Stream, ReqReposition) :-
+    ( stream_is_repositionable(Stream) -> Repos = true ; Repos = false ),
+    ( ReqReposition == true, Repos == false ->
+        remove_stream_data(Stream),
+        stream_basic:close(Stream),
+        throw(error(permission_error(open, source_sink, reposition(true)), open/4))
+    ; true
+    ),
+    set_reposition(Stream, Repos).
 
 % TODO:[JF] what should we do with repeated options?
 

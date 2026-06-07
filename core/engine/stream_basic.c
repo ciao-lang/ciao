@@ -769,6 +769,26 @@ CBOOL__PROTO(stream_set_position) {
   CBOOL__PROCEED;
 }
 
+/* stream_is_repositionable(Stream): succeeds iff the stream can be
+   repositioned, i.e. it is not a terminal and its file can be seeked. */
+CBOOL__PROTO(stream_is_repositionable) {
+  ERR__FUNCTOR("stream_basic:stream_is_repositionable", 1);
+  int errcode;
+  stream_node_t *stream;
+
+  stream = stream_to_ptr_check(X(0), 'x', &errcode);
+  if (!stream) {
+    BUILTIN_ERROR(errcode,X(0),1);
+  }
+  if (stream->isatty || stream->streamfile == NULL) {
+    CBOOL__FAIL;
+  }
+  if (fseek(stream->streamfile, 0L, SEEK_CUR) != 0) {
+    CBOOL__FAIL;
+  }
+  CBOOL__PROCEED;
+}
+
 /*----------------------------------------------------------------*/
 
 CBOOL__PROTO(flush_output) {

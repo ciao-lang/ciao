@@ -1002,6 +1002,7 @@ CBOOL__PROTO(line_position);
 CBOOL__PROTO(line_count);
 CBOOL__PROTO(stream_byte_position);
 CBOOL__PROTO(stream_set_position);
+CBOOL__PROTO(stream_is_repositionable);
 CBOOL__PROTO(flush_output);
 CBOOL__PROTO(flush_output1);
 CBOOL__PROTO(prolog_clearerr);
@@ -1515,6 +1516,7 @@ void init_once(void) {
   define_c_mod_predicate("stream_basic","line_count",2,line_count);
   define_c_mod_predicate("stream_basic","stream_byte_position",2,stream_byte_position);
   define_c_mod_predicate("stream_basic","stream_set_position",5,stream_set_position);
+  define_c_mod_predicate("stream_basic","stream_is_repositionable",1,stream_is_repositionable);
   define_c_mod_predicate("stream_basic","current_input",1,prolog_current_input);
   define_c_mod_predicate("stream_basic","set_input",1,prolog_set_input);
   define_c_mod_predicate("stream_basic","current_output",1,prolog_current_output);
