@@ -301,7 +301,20 @@ expand_meta_of_type(spec, S, M, QM,_Mode, NS):- !,
 expand_meta_of_type(fact, Atom, M, QM, Mode, NAtom):- !,
     atom_expansion_add_goals(Atom, M, QM, Mode, NAtom, no, no).
 expand_meta_of_type(goal, Goal, M, QM, Mode, NGoal):- !,
-    body_expansion(Goal, M, QM, Mode, NGoal).
+    ( scan_goal(Goal, NeedRT) ->
+        ( NeedRT == yes, Mode \== runtime, \+ ciaopp_expansion ->
+            % Route through runtime_module_expansion.
+            % This happens when:
+            %  - goal is incomplete (variables in goal positions)
+            %  - Mode is not 'runtime'
+            fail
+        ; body_expansion(Goal, M, QM, Mode, NGoal)
+        )
+    ; % Goal is not callable: reduce to an exception when executed.
+      % TODO: flag to enable compile time too?
+      ErrGoal = throw(error(type_error(callable, Goal), call/1-1)),
+      body_expansion(ErrGoal, M, QM, Mode, NGoal)
+    ).
 expand_meta_of_type(inside, Goal, M, QM, Mode, NGoal):- !,
     body_expansion(Goal, M, QM, Mode, NGoal).
 expand_meta_of_type('\6\query', Goal, M, QM, Mode, NGoal):- !,
@@ -323,6 +336,25 @@ expand_meta_of_type(pred(N), P, M, QM, Mode, NP):-
         mexpand__unify_args(1, A, NP, 1, NP1)
     ; NP = NP0
     ).
+
+% scan_goal(Goal, NeedRT): Succeeds if Goal is (syntactically) a valid
+%   callable goal. Fails if not (e.g. a number in a goal position).
+%   Unify NeedRT with 'yes' if the goal contain variables at goal
+%   position (which at runtime may be unified with other arbitrary
+%   goals, including cuts). Bare variable goal is accepted (avoid
+%   rewrite loops).
+scan_goal(G, _NeedRT) :- var(G), !.
+scan_goal(G, NeedRT) :- scan_goal_(G, NeedRT).
+
+scan_goal_(G, NeedRT) :- var(G), !, NeedRT = yes.
+scan_goal_((A,B), NeedRT) :- !, scan_goal_(A, NeedRT), scan_goal_(B, NeedRT).
+scan_goal_((A;B), NeedRT) :- !, scan_goal_(A, NeedRT), scan_goal_(B, NeedRT).
+scan_goal_((A->B), NeedRT) :- !, scan_goal_(A, NeedRT), scan_goal_(B, NeedRT).
+scan_goal_((\+ A), NeedRT) :- !, scan_goal_(A, NeedRT).
+scan_goal_(if(A,B,C), NeedRT) :- !,
+    scan_goal_(A, NeedRT), scan_goal_(B, NeedRT), scan_goal_(C, NeedRT).
+scan_goal_(_:G, NeedRT) :- !, scan_goal_(G, NeedRT).
+scan_goal_(G, _NeedRT) :- functor(G, F, _), atom(F).
 
 expand_clause((H:-B), M, QM, Mode, (NH:-NB)):- !,
     atom_expansion_add_goals(H, M, QM, Mode, NH, no, no),

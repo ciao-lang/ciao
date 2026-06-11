@@ -991,7 +991,9 @@ do_module_exp(QM, T, M, Primitive, Type, NT) :-
     meta_expansion_type(Type, T, M, QM, Primitive, NT, no, no).
 
 meta_expansion_type(Type, X, M, QM, Primitive, NX, NG, NG_) :-
-    meta_expansion_type_(Type, X, M, QM, compile, Primitive, NX, NG, NG_).
+    % 'runtime' mode (force full expansion, avoid routing through
+    % runtime_module_expansion when variables appear at goal position)
+    meta_expansion_type_(Type, X, M, QM, runtime, Primitive, NX, NG, NG_).
 
 % TODO: move together with runtime_control:module_split/3?
 % TODO: inefficient, write in C or adopt a hash-table approach like in optim_comp
