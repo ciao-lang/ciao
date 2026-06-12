@@ -5,7 +5,8 @@
     true/0, % This cannot change
     fail/0, repeat/0,
     false/0, otherwise/0,
-    '$metachoice'/1, '$metacut'/1, 
+    '$metachoice'/1, '$metacut'/1,
+    'CHOICE IDIOM'/1, 'CUT IDIOM'/1,
     interpret_goal/2,
     interpret_compiled_goal/2,
     undefined_goal/1,
@@ -171,6 +172,12 @@ metacall('!', ?, _) :- !,
     message(warning, '! illegal in \\+ or if-parts of ->, if; ignored').
 metacall('!', Cut, _) :- !,
     'CUT IDIOM'(Cut).
+metacall('basiccontrol:CHOICE IDIOM'(X), Cut, _) :- !,
+    X = Cut.
+% Use '$metacut'/1 (not 'CUT IDIOM'/1): it is safer here because it DEREFs
+% its argument, while the 'CUT IDIOM' WAM instruction does not.
+metacall('basiccontrol:CUT IDIOM'(X), _, _) :- !,
+    '$metacut'(X).
 % Can be removed??? - the problem is the cut...
 metacall('basiccontrol:,'(X, Y), Cut, _) :- !,
     metacall(X, Cut, interpret),
@@ -179,31 +186,31 @@ metacall(','(X, Y), Cut, _) :- !,
     metacall(X, Cut, interpret),
     metacall(Y, Cut, interpret).
 metacall('basiccontrol:;'('basiccontrol:->'(X,Y),Z), Cut, _) :- !,
-    (   metacall(X, ?, interpret) ->
+    (   metacall_cond(X) ->
         metacall(Y, Cut, interpret)
     ;   metacall(Z, Cut, interpret)
     ).
 metacall(';'('basiccontrol:->'(X,Y),Z), Cut, _) :- !,
-    (   metacall(X, ?, interpret) ->
+    (   metacall_cond(X) ->
         metacall(Y, Cut, interpret)
     ;   metacall(Z, Cut, interpret)
     ).
 metacall('basiccontrol:;'('->'(X,Y),Z), Cut, _) :- !,
-    (   metacall(X, ?, interpret) ->
+    (   metacall_cond(X) ->
         metacall(Y, Cut, interpret)
     ;   metacall(Z, Cut, interpret)
     ).
 metacall(';'('->'(X,Y),Z), Cut, _) :- !,
-    (   metacall(X, ?, interpret) ->
+    (   metacall_cond(X) ->
         metacall(Y, Cut, interpret)
     ;   metacall(Z, Cut, interpret)
     ).
 metacall('basiccontrol:->'(X,Y), Cut, _) :- !,
-    (   metacall(X, ?, interpret) ->
+    (   metacall_cond(X) ->
         metacall(Y, Cut, interpret)
     ).
 metacall('->'(X,Y), Cut, _) :- !,
-    (   metacall(X, ?, interpret) ->
+    (   metacall_cond(X) ->
         metacall(Y, Cut, interpret)
     ).
 metacall('basiccontrol:;'(X,Y), Cut, _) :- !,
@@ -215,15 +222,15 @@ metacall(';'(X,Y), Cut, _) :- !,
     ;   metacall(Y, Cut, interpret)
     ).
 metacall('basiccontrol:\\+'(X), _, _) :- !,
-    \+ metacall(X, ?, interpret).
+    \+ metacall_cond(X).
 metacall('\\+'(X), _, _) :- !,
-    \+ metacall(X, ?, interpret).
+    \+ metacall_cond(X).
 metacall('basiccontrol:if'(P,Q,R), Cut, _) :- !,
-    if(metacall(P, ?, interpret),
+    if(metacall_cond(P),
        metacall(Q, Cut, interpret),
        metacall(R, Cut, interpret)).
 metacall('if'(P,Q,R), Cut, _) :- !,
-    if(metacall(P, ?, interpret),
+    if(metacall_cond(P),
        metacall(Q, Cut, interpret),
        metacall(R, Cut, interpret)).
 % Commented out to solve Jesus's bug (Jesus reported it ;) ) bug... remove these lines if you feel that everything works fine (Dec 10 2003) 
@@ -236,6 +243,13 @@ metacall(X, _, _) :-
     throw(error(type_error(callable,X), 'in metacall')).
 metacall(X, _, Mode) :-
     metacall2(Mode, X).
+
+% Metacall the condition of (->)/if or the argument of \+: a ! there is
+% a *local* cut, so it cuts only the choicepoints created while solving
+% the condition (the cut position captured here by 'CHOICE IDIOM').
+metacall_cond(X) :-
+    'CHOICE IDIOM'(Cut),
+    metacall(X, Cut, interpret).
 
 metacall2(interpret, X) :- '$meta_call'(X).
 metacall2(undefined, X) :- '$unknown'(F, F), do_undefined(F, X).
@@ -250,9 +264,13 @@ do_undefined(warning, X) :-
 % do_undefined(fail, X) :- fail.
 
 
-:- trust pred 'CHOICE IDIOM'(X) : term(X) => term(X).
+% 'CHOICE IDIOM' captures the *neck* choicepoint (a choicepoint id), unlike
+% '$metachoice' which captures the current one. For analysis it behaves like
+% '$metachoice' value-wise (X => int) but is a distinct native primitive.
+:- trust pred 'CHOICE IDIOM'(X) => int(X) + native.
 :- impl_defined('CHOICE IDIOM'/1).
 
 
-:- trust pred 'CUT IDIOM'(X) : term(X) => term(X).
+% 'CUT IDIOM' is a neck cut to choicepoint X (same operation as '$metacut').
+:- trust pred 'CUT IDIOM'(X) : int(X) => int(X) + native.
 :- impl_defined('CUT IDIOM'/1).
