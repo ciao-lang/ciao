@@ -225,7 +225,7 @@ wellformed_body((A;B), Env, (A1;B1)) :- !,
 wellformed_body((\+ A), _, (\+ A1)) :- !,
     wellformed_body(A, +, A1). % ! in a \+ argument is a (local) cut
 wellformed_body(if(A,B,C), Env, if(A1,B1,C1)) :- !,
-    wellformed_body(A, -, A1),
+    wellformed_body(A, +, A1), % ! in an if/3 condition is a (local) cut
     wellformed_body(B, Env, B1),
     wellformed_body(C, Env, C1).
 wellformed_body(L^A, Env, L^A1) :- !,

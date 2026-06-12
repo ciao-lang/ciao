@@ -339,7 +339,7 @@ structure(structure(F,Args), S) :- S=..[F|Args].
 
 parse_clause(H, B, [parsed_clause(structure(Fu,Args),Pbody,Ch1,0)], Prof) :-
     functor(H, Fu, Ar),
-    parse_body(B, outer, B1),
+    parse_body(B, outer, _, B1),
     (   Prof=unprofiled -> B1 = B2
 /*** B_GAUGE
     ;   insert_counters(B1, B2)
@@ -351,56 +351,77 @@ E_GAUGE ***/
 
 :- compilation_fact(optim_pa). % optimize predicate abstractions
 
-parse_body(P, _, 'hiord_rt:call'(P)) :- var(P), !.
+% parse_body(+Body0, +Mode, ?HasCuts, -Body): normalize Body0 to Body.
+%   HasCuts is bound (to 'yes') iff a cut ('basiccontrol:!') is found at
+%   this cut scope (through ,/;/->-then/if-then/if-else but not inside a
+%   nested ->/\+/if condition, which start a fresh scope via
+%   parse_body_localcut) nor inside a predicate
+%   abstraction. parse_body_localcut uses it to decide whether to wrap a
+%   condition in 'LOCAL IDIOM'.
+parse_body(P, _, _, 'hiord_rt:call'(P)) :- var(P), !.
 % (predicate abstractions)
-parse_body('hiord_rt:$pa_def'(dynamic, ShVs, PACode, V), _, G) :- !,
-    parse_body('hiord_rt:$pa_def'(static, ShVs, PACode, PA), outer, G1),
+parse_body('hiord_rt:$pa_def'(dynamic, ShVs, PACode, V), _, _, G) :- !,
+    parse_body('hiord_rt:$pa_def'(static, ShVs, PACode, PA), outer, _, G1),
     G = 'basiccontrol:,'(G1,'term_basic:='(PA,V)).
-parse_body('hiord_rt:$pa_def'(static, ShVs, PACode, PA), _, G) :- !,
+parse_body('hiord_rt:$pa_def'(static, ShVs, PACode, PA), _, _, G) :- !,
     % TODO:[oc-merge] see static_predabs in optim-comp
     parse_static_pa_def(ShVs, PACode, PA, -, G).
 % (hiord_rt:call/N and similar)
-parse_body('hiord_rt:$pa_call'(P, PArgs), _, X) :-
+parse_body('hiord_rt:$pa_call'(P, PArgs), _, _, X) :-
     % (partial evaluate call to a PA known statically)
     nonvar(P), P = '$:'(A1),
     nonvar(A1), A1 = 'PAEnv'(ShVs, PA),
     nonvar(PA), PA = 'PA'(PASh,Head,Body),
     !,
     parse_static_pa_call(ShVs, PASh, Head, Body, PArgs, X).
-parse_body('hiord_rt:$pa_call'(P0,Args), _, G) :- !,
+parse_body('hiord_rt:$pa_call'(P0,Args), _, _, G) :- !,
     % length(Args,N), G = 'basiccontrol:,'('internals:rt_module_exp'(PA0,pred(N),M,-,true,PA), CallG),
     G = 'basiccontrol:,'('term_basic:='('$:'(P), P0), CallG), % no rt_module_exp, only PA
-    parse_body('hiord_rt:call'(P,Args), outer, CallG).
-parse_body('hiord_rt:call'(P,''), _, 'hiord_rt:call'(P)) :- !. % (optimize call/n)
+    parse_body('hiord_rt:call'(P,Args), outer, _, CallG).
+parse_body('hiord_rt:call'(P,''), _, _, 'hiord_rt:call'(P)) :- !. % (optimize call/n)
 %
 %parse_body('aggregates:^'(V,P0), _, 'aggregates:^'(V,P)) :- !,
 %       parse_body(P0, outer, P).
-parse_body('basiccontrol:false', _, 'basiccontrol:fail') :- !.
-parse_body('basiccontrol:otherwise', _, 'basiccontrol:true') :- !.
-parse_body('basiccontrol:;'(P0,Q0), _, 'basiccontrol:;'(P,Q)) :- !,
-    parse_body(P0, inner, P),
-    parse_body(Q0, inner, Q).
-parse_body('basiccontrol:->'(P0, Q0), outer, 'basiccontrol:;'('basiccontrol:->'(P, Q), 'basiccontrol:fail')) :- !,
-    parse_body(P0, outer, P),
-    parse_body(Q0, outer, Q).
-parse_body('basiccontrol:->'(P0, Q0), inner, 'basiccontrol:->'(P, Q)) :- !,
-    parse_body(P0, outer, P),
-    parse_body(Q0, outer, Q).
-parse_body('basiccontrol:\\+'(P0), _, P) :- !,
-    parse_body(P0, outer, P1),
-    parse_negate_goal(P1, P).
-parse_body('basiccontrol:,'(P0,Q0), _, 'basiccontrol:,'(P,Q)) :- !,
-    parse_body(P0, outer, P),
-    parse_body(Q0, outer, Q).
-parse_body('basiccontrol:if'(P0,Q0,R0), _,
+parse_body('basiccontrol:false', _, _, 'basiccontrol:fail') :- !.
+parse_body('basiccontrol:otherwise', _, _, 'basiccontrol:true') :- !.
+parse_body('basiccontrol:!', _, yes, 'basiccontrol:!') :- !.
+parse_body('basiccontrol:;'(P0,Q0), _, HasCuts, 'basiccontrol:;'(P,Q)) :- !,
+    parse_body(P0, inner, HasCuts, P),
+    parse_body(Q0, inner, HasCuts, Q).
+parse_body('basiccontrol:->'(P0, Q0), outer, HasCuts, 'basiccontrol:;'('basiccontrol:->'(P, Q), 'basiccontrol:fail')) :- !,
+    parse_body_localcut(P0, P),
+    parse_body(Q0, outer, HasCuts, Q).
+parse_body('basiccontrol:->'(P0, Q0), inner, HasCuts, 'basiccontrol:->'(P, Q)) :- !,
+    parse_body_localcut(P0, P),
+    parse_body(Q0, outer, HasCuts, Q).
+parse_body('basiccontrol:\\+'(P0), _, _, R) :- !,
+    parse_body_localcut(P0, P),
+    parse_negate_goal(P, R).
+parse_body('basiccontrol:,'(P0,Q0), _, HasCuts, 'basiccontrol:,'(P,Q)) :- !,
+    parse_body(P0, outer, HasCuts, P),
+    parse_body(Q0, outer, HasCuts, Q).
+parse_body('basiccontrol:if'(P0,Q0,R0), _, HasCuts,
        'basiccontrol:,'('term_basic:='(Flag, [no]), 'basiccontrol:;'('basiccontrol:,'(P, 'basiccontrol:,'('basiccontrol:IF BUILTIN'(Flag), Q)), 'basiccontrol:,'('term_basic:='(Flag, [no]), R)))) :- !,
-    parse_body(P0, outer, P),
-    parse_body(Q0, outer, Q),
-    parse_body(R0, outer, R).
-parse_body(P, _, P).
+    parse_body_localcut(P0, P),
+    parse_body(Q0, outer, HasCuts, Q),
+    parse_body(R0, outer, HasCuts, R).
+parse_body(P, _, _, P).
 
 pa_internal_name(_, AuxName) :-
     internal_name(aux, AuxName).
+
+% Parse a ->/\+ condition. A ! in the condition of (->)/2 or the argument of
+% (\+)/1 is a *local* cut (ISO 7.8.7): it must cut only the choicepoints
+% created while solving the condition. So if the condition contains a cut
+% (HasCuts bound by parse_body), wrap it in 'LOCAL IDIOM'/1, which
+% trans_goal/straight_body lift into its own predicate with a fresh local cut
+% scope. Cut-free conditions are left untouched (no overhead).
+parse_body_localcut(P0, P) :-
+    parse_body(P0, outer, HasCuts, P1),
+    ( nonvar(HasCuts) ->
+        P = 'basiccontrol:LOCAL IDIOM'(P1)
+    ; P = P1
+    ).
 
 :- include(.(pa_def)).
 
@@ -418,6 +439,15 @@ parse_negate_goal(P, 'basiccontrol:;'('basiccontrol:->'(P, 'basiccontrol:fail'),
 %       trans_goal(Goal, S, Cut, Dic).
 trans_goal('basiccontrol:!', Tran, Cut, Dic) :- !,
     trans_term(Cut, Tran, Dic).
+trans_goal('basiccontrol:LOCAL IDIOM'(G), S, _Cut, Dic) :- !,
+    % Lift marker: G becomes its own local predicate (straight_body). As
+    % parse_clause does for a clause body, give G a fresh cut barrier Ch and
+    % carry the translated Ch1 in the marker; Ch1 becomes the lifted clause's
+    % own neck (Choice), so each ! in G is that predicate's neck cut. The
+    % enclosing Cut is ignored -- the condition is a new local cut scope.
+    trans_term(Ch, Ch1, Dic),
+    structure(S, 'basiccontrol:LOCAL IDIOM'(Ch1, Gt)),
+    trans_goal(G, Gt, 'basiccontrol:CUT IDIOM'(Ch), Dic).
 trans_goal('hiord_rt:AUXPRED IDIOM'(N, Cls), S, _Cut, _Dic) :- !,
     trans_auxcls(Cls, N, TCls),
     S = structure_AUXCLS(TCls).
@@ -522,6 +552,8 @@ straight_goal_('PROFILE POINT'(_), S, _, _, TK, TK) -->
     !,
     straight_goal_item(_, inline(S)).
 E_GAUGE ***/
+straight_goal_('basiccontrol:LOCAL IDIOM'(_,_), S, Flag, _, TK, TK) --> !,
+    straight_goal_item(Flag, pcall(S,_)).
 straight_goal_(Goal, S, Flag, structure(_, Args), TK0, TK) -->
     {var(Flag),
      type_ck(Goal, Args, Type1, Auto),
@@ -585,6 +617,19 @@ straight_body([auxcls(Cls)|Gs], List, Gs1, ClName, Chn, Gn) --> !,
 straight_body([inline(Fu)|Gs], List, [inline(Fu)|Gs1], ClName, Chn, Gn) --> !,
     {Gn1 is Gn+1},
     straight_body(Gs, List, Gs1, ClName, Chn, Gn1).
+straight_body([pcall(S, Size)|Gs], List, [pcall(Call, Size)|Gs1], ClName, Chn, Gn) -->
+    {structure(S, 'basiccontrol:LOCAL IDIOM'(_,_)), !,
+     % Lift the marked condition into its own local predicate. Linking vars
+     % come from the occurrences (internal_predicate); the marker's carried
+     % cut var becomes the new clause's neck (Choice), so each ! in it is a
+     % local neck cut.
+     internal_name(ClName, SubName),
+     internal_predicate(List, Chn-Gn, SubName, Call),
+     copy_goal_and_head(S, Call, SC, Head),
+     structure(SC, 'basiccontrol:LOCAL IDIOM'(Choice, GtR))},
+    [parsed_clause(Head, GtR, Choice, 1)],
+    {Chn1 is Chn+1},
+    straight_body(Gs, List, Gs1, ClName, Chn1, 0).
 straight_body([pcall(S, Size)|Gs], List, [pcall(S1, Size)|Gs1], ClName, Chn, Gn) -->
     {structure(S, 'basiccontrol:;'(G1,G2)), !,
      internal_name(ClName, SubName), % jf-new solve multifile bug
