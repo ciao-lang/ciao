@@ -338,6 +338,10 @@ X=\=Y :- X=\=Y. % (compiled inline, hook for interpreter)
 
    @item @pred{** /2}: exponentiation.  Result always float. @hfill @iso
 
+   @item @pred{^ /2}: exponentiation.  Result is an integer if both
+   arguments are integers (with a non-negative exponent), float otherwise.
+   @hfill @iso
+
    @item @pred{>> /2}: integer bitwise right shift. @hfill @iso
 
    @item @pred{<< /2}: integer bitwise left shift. @hfill @iso
@@ -349,6 +353,8 @@ X=\=Y :- X=\=Y. % (compiled inline, hook for interpreter)
    @item @pred{\\\\ /1}: integer bitwise complement. @hfill @iso
 
    @item @pred{# /2}: integer bitwise exclusive or (xor).
+
+   @item @pred{xor/2}: integer bitwise exclusive or, same as @pred{# /2}.
 
    @item @pred{exp/1}: exponential (@em{e} to the power of). Result always
    float. @hfill @iso
@@ -362,10 +368,26 @@ X=\=Y :- X=\=Y. % (compiled inline, hook for interpreter)
 
    @item @pred{cos/1}: cosine. Result always float. @hfill @iso
 
-   @item @pred{atan/1}: arc tangent. Result always float. @hfill @iso 
+   @item @pred{atan/1}: arc tangent. Result always float. @hfill @iso
+
+   @item @pred{tan/1}: tangent. Result always float. @hfill @iso
+
+   @item @pred{asin/1}: arc sine. Result always float. @hfill @iso
+
+   @item @pred{acos/1}: arc cosine. Result always float. @hfill @iso
+
+   @item @pred{atan/2}: arc tangent of @var{X}/@var{Y} (same as
+   @pred{atan2/2}). Result always float. @hfill @iso
 
    @item @pred{gcd/2}: Greatest common divisor.  Arguments must evaluate
    to integers, result always integer.
+
+   @item @pred{min/2}: minimum of the two arguments.
+
+   @item @pred{max/2}: maximum of the two arguments.
+
+   @item @pred{pi/0}: the constant @math{\pi} (3.14159...). Result always
+   float. @hfill @iso
 
    @end{itemize}
 
@@ -405,6 +427,9 @@ arithexpression(float(X)) :- arithexpression(X).
 %arithexpression(round(X)) :- arithexpression(X).
 %arithexpression(ceiling(X)) :- arithexpression(X).
 arithexpression(X**Y) :- arithexpression(X), arithexpression(Y).
+arithexpression(X^Y) :- arithexpression(X), arithexpression(Y).
+arithexpression(min(X,Y)) :- arithexpression(X), arithexpression(Y).
+arithexpression(max(X,Y)) :- arithexpression(X), arithexpression(Y).
 %arithexpression(X>>Y) :- arithexpression(X), arithexpression(Y).
 %arithexpression(X<<Y) :- arithexpression(X), arithexpression(Y).
 %arithexpression(X/\Y) :- arithexpression(X), arithexpression(Y).
@@ -416,7 +441,13 @@ arithexpression(log(X)) :- arithexpression(X).
 arithexpression(sqrt(X)) :- arithexpression(X).
 arithexpression(sin(X)) :- arithexpression(X).
 arithexpression(cos(X)) :- arithexpression(X).
+arithexpression(tan(X)) :- arithexpression(X).
+arithexpression(asin(X)) :- arithexpression(X).
+arithexpression(acos(X)) :- arithexpression(X).
 arithexpression(atan(X)) :- arithexpression(X).
+arithexpression(atan(X,Y)) :- arithexpression(X), arithexpression(Y).
+arithexpression(atan2(X,Y)) :- arithexpression(X), arithexpression(Y).
+arithexpression(pi).
 %arithexpression(gcd(X,Y)) :- arithexpression(X), arithexpression(Y).
 arithexpression([X]) :- arithexpression(X).
 arithexpression(X) :- intexpression(X).
@@ -441,13 +472,16 @@ intexpression(truncate(X)) :- arithexpression(X).
 intexpression(floor(X)) :- arithexpression(X).
 intexpression(round(X)) :- arithexpression(X).
 intexpression(ceiling(X)) :- arithexpression(X).
-intexpression(X**Y) :- intexpression(X), intexpression(Y).
 intexpression(X>>Y) :- arithexpression(X), arithexpression(Y).
 intexpression(X<<Y) :- arithexpression(X), arithexpression(Y).
 intexpression(X/\Y) :- arithexpression(X), arithexpression(Y).
 intexpression(X\/Y) :- arithexpression(X), arithexpression(Y).
 intexpression(\(X)) :- arithexpression(X).
 intexpression(X#Y) :- arithexpression(X), arithexpression(Y).
+intexpression(xor(X,Y)) :- arithexpression(X), arithexpression(Y).
+intexpression(X^Y) :- intexpression(X), intexpression(Y).
+intexpression(min(X,Y)) :- intexpression(X), intexpression(Y).
+intexpression(max(X,Y)) :- intexpression(X), intexpression(Y).
 intexpression(gcd(X, Y)) :- intexpression(X), intexpression(Y).
 intexpression([X]) :- intexpression(X).
 
