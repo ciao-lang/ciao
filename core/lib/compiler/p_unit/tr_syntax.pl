@@ -61,11 +61,43 @@ cut_predicate_name(Goal,N,Var,NGoal):-
     NGoal=..[Name|NArgs].
 
 newsubg(Sg,Rest,NSg,Vars,Id,Num,Atom):-
-    linking_vars(Rest, Sg, Vars),
+    linking_vars(Rest, Sg, Vars0),
+    % thread the cut-choicepoint variable too (like pl2wam's clause choice
+    % slot): a 'CUT IDIOM'(K) lifted into this aux must keep K as an
+    % argument, even though K does not occur outside the lifted goal.
+    cut_vars(Sg, CVars),
+    add_cut_vars(CVars, Vars0, Vars),
     make_atom([Id,Atom,Num],Fooname),
     length(Vars,A),
     new_predicate(Fooname,A,Newname),
     NSg=..[Newname|Vars].
+
+cut_vars((P,Q), CV) :- !, cut_vars(P, C1), cut_vars(Q, C2), append(C1, C2, CV).
+cut_vars('basiccontrol:,'(P,Q), CV) :- !, cut_vars(P, C1), cut_vars(Q, C2), append(C1, C2, CV).
+cut_vars((P;Q), CV) :- !, cut_vars(P, C1), cut_vars(Q, C2), append(C1, C2, CV).
+cut_vars('basiccontrol:;'(P,Q), CV) :- !, cut_vars(P, C1), cut_vars(Q, C2), append(C1, C2, CV).
+cut_vars((P->Q), CV) :- !, cut_vars(P, C1), cut_vars(Q, C2), append(C1, C2, CV).
+cut_vars('basiccontrol:->'(P,Q), CV) :- !, cut_vars(P, C1), cut_vars(Q, C2), append(C1, C2, CV).
+cut_vars('basiccontrol:CUT IDIOM'(K), [K]) :- !.
+cut_vars(_, []).
+
+add_cut_vars([], Vs, Vs).
+add_cut_vars([C|Cs], Vs0, Vs) :-
+    ( var_in(C, Vs0) -> Vs1 = Vs0 ; Vs1 = [C|Vs0] ),
+    add_cut_vars(Cs, Vs1, Vs).
+
+% Scope the condition of a (->)/if when it contains a (transparent) cut:
+% lift it into its own $cond aux predicate so that cut is local (the
+% predicate boundary is the cut barrier), separate from the if-then-else
+% commit. Q is the then-branch (its variables link the condition's
+% bindings out). Returns CondG (the aux call, or P unchanged) plus a
+% difference list AuxCls-AuxClsT with the new aux clause, if any.
+lift_cond(P,_Q,_Rest,_D,_Id,In,In,P,T,T) :-
+    \+ body_has_cut(P), !.
+lift_cond(P,Q,Rest,D,Id,In,Out,PSg,[newcl(PSg,P,D)|T],T) :-
+    Out is In+1,
+    rest_add(Rest,Q,RestQ),
+    newsubg(P,RestQ,PSg,_,Id,Out,'$cond').
 
 % get new clause key and add locator
 clause_key_loc(H, Id, Loc) :-
@@ -101,7 +133,60 @@ cleanup_tr_syntax :-
 %       at the end of the predicate.  Difference lists are used.
 
 traverse_clauses(PCls, NewCls):-
-    traverse(PCls, NewCls, []).
+    traverse(PCls, NewCls0, []),
+    lower_idioms(NewCls0, NewCls).
+
+% Resolve the 'CUT IDIOM'/'CHOICE IDIOM' markers once the program shape is
+% final, keeping them as the neck-cut primitives (the analysis/back-end deal
+% with them later). A 'CUT IDIOM'(K) that stayed in its own clause (K is not
+% a head argument) was just a clause-level neck cut, so it becomes a plain !;
+% one that was threaded into an aux (K is a head argument) is kept. A
+% 'CHOICE IDIOM'(K) is kept only if its K is actually used by a threaded
+% goal, else dropped.
+lower_idioms([], []).
+lower_idioms([Cl|Cls], [NCl|NCls]) :-
+    lower_clause(Cl, NCl),
+    lower_idioms(Cls, NCls).
+
+lower_clause(pcl(clause(H,B),Id,D), pcl(clause(H,NB),Id,D)) :- !,
+    varset(H, HVars),
+    nonmarker_vars(B, EVars),
+    lower_g(B, HVars, EVars, NB).
+lower_clause(Cl, Cl).
+
+lower_g((P,Q), HV, EV, R) :- !,
+    lower_g(P, HV, EV, P1), lower_g(Q, HV, EV, Q1), conj2(P1, Q1, R).
+lower_g('basiccontrol:,'(P,Q), HV, EV, R) :- !,
+    lower_g(P, HV, EV, P1), lower_g(Q, HV, EV, Q1), conjq(P1, Q1, R).
+lower_g('basiccontrol:CUT IDIOM'(K), HV, _, R) :- !,
+    ( var_in(K, HV) -> R = 'basiccontrol:CUT IDIOM'(K) ; R = '!' ).
+lower_g('basiccontrol:CHOICE IDIOM'(K), _, EV, R) :- !,
+    ( var_in(K, EV) -> R = 'basiccontrol:CHOICE IDIOM'(K) ; R = 'basiccontrol:true' ).
+lower_g(G, _, _, G).
+
+% variables occurring in goals other than the CUT/CHOICE markers
+nonmarker_vars((P,Q), EV) :- !,
+    nonmarker_vars(P, E1), nonmarker_vars(Q, E2), append(E1, E2, EV).
+nonmarker_vars('basiccontrol:,'(P,Q), EV) :- !,
+    nonmarker_vars(P, E1), nonmarker_vars(Q, E2), append(E1, E2, EV).
+nonmarker_vars('basiccontrol:CHOICE IDIOM'(_), []) :- !.
+nonmarker_vars('basiccontrol:CUT IDIOM'(_), []) :- !.
+nonmarker_vars(G, EV) :- varset(G, EV).
+
+var_in(K, [V|_]) :- K == V, !.
+var_in(K, [_|Vs]) :- var_in(K, Vs).
+
+conj2('basiccontrol:true', Q, Q) :- !.
+conj2(P, 'basiccontrol:true', P) :- !.
+conj2(P, Q, (P,Q)).
+conjq('basiccontrol:true', Q, Q) :- !.
+conjq(P, 'basiccontrol:true', P) :- !.
+conjq(P, Q, 'basiccontrol:,'(P,Q)).
+
+% re-attach the peeled 'CHOICE IDIOM'(Ch) to the first resulting clause
+readd_choice([pcl(clause(H,B),Id,D)|Rest], Ch,
+             [pcl(clause(H,('basiccontrol:CHOICE IDIOM'(Ch),B)),Id,D)|Rest]) :- !.
+readd_choice(Cls, _, Cls).
 
 traverse([], NewCls, NewCls).
 traverse([PCl|PCls], NewCls, NewCls0):-
@@ -122,8 +207,8 @@ traverse_clause(Cl, NewCls, NewCls0):-
 traverse_clause_(Cl,NewCls,TNewCls,NCls,TNCls) :-
     Cl = pcl(_,Id,_),
     ( clause_locator(Id,Loc) -> true ; true ),
-    transform_remote_cut(Cl,NCl1,NCls,TNCls1,Loc),
-    transform_clause(NCl1, NewCls, TNewCls, TNCls1, TNCls, Loc).
+    mark_cuts(Cl,NCl1),
+    transform_clause(NCl1, NewCls, TNewCls, NCls, TNCls, Loc).
 
 % TODO: similar to pl2wam:parse_clause/4 (but cut treatment missing here)
 parse_clause(pcl(clause(H,B),Id,D), pcl(clause(H,B1),Id,D)) :-
@@ -206,6 +291,20 @@ transform_remote_cut(pcl(clause(H,B),Id,D),pcl(clause(H,NB),Id,ND),Cls,TCls,Loc)
     Cls=[NewCl|TCls].
 transform_remote_cut(Cl,Cl,Cls,Cls,_Loc).
 
+% Mark the global cuts of a clause: replace each cut inside a disjunction
+% or (->)/if then-or-else with 'CUT IDIOM'(K) (remote_cut/4 walks the body
+% and leaves condition cuts alone), and capture the choicepoint at the body
+% start with 'CHOICE IDIOM'(K). No aux is created here; the markers ride
+% through the normal flatten/aux and are resolved by lower_idioms/2.
+mark_cuts(pcl(clause(H,B),Id,D), pcl(clause(H,NB),Id,D)) :- !,
+    remote_cut(B, Switch, Var, B1),
+    ( nonvar(Switch) ->
+        choice_idiom(Var, Choice),
+        NB = (Choice, B1)
+    ; NB = B
+    ).
+mark_cuts(Cl, Cl).
+
 % TODO: cut here or in caller of cut_idiom_clause/6 when nonvar(Sw)? (JF)
 cut_idiom_clause(Sw,Var,H,D,NH,ND):-
     nonvar(Sw), !,
@@ -271,12 +370,12 @@ put_cut_to((P,Q),Switch,Var,(R,S)):- !,
 put_cut_to((P;Q),Switch,Var,(R;S)):- !,
     put_cut_to(P,Switch,Var,R),
     put_cut_to(Q,Switch,Var,S).
-put_cut_to((P->Q;R),Switch,Var,(S->U;V)):- !,
-    put_cut_to(P,Switch,Var,S),
+put_cut_to((P->Q;R),Switch,Var,(P->U;V)):- !,
+    % Keep the (->) condition P untouched: a ! there is a *local* cut, not
+    % a remote one (matches remote_cut/4 above). Only then/else escape.
     put_cut_to(Q,Switch,Var,U),
     put_cut_to(R,Switch,Var,V).
-put_cut_to((P->Q),Switch,Var,(R->S)):- !,
-    put_cut_to(P,Switch,Var,R),
+put_cut_to((P->Q),Switch,Var,(P->S)):- !,
     put_cut_to(Q,Switch,Var,S).
 put_cut_to(P,_,_,P).
 
@@ -363,9 +462,14 @@ pp_assrt_replace('basic_props:false'(_), G, 'basic_props:false'(G)).
 
 %-----------------------------------------------------------------------------
 
-cut_idiom(Var,G):- native_builtin(G,metacut(Var)), !.
+% Cut/choice markers. A global cut is first replaced by 'CUT IDIOM'(Var)
+% (Var the clause-choicepoint variable, captured by 'CHOICE IDIOM'(Var) at
+% the body start) and let to ride through flatten/aux; lower_idioms/2 then
+% lowers it to a plain ! when it never crossed an aux boundary, or to
+% '$metacut'(Var) when it did (it became a head argument of an aux).
+cut_idiom(Var,'basiccontrol:CUT IDIOM'(Var)).
 
-choice_idiom(Var,G):- native_builtin(G,metachoice(Var)), !.
+choice_idiom(Var,'basiccontrol:CHOICE IDIOM'(Var)).
 
 % ===========================================================================
 :- doc(section, "Transform clause (remove disjunctions)").
@@ -398,17 +502,25 @@ transform_clause(newcl(H,B,D),NCls,TNCls,Cls,TCls,Loc):- !,
 transform_clause(pcl(clause(H,B),Clid,D),NCls,TNCls,Cls,TCls,Loc):- 
     transform_clause_(H,B,Clid,D,NCls,TNCls,Cls,TCls,Loc).
 
-transform_clause_(H,B,Clid,D,NCls,TNCls,Cls,TCls,_):- 
+transform_clause_(H,B,Clid,D,NCls,TNCls,Cls,TCls,_):-
     var(B), !,
     prune_pcl(H, call(B), Clid, D, NCl),
     NCls=[NCl|TNCls],
     TCls = Cls.
-transform_clause_(H,(B1->B2),Clid,D,NCls,TNCls,Cls,TCls,Loc):- 
+transform_clause_(H,('basiccontrol:CHOICE IDIOM'(Ch),B),Clid,D,NCls,TNCls,Cls,TCls,Loc):- !,
+    % Peel the choice marker so it does not block flatten/direct-expansion;
+    % process the rest, then re-attach it to the first resulting clause. The
+    % cut variable Ch is threaded into auxes by newsubg/cut_vars.
+    transform_clause_(H,B,Clid,D,NCls0,TNCls,Cls,TCls,Loc),
+    readd_choice(NCls0,Ch,NCls).
+transform_clause_(H,(B1->B2),Clid,D,NCls,TNCls,Cls,TCls,Loc):-
     \+(B1=ask(_)),
+    \+ body_has_cut(B1), % a ! in the condition is local: let straight_body lift it
     last_clause(Clid), !,
     NCl = pcl(clause(H,(B1,!,B2)),Clid,D),
     transform_clause(NCl,NCls,TNCls,Cls,TCls,Loc).
-transform_clause_(H,(B1->B2;B3),Clid,D,NCls,TNCls,Cls,TCls,Loc):- 
+transform_clause_(H,(B1->B2;B3),Clid,D,NCls,TNCls,Cls,TCls,Loc):-
+    \+ body_has_cut(B1), % a ! in the condition is local: let straight_body lift it
     last_clause(Clid), !,
     prune_pcl(H, (B1,!,B2), Clid, D, NCl1),
     transform_clauses([NCl1,newcl(H,B3,D)],NCls,TNCls,Cls,TCls,Loc).
@@ -427,8 +539,22 @@ prune_pcl(H, B, Clid, D, Cl) :-
     prune_dict_(Cl0,D,ND),
     Cl = pcl(Cl0,Clid,ND).
 
+% True if B contains a cut that is transparent to the enclosing clause
+% (i.e. would become a global cut). Used to keep the (->)-as-last-clause
+% optimization from turning such a cut in the condition into a clause-level
+% one: when found we fall through to straight_body, which lifts it into an
+% aux with the cut properly scoped.
+% A cut inside the condition of a nested (->)/if, or inside a \+, is *local*
+% to that construct, so from the outside it counts as no cut: those
+% positions are not inspected.
+body_has_cut(!) :- !.
+body_has_cut((A,B))    :- !, ( body_has_cut(A) -> true ; body_has_cut(B) ).
+body_has_cut((A;B))    :- !, ( body_has_cut(A) -> true ; body_has_cut(B) ).
+body_has_cut((_->B))   :- !, body_has_cut(B).
+body_has_cut(if(_,B,C)):- !, ( body_has_cut(B) -> true ; body_has_cut(C) ).
+
 transform_clauses([],NCls,NCls,Cls,Cls,_).
-transform_clauses([InCl|InCls],NCls,TNCls,Cls,TCls,Loc):- 
+transform_clauses([InCl|InCls],NCls,TNCls,Cls,TCls,Loc):-
     transform_clause(InCl,NCls,TNCls1,Cls,TCls0,Loc),
     transform_clauses(InCls,TNCls1,TNCls,TCls0,TCls,Loc).
 
@@ -504,9 +630,11 @@ straight_body_('hiord_rt:AUXPRED IDIOM'(AuxName,AuxCls),_Rest,D,NSg,_Id,In,Out,C
 straight_body_(\+(P),Rest,D,NSg,Id,In,Out,Cls,TCls,Loc):- !,
     straight_body_(((P -> fail);true),Rest,D,NSg,Id,In,Out,Cls,TCls,Loc).
 straight_body_(G,Rest,D,NSg,Id,In,Out,Cls,TCls,Loc):- G = ((P -> Q);R), !,
-    Out is In+1,
+    lift_cond(P,Q,Rest,D,Id,In,M,P1,AuxCls,AuxClsT),
+    Out is M+1,
     newsubg(G,Rest,NSg,_,Id,Out,'$disj'),
-    transform_clauses([newcl(NSg,(P,!,Q),D), newcl(NSg,R,D)],Cls,TCls0,TCls0,TCls,Loc).
+    AuxClsT = [newcl(NSg,(P1,!,Q),D), newcl(NSg,R,D)],
+    transform_clauses(AuxCls,Cls,TCls0,TCls0,TCls,Loc).
 straight_body_(G,Rest,D,NSg,Id,In,Out,Cls,TCls,Loc):- G = (P;Q), !,
     Out is In+1,
     newsubg(G,Rest,NSg,_,Id,Out,'$disj'),
@@ -524,11 +652,13 @@ straight_body_((ask(C)->G),Rest,D,P1,Id,In,Out,Cls,TCls,Loc):-
 %% straight_body_((G&),Rest,D,P1,Id,In,Out,Cls,TCls,Ds,TDs):-
 %%      straight_body_(G,Rest,D,P1,Id,In,Out,Cls,TCls,Ds,TDs).
 straight_body_(G,Rest,D,NSg,Id,In,Out,Cls,TCls,Loc):- G = (P -> Q), !,
-%  the only safe possibility is to create a new subgoal GPS 
+%  the only safe possibility is to create a new subgoal GPS
 %       straight_body_((P,!,Q),Rest,NSg,Id,In,Out).
-    Out is In+1,
+    lift_cond(P,Q,Rest,D,Id,In,M,P1,AuxCls,AuxClsT),
+    Out is M+1,
     newsubg(G,Rest,NSg,_,Id,Out,'$disj'),
-    transform_clause(newcl(NSg,(P,!,Q),D),Cls,TCls0,TCls0,TCls,Loc).
+    AuxClsT = [newcl(NSg,(P1,!,Q),D)],
+    transform_clauses(AuxCls,Cls,TCls0,TCls0,TCls,Loc).
 straight_body_((P,Q),Rest,D,Plainconj,Id,In,Out,Cls,TCls,Loc):- !,
     rest_add(Rest, Q, RestQ),
     rest_add(Rest, P, RestP),

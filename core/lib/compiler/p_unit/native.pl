@@ -190,6 +190,12 @@ native_builtin(X,Y) :- wam_builtin(X,Y0), !, Y=Y0.
 native_builtin('basiccontrol:fail',fail). % used in spec.pl
 native_builtin('basiccontrol:$metachoice'(V),metachoice(V)). % in remotecut.pl
 native_builtin('basiccontrol:$metacut'(V),metacut(V)). % in remotecut.pl
+% Neck-cut idioms emitted by tr_syntax (lift of a global cut into an aux).
+% 'CUT IDIOM' is the same operation as $metacut (cut to choicepoint V), so
+% it reuses metacut. 'CHOICE IDIOM' captures the *neck* choicepoint (not the
+% current one like $metachoice), so it needs its own native builtin.
+native_builtin('basiccontrol:CUT IDIOM'(V),metacut(V)).
+native_builtin('basiccontrol:CHOICE IDIOM'(V),choice_idiom(V)).
 
 % ACC % in tr_parallel.pl
 native_builtin('andprolog_rt:&'(A,B), ampersand(A,B)).
