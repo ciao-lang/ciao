@@ -310,9 +310,8 @@ expand_meta_of_type(goal, Goal, M, QM, Mode, NGoal):- !,
             fail
         ; body_expansion(Goal, M, QM, Mode, NGoal)
         )
-    ; % Goal is not callable: reduce to an exception when executed.
-      % TODO: flag to enable compile time too?
-      ErrGoal = throw(error(type_error(callable, Goal), call/1-1)),
+    ; % Goal is not callable: reduce to an exception when executed
+      ErrGoal = throw(error(type_error(callable, Goal), 'in metacall')),
       body_expansion(ErrGoal, M, QM, Mode, NGoal)
     ).
 expand_meta_of_type(inside, Goal, M, QM, Mode, NGoal):- !,
