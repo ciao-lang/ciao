@@ -75,8 +75,16 @@
     @item{@tt{read_postfix_blocks}} When enabled, allow '@em{<term>
     <term>}' as valid terms.
 
-    @item{@tt{read_string_data_type}} When enabled, strings are read
-    as '@tt{\\\\6\\\\string}' terms (not as lists). 
+    @item{@tt{double_quotes}} (ISO) Controls how a double-quoted
+    @tt{\"...\"} string token is read: @tt{codes} (the default) reads it
+    as a list of character codes, @tt{chars} as a list of one-char atoms,
+    @tt{atom} as an atom, and @tt{string} as a Ciao string term
+    '@tt{\\\\6\\\\string}'.
+
+    @item{@tt{read_string_data_type}} (Deprecated; prefer
+    @tt{double_quotes=string}.) When enabled, strings are read
+    as '@tt{\\\\6\\\\string}' terms (not as lists). Equivalent to setting
+    @tt{double_quotes} to @tt{string}.
 
     @item{@tt{read_infix_dot}} When enabled, infix dot '@tt{.}' is read as
     '@tt{\\\\6\\\\dot}' terms (not as a list).
@@ -93,8 +101,17 @@ define_flag(read_curly_blocks, [on,off], off).
 % When enabled, allow "term term" as valid terms
 define_flag(read_postfix_blocks, [on,off], off).
 
-% When enabled, strings are read as '\6\string' terms (not as lists)
+% When enabled, strings are read as '\6\string' terms (not as lists).
+% Deprecated: prefer the ISO double_quotes flag (read_string_data_type=on
+% behaves like double_quotes=string).
 define_flag(read_string_data_type, [on,off], off).
+
+% ISO double_quotes flag: how a "..." string token is read.
+%   codes  -> list of character codes (default; traditional Ciao behavior)
+%   chars  -> list of one-char atoms
+%   atom   -> an atom
+%   string -> Ciao string term '\6\string'(Codes) (see read_string_data_type)
+define_flag(double_quotes, [codes, chars, atom, string], codes).
 
 % When enabled, infix dot '.' is read as '\6\dot' terms (not as a list)
 define_flag(read_infix_dot, [on,off], off).
@@ -379,29 +396,47 @@ read('{', S1, Variables, Precedence, Answer, S) :- !,
         read(atom(Term), S3, Variables, Precedence, Answer, S)
     ; read_rest(S3, 0, Term, Variables, Precedence, Answer, S)
     ).
-read(string(List), S0, Variables, Precedence, Answer, S) :-
-    current_prolog_flag(read_string_data_type, on),
-    !,
-    % string wrapped as a special term
-    functor(String, '\6\string', 1),
-    arg(1, String, List),
-    read_rest(S0, 0, String, Variables, Precedence, Answer, S).
-read(string(List), ['|','|'|S0], Variables, Precedence, Answer, S) :- !, % TODO: this cut, it was not in optim_comp, remove?
-    % || allowed only if strings are read as lists
-    current_prolog_flag(read_string_data_type, off), 
-    !,
-    dlist(List,Head,Tail),
-    read(S0, Variables, 0, Tail, S1),
-    read_rest(S1, 0, Head, Variables, Precedence, Answer, S).
 read(string(List), S0, Variables, Precedence, Answer, S) :- !,
-    % string read as list
-    read_rest(S0, 0, List, Variables, Precedence, Answer, S).
+    dq_mode(Mode),
+    ( ( Mode = codes ; Mode = chars ) ->     % list modes: "..."||Tail allowed
+        dq_list_term(Mode, List, Term),
+        ( S0 = ['|','|'|S1] ->
+            dlist(Term, Head, Tail),
+            read(S1, Variables, 0, Tail, S2),
+            read_rest(S2, 0, Head, Variables, Precedence, Answer, S)
+        ; read_rest(S0, 0, Term, Variables, Precedence, Answer, S)
+        )
+    ; S0 = ['|','|'|_] ->                     % || meaningless in atom/string modes
+        syntax_error(['|| only allowed when double_quotes is codes or chars'], S0)
+    ; Mode = atom ->
+        atom_codes(Atom, List),
+        read_rest(S0, 0, Atom, Variables, Precedence, Answer, S)
+    ; % Mode = string : Ciao string term '\6\string'(List)
+        functor(String, '\6\string', 1),
+        arg(1, String, List),
+        read_rest(S0, 0, String, Variables, Precedence, Answer, S)
+    ).
 read(badatom(_), S0, _Variables, _, _, _) :- !,
     syntax_error(['invalid character code in constant sequence'], S0).
 read('/* ...', S0, _Variables, _, _, _) :- !,
     syntax_error(['non-terminated /* comment'], S0).
 read(Token, S0, _Variables, _, _, _) :-
     syntax_error([Token,' cannot start an expression'], S0).
+
+% Effective double_quotes mode for a "..." token. read_string_data_type=on
+% (deprecated) overrides to 'string'; otherwise the ISO double_quotes flag.
+dq_mode(Mode) :-
+    ( current_prolog_flag(read_string_data_type, on) -> Mode = string
+    ; current_prolog_flag(double_quotes, Mode)
+    ).
+
+dq_list_term(codes, L, L).
+dq_list_term(chars, L, Cs) :- codes_to_chars(L, Cs).
+
+% Map a list of character codes to the list of corresponding one-char atoms.
+% (atom_codes/2 comes from engine(atomic_basic) via the prelude; no char_code/2.)
+codes_to_chars([], []).
+codes_to_chars([C|Cs], [Ch|Chs]) :- atom_codes(Ch, [C]), codes_to_chars(Cs, Chs).
 
 % TODO: check again pending optim-comp issues:
 %   - Add a flag called 'ReadingSentences'.  if ReadingSentences is

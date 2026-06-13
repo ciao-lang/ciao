@@ -773,9 +773,6 @@ blt_flag(min_integer).
 blt_flag_ro(min_integer).
 blt_flag_upd(min_integer, _, _) :- fail.
 
-blt_flag(double_quotes).
-blt_flag_upd(double_quotes, chars, chars). % ISO
-
 blt_flag(integer_rounding_function).
 blt_flag_ro(integer_rounding_function).
 blt_flag_upd(integer_rounding_function, toward_zero, toward_zero). % ISO
