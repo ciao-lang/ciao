@@ -420,21 +420,13 @@ flush_output_err(permission_error(modify, stream, S), permission_error(output, s
 flush_output_err(domain_error(stream_or_alias, S), permission_error(output, stream, S)).
 
 :- export(current_input/1).
+% Note: a closed handle is still a stream-term, so it passes the domain
+% check and the query fails on unification (it is not the current stream).
 current_input(S) :-
-    chk_open_stream_if_nonvar(S, current_input/1),
+    chk_domain_if_nonvar(stream, S, current_input/1),
     stream_basic:current_input(S0),
     ensure_no_alias(S0, S1), % TODO: it should return a stream, not an alias
     unif_stream(S, S1).
-
-% Like chk_domain_if_nonvar(stream,...) but a closed stream handle is
-% also rejected: current_input/1 and current_output/1 require a
-% currently-open stream, so a non-stream or a closed handle is reported
-% as domain_error(stream, S).
-chk_open_stream_if_nonvar(S, _Where) :- var(S), !.
-chk_open_stream_if_nonvar(S, Where) :-
-    ( stream(S), stream_is_open(S) -> true
-    ; throw(error(domain_error(stream, S), Where))
-    ).
 
 stream_is_open(S) :- stream_alias(S), !. % user_input/output/error
 stream_is_open(user) :- !.
@@ -448,7 +440,7 @@ unif_stream(S, S1) :-
 
 :- export(current_output/1).
 current_output(S) :-
-    chk_open_stream_if_nonvar(S, current_output/1),
+    chk_domain_if_nonvar(stream, S, current_output/1),
     stream_basic:current_output(S0),
     ensure_no_alias(S0, S1), % TODO: it should return a stream, not an alias
     unif_stream(S, S1).
