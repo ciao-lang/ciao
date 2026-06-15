@@ -51,12 +51,10 @@
     display/1,
     displayq/1
 ]).
-:- use_module(library(iso_char), [
-    char_code/2,
-    atom_chars/2,
-    number_chars/2,
-    char_codes/2
-]).
+% Note: the character/atom predicates char_code/2, char_codes/2,
+% atom_chars/2, number_chars/2, atom_codes/2, atom_length/2, sub_atom/5
+% and atom_concat/3 all come (UTF-8/code-point aware) from
+% library(iso_incomplete).
 
 :- use_module(library(write), [
     writeq/1,

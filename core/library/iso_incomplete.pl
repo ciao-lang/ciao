@@ -19,6 +19,7 @@
 :- use_module(library(read)).
 :- use_module(library(write)).
 :- use_module(library(operators)).
+:- use_module(library(lists), [length/2, append/3]).
 
 % ---------------------------------------------------------------------------
 
@@ -862,5 +863,150 @@ fix_err(G, ErrTr) :-
 fix_err_(E, ErrTr) :-
     ( E = error(E0, Where), ErrTr(E0, E1) -> throw(error(E1, Where))
     ; throw(E)
+    ).
+
+% ---------------------------------------------------------------------------
+%! # UTF-8 (code-point) aware atom/char predicates
+%
+% The engine's atom_codes/2, atom_length/2 (and library(iso_char)'s
+% char_code/2, atom_chars/2, char_codes/2, which build on them) count and
+% index in BYTES. Under ISO an atom's "characters" are code points, so
+% these versions reason in code points, mapping to/from the underlying
+% UTF-8 byte string with string_bytes/2 (engine io_basic; the identity on
+% ASCII) and the byte-based engine predicate atomic_basic:atom_codes/2.
+% The char predicates are otherwise identical to the library(iso_char)
+% ones; only the atom_codes/2 and atom_length/2 they rest on differ.
+
+:- redefining(atom_codes/2).
+:- redefining(atom_length/2).
+:- redefining(char_code/2).
+:- redefining(char_codes/2).
+:- redefining(atom_chars/2).
+
+:- export(atom_codes/2).
+atom_codes(Atom, Codes) :-
+    ( nonvar(Atom) ->
+        atomic_basic:atom_codes(Atom, Bs),
+        string_bytes(Codes, Bs)
+    ; string_bytes(Codes, Bs) ->
+        atomic_basic:atom_codes(Atom, Bs)
+    ; % var Codes, or a malformed code list: let the engine raise the
+      % corresponding ISO error (instantiation_error, type_error, ...).
+      atomic_basic:atom_codes(Atom, Codes)
+    ).
+
+:- export(atom_length/2).
+atom_length(Atom, Length) :-
+    ( \+ atom(Atom) ->
+        atomic_basic:atom_length(Atom, Length) % instantiation/type errors
+    ; nonvar(Length), \+ integer(Length) ->
+        throw(error(type_error(integer, Length), atom_length/2-2))
+    ; integer(Length), Length < 0 ->
+        throw(error(domain_error(not_less_than_zero, Length), atom_length/2-2))
+    ; atomic_basic:atom_codes(Atom, Bs), string_bytes(Cps, Bs), length(Cps, Length)
+    ).
+
+:- export(char_code/2).
+char_code(Char, Code) :-
+    ( var(Char), var(Code) ->
+        throw(error(instantiation_error, char_code/2))
+    ; nonvar(Char), \+ one_char_atom(Char) ->
+        throw(error(type_error(character, Char), char_code/2-1))
+    ; nonvar(Code), \+ integer(Code) ->
+        throw(error(type_error(integer, Code), char_code/2-2))
+    ; nonvar(Code), Code < 0 ->
+        throw(error(representation_error(character_code), char_code/2-2))
+    ; atom_codes(Char, [Code])
+    ).
+
+one_char_atom(X) :- atom(X), atom_length(X, 1).
+
+:- export(char_codes/2).
+char_codes([], []).
+char_codes([Char|Chars], [C|Cs]) :- char_code(Char, C), char_codes(Chars, Cs).
+
+:- export(atom_chars/2).
+atom_chars(Atom, Chars) :-
+    ( nonvar(Atom) ->
+        ( atom(Atom) -> atom_codes(Atom, S), char_codes(Chars, S)
+        ; throw(error(type_error(atom, Atom), atom_chars/2-1))
+        )
+    ; var(Chars) -> throw(error(instantiation_error, atom_chars/2))
+    ; check_chars(Chars, atom_chars/2-2),
+      char_codes(Chars, S),
+      atom_codes(Atom, S)
+    ).
+
+:- redefining(number_chars/2).
+:- export(number_chars/2).
+number_chars(Number, Chars) :-
+    ( nonvar(Number) ->
+        ( number(Number) -> number_codes(Number, S), char_codes(Chars, S)
+        ; throw(error(type_error(number, Number), number_chars/2-1))
+        )
+    ; var(Chars) -> throw(error(instantiation_error, number_chars/2))
+    ; check_chars(Chars, number_chars/2-2),
+      char_codes(Chars, S),
+      % A valid character that is not part of a number (e.g. 'á') passes
+      % check_chars but makes number_codes/2 fail/raise syntax_error;
+      % report it as a number_chars/2 syntax error.
+      ( catch(number_codes(Number0, S), error(syntax_error(_),_), fail) ->
+          Number = Number0
+      ; throw(error(syntax_error(illegal_number), number_chars/2))
+      )
+    ).
+
+check_chars(Chars, Loc) :- check_chars_(Chars, Chars, Loc).
+check_chars_(L, _Orig, Loc) :- var(L), !,
+    throw(error(instantiation_error, Loc)).
+check_chars_([], _Orig, _Loc) :- !.
+check_chars_([X|Xs], Orig, Loc) :- !,
+    ( var(X) -> throw(error(instantiation_error, Loc))
+    ; one_char_atom(X) -> check_chars_(Xs, Orig, Loc)
+    ; throw(error(type_error(character, X), Loc))
+    ).
+check_chars_(_L, Orig, Loc) :-
+    throw(error(type_error(list, Orig), Loc)).
+
+% sub_atom/5: code-point-based slicing (Before/Length/After are counted
+% in code points). The atom is decoded once and the relation expressed
+% as list (de)composition.
+:- redefining(sub_atom/5).
+:- export(sub_atom/5).
+sub_atom(Atom, Before, Length, After, SubAtom) :-
+    ( var(Atom) -> throw(error(instantiation_error, sub_atom/5-1))
+    ; \+ atom(Atom) -> throw(error(type_error(atom, Atom), sub_atom/5-1))
+    ; chk_sub_count(Before, sub_atom/5-2),
+      chk_sub_count(Length, sub_atom/5-3),
+      chk_sub_count(After, sub_atom/5-4),
+      atom_codes(Atom, Cps),
+      append(Pre, Rest, Cps),  length(Pre, Before),
+      append(Sub, Post, Rest), length(Sub, Length),
+      length(Post, After),
+      atom_codes(SubAtom, Sub)
+    ).
+
+chk_sub_count(V, _) :- var(V), !.
+chk_sub_count(V, _) :- integer(V), V >= 0, !.
+chk_sub_count(V, Loc) :- integer(V), !,
+    throw(error(domain_error(not_less_than_zero, V), Loc)).
+chk_sub_count(V, Loc) :-
+    throw(error(type_error(integer, V), Loc)).
+
+% atom_concat/3: concatenation is byte-safe (UTF-8 byte strings just
+% concatenate), so it is delegated to the engine; only the decomposition
+% mode (A3 bound) must split at code-point boundaries.
+:- redefining(atom_concat/3).
+:- export(atom_concat/3).
+atom_concat(A1, A2, A3) :-
+    ( nonvar(A1), nonvar(A2) ->
+        atomic_basic:atom_concat(A1, A2, A3)
+    ; nonvar(A3) ->
+        atom_codes(A3, Cps),
+        append(C1, C2, Cps),
+        atom_codes(A1, C1),
+        atom_codes(A2, C2)
+    ; % not enough instantiated: let the engine raise the ISO error
+      atomic_basic:atom_concat(A1, A2, A3)
     ).
 

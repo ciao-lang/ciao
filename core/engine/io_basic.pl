@@ -227,7 +227,7 @@
    error)").
 
 '$code_bytes'(C, S, S0) :- var(C), !, rune_decode(S, S0, C).
-'$code_bytes'(C, S, S0) :- rune_encode(C, S, S0).
+'$code_bytes'(C, S, S0) :- integer(C), C >= 0, rune_encode(C, S, S0).
 
 rune_encode(C, S, S0) :- C =< 0x7F, !, S=[C|S0].
 rune_encode(C, S, S0) :- C =< 0x7FF, !,
