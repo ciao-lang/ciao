@@ -658,6 +658,14 @@ define_flag(verbosity, [low,medium,high], low).
 ").
 
 % ---------------------------------------------------------------------------
+% Predefined flags
+
+% 'debug' flag: currently defined only for ISO conformance (it only
+% specified that it must admit on/off values, no other requirement).
+% See library(debugger) for the actual debugger interface.
+define_flag(debug, [on,off], off).
+
+% ---------------------------------------------------------------------------
 :- export(set_prolog_flag/2).
 :- doc(set_prolog_flag(FlagName, Value),
    "Set existing flag @var{FlagName} to @var{Value}.  Can also be a
