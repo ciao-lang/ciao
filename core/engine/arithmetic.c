@@ -1325,10 +1325,16 @@ CFUN__PROTO(fu2_max, tagged_t, tagged_t x0, tagged_t x1) {
   tagged_t t=x0,u=x1;
   int t_ge_u;
   EvalArith2(Number, t, u);
+  if (IsFloat(t) || IsFloat(u)) {
+    /* When the values are equal but of mixed type, return the float
+       operand, so that the result does not depend on argument order
+       (e.g. max(0,0.0) and max(0.0,0) both yield 0.0). */
+    flt64_t ft=TaggedToFloat(t), fu=TaggedToFloat(u);
+    if (ft==fu) CFUN__PROCEED(IsFloat(t) ? t : u);
+    CFUN__PROCEED(ft>fu ? t : u);
+  }
   if (TaggedIsSmall(t) && TaggedIsSmall(u)) {
     t_ge_u = (t>=u);
-  } else if (IsFloat(t) || IsFloat(u)) {
-    t_ge_u = (TaggedToFloat(t)>=TaggedToFloat(u));
   } else if (TaggedIsSmall(t)) { /* u is bignum */
     t_ge_u = !bn_positive(TaggedToBignum(u));
   } else if (TaggedIsSmall(u)) { /* t is bignum */
@@ -1344,10 +1350,16 @@ CFUN__PROTO(fu2_min, tagged_t, tagged_t x0, tagged_t x1) {
   tagged_t t=x0,u=x1;
   int t_ge_u;
   EvalArith2(Number, t, u);
+  if (IsFloat(t) || IsFloat(u)) {
+    /* When the values are equal but of mixed type, return the float
+       operand, so that the result does not depend on argument order
+       (e.g. min(0,0.0) and min(0.0,0) both yield 0.0). */
+    flt64_t ft=TaggedToFloat(t), fu=TaggedToFloat(u);
+    if (ft==fu) CFUN__PROCEED(IsFloat(t) ? t : u);
+    CFUN__PROCEED(ft<fu ? t : u);
+  }
   if (TaggedIsSmall(t) && TaggedIsSmall(u)) {
     t_ge_u = (t>=u);
-  } else if (IsFloat(t) || IsFloat(u)) {
-    t_ge_u = (TaggedToFloat(t)>=TaggedToFloat(u));
   } else if (TaggedIsSmall(t)) { /* u is bignum */
     t_ge_u = !bn_positive(TaggedToBignum(u));
   } else if (TaggedIsSmall(u)) { /* t is bignum */
@@ -1358,6 +1370,13 @@ CFUN__PROTO(fu2_min, tagged_t, tagged_t x0, tagged_t x1) {
   CFUN__PROCEED(t_ge_u ? u : t);
 }
 
+/* Parity of an integer exponent (small or bignum): odd iff bit 0 is set
+   (the sign is irrelevant). */
+static inline bool_t intexp_is_odd(tagged_t e) {
+  if (TaggedIsSmall(e)) return ((intval_t)GetSmall(e) & 1);
+  return (bn_lsb(TaggedToBignum(e)) == 0);
+}
+
 /* (^)/2 (ISOcor2): integer power for an integer base and non-negative
    integer exponent (result may overflow to a bignum); otherwise
    floating-point power. */
@@ -1365,21 +1384,54 @@ CFUN__PROTO(fu2_intpow, tagged_t, tagged_t x0, tagged_t x1) {
   ERR__FUNCTOR("arithmetic:$^", 3);
   tagged_t base=x0, e=x1;
   EvalArith2(Number, base, e);
-  if (!IsFloat(base) && !IsFloat(e) && TaggedIsSmall(e) && (intval_t)GetSmall(e) >= 0) {
-    intval_t n = GetSmall(e);
-    tagged_t acc = MakeSmall(1);
-    tagged_t b = base;
-    /* Square-and-multiply. fu2_times may allocate a bignum and GC, so
-       the surviving root must be protected across each call. The
-       assignment target (acc resp. b) must NOT be protected: it is
-       reassigned to the post-GC return value, and POP_GC would
-       otherwise overwrite it with the stale pre-call value. */
-    while (n > 0) {
-      if (n & 1) { PROT_GC(acc = CFUN__EVAL(fu2_times, acc, b), b); }
-      n >>= 1;
-      if (n > 0) { PROT_GC(b = CFUN__EVAL(fu2_times, b, b), acc); }
+  if (!IsFloat(base) && !IsFloat(e)) {
+    /* integer base and integer exponent (small or bignum) */
+    bool_t e_neg = (TaggedIsSmall(e) ? ((intval_t)GetSmall(e) < 0)
+                                     : !bn_positive(TaggedToBignum(e)));
+    if (e_neg) {
+      /* Integer base raised to a negative integer exponent (ISOcor2): the
+         result is an integer only for a base of 1 or -1; a base of 0 is a
+         zero divisor (as in 1//0); for any other base a float base would
+         be required. */
+      if (base == MakeSmall(1)) {
+        CFUN__PROCEED(MakeSmall(1));
+      } else if (base == MakeSmall(-1)) {
+        CFUN__PROCEED(intexp_is_odd(e) ? MakeSmall(-1) : MakeSmall(1));
+      } else if (base == TaggedZero) {
+        BUILTIN_ERROR(ERR_evaluation_error(zero_divisor), base, 1);
+      } else {
+        BUILTIN_ERROR(ERR_type_error(float), base, 1);
+      }
+    } else if (TaggedIsSmall(e)) {
+      /* non-negative small exponent: square-and-multiply. fu2_times may
+         allocate a bignum and GC, so the surviving root must be protected
+         across each call. The assignment target (acc resp. b) must NOT be
+         protected: it is reassigned to the post-GC return value, and
+         POP_GC would otherwise overwrite it with the stale pre-call
+         value. */
+      intval_t n = GetSmall(e);
+      tagged_t acc = MakeSmall(1);
+      tagged_t b = base;
+      while (n > 0) {
+        if (n & 1) { PROT_GC(acc = CFUN__EVAL(fu2_times, acc, b), b); }
+        n >>= 1;
+        if (n > 0) { PROT_GC(b = CFUN__EVAL(fu2_times, b, b), acc); }
+      }
+      CFUN__PROCEED(acc);
+    } else {
+      /* non-negative bignum exponent: only a base of 0, 1 or -1 has a
+         representable (small) result; any other base would produce a
+         number too large to represent. */
+      if (base == TaggedZero) {
+        CFUN__PROCEED(TaggedZero);
+      } else if (base == MakeSmall(1)) {
+        CFUN__PROCEED(MakeSmall(1));
+      } else if (base == MakeSmall(-1)) {
+        CFUN__PROCEED(intexp_is_odd(e) ? MakeSmall(-1) : MakeSmall(1));
+      } else {
+        BUILTIN_ERROR(ERR_resource_error(r_stack), base, 1);
+      }
     }
-    CFUN__PROCEED(acc);
   }
   CFUN__LASTCALL(flt64_to_blob_GC, pow(TaggedToFloat(base), TaggedToFloat(e)));
 }
