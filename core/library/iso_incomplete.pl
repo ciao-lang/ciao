@@ -110,24 +110,27 @@ open(File, Mode, Stream) :-
 open(File, Mode, Stream, Opts) :-
     chk_nonvar(File, open/4),
     chk_domain_nonvar(io_mode, Mode, open/4),
-    get_open_opts(Opts, OtherOpts, text, Type, Aliases, error, EofAction, false, ReqReposition),
+    get_open_opts(Opts, OtherOpts, text, Type, Aliases, error, EofAction, default, ReqReposition),
     stream_basic:open(File, Mode, Stream, OtherOpts),
     set_stream_type(Stream, Type),
     set_aliases(Aliases, Stream),
     set_eof_action(Stream, EofAction),
     set_open_reposition(Stream, ReqReposition).
 
-% Record the actual repositionability of the just-opened Stream (it does
-% not depend on the reposition option, only on the device). If
-% reposition(true) was requested but the stream cannot be repositioned,
-% close it and raise a permission error (ISO 7.10.2.11).
+% Record the repositionability of the just-opened Stream. An explicit
+% reposition(false) makes the stream non-repositionable; reposition(true)
+% requires a repositionable device (otherwise close it and raise a
+% permission error, ISO 7.10.2.11); an unspecified option follows the
+% device capability.
 set_open_reposition(Stream, ReqReposition) :-
-    ( stream_is_repositionable(Stream) -> Repos = true ; Repos = false ),
-    ( ReqReposition == true, Repos == false ->
+    ( stream_is_repositionable(Stream) -> DeviceRepos = true ; DeviceRepos = false ),
+    ( ReqReposition == true, DeviceRepos == false ->
         remove_stream_data(Stream),
         stream_basic:close(Stream),
         throw(error(permission_error(open, source_sink, reposition(true)), open/4))
-    ; true
+    ; ReqReposition == false ->
+        Repos = false   % explicit reposition(false): not repositionable
+    ; Repos = DeviceRepos % reposition(true) on a capable device, or unspecified
     ),
     set_reposition(Stream, Repos).
 
@@ -289,9 +292,9 @@ stream_property(S, P) :-
 stream_reposition_prop(S, R) :-
     ( '$stream_reposition'(S, true) -> R = true ; R = false ).
 
-% The position property is only available for repositionable streams.
+% The position property is reported whenever the stream tracks a position,
+% independently of whether the stream can be repositioned.
 stream_position_prop(S, '$stream_position'(CharNo, LineNo, LinePos, ByteNo)) :-
-    '$stream_reposition'(S, true),
     character_count(S, CharNo),
     line_count(S, LineNo),
     line_position(S, LinePos),
