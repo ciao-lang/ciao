@@ -5,7 +5,12 @@
 %:- use_package(dynamic). % TODO: refine imports to ISO subset (and includes datafacts)
 :- use_package(datafacts). % TODO: refine imports to ISO subset
 :- op(1150, fx, [(dynamic)]). % TODO: dynamic.pl conflicts with dynamic_rt, fix
-:- use_package(dynamic_clauses). % TODO: refine imports to ISO subset (and includes datafacts)
+% Use the plain (non-source-preserving) dynamic predicates: single store,
+% correct ISO "logical update view". The source-preserving dynamic_clauses
+% package has logical-update-view and store-consistency bugs (see
+% core/lib/dynamic_clauses/KNOWN_BUGS.md). clause/2 is overridden (source-body
+% aware) by library(iso_incomplete).
+:- use_package(dynamic). % TODO: refine imports to ISO subset (and includes datafacts)
 
 %:- use_module(engine(hiord_rt), [call/1]).
 :- use_package(hiord). % TODO: refine imports to ISO subset (required for call/N)

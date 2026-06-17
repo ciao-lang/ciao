@@ -20,6 +20,15 @@
 :- use_module(library(write)).
 :- use_module(library(operators)).
 :- use_module(library(lists), [length/2, append/3]).
+:- use_module(engine(internals), [
+    '$predicate_property'/3, '$current_clauses'/2,
+    '$current_instance'/5, '$unlock_predicate'/1,
+    term_to_meta/2, '$compile_term'/2,
+    '$inserta'/2, '$insertz'/2, '$erase'/1]).
+:- use_module(engine(runtime_control), [module_split/3]).
+:- use_module(engine(basic_props), [callable/1]).
+:- use_module(library(dynamic/dynamic_rt), [wellformed_body/3]).
+:- import(dynamic_rt, [dynamic1/2]). % (low-level import; not exported)
 
 % ---------------------------------------------------------------------------
 
@@ -1011,5 +1020,202 @@ atom_concat(A1, A2, A3) :-
         atom_codes(A2, C2)
     ; % not enough instantiated: let the engine raise the ISO error
       atomic_basic:atom_concat(A1, A2, A3)
+    ).
+
+% ---------------------------------------------------------------------------
+%! # clause/2 (ISO, source-body aware)
+%
+% The iso_strict package uses the plain (non-source-preserving) dynamic
+% predicates (library(dynamic)): a single engine clause store with the
+% correct ISO "logical update view". Their clause/2 (dynamic_rt), however,
+% returns the *executable* clause body, not the source: it is module-qualified
+% at the functor level ('M:p'/N), control constructs carry a 'basiccontrol:'
+% prefix, and a bare variable goal V is compiled to the pair
+% 'internals:rt_module_exp(V,goal,M,...,X), hiord_rt:call(X)'.
+%
+% ISO clause/2 must yield the *source* body, so this wrapper reads the engine
+% store and requalifies the executable body back to source form
+% (requalify_body/3), relative to the predicate's own module M:
+%
+%   - strip the redundant 'M:' prefix from plain goals (leave foreign 'M2:'),
+%   - strip 'basiccontrol:' from control constructs, recursing into subgoals,
+%   - collapse the bare-variable-goal expansion back to call(V).
+%
+% (The "strip prefix == M" choice gives clean, context-relative bodies, as
+% the ISO conformance tests expect; the ISO standard leaves it unspecified.)
+
+:- meta_predicate clause(primitive(fact), ?).
+:- redefining(clause/2).
+:- export(clause/2).
+clause(Head, _) :- var(Head), !,
+    throw(error(instantiation_error, clause/2)).
+clause(Head, _) :- \+ callable(Head), !,
+    throw(error(type_error(callable, Head), clause/2)).
+clause(_, Body) :- nonvar(Body), \+ callable(Body), !,
+    throw(error(type_error(callable, Body), clause/2)).
+clause(Head, _) :-
+    '$predicate_property'(Head, _, Prop),
+    Prop/\2 =:= 0, !,  % not dynamic: a static (private) procedure
+    functor(Head, QF, A),
+    ( module_split(QF, _, F) -> true ; F = QF ),
+    throw(error(permission_error(access, private_procedure, F/A), clause/2)).
+clause(Head, Body) :-
+    functor(Head, QF, _),
+    ( module_split(QF, M, _) -> true ; M = (-) ),
+    '$current_clauses'(Head, Root),
+    '$current_instance'(Head, RawBody, Root, _, no_block),
+    '$unlock_predicate'(Root),
+    requalify_body(RawBody, M, Body).
+
+requalify_body(V, _M, V) :- var(V), !.
+requalify_body(G, M, Out) :-
+    functor(G, QF, A),
+    ( module_split(QF, GM, GN) -> true ; GM = (-), GN = QF ),
+    requalify_goal(GM, GN, A, G, M, Out).
+
+% Control constructs (with 'basiccontrol:' prefix): recurse into subgoals.
+requalify_goal(basiccontrol, ',', 2, G, M, Out) :- !,
+    arg(1, G, A), arg(2, G, B),
+    ( metavar_call(A, B, V) -> Out = call(V) % bare variable goal: rt_module_exp + call
+    ; requalify_body(A, M, A1), requalify_body(B, M, B1), Out = (A1, B1)
+    ).
+requalify_goal(basiccontrol, ';', 2, G, M, (A1 ; B1)) :- !,
+    arg(1, G, A), arg(2, G, B), requalify_body(A, M, A1), requalify_body(B, M, B1).
+requalify_goal(basiccontrol, '->', 2, G, M, (A1 -> B1)) :- !,
+    arg(1, G, A), arg(2, G, B), requalify_body(A, M, A1), requalify_body(B, M, B1).
+requalify_goal(basiccontrol, (\+), 1, G, M, (\+ A1)) :- !,
+    arg(1, G, A), requalify_body(A, M, A1).
+requalify_goal(basiccontrol, N, 0, _G, _M, N) :- !. % true, fail, !
+requalify_goal(basiccontrol, N, A, G, _M, Out) :- !, % other basiccontrol goals (=, ==, ...)
+    functor(Out, N, A), requalify_copy_args(A, G, Out).
+requalify_goal(hiord_rt, call, 1, G, M, call(A1)) :- !,
+    arg(1, G, A), requalify_body(A, M, A1).
+requalify_goal(GM, GN, A, G, M, Out) :-
+    ( GM == M -> % strip the predicate's own-module prefix from a plain goal
+        functor(Out, GN, A), requalify_copy_args(A, G, Out)
+    ; Out = G    % bare (no prefix) or a foreign module: keep verbatim
+    ).
+
+% Recognise the compiled form of a bare variable goal V:
+%   internals:rt_module_exp(V, goal, _M, _, _, X), hiord_rt:call(X)
+% recovering V (which requalifies back to call(V)).
+metavar_call(A, B, V) :-
+    nonvar(A), functor(A, AF, 6), module_split(AF, internals, rt_module_exp),
+    nonvar(B), functor(B, BF, 1), module_split(BF, hiord_rt, call),
+    arg(6, A, X), arg(1, B, Y), X == Y,
+    arg(1, A, V).
+
+requalify_copy_args(0, _, _) :- !.
+requalify_copy_args(I, From, To) :-
+    arg(I, From, X), arg(I, To, X), I1 is I-1, requalify_copy_args(I1, From, To).
+
+% ---------------------------------------------------------------------------
+%! # asserta/1, assertz/1, assert/1, retract/1 (ISO, source-body aware)
+%
+% Like clause/2, these wrap the plain (single-store) dynamic predicates with
+% ISO behaviour. They reuse the clause decomposition and error checks of
+% library(dynamic_clauses) (type_error(callable,Culprit), permission errors)
+% but WITHOUT its source-preserving shadow store, which has logical-update-view
+% and store-consistency bugs (see core/lib/dynamic_clauses/KNOWN_BUGS.md).
+% retract/1 recovers the source body of a matched clause with requalify_body/3
+% instead of consulting a shadow copy.
+
+clause_head_and_body((H :- B), _T, H, B) :- !.
+clause_head_and_body(H, True, H, True).
+
+% A body goal that is neither a variable nor callable is type_error(callable,_).
+% Walk the control constructs to report the offending leaf as the culprit.
+body_callable_culprit(B, _) :- var(B), !, fail.
+body_callable_culprit(!, _) :- !, fail.
+body_callable_culprit((A,B), C) :- !,
+    ( body_callable_culprit(A, C) -> true ; body_callable_culprit(B, C) ).
+body_callable_culprit((A;B), C) :- !,
+    ( body_callable_culprit(A, C) -> true ; body_callable_culprit(B, C) ).
+body_callable_culprit((A->B), C) :- !,
+    ( body_callable_culprit(A, C) -> true ; body_callable_culprit(B, C) ).
+body_callable_culprit((\+ A), C) :- !, body_callable_culprit(A, C).
+body_callable_culprit(if(A,B,D), C) :- !,
+    ( body_callable_culprit(A, C) -> true
+    ; body_callable_culprit(B, C) -> true
+    ; body_callable_culprit(D, C) ).
+body_callable_culprit(_^A, C) :- !, body_callable_culprit(A, C).
+body_callable_culprit(G, G) :- \+ callable(G).
+
+% ISO head checks (no shadow head derivation): a number (or non-callable) head
+% is type_error(callable,_); a static procedure is permission_error(modify,...).
+check_head_iso(N, Spec) :- number(N), !,
+    throw(error(type_error(callable, N), Spec)).
+check_head_iso(H, Spec) :-
+    '$predicate_property'(H, _, Prop), Prop/\2 =:= 0, !, % not dynamic, xref rt_exp.c
+    functor(H, F, A),
+    throw(error(permission_error(modify, static_procedure, F/A), Spec)).
+check_head_iso(_H, _Spec).
+
+decomp_assert_iso(Clause, _Term, Goal, _ClHead, _ClBody) :- var(Clause), !,
+    throw(error(instantiation_error, Goal-1)).
+decomp_assert_iso(Clause, Term, Goal, ClHead, ClBody) :-
+    term_to_meta(Cl, Clause),
+    clause_head_and_body(Cl, 'basiccontrol:true', ClHead, ClBody),
+    check_head_iso(ClHead, Goal-1),
+    clause_head_and_body(Term, true, _, SrcBody0),
+    ( wellformed_body(SrcBody0, +, _SrcBody) -> true
+    ; body_callable_culprit(SrcBody0, Culprit) ->
+        throw(error(type_error(callable, Culprit), Goal-1))
+    ; throw(error(type_error(clause, Term), Goal-1))
+    ),
+    dynamic1(ClHead, Goal).
+
+:- meta_predicate asserta(addterm(clause)).
+:- redefining(asserta/1).
+:- export(asserta/1).
+asserta(Clause, Term) :-
+    decomp_assert_iso(Clause, Term, asserta/1, ClHead, ClBody),
+    '$compile_term'([ClHead|ClBody], Ptr),
+    '$current_clauses'(ClHead, Root),
+    '$inserta'(Root, Ptr).
+
+:- meta_predicate assertz(addterm(clause)).
+:- redefining(assertz/1).
+:- export(assertz/1).
+assertz(Clause, Term) :-
+    decomp_assert_iso(Clause, Term, assertz/1, ClHead, ClBody),
+    '$compile_term'([ClHead|ClBody], Ptr),
+    '$current_clauses'(ClHead, Root),
+    '$insertz'(Root, Ptr).
+
+:- meta_predicate assert(addterm(clause)).
+:- redefining(assert/1).
+:- export(assert/1).
+assert(Clause, Term) :-
+    decomp_assert_iso(Clause, Term, assert/1, ClHead, ClBody),
+    '$compile_term'([ClHead|ClBody], Ptr),
+    '$current_clauses'(ClHead, Root),
+    '$insertz'(Root, Ptr).
+
+decomp_retract_iso(Clause, _Term, Goal, _ClHead, _SrcBodyPat) :- var(Clause), !,
+    throw(error(instantiation_error, Goal-1)).
+decomp_retract_iso(Clause, Term, Goal, ClHead, SrcBodyPat) :-
+    term_to_meta(Cl, Clause),
+    clause_head_and_body(Cl, 'basiccontrol:true', ClHead, _ClBody),
+    check_head_iso(ClHead, Goal-1),
+    clause_head_and_body(Term, true, _, SrcBodyPat).
+
+:- meta_predicate retract(addterm(retracting_clause)).
+:- redefining(retract/1).
+:- export(retract/1).
+% Enumerate clauses on the single (executable) store under a logical-update-view
+% snapshot ($current_instance); requalify each body to source form and unify it
+% with the pattern body; erase the first match (backtrack into the snapshot for
+% the rest).
+retract(Clause, Term) :-
+    decomp_retract_iso(Clause, Term, retract/1, ClHead, SrcBodyPat),
+    functor(ClHead, QF, _),
+    ( module_split(QF, M, _) -> true ; M = (-) ),
+    '$current_clauses'(ClHead, Root),
+    '$current_instance'(ClHead, RawBody, Root, Ptr, no_block),
+    requalify_body(RawBody, M, SourceBody),
+    ( SourceBody = SrcBodyPat ->
+        '$erase'(Ptr), '$unlock_predicate'(Root)
+    ; '$unlock_predicate'(Root), fail
     ).
 
