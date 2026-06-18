@@ -24,8 +24,8 @@
     '$predicate_property'/3, '$current_clauses'/2,
     '$current_instance'/5, '$unlock_predicate'/1,
     term_to_meta/2, '$compile_term'/2,
-    '$inserta'/2, '$insertz'/2, '$erase'/1]).
-:- use_module(engine(runtime_control), [module_split/3]).
+    '$inserta'/2, '$insertz'/2, '$erase'/1, '$abolish'/1]).
+:- use_module(engine(runtime_control), [module_split/3, current_prolog_flag/2]).
 :- use_module(engine(basic_props), [callable/1]).
 :- use_module(library(dynamic/dynamic_rt), [wellformed_body/3]).
 :- import(dynamic_rt, [dynamic1/2]). % (low-level import; not exported)
@@ -1153,6 +1153,9 @@ check_head_iso(_H, _Spec).
 
 decomp_assert_iso(Clause, _Term, Goal, _ClHead, _ClBody) :- var(Clause), !,
     throw(error(instantiation_error, Goal-1)).
+decomp_assert_iso(Clause, _Term, Goal, _ClHead, _ClBody) :-
+    clause_var_head(Clause), !, % var head: term_to_meta/2 would just fail (see retract)
+    throw(error(instantiation_error, Goal-1)).
 decomp_assert_iso(Clause, Term, Goal, ClHead, ClBody) :-
     term_to_meta(Cl, Clause),
     clause_head_and_body(Cl, 'basiccontrol:true', ClHead, ClBody),
@@ -1194,11 +1197,21 @@ assert(Clause, Term) :-
 
 decomp_retract_iso(Clause, _Term, Goal, _ClHead, _SrcBodyPat) :- var(Clause), !,
     throw(error(instantiation_error, Goal-1)).
+% A variable clause HEAD is instantiation_error (ISOcore#7.10.2). It must be
+% caught here: a var head makes compile- and run-time meta-expansion fail, so
+% the clause arrives unqualified and term_to_meta/2 (below) would just fail.
+decomp_retract_iso(Clause, _Term, Goal, _ClHead, _SrcBodyPat) :-
+    clause_var_head(Clause), !,
+    throw(error(instantiation_error, Goal-1)).
 decomp_retract_iso(Clause, Term, Goal, ClHead, SrcBodyPat) :-
     term_to_meta(Cl, Clause),
     clause_head_and_body(Cl, 'basiccontrol:true', ClHead, _ClBody),
     check_head_iso(ClHead, Goal-1),
     clause_head_and_body(Term, true, _, SrcBodyPat).
+
+% The head of clause C is an unbound variable.
+clause_var_head((H :- _)) :- !, var(H).
+clause_var_head(H) :- var(H).
 
 :- meta_predicate retract(addterm(retracting_clause)).
 :- redefining(retract/1).
@@ -1217,5 +1230,59 @@ retract(Clause, Term) :-
     ( SourceBody = SrcBodyPat ->
         '$erase'(Ptr), '$unlock_predicate'(Root)
     ; '$unlock_predicate'(Root), fail
+    ).
+
+% ---------------------------------------------------------------------------
+%! # abolish/1 (ISO)
+%
+% Unlike library(dynamic)'s abolish/1, the ISO abolish/1 must refuse to
+% abolish a STATIC procedure: it raises permission_error(modify,
+% static_procedure, F/A) (ISOcore#8.9.4). The plain library(dynamic) abolish/1
+% (and the engine '$abolish'/1 it uses) abolish ANY procedure, static
+% included, which is what some Ciao internals rely on.
+%
+% NOTE: Ciao code that legitimately needs to abolish a *static* procedure must
+% NOT call this ISO abolish/1; it should use a different, dedicated mechanism
+% (today: the engine '$abolish'/1 or library(dynamic)'s abolish/1). A properly
+% named internal predicate for "abolish regardless of dynamic/static" ought to
+% be introduced for those uses, rather than weakening this ISO-conformant one.
+
+:- meta_predicate abolish(spec).
+:- redefining(abolish/1).
+:- export(abolish/1).
+abolish(Spec) :-
+    term_to_meta(F/A, Spec), !,
+    abolish_check_arity_iso(A),
+    functor(Head, F, A),
+    ( '$predicate_property'(Head, _, Prop), Prop/\2 =:= 0 -> % defined, not dynamic
+        ( module_split(F, _, BareF) -> true ; BareF = F ),
+        throw(error(permission_error(modify, static_procedure, BareF/A), abolish/1))
+    ; % undefined (silent success) or dynamic (abolish it)
+      '$abolish'(Head)
+    ).
+abolish(Spec) :-
+    % term_to_meta/2 failed: Spec is a raw (malformed/incomplete) indicator.
+    abolish_bad_spec_iso(Spec).
+
+abolish_bad_spec_iso(Spec) :-
+    ( var(Spec) -> throw(error(instantiation_error, abolish/1-1))
+    ; Spec = N/A -> abolish_bad_indicator_iso(N, A)
+    ; throw(error(type_error(predicate_indicator, Spec), abolish/1-1))
+    ).
+
+abolish_bad_indicator_iso(N, A) :-
+    ( var(N) -> throw(error(instantiation_error, abolish/1-1))
+    ; var(A) -> throw(error(instantiation_error, abolish/1-1))
+    ; \+ atom(N) -> throw(error(type_error(atom, N), abolish/1-1))
+    ; \+ integer(A) -> throw(error(type_error(integer, A), abolish/1-1))
+    ; A < 0 -> throw(error(domain_error(not_less_than_zero, A), abolish/1-1))
+    ; abolish_check_arity_iso(A)
+    ).
+
+% Predicate arity is bounded by the max_procedure_arity flag (not ISO)
+abolish_check_arity_iso(A) :-
+    current_prolog_flag(max_procedure_arity, Max),
+    ( A > Max -> throw(error(representation_error(max_procedure_arity), abolish/1-1))
+    ; true
     ).
 
