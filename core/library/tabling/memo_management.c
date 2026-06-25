@@ -1,83 +1,38 @@
 #if defined(TABLING)
-CVOID__PROTO(freeze_stacks, node_tr_t *orig_node_tr, node_tr_t *last_node_tr) {
-  //Updating new values
-  HeapFReg = Arg->heap_top;
-  if (StackYounger(NodeLocalTop(Arg->choice), 
-                   StackCharOffset(Arg->frame,FrameSize(Arg->next_insn)))) 
-    {
-      if (!StackYounger(StackFReg,NodeLocalTop(Arg->choice))) 
-        StackFReg = NodeLocalTop(Arg->choice); 
-    }
-  else 
-    {
-      if (!StackYounger(StackFReg,
-                        StackCharOffset(Arg->frame,FrameSize(Arg->next_insn))))
-        StackFReg = StackCharOffset(Arg->frame,FrameSize(Arg->next_insn));
-    }
+#include <ciao/eng_cont.h>   /* freeze_segment (engine): freeze_stacks delegates to it */
 
-  //Updating pointers for generator.
-  if (PTCP->choice->heap_top != (tagged_t*)&(HeapFReg))
-    {
-      PTCP->choice->heap_top = (tagged_t*)&(HeapFReg); 
-      PTCP->choice->local_top = (frame_t*)orig_node_tr;
-    }
-  if (PTCP->choice->local_top == NULL) 
-      PTCP->choice->local_top = (frame_t*)orig_node_tr;
-
-  //Updating pointers from not frozen choice points.
-  choice_t *ind;
-  tagged_t *itrail = Arg->trail_top;
-  for (ind = Arg->choice; 
-       ind->heap_top != (tagged_t *)&(HeapFReg);
-       ind = ChoiceCont(ind))
-    {
-      for (; !TrailYounger(ind->trail_top,itrail); itrail--)
-        {
-          if (TaggedIsHVA(*TaggedToPointer(itrail)))
-            {
-              if (!HeapYounger(ind->heap_top,*TaggedToPointer(itrail))) {
-                //              printf("\nNullifyTrailEntry !HeapYounger\n");
-                //              NullifyTrailEntry(itrail);
-              }
-            }
-          else if (TaggedIsSVA(*TaggedToPointer(itrail)))
-            {
-              if (!StackYounger(Tagp(SVA,ind->local_top),*TaggedToPointer(itrail))) {
-                //              printf("\nNullifyTrailEntry !StackYounger\n");
-                //              NullifyTrailEntry(itrail);
-              }
-            }
-        }       
-      ind->heap_top = (tagged_t *)&(HeapFReg);
-      ind->local_top = (frame_t *)orig_node_tr;
-      
 #if defined(SWAPPING)
-      //is this a back_answer_cp?
-      if (ind->next_alt == address_nd_back_answer_c)
+/* SWAPPING per-CP hook for freeze_segment's choicepoint walk: at a not-yet-swapped
+   generator's back-answer choicepoint, update the generator's node_tr and redirect the
+   walk past its choice. frozen_local_top is the node_tr chain head (a frame_t* at the
+   boundary). */
+static choice_t *freeze_swap_next(choice_t *ind, frame_t *frozen_local_top) {
+  if (ind->next_alt == address_nd_back_answer_c)
+    {
+      printf("\nQue carajo\n");
+      if (((struct gen*)ind->x[0])->answer_cp == PREV_CP(ind))
         {
-          printf("\nQue carajo\n");
-          //is the generator in its original place? or was it swapped?
-          if (((struct gen*)ind->x[0])->answer_cp == PREV_CP(ind))
-            {
-              ((struct gen*)ind->x[0])->last_node_tr = orig_node_tr;
-              ind = ((struct gen*)ind->x[0])->choice;
-            }
+          ((struct gen*)ind->x[0])->last_node_tr = (node_tr_t *)frozen_local_top;
+          return ChoiceCont(((struct gen*)ind->x[0])->choice);
         }
-#endif
     }
+  return ChoiceCont(ind);
+}
+#endif
 
-  //Frozen choice_point which has been previously backtraked.
-  if (ind->local_top == NULL)
-    ind->local_top = (frame_t *)orig_node_tr;
-
-//  printf("\nFrozen Mark LastNodeTR %p\n",orig_node_tr); fflush(stdout);
+CVOID__PROTO(freeze_stacks, node_tr_t *orig_node_tr, node_tr_t *last_node_tr) {
+  /* Freeze the consumer's segment down to the generator choicepoint via the engine's
+     freeze_segment, then thread the node_tr chain. Under SWAPPING the per-CP walk takes
+     freeze_swap_next (the back-answer redirect); otherwise a plain ChoiceCont walk. */
+#if defined(SWAPPING)
+  freeze_segment(Arg, PTCP->choice, (frame_t *)orig_node_tr, freeze_swap_next);
+#else
+  freeze_segment(Arg, PTCP->choice, (frame_t *)orig_node_tr, NULL);
+#endif
 
   //Updating node_tr list
-  // printf("\nLinking %p with %p\n",LastNodeTR,last_node_tr);
-  // fflush(stdout);
   LastNodeTR->chain = last_node_tr;
-  LastNodeTR = last_node_tr;  
-  // printf("\nNew LASTNodeTR %p\n",LastNodeTR); fflush(stdout);
+  LastNodeTR = last_node_tr;
 }
 
 #endif
