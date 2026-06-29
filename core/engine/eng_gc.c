@@ -1133,7 +1133,6 @@ static CVOID__PROTO(compress_heap);
 /* postcondition: shunt__isTrailed(DEST) */
 /* TODO: this postcondition is not right since DEST is a pointer... 
    postcondition: *TaggedToPointer(DEST) is marked or !IsVar(DEST) */
-#if defined(OPTIM_COMP)
 #define gc_shuntVariable(DEST) do { \
   tagged_t shunt__x; \
   ASSERT__NO_MARK(DEST); \
@@ -1148,22 +1147,6 @@ static CVOID__PROTO(compress_heap);
   } \
   TG_Put(shunt__x, DEST); \
 } while(0);
-#else
-#define gc_shuntVariable(DEST) do { \
-  tagged_t shunt__x; \
-  ASSERT__NO_MARK(DEST); \
-  shunt__x = TG_Val(DEST); \
-  while (1) { \
-    if (!IsVar(shunt__x)) break; \
-    TG_Let(shunt__xp, TaggedToPointer(shunt__x)); \
-    TG_Fetch(shunt__xp); \
-    if (shunt__isTrailed(shunt__xp)) break; \
-    if (TG_Val(shunt__xp) == shunt__x) break; \
-    shunt__x = TG_Val(shunt__xp); \
-    TG_Put(shunt__x, DEST); \
-  } \
-} while(0);
-#endif
 
 static CVOID__PROTO(shunt_variables) {
   choice_t *cp;
