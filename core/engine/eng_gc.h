@@ -37,6 +37,26 @@ CVOID__PROTO(explicit_heap_overflow, intmach_t pad, intmach_t arity);
 CVOID__PROTO(stack_overflow_adjust_wam, intmach_t reloc_factor);
 
 /* --------------------------------------------------------------------------- */
+/* External GC/relocation hooks */
+
+typedef CVOID__PROTO((*gc_root_visitor), tagged_t *cell, void *data);
+
+typedef struct {
+  /* Walk external references to tagged heap-cell roots, calling
+     visit(cell, data) on each. GC drives this a mark, sweep or
+     relocate visitor */
+  CVOID__PROTO((*walk_heap_roots), gc_root_visitor visit, void *data);
+  /* heap move: raw heap_top/heap_freg */
+  CVOID__PROTO((*reloc_heap_ptrs), intmach_t rf);
+  /* stack move: local_top/stack_freg/frame */             
+  CVOID__PROTO((*reloc_stack), intmach_t rf);
+  /* choice/trail move */
+  CVOID__PROTO((*reloc_choice), intmach_t crf, intmach_t trf);
+} gc_ext_hooks_t;
+
+extern const gc_ext_hooks_t *gc_ext_hooks;  /* NULL by default */
+
+/* --------------------------------------------------------------------------- */
 
 /* Make sure that there is enough heap to allocate AMOUNT bytes
  * Arity - number of live X regs
