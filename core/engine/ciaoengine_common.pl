@@ -77,9 +77,6 @@
 :- '$native_include_c_header'('eng_gc.h').
 :- '$native_include_c_source'('eng_gc.c').
 
-:- '$native_include_c_header'('eng_cont.h').
-:- '$native_include_c_source'('eng_cont.c').
-
 :- '$native_include_c_header'('eng_registry.h').
 :- '$native_include_c_source'('eng_registry.c').
 

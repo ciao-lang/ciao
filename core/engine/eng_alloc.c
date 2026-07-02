@@ -250,9 +250,6 @@ void checkdealloc(char *ptr, intmach_t decr) {
   Release_slock(mem_mng_l);
 }
 
-/* Debugging aid for area relocation: uncomment to force the big-block realloc below to MOVE
-   (Malloc+memcpy+Free instead of Realloc), so reloc_factor is always nonzero. */
-/* #define FORCE_REALLOC_MOVE 1 */
 char *tryrealloc(char *ptr, intmach_t decr, intmach_t size) {
   char *p;
   Wait_Acquire_slock(mem_mng_l);
@@ -304,12 +301,7 @@ char *tryrealloc(char *ptr, intmach_t decr, intmach_t size) {
     } else {
 #endif
       /* leave in a big block */
-#if defined(FORCE_REALLOC_MOVE)
-      p = Malloc(size);
-      if (p) { memcpy(p, ptr, (decr < size ? decr : size)); Free(ptr); }
-#else
       p = Realloc(ptr, size);
-#endif
       if (!p) {
         Release_slock(mem_mng_l);
         MEMORY_FAULT("Memory allocation failed [in Realloc()]");
