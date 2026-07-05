@@ -11,6 +11,16 @@
 
 #include <sys/types.h>
 
+/* Set to 1 to dump a native C backtrace on fatal signals (SIGSEGV/...). Debugging aid for
+   engine crashes; when enabled it is still runtime-gated by the DBG_BT environment variable.
+   Off by default (needs <execinfo.h>, POSIX). */
+#define USE_SEGV_BACKTRACE 0
+#if USE_SEGV_BACKTRACE
+#include <stdlib.h>
+#include <execinfo.h>
+#include <unistd.h>
+#endif
+
 #include <ciao/os_signal.h>
 #include <ciao/eng_interrupt.h>
 #include <ciao/internals.h>
@@ -89,6 +99,14 @@ static void abortmsg(int rc) {
     SERIOUS_FAULT("floating point exception");
     break;
   case SIGSEGV:
+#if USE_SEGV_BACKTRACE
+    if (getenv("DBG_BT")) {
+      void *bt[64]; int n = backtrace(bt, 64);
+      fprintf(stderr, "\n[DBG_BT] SIGSEGV C backtrace (%d frames):\n", n);
+      backtrace_symbols_fd(bt, n, STDERR_FILENO);
+      fflush(stderr);
+    }
+#endif
     PANIC_FAULT("segmentation violation");
     break;
   case SIGILL:
