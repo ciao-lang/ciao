@@ -546,7 +546,7 @@ CFUN__PROTO(compile_term_aux, instance_t *,
 static CVOID__PROTO(c_term_trail_push, tagged_t t, tagged_t **trail_origo) {
   if (!ChoiceDifference(w->choice,w->trail_top)) {
     tagged_t *tr = w->trail_top;
-    int reloc;
+    intmach_t reloc;
 
     choice_overflow(Arg,2*CHOICEPAD*sizeof(tagged_t),FALSE);
     reloc = (char *)w->trail_top - (char *)tr;
