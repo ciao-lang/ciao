@@ -295,10 +295,13 @@
 #define Gcgrey           (w->misc->gcgrey)
 #define Total_Found      (w->misc->total_found)
 #define Cvas_Found       (w->misc->cvas_found)
-#define Gc_Aux_Choice      (w->misc->gc_aux_node)
+#define Gc_Aux_Choice    (w->misc->gc_aux_node)
 #define Gc_Choice_Start  (w->misc->gc_choice_start)
 #define Gc_Heap_Start    (w->misc->gc_heap_start)
 #define Gc_Stack_Start   (w->misc->gc_stack_start)
+#if defined(TABLING)
+#define Gc_Frontiers     (w->misc->gc_frontiers)
+#endif
 
 /* Global registers */
 
@@ -875,6 +878,37 @@ struct debugger_state_ {
   tagged_t current_debugger_mode;
 };
 
+#if defined(TABLING)
+/* GC heap-frontier relocation scratch (see eng_gc.c) */
+typedef struct {
+  tagged_t carrier; /* Tagp(HVA,V-1) anchor (or MakeSmall(0) sentinel for V==heap_top) */
+  tagged_t **field; /* where the relocated value will be written back to */
+} gc_frontier_t;
+typedef struct {
+  gc_frontier_t *ents; /* (dynamically grown) */
+  intmach_t n; /* live count */
+  intmach_t cap; /* capacity (entries) */
+} gc_frontiers_t;
+#define GC_FRONTIERS_INIT_CAP 128
+#define GcFrontiersInit(GF) do { \
+  (GF).ents = NULL; (GF).n = 0; (GF).cap = 0; \
+} while(0)
+#define GcFrontiersReset(GF) do { (GF).n = 0; } while(0)  /* reuse the buffer; keeps ents/cap */
+/* ensure room for at least one more entry (double, or first-time allocate; no silent cap) */
+#define GcFrontiersEnsure(GF) do { \
+  if ((GF).n >= (GF).cap) { \
+    intmach_t oc_ = (GF).cap, nc_ = oc_ ? oc_ * 2 : GC_FRONTIERS_INIT_CAP; \
+    (GF).ents = (oc_ == 0) ? checkalloc_ARRAY(gc_frontier_t, nc_) \
+                           : checkrealloc_ARRAY(gc_frontier_t, oc_, nc_, (GF).ents); \
+    (GF).cap = nc_; \
+  } \
+} while(0)
+#define GcFrontiersPush(GF, FIELD, CARRIER) do { \
+  GcFrontiersEnsure(GF); \
+  (GF).ents[(GF).n].field = (FIELD); (GF).ents[(GF).n].carrier = (CARRIER); (GF).n++; \
+} while(0)
+#endif
+
 #define USE_GLOBAL_VARS 1
 #if defined(USE_GLOBAL_VARS)
 #define GLOBAL_VARS_ROOT (w->misc->global_vars_root)
@@ -936,6 +970,8 @@ struct misc_info_ {
   frame_t *stack_freg;
   tagged_t *heap_freg;
   node_tr_t *last_node_tr;
+  /* TODO: generalize, not only for tabling */
+  gc_frontiers_t gc_frontiers;
 #endif
 
 #if defined(ANDPARALLEL)

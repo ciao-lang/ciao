@@ -223,6 +223,10 @@
 
 #define RelocPtr(P,Offset) ((typeof(P))((char *)(P)+(Offset)))
 #define AssignRelocPtr(P,Offset) (P) = RelocPtr((P), (Offset))
+/* Relocate, conditional to non-NULL and ONAREA test (OnStack/OnHeap/OnChoice/OnTrail) */
+#define AssignRelocPtrOnArea(P, Offset, ONAREA) do { \
+    if (P) { typeof(P) np_ = RelocPtr((P), (Offset)); \
+      if (ONAREA(np_)) (P) = np_; } } while(0)
 
 // TODO: compare with OC version
 #define RelocateTagged(X, FACTOR) *(X) += (FACTOR)

@@ -28,6 +28,9 @@
 #define USE_SEGMENTED_GC 1
 #define USE_EARLY_RESET 1
 
+/* External GC/relocation hook table (see eng_gc.h) */
+const gc_ext_hooks_t *gc_ext_hooks = NULL;
+
 // TODO:[oc-merge] tabling replaced some ->local_top and ->heap_top by these macros; does it make sense doing it here? (some pointers may not be relocated) (JF)
 #if !defined(OPTIM_COMP)
 #define GCNodeLocalTop(X) NodeLocalTop(X)
@@ -176,9 +179,20 @@ bool_t is_remote_HeapTerm(tagged_t term, worker_t *w, worker_t *remote_w) {
 #endif
 
 #if defined(ANDPARALLEL)
-#define AssignRelocPtrNotRemote(P,Offset) if (!remote_reloc) AssignRelocPtr((P),(Offset)) 
+#define OnNotRemote(X) if (!remote_reloc) X
 #else
-#define AssignRelocPtrNotRemote(P,Offset) AssignRelocPtr((P),(Offset)) 
+#define OnNotRemote(X) X
+#endif
+
+/* Set a choicepoint's heap_top / local_top to Val */
+#if defined(TABLING)
+/* Noop for frozen choicepoints (TABLING) (heap_top == &HeapFReg
+   sentinel and local_top holds node_tr). */
+#define SetChptHeapTop(N,Val)  do { if (!FrozenChpt(N)) (N)->heap_top  = (Val); } while(0)
+#define SetChptLocalTop(N,Val) do { if (!FrozenChpt(N)) (N)->local_top = (Val); } while(0)
+#else
+#define SetChptHeapTop(N,Val)  ((N)->heap_top  = (Val))
+#define SetChptLocalTop(N,Val) ((N)->local_top = (Val))
 #endif
 
 /* --------------------------------------------------------------------------- */
@@ -221,29 +235,56 @@ bool_t is_remote_HeapTerm(tagged_t term, worker_t *w, worker_t *remote_w) {
 
 /* ------------------------------------------------------------------------- */
 
-/* Do DO for each frame variable (*PTR) of each frame between the
-   initial frame in CP and END_FRAME. */
-#define ForEachChoiceFrameX(CP, END_FRAME, PTR, DO) do { \
-  frame_t *FRAME = (CP)->frame; \
-  intmach_t FRAME_SIZE = FrameSize((CP)->next_insn); \
-  while (OffStacktop((FRAME), (END_FRAME))) { \
-    ForEachFrameX((FRAME), (FRAME_SIZE), PTR, DO); \
-    (FRAME_SIZE) = FrameSize((FRAME)->next_insn); \
-    (FRAME) = (FRAME)->frame; \
+/* Traverse the frame chain from FRAME0 (sized by NEXT_INSN) down to
+   END_FRAME. For each frame, do PRE once (which may declare
+   variables), BODY for each frame variable (*PTR), and STEP (which
+   may do a `break`).
+
+   FRAME and FRAME_SIZE are in scope for PRE/BODY/STEP. */
+#define ForEachFrameChain(FRAME0, NEXT_INSN, END_FRAME, PTR, BODY, STEP) do { \
+  frame_t *FRAME = (FRAME0); \
+  intmach_t FRAME_SIZE = FrameSize(NEXT_INSN); \
+  while (OffStacktop(FRAME, (END_FRAME))) { \
+    ForEachFrameX(FRAME, FRAME_SIZE, PTR, BODY); \
+    STEP; \
   } \
 } while(0)
 
-/* (same with optional code after each frame) */
-#define ForEachChoiceFrameXf(CP, END_FRAME, PTR, DO, FRAME, DOFrame) do { \
-  frame_t *FRAME = (CP)->frame; \
-  intmach_t FRAME_SIZE = FrameSize((CP)->next_insn); \
-  while ((FRAME) >= (END_FRAME)) { \
-    ForEachFrameX((FRAME), (FRAME_SIZE), PTR, DO); \
-    DOFrame; \
-    (FRAME_SIZE) = FrameSize((FRAME)->next_insn); \
-    (FRAME) = (FRAME)->frame; \
-  } \
-} while(0)
+/* Marks for visited frames during relocation (needed for cactus
+   stacks) */
+#define FRAME_MARKBIT   ((tagged_t)1)
+#define FrameMarked(F)  (((tagged_t)(F)) & FRAME_MARKBIT)
+#define FrameMark(F)    ((frame_t *)(((tagged_t)(F)) | FRAME_MARKBIT))
+#define FrameUnmark(F)  ((frame_t *)(((tagged_t)(F)) & ~FRAME_MARKBIT))
+
+/* note: do not use do...while in FrameDescend macros; otherwise 'break' is captured */
+
+/* plain frame descend */
+#define FrameDescend(STEP) { \
+  frame_t *FRAME_NEXT = FRAME->frame; \
+  STEP; \
+  FRAME_SIZE = FrameSize(FRAME->next_insn); \
+  FRAME = FRAME_NEXT; \
+}
+
+/* frame update and descend */
+#define FrameDescendUpd(STEP) \
+  FrameDescend({ STEP; FRAME->frame = FRAME_NEXT; })
+
+/* mark and descend */
+#define FrameDescendMark(STEP) \
+  FrameDescend({ \
+    if (FrameMarked(FRAME_NEXT)) break; /* already descended-through: suffix done */ \
+    STEP; \
+    FRAME->frame = FrameMark(FRAME_NEXT); /* relocated link + descent mark */ \
+  })
+
+/* unmark and descend */
+#define FrameDescendClear() \
+  FrameDescendUpd({ \
+    if (!FrameMarked(FRAME_NEXT)) break; /* already-cleared: stop */ \
+    FRAME_NEXT = FrameUnmark(FRAME_NEXT); \
+  })
 
 /* Do DO for each frame variable (*PTR) */
 #define ForEachFrameX(FRAME, FRAME_SIZE, PTR, DO) do { \
@@ -577,6 +618,9 @@ CVOID__PROTO(choice_overflow, intmach_t pad, bool_t remove_trail_uncond) {
       AssignRelocPtr(b->trail_top, trail_reloc_factor);
       b = ChoiceCont(b);
     }
+    if (choice_reloc_factor != 0 && gc_ext_hooks != NULL) {
+      CVOID__CALL((*gc_ext_hooks->reloc_choice_ptrs), choice_reloc_factor, trail_reloc_factor);
+    }
   }
 
   if (shallow_try) { /* ShallowTry was on */
@@ -639,7 +683,10 @@ CVOID__PROTO(stack_overflow) {
   /* Final adjustments */
   Stack_Start = newh; /* new low bound */
   Stack_End = (tagged_t *)StackCharOffset(newh, count); /* new high bound */
-#if defined(USE_GC_STATS)          
+  if (reloc_factor != 0 && gc_ext_hooks != NULL) {
+    CVOID__CALL((*gc_ext_hooks->reloc_stack_ptrs), reloc_factor);
+  }
+#if defined(USE_GC_STATS)
   ciao_stats.ss_local++;
   tick0 = RunTickFunc()-tick0;
   ciao_stats.starttick += tick0;
@@ -654,6 +701,142 @@ CVOID__PROTO(stack_overflow) {
   RTCHECK(CBOOL__SUCCEED(proofread, "After stack_overflow", 0, TRUE));
 }
 
+/* Iterate CP over the active choice chain, from TOP down to
+   (excluding) InitialChoice. The body must set CP2 (e.g.,
+   ChoiceCont(CP)). */
+#define ForEachChoiceCont(CP, CP2, TOP) \
+  for ((CP) = (TOP); (CP) != InitialChoice; (CP) = (CP2))
+
+#if defined(TABLING)
+/* Frame relocation under frozen cactus stacks.
+
+   Stack or heap moves must relocate pointers in every live
+   environment frame.
+
+   [Terminology:
+     - CP: choice point
+     - rf: reloc factor
+     - OLD/NEW: an address before/after the move (NEW = OLD + rf)]
+
+   We consider two kind of chains for live environment frames:
+    - CP-chain: active choice point (w->choice) frame chain
+    - off-chain: external sources via *gc_ext_hooks->walk_frame_roots
+      (e.g., frozen frames of suspended consumers)
+
+   Two complications for cactus stacks:
+    a) frames are shared: one frame can be reachable from several
+       roots;
+    b) the same shared frame, reached from different roots, may be
+       seen with a different FrameSize (number of live Y-slots),
+       because the environment was trimmed differently along each
+       path.
+
+   How we deal with this (see fr_reloc_chain): walk each root's frames
+   top-down, using two marks (one per slot, one on the frame->frame
+   link).
+
+    - Within a frame: relocate+mark each slot, stopping at the first
+      already-marked slot. This deals with the differing FrameSizes
+      (only untreated slots from a root seeing a larger frame will be
+      visited).
+
+    - Between frames: descend through frame->frame (once the frame's
+      Y-slots have been visited -- this ensures extra slots are
+      treated) only while its link is unmarked. Stop on marked links
+      (an earlier root already covered the rest of the chain). This
+      works even for frames with zero Y-slots.
+
+   Each cell is thus relocated exactly once (twice would corrupt
+   it). A second pass over the same roots (fr_clear_chain) then clears
+   every mark.
+*/
+
+/* Frame-relocation walk parameters (see walk_frame_roots) */
+typedef struct {
+  intmach_t rf; /* reloc factor */
+  frame_t *bottom; /* oldest frame address to visit (inclusive) */
+  bool_t stack_move; /* TRUE for stack relocation; FALSE for heap relocation */
+} fr_walk_t;
+
+/* Relocate pass over one root's frame chain */
+static void fr_reloc_chain(frame_t *f, bcp_t next_insn, fr_walk_t *c) {
+  ForEachFrameChain(f, next_insn, c->bottom, p, {
+    TG_Fetch(p);
+    if (TG_IsM(p)) return; /* slots below (and rest of chain) already relocated */
+    if (c->stack_move) {
+      RelocateIfSVA(p, c->rf);
+    } else {
+      RelocateIfHeapPtr(p, c->rf);
+    }
+    TG_SetM(p);
+  }, {
+    FrameDescendMark({
+      if (c->stack_move) AssignRelocPtr(FRAME_NEXT, c->rf); /* stack moved: the link is OLD */
+    });
+  });
+}
+
+/* Clearing pass. This mirror of the relocate pass (unmark, stop at
+   the first already unmarked slot). */
+static void fr_clear_chain(frame_t *f, bcp_t next_insn, fr_walk_t *c) {
+  ForEachFrameChain(f, next_insn, c->bottom, p, {
+    TG_Fetch(p);
+    if (!TG_IsM(p)) return;
+    TG_UnsetM(p);
+  }, {
+    FrameDescendClear();
+  });
+}
+
+/* Start frame for an off-chain frame root, in the walk's NEW-address space */
+static frame_t *fr_root_new_start(frame_t *frame, fr_walk_t *c) {
+  if (c->stack_move) AssignRelocPtr(frame, c->rf);
+  return frame;
+}
+/* visitors for walk_frame_roots (off-chain frames):
+     fr_reloc_hook  -> relocate pass
+     fr_clear_hook -> clear pass */
+static CVOID__PROTO(fr_reloc_hook, frame_t *frame, bcp_t next_insn, void *data) {
+  fr_walk_t *c = (fr_walk_t *)data;
+  fr_reloc_chain(fr_root_new_start(frame, c), next_insn, c);
+}
+static CVOID__PROTO(fr_clear_hook, frame_t *frame, bcp_t next_insn, void *data) {
+  fr_walk_t *c = (fr_walk_t *)data;
+  fr_clear_chain(fr_root_new_start(frame, c), next_insn, c);
+}
+/* Unmark every frame root (both CP-chain and off-chain roots):
+   - run after all relocate-marking (CP and hook roots) is done
+   - identical for the stack and heap move paths
+*/
+static CVOID__PROTO(fr_clear_roots, choice_t *aux_choice, fr_walk_t *c) {
+  choice_t *cp, *cp2;
+  ForEachChoiceCont(cp, cp2, aux_choice) { fr_clear_chain(cp->frame, cp->next_insn, c); cp2 = ChoiceCont(cp); }
+  if (gc_ext_hooks != NULL) {
+    CVOID__CALL((*gc_ext_hooks->walk_frame_roots), fr_clear_hook, c);
+  }
+}
+
+#endif /* TABLING */
+
+/* [walk_heap_roots visitor] relocate an SVA ref */
+static CVOID__PROTO(gc_reloc_root_sva, tagged_t *cell, void *data) {
+  intmach_t reloc_factor = *(intmach_t *)data;
+  (void)w;
+  TG_Let(pt, cell);
+  TG_Fetch(pt);
+  RelocateIfSVA(pt, reloc_factor);
+}
+
+/* [walk_heap_frontiers visitor] relocate a raw heap-frontier field by
+   the move offset */
+static CVOID__PROTO(gc_reloc_frontier, tagged_t **field, void *data) {
+  /* TODO[ANDPARALLEL+TABLING]: single-heap only (missing is_remote_HeapTerm filter like in RelocateIfHeapPtr) */
+  intmach_t reloc_factor = *(intmach_t *)data;
+  (void)w;
+  AssignRelocPtrOnArea(*field, reloc_factor, OnHeap);
+}
+
+/* TODO: merge with heap_overflow_adjust_wam with a move_stack bool argument? */
 CVOID__PROTO(stack_overflow_adjust_wam, intmach_t reloc_factor) {
   if (reloc_factor==0) return;
 
@@ -666,6 +849,11 @@ CVOID__PROTO(stack_overflow_adjust_wam, intmach_t reloc_factor) {
   aux_choice->next_insn = G->next_insn;
   aux_choice->local_top = RelocPtr(G->local_top, reloc_factor);
 
+  /* relocate the external subsystem's SVGA refs after a stack move. */
+  if (reloc_factor != 0 && gc_ext_hooks != NULL) {
+    CVOID__CALL((*gc_ext_hooks->walk_heap_roots), gc_reloc_root_sva, &reloc_factor);
+  }
+
   /* relocate pointers in trail */
   {
     TG_Let(pt1, Trail_Start);
@@ -676,31 +864,50 @@ CVOID__PROTO(stack_overflow_adjust_wam, intmach_t reloc_factor) {
     }
   }
 
+#if defined(TABLING)
+  /* Frame walk parameters for stack relocation.
+     Bottom is relocated Stack_Start+EToY0 (stops just above the root frame). */
+  fr_walk_t frc = { .rf = reloc_factor,
+                    .bottom = (frame_t *)Offset(RelocPtr(Stack_Start, reloc_factor), EToY0),
+                    .stack_move = TRUE };
+#endif
   /* relocate pointers in choice&env stks */
-  for (n=aux_choice; n!=InitialChoice; n=n2) {
+  ForEachChoiceCont(n, n2, aux_choice) {
     ForEachChoiceX(n, ptr, {
       TG_Fetch(ptr);
       RelocateIfSVA(ptr, reloc_factor);
     });
       
     n2 = ChoiceCont(n);
-    //Tabling --> How to translate?
-    AssignRelocPtr(n2->local_top, reloc_factor);
-    AssignRelocPtr(n2->frame, reloc_factor);
-    ForEachChoiceFrameXf(n, GCNodeLocalTop(n2), pt1, {
+    SetChptLocalTop(n2, RelocPtr(n2->local_top, reloc_factor)); /* skipped if frozen (holds node_tr) */
+    AssignRelocPtr(n2->frame, reloc_factor); /* frame is a real ptr, relocated even if frozen */
+
+#if !defined(TABLING)
+    /* Per-CP frame walk, tiled by the GCNodeLocalTop(n2) boundary */
+    ForEachFrameChain(n->frame, n->next_insn, GCNodeLocalTop(n2), pt1, {
       TG_Fetch(pt1);
       RelocateIfSVA(pt1, reloc_factor);
-    }, frame, {
-      if (!frame->frame) {
-        /* TODO:[oc-merge] this is never reached in practice since the
-           youngest GCNodeLocalTop(n2) is Offset(Stack_Start,EToY0)
-           and not Stack_Start (see local_init_each_time at
-           eng_registry.c) */
-        break;
-      }
-      AssignRelocPtr(frame->frame, reloc_factor);
+    }, {
+      FrameDescendUpd({
+        FRAME_NEXT = (frame_t *)RelocPtr(FRAME_NEXT, reloc_factor);
+      });
     });
+#else
+    /* n->frame is already relocated to NEW by the CP loop, so it feeds the walk as-is.
+       Off-chain roots and the clearing pass run after the loop. */
+    fr_reloc_chain(n->frame, n->next_insn, &frc);
+#endif
   }
+#if defined(TABLING)
+  /* relocate the off-chain frames too, with the CP chains' relocate marks (shared dedup) */
+  if (gc_ext_hooks != NULL) {
+    CVOID__CALL((*gc_ext_hooks->walk_frame_roots), fr_reloc_hook, &frc);
+  }
+#endif
+#if defined(TABLING)
+  /* clear all marks in one final pass */
+  CVOID__CALL(fr_clear_roots, aux_choice, &frc);
+#endif
 
   G->frame = aux_choice->frame;
   G->local_top = GCNodeLocalTop(aux_choice);
@@ -805,6 +1012,9 @@ CVOID__PROTO(heap_overflow, intmach_t pad) {
 
     Heap_Start = newh; /* new low bound */
     Heap_End = HeapCharOffset(newh, newcount); /* new high bound */
+    if (reloc_factor != 0 && gc_ext_hooks != NULL) {
+      CVOID__CALL((*gc_ext_hooks->walk_heap_frontiers), gc_reloc_frontier, &reloc_factor);
+    }
 
     UnsetEvent();
     UnsetCIntEvent();
@@ -829,6 +1039,16 @@ CVOID__PROTO(heap_overflow, intmach_t pad) {
   CVOID__CALL(resume_all);
   Release_slock(stackset_expansion_l);
 #endif
+}
+
+/* [walk_heap_roots visitor] relocate a heap ref */
+static CVOID__PROTO(gc_reloc_root, tagged_t *cell, void *data) {
+  intmach_t reloc_factor = *(intmach_t *)data;
+  (void)w;
+  TG_Let(pt, cell);
+  TG_Fetch(pt);
+  /* TODO[ANDPARALLEL+TABLING]: single-heap only (missing rem_w) */
+  RelocateIfHeapPtr(pt, reloc_factor);
 }
 
 #if defined(ANDPARALLEL)
@@ -862,7 +1082,7 @@ CVOID__PROTO(heap_overflow_adjust_wam,
 #else
     TG_Let(pt1, newh);
 #endif
-    AssignRelocPtrNotRemote(G->heap_top, reloc_factor);
+    OnNotRemote(AssignRelocPtr(G->heap_top, reloc_factor)); /* not a CP: no frozen guard */
     while (HeapYounger(G->heap_top,pt1)) {
       TG_Fetch(pt1);
       if (BlobHF(TG_Val(pt1))) {
@@ -883,6 +1103,10 @@ CVOID__PROTO(heap_overflow_adjust_wam,
     RelocateIfHeapPtr(pt1, reloc_factor);
   }
 #endif
+  /* relocate the external subsystem's tagged heap refs after a heap move. */
+  if (gc_ext_hooks != NULL) {
+    CVOID__CALL((*gc_ext_hooks->walk_heap_roots), gc_reloc_root, &reloc_factor);
+  }
 
   /* push special registers on the trail stack */
 #if !defined(OPTIM_COMP)
@@ -942,33 +1166,52 @@ CVOID__PROTO(heap_overflow_adjust_wam,
 
 #if defined(ANDPARALLEL)
 #warning "Superfluous checks introduced in 821b021450194cd45897964b27416b524204b0f2 and e295deb5cf06f7cf4a55ef9d7c17ec291c93b1b1 were removed (please check)"
+#if defined(TABLING)
+#warning "TABLING GC fixes have been not tested with ANDPARALLEL (OnHeap checks at chat_tabling.c may need to be aware of remote_reloc like IsHeapPtrAndNeedsReloc)"
+#endif
 #endif
 
+#if defined(TABLING) && !defined(ANDPARALLEL)
+  /* Frame walk parameters for stack relocation.
+     Bottom is relocated Stack_Start+EToY0 (stops just above the root frame). */
+  fr_walk_t frc = { .rf = reloc_factor,
+                    .bottom = (frame_t *)Offset(Stack_Start, EToY0),
+                    .stack_move = FALSE };
+#endif
   /* relocate pointers in choice&env stks */
-  for (n=aux_choice; n!=InitialChoice; n=n2) {
+  ForEachChoiceCont(n, n2, aux_choice) {
     ForEachChoiceX(n, ptr, {
       TG_Fetch(ptr);
       RelocateIfHeapPtr(ptr, reloc_factor);
     });
 
     n2 = ChoiceCont(n);
-    {
-      frame_t *frame = n->frame;
-      intmach_t i = FrameSize(n->next_insn);
-      while (frame >= (frame_t*)GCNodeLocalTop(n2)) {
-        ForEachFrameX(frame, i, pt1, {
-            TG_Fetch(pt1);
-            RelocateIfHeapPtr(pt1, reloc_factor);
-          });
-        i = FrameSize(frame->next_insn);
-        frame = frame->frame;
-      } 
-    }
-    // TODO: TABLING ->> How to translate???
-    AssignRelocPtrNotRemote(n->heap_top, reloc_factor);
+#if !defined(TABLING) || defined(ANDPARALLEL)
+    /* Per-CP frame walk, tiled by the GCNodeLocalTop(n2) boundary */
+    ForEachFrameChain(n->frame, n->next_insn, GCNodeLocalTop(n2), pt1, {
+      TG_Fetch(pt1);
+      RelocateIfHeapPtr(pt1, reloc_factor);
+    }, {
+      FrameDescend({});
+    });
+#else
+    /* n->frame is already relocated to NEW by the CP loop, so it feeds the walk as-is.
+       Off-chain roots and the clearing pass run after the loop. */
+    fr_reloc_chain(n->frame, n->next_insn, &frc);
+#endif
+    OnNotRemote(SetChptHeapTop(n, RelocPtr(n->heap_top, reloc_factor)));
   }
-  // TODO: TABLING ->> How to translate???
-  AssignRelocPtrNotRemote(n->heap_top, reloc_factor);
+#if defined(TABLING) && !defined(ANDPARALLEL)
+  /* relocate the off-chain frames too, with the CP chains' relocate marks (shared dedup) */
+  if (gc_ext_hooks != NULL) {
+    CVOID__CALL((*gc_ext_hooks->walk_frame_roots), fr_reloc_hook, &frc);
+  }
+#endif
+#if defined(TABLING) && !defined(ANDPARALLEL)
+  /* clear all marks in one final pass */
+  CVOID__CALL(fr_clear_roots, aux_choice, &frc);
+#endif
+  OnNotRemote(SetChptHeapTop(n, RelocPtr(n->heap_top, reloc_factor)));
   SetChoice(w->choice); /* update cond registers */
 }
 
@@ -1084,10 +1327,10 @@ CVOID__PROTO(trail__remove_uncond) {
 
 static CVOID__PROTO(shunt_variables);
 static CVOID__PROTO(mark_trail_cva);
-static CVOID__PROTO(mark_frames, choice_t *cp);
+static CVOID__PROTO(mark_frames, frame_t *frame, bcp_t next_insn);
 static CVOID__PROTO(mark_choicepoints);
 static CVOID__PROTO(mark_root, tagged_t *start);
-static CVOID__PROTO(sweep_frames, choice_t *cp);
+static CVOID__PROTO(sweep_frames, frame_t *frame, bcp_t next_insn);
 static CVOID__PROTO(sweep_choicepoints);
 static CVOID__PROTO(compress_heap);
 
@@ -1322,14 +1565,18 @@ static CVOID__PROTO(shunt_variables) {
       pt++;
     }
 #endif
+
+    /* TODO: no shunt variables for TABLING cactus stack and external frames? (JFMC) */
+
     /* shunt frame vars */
-    ForEachChoiceFrameX(cp, GCNodeLocalTop(prevcp), pt, {
+    ForEachFrameChain(cp->frame, cp->next_insn, GCNodeLocalTop(prevcp), pt, {
       TG_Fetch(pt);
       if (!shunt__isTrailed(pt)) {
         gc_shuntVariable(pt);
       }
+    }, {
+      FrameDescend({});
     });
-
     /* shunt choice vars */
     ForEachChoiceX2(cp, arity, pt, {
       /* TODO: trust ASSERT__NO_MARK(pt); */
@@ -1362,8 +1609,10 @@ static CVOID__PROTO(shunt_variables) {
         pt++;
       }
     }
-    ForEachChoiceFrameX(cp, prevcp->local_top, pt, {
+    ForEachFrameChain(cp->frame, cp->next_insn, prevcp->local_top, pt, {
       ASSERT__NO_MARK(pt);
+    }, {
+      FrameDescend({});
     });
     ForEachChoiceX2(cp, arity, pt, {
       ASSERT__NO_MARK(pt);
@@ -1591,8 +1840,8 @@ static CVOID__PROTO(mark_trail_cva) {
 
 /* A frame slot is marked iff it is in the chain of environments for
    one of the frozen execution states, regardless of contents. */
-static CVOID__PROTO(mark_frames, choice_t *cp) {
-  ForEachChoiceFrameX(cp, Gc_Stack_Start, ev, {
+static CVOID__PROTO(mark_frames, frame_t *frame, bcp_t next_insn) {
+  ForEachFrameChain(frame, next_insn, Gc_Stack_Start, ev, {
     TG_Fetch(ev);
     if (TG_IsM(ev)) return; /* finish, rest of frames are marked */
     if (IsHeapPtr(TG_Val(ev))) {
@@ -1600,8 +1849,19 @@ static CVOID__PROTO(mark_frames, choice_t *cp) {
     } else {
       TG_SetM(ev); /* mark everything to remember that this frame is done */
     }
+  }, {
+    FrameDescend({});
   });
 }
+
+#if defined(TABLING)
+/* walk_frame_roots adapter: mark_frames on an off-chain root. Must run BEFORE mark_choicepoints,
+   else early reset unbinds cells reachable only from an off-chain frame. */
+static CVOID__PROTO(mark_frames_root, frame_t *frame, bcp_t next_insn, void *data) {
+  (void)data;
+  CVOID__CALL(mark_frames, frame, next_insn);
+}
+#endif
 
 /* Mark choicepoints, corresponding chains of frames and trail */
 /* A choicepoint slot is marked iff it contains a heap reference. */
@@ -1679,7 +1939,7 @@ static CVOID__PROTO(mark_choicepoints) {
   TG_Let(tr, G->trail_top);
   choice_t *cp = Gc_Aux_Choice;
   while (ChoiceYounger(cp, Gc_Choice_Start)) {
-    CVOID__CALL(mark_frames, cp);
+    CVOID__CALL(mark_frames, cp->frame, cp->next_insn);
     ForEachChoiceX(cp, ptr, {
       TG_Fetch(ptr);
 #if defined(OPTIM_COMP)
@@ -1771,6 +2031,8 @@ static CVOID__PROTO(mark_choicepoints) {
   TG_PutPtr_SetR(curr,j); \
 } while(0)
 
+/* enroll heap pointer into its target's cell relocation chain
+   (compress_heap relocates the slot and clears its mark bit) */
 #define HeapTermIntoRelocChain(ht__ev) do { \
   TG_UnsetM(ht__ev); \
   TG_Fetch(ht__ev); \
@@ -1836,13 +2098,25 @@ static void updateRelocationChain_(tagged_t *curr, tagged_t *dest)
 }
 
 /* sweep frame chain */
-static CVOID__PROTO(sweep_frames, choice_t *cp) {
-  ForEachChoiceFrameX(cp, Gc_Stack_Start, ev, {
+static CVOID__PROTO(sweep_frames, frame_t *frame, bcp_t next_insn) {
+  ForEachFrameChain(frame, next_insn, Gc_Stack_Start, ev, {
     TG_Fetch(ev);
     if (!TG_IsM(ev)) return; /* finish, rest of frames are swept */
     HeapTermIntoRelocChain(ev);
+  }, {
+    FrameDescend({});
   });
 }
+
+#if defined(TABLING)
+/* walk_frame_roots adapter: sweep_frames on an off-chain root. Runs AFTER sweep_choicepoints, so a
+   slot already threaded (active chain, or a shared cactus suffix) has its M-bit cleared and is
+   skipped by sweep_frames' !TG_IsM early-exit -- no double threading. */
+static CVOID__PROTO(sweep_frames_root, frame_t *frame, bcp_t next_insn, void *data) {
+  (void)data;
+  CVOID__CALL(sweep_frames, frame, next_insn);
+}
+#endif
 
 /* Sweep choicepoints, corresponding chains of frames and trail */
 static CVOID__PROTO(sweep_choicepoints) {
@@ -1902,7 +2176,7 @@ static CVOID__PROTO(sweep_choicepoints) {
 
   choice_t *cp = Gc_Aux_Choice;
   while (ChoiceYounger(cp,Gc_Choice_Start)) {
-    CVOID__CALL(sweep_frames, cp);
+    CVOID__CALL(sweep_frames, cp->frame, cp->next_insn);
     ForEachChoiceX(cp, ptr, {
       /* TODO: some x are not marked... right? (see line 972) */
       HeapTermIntoRelocChain(ptr);
@@ -1910,6 +2184,82 @@ static CVOID__PROTO(sweep_choicepoints) {
     cp = ChoiceCont(cp);
   }
 }
+
+#if defined(TABLING)
+/* Relocate externally-registered raw heap-frontier fields
+   (walk_heap_frontiers) across heap compaction in O(#frontiers).
+
+   Algorithm:
+    - a frontier V is a pointer to the heap that may sit one past the
+      last live cell, so it cannot be threaded into a reloc chain
+      directly
+    - anchor instead on V-1 (always a real cell) with an HVA carrier
+    - let compress_heap relocate the carrier, and read V back as relocated(V-1)+1
+
+   See gc_frontier_collect for edge cases (V at the segment bottom or
+   at heap_top) and the dead-anchor handling. */
+
+static CVOID__PROTO(gc_sweep_root, tagged_t *cell, void *data); /* defined below */
+
+/* Carrier for a frontier that sits exactly at heap_top (no cell to
+   relocate). Note: any NON-HVA tagged value would work */
+#define GC_FRONTIER_ATTOP MakeSmall(0)
+
+static CVOID__PROTO(gc_frontier_collect, tagged_t **field, void *data) {
+  (void)data;
+  tagged_t *v = *field;
+  tagged_t carrier;
+  if (GC_HEAP_IN_SEGMENT(v) && v < (tagged_t *)G->heap_top) {
+    /* anchor cell (always real; v may sit one past the top); +1 on readback */
+    tagged_t *a = v - 1;
+    if (GC_HEAP_IN_SEGMENT(a) && !gc_IsMarked(*a)) {
+      /* This runs after the mark phase, unmarked are dead.  Since we
+         need *a to be marked, we repurpose the dead anchor cell as a
+         small int so nothing leaks. */
+      *a = MakeSmall(0);
+      gc_MarkM(*a);
+    }
+    carrier = Tagp(HVA, a);
+  } else if (v == (tagged_t *)G->heap_top) {
+    carrier = GC_FRONTIER_ATTOP; /* non-HVA -> compacted top */
+  } else {
+    return; /* below the segment: does not move on this compaction */
+  }
+  GcFrontiersPush(Gc_Frontiers, field, carrier);
+}
+
+/* collect each live frontier V into an off-heap carrier, anchoring its dead boundary cell in the same
+   pass; must run after the mark phase (so unmarked==dead) and before compress_heap moves the carriers */
+static CVOID__PROTO(gc_frontiers_setup) {
+  GcFrontiersReset(Gc_Frontiers);
+  if (gc_ext_hooks != NULL) {
+    CVOID__CALL((*gc_ext_hooks->walk_heap_frontiers), gc_frontier_collect, NULL);
+  }
+}
+
+/* sweep phase: thread each anchor carrier into its target's reloc chain (sentinels carry no heap ref) */
+static CVOID__PROTO(gc_frontiers_sweep) {
+  intmach_t i;
+  for (i = 0; i < Gc_Frontiers.n; i++) {
+    if (!TaggedIsHVA(Gc_Frontiers.ents[i].carrier)) continue;
+    CVOID__CALL(gc_sweep_root, &Gc_Frontiers.ents[i].carrier, NULL);
+  }
+}
+
+/* after compress_heap: recover the relocated frontier addresses */
+static CVOID__PROTO(gc_frontiers_readback) {
+  intmach_t i;
+  for (i = 0; i < Gc_Frontiers.n; i++) {
+    if (TaggedIsHVA(Gc_Frontiers.ents[i].carrier)) {
+      /* anchor: boundary sits just above the relocated (V-1) cell */
+      *Gc_Frontiers.ents[i].field = TaggedToPointer(Gc_Frontiers.ents[i].carrier) + 1;
+    } else {
+      /* sentinel: frontier was ==heap_top -> compacted top */
+      *Gc_Frontiers.ents[i].field = (tagged_t *)G->heap_top;
+    }
+  }
+}
+#endif /* TABLING */
 
 static CVOID__PROTO(compress_heap) {
   choice_t *cp = Gc_Aux_Choice;
@@ -1919,7 +2269,7 @@ static CVOID__PROTO(compress_heap) {
   TG_Let(dest, HeapCharOffset(Gc_Heap_Start,Total_Found));
   /* the upward phase */
   while (ChoiceYounger(cp,Gc_Choice_Start)) {
-    cp->heap_top = dest;
+    SetChptHeapTop(cp, dest);
     cp = ChoiceCont(cp);
         
     while (HeapYounger(curr,GCNodeGlobalTop(cp))) {
@@ -2045,6 +2395,21 @@ static CVOID__PROTO(compress_heap) {
 /* ------------------------------------------------------------------------- */
 /* The main garbage collection routine */
 
+/* [walk_heap_roots visitor] mark heap cell in the collected segment */
+static CVOID__PROTO(gc_mark_root, tagged_t *cell, void *data) {
+  (void)data;
+  if (IsHeapPtr(*cell)) MarkRoot(cell);
+}
+
+/* [walk_heap_roots visitor] sweep, thread each marked root
+   location into its target cell's relocation chain so compress_heap
+   relocates the slot and clears its mark bit. */
+static CVOID__PROTO(gc_sweep_root, tagged_t *cell, void *data) {
+  (void)data;
+  TG_Let(ev, cell);
+  HeapTermIntoRelocChain(ev);
+}
+
 /* The X REGISTERS have been saved already in an frame */
 /* note: calculate_segment_choice has to be called before */
 CVOID__PROTO(gc__heap_collect) {
@@ -2140,8 +2505,17 @@ CVOID__PROTO(gc__heap_collect) {
   }
 
   CVOID__CALL(mark_trail_cva);
+  /* (external root mark must happen before mark_choicepoints;
+     otherwise early-reset will unbind them) */
+  if (gc_ext_hooks != NULL) {
+    CVOID__CALL((*gc_ext_hooks->walk_heap_roots), gc_mark_root, NULL);
+    CVOID__CALL((*gc_ext_hooks->walk_frame_roots), mark_frames_root, NULL);
+  }
   CVOID__CALL(mark_choicepoints);
   CVOID__CALL(trail__compress, TRUE); /* remove holes put by trail__remove_uncond and early reset in mark_choicepoints */
+#if defined(TABLING)
+  CVOID__CALL(gc_frontiers_setup); /* snapshot and anchor external frontiers */
+#endif
 
   Gc_Total_Grey += Gcgrey;
 #if defined(USE_GC_STATS)          
@@ -2157,7 +2531,17 @@ CVOID__PROTO(gc__heap_collect) {
 #endif
 
   CVOID__CALL(sweep_choicepoints);
+  if (gc_ext_hooks != NULL) {
+    CVOID__CALL((*gc_ext_hooks->walk_heap_roots), gc_sweep_root, NULL);
+    CVOID__CALL((*gc_ext_hooks->walk_frame_roots), sweep_frames_root, NULL);
+  }
+#if defined(TABLING)
+  CVOID__CALL(gc_frontiers_sweep); /* sweep external frontiers */
+#endif
   CVOID__CALL(compress_heap);
+#if defined(TABLING)
+  CVOID__CALL(gc_frontiers_readback); /* recover external relocated frontiers */
+#endif
 
   /* pop special registers from the trail stack */
 #if !defined(OPTIM_COMP)

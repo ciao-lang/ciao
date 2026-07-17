@@ -2096,6 +2096,10 @@ worker_t *create_wam_storage(void) {
 
   w = checkalloc_FLEXIBLE(worker_t, tagged_t, reg_bank_size);
   w->misc = checkalloc_TYPE(misc_info_t);
+#if defined(TABLING)
+  /* GC heap-frontier relocation scratch: lazily allocated/grown on first use (see eng_gc.c) */
+  GcFrontiersInit(w->misc->gc_frontiers);
+#endif
   w->streams = checkalloc_TYPE(io_streams_t);
   w->debugger_info = checkalloc_TYPE(debugger_state_t);
 

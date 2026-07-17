@@ -37,6 +37,36 @@ CVOID__PROTO(explicit_heap_overflow, intmach_t pad, intmach_t arity);
 CVOID__PROTO(stack_overflow_adjust_wam, intmach_t reloc_factor);
 
 /* --------------------------------------------------------------------------- */
+/* External GC/relocation hooks */
+
+typedef CVOID__PROTO((*gc_heap_root_visitor), tagged_t *cell, void *data);
+
+/* Visit an external frame-chain root (frame, next_insn) */
+typedef CVOID__PROTO((*gc_frame_root_visitor), frame_t *frame, bcp_t next_insn, void *data);
+
+/* Visit an external raw heap-frontier field */
+typedef CVOID__PROTO((*gc_frontier_visitor), tagged_t **field, void *data);
+
+typedef struct {
+  /* Walk external references to tagged heap-cell roots, calling visit(cell, data) on each */
+  CVOID__PROTO((*walk_heap_roots), gc_heap_root_visitor visit, void *data);
+  /* Relocate raw stack pointer fields */
+  CVOID__PROTO((*reloc_stack_ptrs), intmach_t rf);
+  /* Relocate choice/trail pointers */
+  CVOID__PROTO((*reloc_choice_ptrs), intmach_t crf, intmach_t trf);
+  /* Enumerate external frame-chain roots that are not on the active w->choice chain, so the
+     frame relocation walk reaches their Y-slots too. Called on stack AND heap moves;
+     visit(frame, next_insn, data) per root. */
+  CVOID__PROTO((*walk_frame_roots), gc_frame_root_visitor visit, void *data);
+  /* Enumerate external raw heap-frontier fields (saved allocation-frontier pointers into the
+     heap) so the engine can relocate each: to its compacted position on a GC, or by the move
+     offset on a heap reallocation. visit(&field, data) per field. */
+  CVOID__PROTO((*walk_heap_frontiers), gc_frontier_visitor visit, void *data);
+} gc_ext_hooks_t;
+
+extern const gc_ext_hooks_t *gc_ext_hooks;  /* NULL by default */
+
+/* --------------------------------------------------------------------------- */
 
 /* Make sure that there is enough heap to allocate AMOUNT bytes
  * Arity - number of live X regs
