@@ -10,6 +10,7 @@
 
 :- doc(author,"Pablo Chico de Guzm@'{a}n Huerta").
 :- doc(author,"Joaqu@'{i}n Arias").
+:- doc(author,"Jose F. Morales (GC support)").
 :- doc(author,"The Ciao Development Team").
 
 :- doc(module, "This library package allows the evaluation of
@@ -249,11 +250,7 @@ apply_answer(Vars, st(FAns,ProjAns)) :-
 
 :- doc(bug, "This implementation of tabling is a beta version. Tabled
    predicate execution is currently incompatible with several Ciao
-   features including stack reallocation, garbage collection, some
-   cuts, and parallelism. In order to mitigate the impact of the
-   current limitations in the memory management of tabling the size of
-   the execution stacks is defined much larger than normal when the
-   tabling package is imported.").
+   features including some cuts, and parallelism.").
 
 :- doc(bug, "The implementation of Mod TCLP is an alpha version that
    requires futher improvements.").

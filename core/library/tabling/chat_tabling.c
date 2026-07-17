@@ -111,6 +111,153 @@ intmach_t is_executing(struct gen *gen)
   return IsVarTerm(term);  
 }                            
 
+/* --------------------------------------------------------------------------- */
+/* Tabling external-root enumeration (GC + relocation)
+
+   Expose tabling heap/stack references as extra roots for
+   GC/relocation (see eng_gc.c for details)
+*/
+
+/* traverse active SCC's generators (last_gen_list), youngest first */
+#define ForEachGen(G) \
+  for ((G) = last_gen_list; (G) != NULL; (G) = (G)->prev)
+/* traverse consumers, skips reclaimed consumer slots */
+#define ForEachLiveCons(CL, G) \
+  for ((CL) = (G)->first_cons; (CL) != NULL; (CL) = (CL)->next) \
+    if ((CL)->cons != NULL)
+
+/* Apply f to every trail_sg entry along a node_tr chain, marking nodes visited so the DAG's
+   shared tails are walked once. */
+static CVOID__PROTO(tgc_nt_chain, node_tr_t *nt, gc_heap_root_visitor f, void *ctx) {
+  while (nt != NULL && nt->size >= 0) {
+    intmach_t n = nt->size, i;
+    for (i = 0; i < n; i++) f(w, &nt->trail_sg[i], ctx);
+    nt->size = ~nt->size; /* mark visited (length >= 0, so this is < 0) */
+    nt = nt->next;
+  }
+}
+static void tgc_nt_clear(node_tr_t *nt) {
+  while (nt != NULL && nt->size < 0) { nt->size = ~nt->size; nt = nt->next; }
+}
+/* Enumerate every live node_tr (from gen/cons fields + the two globals) once. */
+static CVOID__PROTO(tgc_walk_nodetrs, gc_heap_root_visitor f, void *ctx) {
+  struct gen *g; struct cons_list *cl;
+  ForEachGen(g) {
+    tgc_nt_chain(w, g->last_node_tr, f, ctx);
+    tgc_nt_chain(w, g->cons_node_tr, f, ctx);
+    tgc_nt_chain(w, g->answer_node_tr, f, ctx);
+    ForEachLiveCons(cl, g) tgc_nt_chain(w, cl->cons->node_tr, f, ctx);
+  }
+  tgc_nt_chain(w, LastNodeTR, f, ctx);
+  tgc_nt_chain(w, initial_node_tr, f, ctx);
+  ForEachGen(g) { /* clear marks */
+    tgc_nt_clear(g->last_node_tr);
+    tgc_nt_clear(g->cons_node_tr);
+    tgc_nt_clear(g->answer_node_tr);
+    ForEachLiveCons(cl, g) tgc_nt_clear(cl->cons->node_tr);
+  }
+  tgc_nt_clear(LastNodeTR);
+  tgc_nt_clear(initial_node_tr);
+}
+
+/* g->sf and a consumer's cons->sf can alias one sf (a generator reused as consumer), so a walk
+   reaches it twice; mark to visit only once (e.g., avoid double relocation) */
+static CVOID__PROTO(tgc_walk_sf, struct sf *sf, gc_heap_root_visitor f, void *data) {
+  intmach_t i, n;
+  if (sf == NULL || sf->size < 0) return; /* NULL, or already visited this walk */
+  n = sf->size;
+  for (i = 0; i < n; i++) f(w, &sf->vars[i], data);
+  for (i = 0; i < sf->attr_size; i++) f(w, &sf->attrs[i], data);
+  sf->size = ~n; /* mark visited (n >= 0 -> ~n < 0) */
+}
+static void tgc_clear_sf(struct sf *sf) { if (sf != NULL && sf->size < 0) sf->size = ~sf->size; }
+
+static void tgc_walk_gen(worker_t *w, struct gen *g, gc_heap_root_visitor f, void *data) {
+  struct cons_list *cl;
+  f(w, &g->on_exec, data); /* generator's free "on execution" var (heap) */
+  f(w, &g->realcall, data); /* trace term (set only under tabling_trace) */
+  tgc_walk_sf(w, g->sf, f, data);
+  tgc_walk_sf(w, g->sf_priv, f, data); /* SWAPPING private SF */
+  tgc_walk_sf(w, g->swap_sf, f, data); /* SWAPPING swap SF */
+  ForEachLiveCons(cl, g) {
+    tgc_walk_sf(w, cl->cons->sf, f, data);
+    f(w, &cl->cons->ans_space, data);
+    f(w, &cl->cons->attr_vars, data);
+  }
+}
+/* Restore the sf visited marks set by tgc_walk_gen (mirrors its sf enumeration exactly). */
+static void tgc_clear_gen(struct gen *g) {
+  struct cons_list *cl;
+  tgc_clear_sf(g->sf);
+  tgc_clear_sf(g->sf_priv);
+  tgc_clear_sf(g->swap_sf);
+  ForEachLiveCons(cl, g) tgc_clear_sf(cl->cons->sf);
+}
+/* walk_heap_roots hook: every tabling tagged heap root, once. Generators and their consumers
+   (last_gen_list) plus the cactus/forward trail cover all live tabling heap refs. */
+static CVOID__PROTO(tgc_walk_heap_roots, gc_heap_root_visitor f, void *data) {
+  struct gen *g;
+  ForEachGen(g) tgc_walk_gen(w, g, f, data);
+  ForEachGen(g) tgc_clear_gen(g); /* restore sf->size visited marks */
+  tgc_walk_nodetrs(w, f, data); /* cactus/forward trail (own visited mark) */
+}
+
+/* reloc_stack_ptrs hook: raw local-stack pointers tabling caches */
+static CVOID__PROTO(tgc_stack_reloc, intmach_t rf) {
+  struct gen *g; struct cons_list *cl;
+  AssignRelocPtrOnArea(StackFReg, rf, OnStack); /* global stack freeze register */
+  ForEachGen(g) {
+    AssignRelocPtrOnArea(g->local_top,  rf, OnStack);
+    AssignRelocPtrOnArea(g->stack_freg, rf, OnStack);
+    ForEachLiveCons(cl, g) AssignRelocPtrOnArea(cl->cons->frame, rf, OnStack);
+  }
+}
+static CVOID__PROTO(tgc_choice_reloc, intmach_t crf, intmach_t trf) {
+  struct gen *g;
+  ForEachGen(g) {
+    AssignRelocPtrOnArea(g->choice,    crf, OnChoice);
+    AssignRelocPtrOnArea(g->answer_cp, crf, OnChoice);
+    AssignRelocPtrOnArea(g->answer_tr, trf, OnTrail);
+  }
+}
+/* walk_frame_roots hook (needed since frozen suspended consumers'
+   frames sit off the active w->choice chain) */
+static CVOID__PROTO(tgc_walk_frame_roots, gc_frame_root_visitor visit, void *data) {
+  struct gen *g; struct cons_list *cl;
+  ForEachGen(g)
+    ForEachLiveCons(cl, g) {
+        frame_t *fr = cl->cons->frame;
+        /* Skip frames outside the local-stack arena: a
+           resumed/reclaimed consumer can keep a stale cons->frame
+           into malloc'd memory, and walking it would corrupt the
+           gen/cons structs. On a stack move Stack_Start/End still
+           hold the OLD bounds here, matching the OLD cons->frame. */
+        if (OnStack(fr))
+          CVOID__CALL(visit, fr, cl->cons->next_insn, data);
+      }
+}
+
+/* walk_heap_frontiers hook: the raw saved heap frontiers (HeapFReg,
+   each gen's heap_top/heap_freg).  Note that they are boundary
+   pointers, not tagged terms. */
+static CVOID__PROTO(tgc_walk_heap_frontiers, gc_frontier_visitor visit, void *data) {
+  struct gen *g;
+  CVOID__CALL(visit, &HeapFReg, data); /* global freeze register (heap frontier) */
+  ForEachGen(g) {
+    CVOID__CALL(visit, &g->heap_top, data);
+    CVOID__CALL(visit, &g->heap_freg, data);
+  }
+}
+
+/* The hook table tabling registers with the engine (gc_ext_hooks; see eng_gc.h). */
+static const gc_ext_hooks_t tgc_hooks = {
+  .walk_heap_roots = tgc_walk_heap_roots,
+  .reloc_stack_ptrs = tgc_stack_reloc,
+  .reloc_choice_ptrs = tgc_choice_reloc,
+  .walk_frame_roots = tgc_walk_frame_roots,
+  .walk_heap_frontiers = tgc_walk_heap_frontiers,
+};
+
 CFUN__PROTO(get_cons,
             struct cons_list*,
             struct sf *sf, struct gen *gen, struct gen *last_gen) {
@@ -142,6 +289,9 @@ CFUN__PROTO(get_cons,
   res->cons->last_ans = NULL;
   res->cons->ptcp = PTCP;
   res->cons->gen = gen;
+  /* init the tagged_t fields: the GC hooks walk them as heap roots, so they must not hold garbage. */
+  res->cons->ans_space = atom_nil;
+  res->cons->attr_vars = atom_nil;
   res->next = NULL;
 
   freeze_stacks(Arg,LastNodeTR,res->cons->node_tr);
@@ -176,7 +326,7 @@ CVOID__PROTO(swapping, struct gen *oldGen) {
   printf("\nANSWER: choice %p trail %p\n", oldGen->answer_cp, oldGen->answer_tr);
 #endif
   
-  newGenSF = (struct sf*) Arg->choice->x[0];
+  newGenSF = TermToPointer(struct sf, Arg->choice->x[0]);
   //Remove choice_pt of consumer (I will generate a generator cp on stack top
   Arg->choice = PREV_CP(Arg->choice);
 
@@ -417,18 +567,18 @@ CVOID__PROTO(swapping, struct gen *oldGen) {
     }
   else
     {
-      inode->x[0] = (tagged_t) NULL;
+      inode->x[0] = PointerToTermOrZero(NULL);
       inode->x[1] = oldGen->choice->x[1];
     }
   //update arguments of oldGen
   if (oldGen->cons == NULL)
     {
       //SF for consuming answers
-      oldGen->choice->x[0] = (tagged_t) oldGen->sf;
+      oldGen->choice->x[0] = PointerToTerm(oldGen->sf);
       //last consumed answer
-      oldGen->choice->x[1] = (tagged_t) oldGen->last_ans;
+      oldGen->choice->x[1] = PointerToTermOrZero(oldGen->last_ans);
       //generator of the consumer
-      oldGen->choice->x[2] = (tagged_t) oldGen;
+      oldGen->choice->x[2] = PointerToTerm(oldGen);
       //update next_alt of oldGen -> it is now a consumer
       oldGen->choice->next_alt = address_nd_consume_answer_c;
       //TODO - update FReg of first not moved generator with the ones of oldGen
@@ -604,7 +754,7 @@ CBOOL__PROTO(tabled_call_c) {
     {
       tagged_t on_exec = MkVarTerm(Arg);
       //TODO - replicate for constraints
-      struct sf *sf_priv;
+      struct sf *sf_priv = NULL; /* NULL when SWAPPING off, else INIT_CALLID stores garbage */
 #if defined(SWAPPING)
       sf_priv = (struct sf*) checkalloc(sizeof(struct sf));
       //copy_term X(0) -> private_term
@@ -621,8 +771,9 @@ CBOOL__PROTO(tabled_call_c) {
 
       push_choicept(Arg, address_nd_resume_cons_c);
       //TODO: store this information in subgoal frame!! 
-      Arg->choice->x[0] = (tagged_t)NULL;
-      Arg->choice->x[1] = (tagged_t)NO_ATTR;
+      Arg->choice->x[0] = PointerToTermOrZero(NULL); /* cons_list ptr -> GC-safe tagged */
+      Arg->choice->x[1] = MakeSmall(NO_ATTR);        /* is_attr flag -> GC-safe tagged */
+      Arg->choice->x[2] = MakeSmall(0);              /* unused (arity 3) -> neutralise for GC */
 
       //TODO - replicate for constraints
 #if defined(SWAPPING)
@@ -702,15 +853,15 @@ CBOOL__PROTO(nd_consume_answer_c)
 #endif
 
   //TODO: take this info from data structures
-  struct sf *sf = (struct sf*) X(0);
-  struct l_ans *l_ans = (struct l_ans*) X(1);
+  struct sf *sf = TermToPointer(struct sf, X(0));
+  struct l_ans *l_ans = TermToPointerOrNull(struct l_ans, X(1));
   
   if(l_ans->next == NULL) 
     {
       checkdealloc_sf(sf);
       //check for swapping
 #if defined(SWAPPING)
-      struct gen *callid = (struct gen*) X(2);
+      struct gen *callid = TermToPointer(struct gen, X(2));
       if (callid->state != COMPLETE)
         {
           struct gen *leader = get_leader(callid);
@@ -731,7 +882,7 @@ CBOOL__PROTO(nd_consume_answer_c)
 
   l_ans = l_ans->next;
   //TODO: storing this info in data structures
-  Arg->choice->x[1] = (tagged_t)l_ans;
+  Arg->choice->x[1] = PointerToTerm(l_ans); /* l_ans ptr -> GC-safe tagged */
 
   get_trie_answer(Arg, l_ans->node, sf);
 
@@ -884,12 +1035,13 @@ CBOOL__PROTO(execute_call_c)
       sf->isGen = 1;
 
       tagged_t on_exec = MkVarTerm(Arg);
-      struct sf *sf_priv;
+      struct sf *sf_priv = NULL; /* NULL when SWAPPING off, else INIT_CALLID stores garbage */
 
       push_choicept(Arg, address_nd_resume_cons_c);
       //TODO: storing this info in subgoal frame!
-      Arg->choice->x[0] = (tagged_t)NULL;
-      Arg->choice->x[1] = (tagged_t)ATTR;
+      Arg->choice->x[0] = PointerToTermOrZero(NULL); /* cons_list ptr -> GC-safe tagged */
+      Arg->choice->x[1] = MakeSmall(ATTR);           /* is_attr flag -> GC-safe tagged */
+      Arg->choice->x[2] = MakeSmall(0);              /* unused (arity 3) -> neutralise for GC */
 
 #if defined(SWAPPING)
       //tricky frame for swapping
@@ -1088,8 +1240,8 @@ CBOOL__PROTO(nd_consume_answer_attr_c) {
 #endif
 
   //TODO: take this info from data structures
-  struct sf *sf = (struct sf*) X(0);
-  struct l_ans *l_ans = (struct l_ans*) X(1);
+  struct sf *sf = TermToPointer(struct sf, X(0));
+  struct l_ans *l_ans = TermToPointerOrNull(struct l_ans, X(1));
 
   if(l_ans->next == NULL) 
     {
@@ -1103,7 +1255,7 @@ CBOOL__PROTO(nd_consume_answer_attr_c) {
   // there is always an active answer at the end.
   //  while (!l_ans->answer->active) l_ans = l_ans->sig; 
   //TODO: storing this info in data structures
-  Arg->choice->x[1] = (tagged_t)l_ans;
+  Arg->choice->x[1] = PointerToTerm(l_ans); /* l_ans ptr -> GC-safe tagged */
 
   get_trie_answer(Arg, l_ans->node, sf);
 
@@ -1140,9 +1292,9 @@ CBOOL__PROTO(nd_resume_cons_c) {
 //  clock_t ts_ini, ts_fin;
 //
 
-  struct cons_list *icons_l_init = (struct cons_list*) X(0);
+  struct cons_list *icons_l_init = TermToPointerOrNull(struct cons_list, X(0));
   struct cons_list *icons_l = icons_l_init;
-  intmach_t is_attr = (intmach_t) X(1);
+  intmach_t is_attr = GetSmall(X(1));
 
   struct l_ans *l_ans;
   node_tr_t *inode_tr, *inode_tr_cons, *inode_tr_prev;
@@ -1253,7 +1405,7 @@ CBOOL__PROTO(nd_resume_cons_c) {
 #if defined(DEBUG_ALL)
       printf("\nForward trail\n");
 #endif
-      Arg->choice->x[0] = (tagged_t)icons_l;
+      Arg->choice->x[0] = PointerToTerm(icons_l); /* cons_list ptr -> GC-safe tagged */
       //Reinstalling the trail
 //      struct timeval t_ini, t_fin;
 //      gettimeofday(&t_ini,NULL);
@@ -1269,6 +1421,7 @@ CBOOL__PROTO(nd_resume_cons_c) {
   
   Arg->next_insn = icons_l->cons->next_insn;
   Arg->frame = icons_l->cons->frame;
+  UpdateLocalTop(Arg->choice, Arg->frame); /* local_top must track the reinstated frame, else NewShadowregs/local_uncond compute a bogus top */
   
   //TODO - it should be a consumer ATTR, right?
   if (is_attr)
@@ -1370,7 +1523,7 @@ CBOOL__PROTO(new_answer_c) {
       PTCP->answer_tr = Arg->trail_top;
       PTCP->answer_node_tr = LastNodeTR;
       push_choicept(Arg, address_nd_back_answer_c);
-      Arg->choice->x[0] = (tagged_t)PTCP;
+      Arg->choice->x[0] = PointerToTerm(PTCP); /* gen ptr -> GC-safe tagged */
       //TODO - Consume current answer
       get_trie_answer(Arg, node, PTCP->sf);
       POP_PTCP;
@@ -1653,39 +1806,8 @@ CBOOL__PROTO(initial_tabling_c) {
   INIT_NODE_TR(initial_node_tr);
   INIT_NODE_TR(LastNodeTR);
 
-  // ---------------------------------------------------------------------------
-  // TODO:[JF] fix this horrible hack that forces stack resizes!
-
-  if (Heap_End != HeapCharOffset(Heap_Start, TABLING_GLOBALSTKSIZE*sizeof(tagged_t))) {
-    intmach_t size = (TABLING_GLOBALSTKSIZE*sizeof(tagged_t) - HeapCharDifference(Heap_Start, w->heap_top))/2;
-    heap_overflow(Arg,2*size); // TODO:[oc-merge] pad was multiplied inside heap_overflow
-  }
-
-  if (Stack_End != StackOffset(Stack_Start, TABLING_LOCALSTKSIZE)) {
-    tagged_t *new_Stack_Start;
-    intmach_t reloc_factor;
-
-    new_Stack_Start = REALLOC_AREA(Stack_Start,
-                                   StackDifference(Stack_Start,Stack_End)*sizeof(tagged_t),
-                                   TABLING_LOCALSTKSIZE*sizeof(tagged_t));
-
-    reloc_factor = (char *)new_Stack_Start - (char *)Stack_Start;
-    stack_overflow_adjust_wam(w, reloc_factor);
-
-    /* Final adjustments */
-    Stack_Start = new_Stack_Start;            /* new bounds */
-    Stack_End = StackOffset(new_Stack_Start,TABLING_LOCALSTKSIZE);
-  }
-
-  if (Trail_End != TrailOffset(Trail_Start, TABLING_CHOICESTKSIZE + TABLING_TRAILSTKSIZE)) {
-    tagged_t *choice_top = ChoiceTopFromChoice(w->choice);
-    intmach_t size = (TABLING_CHOICESTKSIZE + TABLING_TRAILSTKSIZE -
-                      ChoiceDifference(Choice_Start, choice_top) -
-                      TrailDifference(Trail_Start, w->trail_top)) / 2;
-    CVOID__CALL(choice_overflow,2*size*sizeof(tagged_t),TRUE);
-  }  
-
-  // ---------------------------------------------------------------------------
+  /* from here on, GC and area moves see the tabling roots via the hooks above */
+  gc_ext_hooks = &tgc_hooks;
 
 #if defined(ANS_COUNTER)
   ans_no_saved=0;

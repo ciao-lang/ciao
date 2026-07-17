@@ -30,10 +30,6 @@ extern tagged_t atom_gen_tree_backtracking;
 
 #define MODE_CONSUMER   NULL
 
-#define TABLING_GLOBALSTKSIZE  (4800*kCells-1) 
-#define TABLING_LOCALSTKSIZE   (3000*kCells-1)
-#define TABLING_CHOICESTKSIZE  (3000*kCells-1)
-#define TABLING_TRAILSTKSIZE   (3000*kCells-1)
 #define PTCP_STKSIZE          2048
 
 /* --------------------------- */
@@ -78,6 +74,12 @@ extern tagged_t atom_gen_tree_backtracking;
     (*(CALLID))->cons = NULL;                                           \
     (*(CALLID))->answer_cp = NULL;                                      \
     (*(CALLID))->answer_tr = NULL;                                      \
+    /* the GC/reloc hooks walk these WAM-referencing fields, so pre-init them: realcall, swap_sf, \
+       cons_node_tr, answer_node_tr are set lazily and would otherwise be enumerated as garbage. */ \
+    (*(CALLID))->realcall = atom_nil;                                   \
+    (*(CALLID))->swap_sf = NULL;                                        \
+    (*(CALLID))->cons_node_tr = NULL;                                   \
+    (*(CALLID))->answer_node_tr = NULL;                                 \
                                                                         \
     if (last_gen_list == NULL) (*(CALLID))->id = 0;                     \
     else (*(CALLID))->id = ((struct gen *)last_gen_list)->id + 1;       \
@@ -126,9 +128,9 @@ extern tagged_t atom_gen_tree_backtracking;
               }                                                         \
             else                                                        \
               push_choicept((ARG),address_nd_consume_answer_c);         \
-            (ARG)->choice->x[0] = (tagged_t)(SF);                      \
-            (ARG)->choice->x[1] = (tagged_t)(CALLID)->first_ans;       \
-            (ARG)->choice->x[2] = (tagged_t)(CALLID);                  \
+            (ARG)->choice->x[0] = PointerToTerm(SF);                   \
+            (ARG)->choice->x[1] = PointerToTermOrZero((CALLID)->first_ans); \
+            (ARG)->choice->x[2] = PointerToTerm(CALLID);               \
             /*(ARG)->choice->x[2] = (tagged_t)clone_space(space);*/    \
             /*struct subs_factor *answer = get_trie_answer((ARG),*/     \
             /*(CALLID)->first_answer->answer,(SF)->attr_vars); */       \
