@@ -1854,14 +1854,11 @@ static CVOID__PROTO(mark_frames, frame_t *frame, bcp_t next_insn) {
   });
 }
 
-#if defined(TABLING)
-/* walk_frame_roots adapter: mark_frames on an off-chain root. Must run BEFORE mark_choicepoints,
-   else early reset unbinds cells reachable only from an off-chain frame. */
+/* walk_frame_roots adapter: mark_frames on an off-chain root */
 static CVOID__PROTO(mark_frames_root, frame_t *frame, bcp_t next_insn, void *data) {
   (void)data;
   CVOID__CALL(mark_frames, frame, next_insn);
 }
-#endif
 
 /* Mark choicepoints, corresponding chains of frames and trail */
 /* A choicepoint slot is marked iff it contains a heap reference. */
@@ -2108,15 +2105,11 @@ static CVOID__PROTO(sweep_frames, frame_t *frame, bcp_t next_insn) {
   });
 }
 
-#if defined(TABLING)
-/* walk_frame_roots adapter: sweep_frames on an off-chain root. Runs AFTER sweep_choicepoints, so a
-   slot already threaded (active chain, or a shared cactus suffix) has its M-bit cleared and is
-   skipped by sweep_frames' !TG_IsM early-exit -- no double threading. */
+/* walk_frame_roots adapter: sweep_frames on an off-chain root */
 static CVOID__PROTO(sweep_frames_root, frame_t *frame, bcp_t next_insn, void *data) {
   (void)data;
   CVOID__CALL(sweep_frames, frame, next_insn);
 }
-#endif
 
 /* Sweep choicepoints, corresponding chains of frames and trail */
 static CVOID__PROTO(sweep_choicepoints) {
