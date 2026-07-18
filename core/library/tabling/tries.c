@@ -484,7 +484,6 @@ CVOID__PROTO(get_trie_answer, TrNode node, struct sf *sf) {
   stack_args++;
   for (index = 0; index < sf->size; index++)
     {
-      fflush(stdout);
       Unify(sf->vars[index], *stack_args++);
     }
 }
