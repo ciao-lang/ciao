@@ -353,6 +353,10 @@
 #endif
 #define SetChoice0(Chpt) do { \
   w->choice = (Chpt); \
+  UpdateUncond(); \
+} while(0)
+
+#define UpdateUncond() do { \
   w->global_uncond = Tagp(HVA,NodeGlobalTop(w->choice)); \
   w->local_uncond = Tagp(SVA,NodeLocalTop(w->choice)); \
 } while(0)

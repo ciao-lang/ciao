@@ -63,6 +63,10 @@ CVOID__PROTO(freeze_segment, choice_t *boundary_cp, frame_t *frozen_local_top,
   if (ind->local_top == NULL) {
     ind->local_top = frozen_local_top;
   }
+
+  /* w->local_uncond and w->global_uncond need update since the FReg globals
+     changed (despite w->choice not changing) */
+  UpdateUncond();
 }
 
 #endif
