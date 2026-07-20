@@ -36,6 +36,17 @@
 
 :- use_module(library(tabling/forward_trail)).
 
+% ---------------------------------------------------------------------------
+%% Experimental tabled-call mechanisms (see tabling_flags.pl; the same file is
+%% included by tabling_tr.pl so the translation and the runtime stay in sync).
+:- include(tabling_flags).
+
+:- if(defined(tabling_ptcp_fastpath)).
+:- extra_compiler_opts(['-DTABLING_PTCP_FASTPATH']).
+:- endif.
+
+% ---------------------------------------------------------------------------
+
 :- multifile 'tabling_rt:call_domain_projection'/2.
 :- multifile 'tabling_rt:answer_domain_projection'/2.
 :- multifile 'tabling_rt:current_store'/1.
@@ -149,6 +160,15 @@ tabled_call_attr(PredInit) :-
    # "@pred{'$gen\_tree\_backtracking'/0} is executed before
    backtracking over a generator tree.".
 
+/* TODO: still reached as predicates on backtracking, so neither is dead code.
+   RUN_TRAIL_GOAL (chat_tabling.h) executes both natively during tabling trail
+   replay, but the engine's own untrail runs a forward-trail entry as a GOAL,
+   which goes '$forward_trail'/2 -> '$meta_call'/1 -> here. Measured over the
+   test_tabling_bench suite: 7879 such calls, all of them '$pop_ptcp' (that path
+   runs the entry's second argument, and for a push entry that is '$pop_ptcp').
+   Same optimization shape as RUN_TRAIL_GOAL -- dispatch on the closed set
+   instead of meta-calling -- but ~10% of the volume, so worth 1-2 ms per suite
+   run rather than the ~15 ms the replay path was worth. */
 :- trust pred '$pop_ptcp' + foreign_low(pop_ptcp_c)
    # "@pred{'$pop\_ptcp'/0} pops an element from ptcp stack.".
 
@@ -188,6 +208,7 @@ print_counters.
 % :- initialization(suspend_gc).
 :- initialization(initial_tabling).
 
+%% :- extra_compiler_opts(['-DTABLING_SUBSUMPTIVE']). % (unfinished, see check_term in tries.c)
 %% :- extra_compiler_opts(['-DSWAPPING']).
 %% :- extra_compiler_opts(['-DDEBUG_ALL -DSWAPPING']).
 %% :- extra_compiler_opts(['-DDEBUG_ALL']). % (enable debug trace)

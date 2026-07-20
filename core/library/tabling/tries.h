@@ -110,10 +110,15 @@ typedef struct trie_hash {
 
 #define HASH_MARK                 ((tagged_t) MkTrieVar(TERM_STACK_SIZE))
 #define BASE_HASH_BUCKETS         64
+/* TODO: no impact on benchmarks, add other compactations? */
+/* Enable compact representation for ','/2 as (CommaInitTag,
+   conjuncts, tail, CommaEndTag) */
+#define TRIE_COMPACT_COMMAS 1
+
 #define MAX_NODES_PER_TRIE_LEVEL  8
 #define MAX_NODES_PER_BUCKET      (MAX_NODES_PER_TRIE_LEVEL / 2)
 #define IS_TRIE_HASH(NODE)        (TrHash_mark(NODE) == HASH_MARK)
-#define HASH_TERM(TERM, SEED)     (((TERM) >> 4) & (SEED))
+#define HASH_TERM(TERM, SEED)  (((TERM) >> tagged__atm_offset) & (SEED))
 
 #define STACK_NOT_EMPTY(STACK, STACK_BASE) STACK != STACK_BASE
 #define POP_UP(STACK)                      *--STACK

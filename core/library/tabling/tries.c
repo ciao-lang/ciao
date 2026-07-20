@@ -1,11 +1,21 @@
 #if defined(TABLING)
 static TrNode put_trie(TrNode node, tagged_t entry);
+
+/* like put_trie, with cheap cases for ATM and NUM first */
+#define PUT_TRIE_SUB(NODE, TERM) do { \
+  tagged_t a__; \
+  DEREF(a__, (TERM)); \
+  if (TagOf(a__) == ATM || TagOf(a__) == NUM) { \
+    (NODE) = trie_node_check_insert((NODE), a__); \
+  } else { \
+    (NODE) = put_trie((NODE), a__); \
+  } \
+} while(0)
+
 static CFUN__PROTO(get_trie, tagged_t,
                    TrNode node, tagged_t *stack_list, TrNode *cur_node);
 //static void free_child_nodes(TrNode node);
 //static void traverse_trie_usage(TrNode node, int depth);
-
-
 
 /* -------------------------- */
 /*       Local Variables      */
@@ -23,43 +33,24 @@ static tagged_t *stack_attrs, *stack_attrs_base;
 static intmach_t max_index;
 static intmach_t max_index_attr;
 
-intmach_t variant = 0; 
-
-/* -------------------------- */
-/*     Inline Procedures      */
-/* -------------------------- */
-// int make_bindding = 0;
-
-static inline
-intmach_t check_term(tagged_t node_entry, tagged_t term) 
-{
-  //  printf("\tEVAL %x %x\n", node_entry, term);
-  if (!variant && node_entry != term)
-    {
-      if (IsTrieVar(node_entry))
-        {
-          if (!IsTrieVar(term) || TrieVarIndex(node_entry) > TrieVarIndex(term))
-            {
-              //            printf("subsumption Var %x %x\n", node_entry, term);
-              //              make_bindding = 1;
-            }
-          else
-            return 0;
-        }
-      else if (IsTrieAttr(node_entry))
-        {
-          if (!IsTrieVar(term) && (!IsTrieAttr(term) || TrieVarIndex(node_entry) > TrieVarIndex(term)))
-            {
-            //      printf("subsumption Att\n");
-            //  make_bindding = 2;
-            }
-          else
-            return 0;
-        }
-    }
-  return node_entry == term;
-}
-
+#if defined(TABLING_SUBSUMPTIVE)
+/* Structural call subsumption is missing.
+ *
+ * Required implementation:
+ *   - separate subsumptive call lookup; do not relax the entry equality test
+ *   - at hashed levels, search trie-var alternatives beyond HASH_TERM(t)
+ *   - maintain trie-var -> query-subterm bindings
+ *   - classify result: variant producer / proper subsumer / new producer
+ *   - for proper subsumers, build answer template and subsumed-consumer state
+ *
+ * TCLP is separate:
+ *   - constraint subsumption after variant indexing
+ *   - lookup_trie()/put_trie_entry(): structural variant key
+ *   - lookup_attr_call_c()/new_answer_attr_c(): solver entailment on stores
+ *     (TPLP Mod TCLP)
+ */
+#error "not implemented"
+#endif
 
 static inline
 TrNode trie_node_check_insert(TrNode parent, tagged_t t) {
@@ -76,7 +67,7 @@ TrNode trie_node_check_insert(TrNode parent, tagged_t t) {
         intmach_t count = 0;
         do 
           {
-            if (check_term(TrNode_entry(child), t)) return child;
+            if (TrNode_entry(child) == t) return child;
             count++;
             child = TrNode_next(child);
           } 
@@ -117,7 +108,7 @@ TrNode trie_node_check_insert(TrNode parent, tagged_t t) {
           count = 0;
           while (child) 
             {
-              if (check_term(TrNode_entry(child), t)) return child;
+              if (TrNode_entry(child) == t) return child;
               count++;
               child = TrNode_next(child);
             } 
@@ -203,11 +194,17 @@ TrNode put_trie_entry(TrNode node, tagged_t entry, struct sf* sf)
   //I cannot use stacks here because a consumer can read
   //all its answers (from a complete generator) and this not
   //chronological
-  sf->size = (stack_vars_base - stack_vars) / 2;
-  sf->vars = (tagged_t*) checkalloc(sf->size * sizeof(tagged_t));
 
+  /* TODO: add a macro next to checkalloc_sf; use flexible like choice points (JFMC) */
+  sf->size = (stack_vars_base - stack_vars) / 2;
   sf->attr_size = (stack_attrs_base - stack_attrs) / 2;
-  sf->attrs = (tagged_t*) checkalloc(sf->attr_size * sizeof(tagged_t));
+  {
+    intmach_t total__ = sf->size + sf->attr_size;
+    tagged_t *blk__ = total__ ?
+      (tagged_t*) checkalloc(total__ * sizeof(tagged_t)) : NULL;
+    sf->vars  = blk__;
+    sf->attrs = blk__ ? blk__ + sf->size : NULL;
+  }
  
   intmach_t index = sf->size - 1;
   while (STACK_NOT_EMPTY(stack_vars++, stack_vars_base)) 
@@ -312,8 +309,7 @@ TrNode put_trie_answer(TrNode node, struct sf* ans, struct attrs* new_attrs)
 
   for (index = 0; index < ans->size; index++)
     {
-      //      printf("Enter put_trie_answer\n");
-      node = put_trie(node, ans->vars[index]);
+      PUT_TRIE_SUB(node, ans->vars[index]);
     }
 
   while (STACK_NOT_EMPTY(stack_vars++, stack_vars_base)) 
@@ -374,6 +370,7 @@ TrNode put_trie(TrNode node, tagged_t entry)
   tagged_t t;
   intmach_t len, i;
   DEREF(t,entry);
+ again:
   switch(TagOf(t))
     {
     case STR:
@@ -392,28 +389,29 @@ TrNode put_trie(TrNode node, tagged_t entry)
           node = trie_node_check_insert(node, *(TaggedToPointer(t) + 2));
           return trie_node_check_insert(node, FloatEndTag);
         }
-      if (!strcmp(NameOfFunctor(t),",") && ArityOfFunctor(t)  == 2) 
-        {
-          node = trie_node_check_insert(node, CommaInitTag);
-          do 
-            {
-              node = put_trie(node, ArgOfTerm(1, t));
-              DEREF(t,ArgOfTerm(2, t));
-            } 
-          while (IsApplTerm(t) && 
-                 !strcmp(NameOfFunctor(t),",") && 
-                 ArityOfFunctor(t)  == 2);
-          node = put_trie(node, t);
-          return trie_node_check_insert(node, CommaEndTag);         
-        }
+#if defined(TRIE_COMPACT_COMMAS)
+      /* Flatten a conjunction ','/2 */
+      if (TaggedToHeadfunctor(t) == functor_comma) {
+        node = trie_node_check_insert(node, CommaInitTag);
+        do {
+          PUT_TRIE_SUB(node, ArgOfTerm(1, t));
+          DEREF(t,ArgOfTerm(2, t));
+        } while (IsApplTerm(t) && TaggedToHeadfunctor(t) == functor_comma);
+        node = put_trie(node, t);
+        return trie_node_check_insert(node, CommaEndTag);         
+      }
+#endif /* TRIE_COMPACT_COMMAS */
 
       intmach_t i;
+      intmach_t ar = ArityOfFunctor(t);
       node = trie_node_check_insert(node, *TaggedToPointer(t));
-      for (i = 1; i <= ArityOfFunctor(t); i++)
+      if (ar == 0) return node;
+      for (i = 1; i < ar; i++)
         {
-          node = put_trie(node, ArgOfTerm(i, t));
+          PUT_TRIE_SUB(node, ArgOfTerm(i, t));
         }
-      return node;
+      DEREF(t, ArgOfTerm(ar, t));   /* last argument: iterate, do not recurse */
+      goto again;
     case ATM:
     case NUM:
       return trie_node_check_insert(node, t);
@@ -437,7 +435,7 @@ TrNode put_trie(TrNode node, tagged_t entry)
       node = trie_node_check_insert(node, PairInitTag);
       do 
         {
-          node = put_trie(node, HeadOfTerm(t));
+          PUT_TRIE_SUB(node, HeadOfTerm(t));
           DEREF(t,TailOfTerm(t));
         } 
       while (IsPairTerm(t));
@@ -600,6 +598,7 @@ CFUN__PROTO(get_trie, tagged_t,
               t = MkFloatTerm(f);
               PUSH_UP(stack_args, t, stack_vars);
               break;
+#if defined(TRIE_COMPACT_COMMAS)
             case CommaEndTag:
               node = TrNode_parent(node);
               t = get_trie(Arg, node, stack_args, &node);
@@ -617,6 +616,8 @@ CFUN__PROTO(get_trie, tagged_t,
               stack_args = stack_mark;
               *cur_node = node;
               return t;
+#endif /* TRIE_COMPACT_COMMAS */
+            /* Decoder for the flat list format written by put_trie's LST arm. */
             case PairEndTag:
               node = TrNode_parent(node);
               t = get_trie(Arg, node, stack_args, &node);

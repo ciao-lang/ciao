@@ -92,19 +92,17 @@ extern tagged_t atom_gen_tree_backtracking;
     (*(CALLID))->state = READY;                                         \
   }
 
-#define EXECUTE_CALL(BOOL, ARG, CALL, CALLID)                           \
-  {                                                                     \
-    (CALLID)->state = EVALUATING;                                       \
-                                                                        \
-    int i;                                                              \
-                                                                        \
-    PRINT_REG("\n\n\t EXECUTE_CALL - A -\n");                           \
-    ciao_frame_re_begin((ARG)->misc->goal_desc_ptr);                    \
-    PRINT_REG("\n\n\t EXECUTE_CALL - B -\n");                           \
-    (BOOL) = ciao_commit_call_term(ciao_refer(CALL));                   \
-    ciao_frame_re_end();                                                \
-    PRINT_REG("\n\n\t EXECUTE_CALL - C -\n");                           \
-  }
+extern try_node_t *address_tabling_lastcall_alt;
+void ensure_tabling_code_init(void);
+
+#define EXECUTE_LASTCALL(ARG, CALL, CALLID) do { \
+  ensure_tabling_code_init(); \
+  (CALLID)->state = EVALUATING; \
+  PRINT_REG("\n\n\t EXECUTE_LASTCALL (fastcall)\n"); \
+  X(0) = (CALL); \
+  push_choicept((ARG), address_tabling_lastcall_alt); \
+  return FALSE; \
+} while(0)
 
 //TODO: take if (TYPE) out by defining two different CONSUME_ANSWER macros
 #define CONSUME_ANSWER(ARG, CALLID, SF, TYPE)                           \
@@ -148,11 +146,13 @@ extern tagged_t atom_gen_tree_backtracking;
       }                                                                 \
   }
 
-#define checkdealloc_sf(SF) ({ \
-  checkdealloc_ARRAY(tagged_t, (SF)->size, (SF)->vars); \
-  checkdealloc_ARRAY(tagged_t, (SF)->attr_size, (SF)->attrs); \
+/* vars and attrs are one block allocated in put_trie_entry, vars first. */
+#define checkdealloc_sf(SF) do { \
+  if ((SF)->vars != NULL) { \
+    checkdealloc_ARRAY(tagged_t, (SF)->size + (SF)->attr_size, (SF)->vars); \
+  } \
   checkdealloc_TYPE(struct sf, (SF)); \
-})
+} while(0)
 
 #define INSERT_CONSUMER(GEN,CONS)                                       \
   {                                                                     \
@@ -235,6 +235,35 @@ extern tagged_t atom_gen_tree_backtracking;
     (NodeTR) = (Prev);                                                  \
   }                                                                     \
 
+#if defined(TABLING_PTCP_FASTPATH)
+/* Fast path for running '$push_ptcp'(GEN) and '$pop_ptcp' trail goals
+   without re-entering wam() (which is very slow) */
+#define RUN_TRAIL_GOAL(ARG, TERM)                                       \
+  {                                                                     \
+    tagged_t g__ = (TERM);                                              \
+    if (g__ == atom_pop_ptcp) {                                         \
+      POP_PTCP;                                                         \
+    } else if (TaggedIsSTR(g__) &&                                      \
+               TaggedToHeadfunctor(g__) == functor_push_ptcp) {         \
+      tagged_t a__ = ArgOfTerm(1, g__);                                 \
+      DEREF(a__, a__);                                                  \
+      PUSH_PTCP((struct gen *)IntOfTerm(a__));                          \
+    } else {                                                            \
+      ciao_frame_re_begin((ARG)->misc->goal_desc_ptr);                  \
+      ciao_commit_call_term(ciao_refer(g__));                           \
+      ciao_frame_re_end();                                              \
+    }                                                                   \
+  }
+#else
+#define RUN_TRAIL_GOAL(ARG, TERM)                                       \
+  {                                                                     \
+    ciao_frame_re_begin((ARG)->misc->goal_desc_ptr);                    \
+    ciao_commit_call_term(ciao_refer(TERM));                            \
+    ciao_frame_re_end();                                                \
+  }
+#endif
+
+
 #define FORWARD_TRAIL(ARG,C,NodeTR,iTrail,Aux,Prev)                     \
   {                                                                     \
     REVERSE_NODE_TR((NodeTR),(C)->node_tr,(Aux),(Prev));                \
@@ -257,11 +286,8 @@ extern tagged_t atom_gen_tree_backtracking;
               {                                                         \
                 /*Execute forward trail*/                               \
                 PRINT_REG("\n\t FORWARD_TRAIL - A -\n");                \
-                ciao_frame_re_begin((ARG)->misc->goal_desc_ptr);        \
-                PRINT_REG("\n\t FORWARD_TRAIL - B -\n");                \
                 tagged_t term = ArgOfTerm(1, (NodeTR)->trail_sg[(iTrail)]); \
-                ciao_commit_call_term(ciao_refer(term));                \
-                ciao_frame_re_end();                                    \
+                RUN_TRAIL_GOAL((ARG), term);                            \
                 PRINT_REG("\n\t FORWARD_TRAIL - C -\n");                \
               }                                                         \
           }                                                             \
@@ -286,11 +312,8 @@ extern tagged_t atom_gen_tree_backtracking;
               {                                                         \
                 /*Execute forward trail*/                               \
                 PRINT_REG("\n\t UNTRAILING - A -\n");                   \
-                ciao_frame_re_begin((ARG)->misc->goal_desc_ptr);        \
-                PRINT_REG("\n\t UNTRAILING - B -\n");                   \
                 tagged_t term = ArgOfTerm(2, (NodeTR)->trail_sg[(iTrail)]); \
-                ciao_commit_call_term(ciao_refer(term));                \
-                ciao_frame_re_end();                                    \
+                RUN_TRAIL_GOAL((ARG), term);                            \
                 PRINT_REG("\n\t UNTRAILING - C -\n");                   \
               }                                                         \
           }                                                             \
@@ -445,6 +468,7 @@ extern tagged_t atom_gen_tree_backtracking;
     TrailPush((ARG)->trail_top,atom_gen_tree_backtracking);             \
   }
 
+/* TODO: weak/slow mechanism that introduces roots unseen by GC (JF) */
 #define REG_TO_SAVE 8
 
 #if defined(TRACE_REG)

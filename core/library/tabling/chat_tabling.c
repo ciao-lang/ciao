@@ -11,7 +11,7 @@
 #include <ciao/eng.h>
 #include <ciao/internals.h>
 #include <ciao/eng_gc.h>
-#include <ciao/instrdefs.h> /* LASTCALL */
+#include <ciao/instrdefs.h> /* EXECUTE (def_execute_alt) */
 #include <ciao/rt_exp.h>
 #include <ciao/runtime_control.h>
 #include <ciao/eng_start.h>
@@ -247,6 +247,48 @@ static CVOID__PROTO(tgc_walk_heap_frontiers, gc_frontier_visitor visit, void *da
     CVOID__CALL(visit, &g->heap_top, data);
     CVOID__CALL(visit, &g->heap_freg, data);
   }
+}
+
+/* Last call of the generator's goal without re-entering the engine.
+
+   See EXECUTE_LASTCALL (chat_tabling.h).  The choicepoint pushed there needs an
+   alternative that is BYTECODE, not a C predicate: a C alternative would face
+   the same TRUE/FALSE ABI limit that made this necessary in the first place.
+   def_retry_c (bc_aux.h) shows a try_node_t carries its own minted code -- it
+   emits RETRY_CQ <cfun>; this emits EXECUTE <pred> instead. */
+try_node_t *address_tabling_lastcall_alt = NULL;
+
+static try_node_t *def_execute_alt(definition_t *target, int arity) {
+  try_node_t *item;
+  bcp_t P;
+  item = (try_node_t *)checkalloc(sizeof(try_node_t)
+                                  + FTYPE_size(f_o)
+                                  + FTYPE_size(f_E)
+#if defined(GAUGE)
+                                  + 2*sizeof(intmach_t)
+#endif
+                                  );
+  item->arity = arity;
+  item->clause = NULL;
+  P = item->emul_p = (bcp_t)(((char *)item)+sizeof(try_node_t));
+  item->emul_p2 = P;
+  item->next = NULL;
+  EMIT_o(EXECUTE);
+  EMIT_E(target);
+#if defined(GAUGE)
+  item->entry_counter = (intmach_t *)P;
+  item->entry_counter[0] = 0;
+  item->entry_counter[1] = 0;
+#endif
+  item->previous = NULL;
+  return item;
+}
+
+void ensure_tabling_code_init(void) {
+  if (address_tabling_lastcall_alt != NULL) return;
+  /* meta(primitive(goal)) on tabled_call/1 hands us a directly-callable goal
+     (no '$:' wrapper), so plain address_call suffices here */
+  address_tabling_lastcall_alt = def_execute_alt(address_call, 1);
 }
 
 /* The hook table tabling registers with the engine (gc_ext_hooks; see eng_gc.h). */
@@ -802,9 +844,7 @@ CBOOL__PROTO(tabled_call_c) {
 #endif
       MAKE_UNDO_PUSH_PTCP(Arg,callid);
 
-      int res;
-      EXECUTE_CALL(res,Arg, X(0), callid);
-      return res;
+      EXECUTE_LASTCALL(Arg, X(0), callid);
     }
 
   //it is a consumer
@@ -1068,12 +1108,7 @@ CBOOL__PROTO(execute_call_c)
 #endif
       MAKE_UNDO_PUSH_PTCP(Arg,*callid);
 
-      int res;
-      EXECUTE_CALL(res,Arg, X(0), *callid);
-#if defined(DEBUG_ALL)
-      printf("\nFIN tabled_call %d\n",res);
-#endif
-      return res;
+      EXECUTE_LASTCALL(Arg, X(0), *callid);
     }
   else
     sf->isGen = 0;
@@ -1703,6 +1738,7 @@ CBOOL__PROTO(new_answer_attr_c)
   return FALSE;
 #endif
 }
+
 
 
 CBOOL__PROTO(push_ptcp_c)

@@ -107,12 +107,15 @@
 #define IsNonVarTerm(TERM) (!IsVar(TERM))
 #define IsFreeVar(X) (IsVar(X) && ((X) == *TaggedToPointer(X)))
 
+/* NOTE: Trie variables and attributed variables are not Ciao terms: they are
+   markers stored in trie nodes */
 #if tagged__size == 64
 #define IsTrieVar(TERM)   (((TERM) & 0xF000000000000003) == VarTrie)
 #define IsTrieAttr(TERM)  (((TERM) & 0xF000000000000003) == AttrTrie)
 #elif tagged__size == 32
 #define IsTrieVar(TERM)   (((TERM) & 0xF0000003) == VarTrie)
 #define IsTrieAttr(TERM)  (((TERM) & 0xF0000003) == AttrTrie)
+#else
 #error "undefined tagged size in tabling/engine.h"
 #endif
 
