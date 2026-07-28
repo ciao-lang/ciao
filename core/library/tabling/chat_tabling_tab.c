@@ -5,7 +5,7 @@ CBOOL__PROTO(array_to_list, intmach_t size, tagged_t *array, tagged_t*list)
   *list = atom_nil;
   for ( ; size > 0; size--)
     {
-      *list = MkPairTerm(array[size - 1], *list);
+      MakeLST(*list, array[size - 1], *list);
     }
   return TRUE;
 }

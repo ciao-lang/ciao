@@ -18,20 +18,13 @@
 #define CommaInitTag 0xB000000000000001  //to mark the begining of comma functor
 #define CommaEndTag  0xF000000000000001  //to mark the end of comma functor in trie.c
 
-#define LargeInitTag 0xB000000000000002  //to mark the begining of a large integer
-#define LargeEndTag  0xF000000000000002  //to mark the end of a large integer in trie.c
-
-#define FloatInitTag 0xB000000000000003  //to mark the begining of a float in trie.c
-#define FloatEndTag  0xF000000000000003  //to mark the end of a float in trie.c
+#define BlobInitTag  0xB000000000000002  // begin a blob (bignum or float) in trie.c
+#define BlobEndTag   0xF000000000000002  // end a blob (bignum or float) in trie.c
 
 #define VarTrie      0xE000000000000001  //ID of trie vars
 #define AttrTrie     0xE000000000000002  //ID of trie attrs
 #define TrieVarIndex(TERM)  (((TERM) & 0x0FFFFFFFFFFFFFFF) >> 3)
 
-#define EMPTY_LIST atom_list
-//#define EMPTY_LIST   0xA0000000000000E0
-#define INTEGER_MARK 0xB000000000000008
-#define FLOAT_MARK   0x900000000000000C
 
 #elif tagged__size == 32
 
@@ -41,44 +34,36 @@
 #define CommaInitTag 0xB0000001  //to mark the begining of comma functor
 #define CommaEndTag  0xF0000001  //to mark the end of comma functor in trie.c
 
-#define LargeInitTag 0xB0000002  //to mark the begining of a large integer
-#define LargeEndTag  0xF0000002  //to mark the end of a large integer in trie.c
-
-#define FloatInitTag 0xB0000003  //to mark the begining of a float in trie.c
-#define FloatEndTag  0xF0000003  //to mark the end of a float in trie.c
+#define BlobInitTag  0xB0000002  // begin a blob (bignum or float) in trie.c
+#define BlobEndTag   0xF0000002  // end a blob (bignum or float) in trie.c
 
 #define VarTrie      0xE0000001  //ID of trie vars
 #define AttrTrie     0xE0000002  //ID of trie attrs
 #define TrieVarIndex(TERM)  (((TERM) & 0x0FFFFFFF) >> 3)
 
-#define EMPTY_LIST atom_list
-//#define EMPTY_LIST   0xA00000E0
-#define INTEGER_MARK 0xB0000008
-#define FLOAT_MARK   0x9000000C
 #else
 #error "undefined tagged size in tabling/engine.h"
 #endif
 
 #define NOEXECUTING  atom_off
 
-//---------------------------//
-
-#define GTOP state->worker_registers->heap_top
-#define P_GTOP  w->heap_top
-#define REGISTERS state->worker_registers
-//---------------------------//
-
 /* ------------------------- */
 /*      Construct Terms      */
 /* ------------------------- */
-#define MkVarTerm(ARG) (chat_make_var((ARG)->misc->goal_desc_ptr))
-#define MkIntTerm(INT) (chat_make_integer(Arg->misc->goal_desc_ptr,(INT)))
-#define MkFloatTerm(FLOAT) (chat_make_float(Arg->misc->goal_desc_ptr,(FLOAT)))
-#define MkAtomTerm(ATOM) (GET_ATOM(ATOM))
-#define MkPairTerm(HEAD,TAIL) (chat_make_list(Arg->misc->goal_desc_ptr,(HEAD),(TAIL)))
-#define MkApplTerm(FUNCTOR,ARITY,ARGS) (chat_make_functor(Arg->misc->goal_desc_ptr,(FUNCTOR),(ARITY),(ARGS))) 
-/* From eng.h PointerToTerm */
-#define MkPtrTerm(INT) ((tagged_t)(INT) ^ (TaggedZero^MallocBase))
+/* Term construction is unfolded at the call sites using engine primitives:
+   variables -> LoadHVA, lists -> MakeLST, scalars -> IntvalToTagged/BoxFloat,
+   aligned pointers -> PointerToTerm, structures -> grab heap_top, HeapPush the
+   functor + args, then Tagp(STR, base). */
+
+/* Ensure room for N heap cells before building terms below.  Inlines
+   ciao_ensure_heap's body (the engine's TEST_HEAP_OVERFLOW idiom): a cheap
+   HeapCharAvailable pointer test, calling explicit_heap_overflow ONLY when the
+   heap is actually short -- avoiding the cross-dylib ciao_ensure_heap() call +
+   PLT stub on the hot per-answer retrieval path.  ARITY 0: callers ensure UP
+   FRONT, before any partial term sits on the (non-GC-root) TERM_STACK, so no
+   live X regs need preserving. */
+#define ENSURE_HEAP_CELLS(N) \
+  TEST_HEAP_OVERFLOW(w->heap_top, (N)*sizeof(tagged_t) + CONTPAD, 0)
           
 
 /* ------------------------ */
@@ -92,14 +77,10 @@
 #define ArgOfTerm(A,TERM) (*TaggedToArg(TERM,A))
 #define NameOfFunctor(FUNCTOR) (((atom_t *)TaggedToAtom(SetArity(TaggedToHeadfunctor(FUNCTOR),0)))->name)
 #define ArityOfFunctor(FUNCTOR)(Arity(TaggedToHeadfunctor(FUNCTOR)))
-/* From eng.h TermToPointer */
-#define PtrOfTerm(TERM) ((tagged_t *)((TERM) ^ (TaggedZero^MallocBase)))
 
 /* -------------------- */
 /*      Test Terms      */
 /* -------------------- */
-#define IsIntTerm(TERM) (IsInteger(TERM))
-#define IsFloatTerm(TERM) (IsFloat(TERM))
 #define IsAtomTerm(TERM) (TaggedIsATM(TERM)) 
 #define IsPairTerm(TERM) (TaggedIsLST(TERM)) 
 #define IsApplTerm(TERM) (TaggedIsSTR(TERM) && !IsNumber(TERM))
@@ -119,25 +100,6 @@
 #error "undefined tagged size in tabling/engine.h"
 #endif
 
-/* -------------------- */
-/*      Unification     */
-/* -------------------- */
-#define Unify(TERM1,TERM2) (cunify(Arg,(TERM1),(TERM2)))
-
-
-/* ---------------------------- */
-/*      Predicate Arguments     */
-/* ---------------------------- */
-#define ARG1 X(0)
-#define ARG2 X(1)
-#define ARG3 X(2)
-#define ARG4 X(3)
-#define ARG5 X(4)
-#define ARG6 X(5)
-#define ARG7 X(6)
-#define ARG8 X(7)
-#define ARG9 X(8)
-#define ARG10 X(9)
 #endif
 
 #endif /* _CIAO_TABLING_ENGINE_H */

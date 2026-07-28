@@ -10,7 +10,7 @@
 
 :- doc(author,"Pablo Chico de Guzm@'{a}n Huerta").
 :- doc(author,"Joaqu@'{i}n Arias").
-:- doc(author,"Jose F. Morales (GC support)").
+:- doc(author,"Jose F. Morales (GC support, optimizations)").
 :- doc(author,"The Ciao Development Team").
 
 :- doc(module, "This library package allows the evaluation of

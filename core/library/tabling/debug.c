@@ -49,8 +49,8 @@ CBOOL__PROTO(set_tabling_flag_c) {
 
   /* check value is on or off */
 
-  DEREF(ARG2,ARG2);
-  value = (char *)TaggedToAtom(ARG2)->name;
+  DEREF(X(1),X(1));
+  value = (char *)TaggedToAtom(X(1))->name;
   
   if (strcmp(value, "off")==0) newvalue = atom_off;
   else if (strcmp(value, "on")==0) newvalue = atom_on;
@@ -58,8 +58,8 @@ CBOOL__PROTO(set_tabling_flag_c) {
 
   /* check flag is correct */
 
-  DEREF(ARG1,ARG1);
-  flag = (char *)TaggedToAtom(ARG1)->name;
+  DEREF(X(0),X(0));
+  flag = (char *)TaggedToAtom(X(0))->name;
 
   //#if defined(DEBUG_ALL)
   if (strcmp(flag, "debug")==0) tabling_debug = newvalue;
@@ -91,20 +91,20 @@ CBOOL__PROTO(current_tabling_flag_c) {
 
   /* check flag is correct */
 
-  DEREF(ARG1,ARG1);
-  if (TaggedIsATM(ARG1)) {
-    flag = (char *)TaggedToAtom(ARG1)->name;
+  DEREF(X(0),X(0));
+  if (TaggedIsATM(X(0))) {
+    flag = (char *)TaggedToAtom(X(0))->name;
   } else {
     printf("First argument it is not instanciated\n"); 
     return FALSE;
   }
 
   //#if defined(DEBUG_ALL)
-  if (strcmp(flag, "debug")==0) return Unify(ARG2,tabling_debug);
-  else if (strcmp(flag, "debug_tries")==0) return Unify(ARG2,tabling_debug_tries);
-  else if (strcmp(flag, "trace")==0) return Unify(ARG2,tabling_trace);
-  else if (strcmp(flag, "print")==0) return Unify(ARG2,tabling_print);
-  else if (strcmp(flag, "bypass")==0) return Unify(ARG2,tabling_bypass);
+  if (strcmp(flag, "debug")==0) CBOOL__LASTUNIFY(X(1),tabling_debug);
+  else if (strcmp(flag, "debug_tries")==0) CBOOL__LASTUNIFY(X(1),tabling_debug_tries);
+  else if (strcmp(flag, "trace")==0) CBOOL__LASTUNIFY(X(1),tabling_trace);
+  else if (strcmp(flag, "print")==0) CBOOL__LASTUNIFY(X(1),tabling_print);
+  else if (strcmp(flag, "bypass")==0) CBOOL__LASTUNIFY(X(1),tabling_bypass);
   //#endif
 
   printf("The flag '%s' does not exists\n", flag);

@@ -62,18 +62,18 @@ TrNode trie_node_check_insert(TrNode parent, tagged_t t) {
       new_trie_node(child, t, parent, NULL, NULL, NULL);
       TrNode_child(parent) = child;
       return child;
-    } else if (! IS_TRIE_HASH(child)) 
+    } else if (! IS_TRIE_HASH(child))
       {
         intmach_t count = 0;
-        do 
+        do
           {
-            if (TrNode_entry(child) == t) return child;
+            if (TrNode_entry(child) == t) { return child; }
             count++;
             child = TrNode_next(child);
-          } 
+          }
         while (child);
         new_trie_node(child, t, parent, NULL, TrNode_child(parent), NULL);
-        if (++count > MAX_NODES_PER_TRIE_LEVEL) 
+        if (++count > MAX_NODES_PER_TRIE_LEVEL)
           {
             // alloc a new trie hash
             TrHash hash;
@@ -106,21 +106,21 @@ TrNode trie_node_check_insert(TrNode parent, tagged_t t) {
           bucket = TrHash_bucket(hash, HASH_TERM(t, TrHash_seed(hash)));
           child = *bucket;
           count = 0;
-          while (child) 
+          while (child)
             {
-              if (TrNode_entry(child) == t) return child;
+              if (TrNode_entry(child) == t) { return child; }
               count++;
               child = TrNode_next(child);
-            } 
+            }
           while (child);
           TrHash_num_nodes(hash)++;
-          new_trie_node(child, t, parent, NULL, *bucket, 
+          new_trie_node(child, t, parent, NULL, *bucket,
                         AS_TR_NODE_NEXT(bucket));
           *bucket = child;
-          if (count > MAX_NODES_PER_BUCKET && 
-              TrHash_num_nodes(hash) > TrHash_num_buckets(hash)) 
+          if (count > MAX_NODES_PER_BUCKET &&
+              TrHash_num_nodes(hash) > TrHash_num_buckets(hash))
             {
-              // expand trie hash 
+              // expand trie hash
               TrNode chain, next, *first_bucket, *new_bucket;
               intmach_t seed;
               first_bucket = TrHash_buckets(hash);
@@ -288,6 +288,7 @@ TrNode put_trie_answer(TrNode node, struct sf* ans, struct attrs* new_attrs)
   stack_vars_base = stack_vars = TERM_STACK + TERM_STACK_SIZE - 1;
   stack_attrs_base = stack_attrs = ATTR_STACK + ATTR_STACK_SIZE - 1;
 
+
   intmach_t index;
   tagged_t t;
   tagged_t attr;
@@ -374,20 +375,21 @@ TrNode put_trie(TrNode node, tagged_t entry)
   switch(TagOf(t))
     {
     case STR:
-      if (IsTrieVar(t) || IsTrieAttr(t)) return trie_node_check_insert(node, t);
-      if (IsIntTerm(t))    // BIG NUMBERs
+      if (IsTrieVar(t) || IsTrieAttr(t)) { return trie_node_check_insert(node, t); }
+      /* Boxed number (bignum or float): both are blobs -- STR to a heap region
+         [functor][data..][functor] whose functor encodes the word count.  Store
+         the whole blob verbatim; get_trie copies it back verbatim (no float
+         re-boxing, one BlobInit/BlobEnd tag pair for both).  n = LargeArity+1 =
+         functor + data + trailing functor (the generic blob footprint, same as
+         the engine's compile_large / make_blob). */
+      if (STRIsLarge(t))
         {
-          node = trie_node_check_insert(node, LargeInitTag);
-          for (i =  bn_length(TaggedToPointer(t)) + 1; i >= 0; i--)
-            node = trie_node_check_insert(node, *(TaggedToPointer(t) + i));
-          return trie_node_check_insert(node, LargeEndTag);
-        }
-      if (IsFloatTerm(t)) 
-        {
-          node = trie_node_check_insert(node, FloatInitTag);
-          node = trie_node_check_insert(node, *(TaggedToPointer(t) + 1));
-          node = trie_node_check_insert(node, *(TaggedToPointer(t) + 2));
-          return trie_node_check_insert(node, FloatEndTag);
+          tagged_t *p = TaggedToPointer(t);
+          intmach_t n = LargeArity(*p) + 1;
+          node = trie_node_check_insert(node, BlobInitTag);
+          for (i = n - 1; i >= 0; i--)
+            node = trie_node_check_insert(node, *(p + i));
+          return trie_node_check_insert(node, BlobEndTag);
         }
 #if defined(TRIE_COMPACT_COMMAS)
       /* Flatten a conjunction ','/2 */
@@ -413,6 +415,7 @@ TrNode put_trie(TrNode node, tagged_t entry)
       DEREF(t, ArgOfTerm(ar, t));   /* last argument: iterate, do not recurse */
       goto again;
     case ATM:
+      return trie_node_check_insert(node, t);
     case NUM:
       return trie_node_check_insert(node, t);
     case CVA:
@@ -433,7 +436,7 @@ TrNode put_trie(TrNode node, tagged_t entry)
       return node;
     case LST:
       node = trie_node_check_insert(node, PairInitTag);
-      do 
+      do
         {
           PUT_TRIE_SUB(node, HeadOfTerm(t));
           DEREF(t,TailOfTerm(t));
@@ -448,7 +451,72 @@ TrNode put_trie(TrNode node, tagged_t entry)
 }
 
 // CFUN__PROTO(get_trie_answer, struct subs_factor*, struct separation_list *answerG, tagged_t *attr_vars)
-CVOID__PROTO(get_trie_answer, TrNode node, struct sf *sf) {
+/* Upper bound on the heap cells get_trie needs to reconstruct the answer whose
+   leaf is `node`.  get_trie walks leaf->root (the comma/list recursion stays on
+   the same parent chain), producing at most ~2 heap cells per node (its own
+   value + its slot in the parent).  4*nodes + slack is an unassailable bound
+   (bignum words / floats are one node each, well under 4x).  Computed once at
+   answer insertion and stored on l_ans; used to ensure the heap ONCE before
+   reconstruction, so no ciao_ensure_heap fires mid-reconstruction (TERM_STACK
+   holds partial terms and is NOT a GC root). */
+/* answer trie path length n (leaf->root); heap-cell reconstruction bound is 4n+64. */
+intmach_t trie_answer_plen(TrNode node) {
+  intmach_t n = 0;
+  while (TrNode_parent(node)) { n++; node = TrNode_parent(node); }
+  return n;
+}
+intmach_t trie_answer_ncells(TrNode node) { return 4 * trie_answer_plen(node) + 64; }
+
+
+
+#if defined(TABLING_FLAT_LOAD)
+/* ONE metadata pass over the answer path (leaf->root), computing both:
+   - *cells: the heap-cell upper bound (identical to trie_answer_ncells, 4n+64);
+   - *flat_len: path length IF a flat tuple of plain atoms/nums (no nesting/var/attr/
+     blob), else -1 -- such answers reconstruct with a single direct-bind pass
+     (get_trie_answer fast path): no operand stack, no heap.
+   Replaces the two separate parent-walks (ncells + flat detection) at answer creation. */
+void trie_answer_meta(TrNode leaf, int *plen, short *pflat) {
+  TrNode node = leaf;
+  intmach_t n = 0;
+  bool_t flat = TRUE;
+  while (TrNode_parent(node)) {
+    if (flat) {                                        /* stop checking once non-flat */
+      tagged_t e = TrNode_entry(node);
+      if (e == BlobInitTag || e == BlobEndTag ||       /* sentinels first (blob raw words) */
+          e == PairInitTag || e == PairEndTag
+#if defined(TRIE_COMPACT_COMMAS)
+          || e == CommaInitTag || e == CommaEndTag
+#endif
+          || IsTrieVar(e) || IsTrieAttr(e)) flat = FALSE;
+      else { tagged_t t; DEREF(t, e);
+             if (!(TagOf(t) == NUM || (TagOf(t) == ATM && Arity(t) == 0))) flat = FALSE; }
+    }
+    n++;
+    node = TrNode_parent(node);
+  }
+  *plen = n;
+  *pflat = flat ? 1 : 0;
+}
+#endif
+
+CVOID__PROTO(get_trie_answer, struct l_ans *la, struct sf *sf) {
+#if defined(TABLING_FLAT_LOAD)
+  /* Flat plain tuple: bind sf->vars directly, leaf->root, in ONE pass -- skip the
+     operand-stack round-trip through get_trie, the per-answer heap ensure (atoms/nums
+     allocate nothing), and the attr setup (flat => no attrs).  RHS is ground, so the
+     bind cannot fail and needs no younger/older direction check. */
+  if (la->flat && la->plen == sf->size && sf->attr_size == 0) {
+    TrNode node = la->node;
+    intmach_t i;
+    for (i = sf->size - 1; i >= 0; i--) {
+      tagged_t e; DEREF(e, TrNode_entry(node));
+      cunify(Arg, sf->vars[i], e);
+      node = TrNode_parent(node);
+    }
+    return;
+  }
+#endif
   stack_vars_base = stack_vars = TERM_STACK;
   stack_args_base = stack_args = TERM_STACK + TERM_STACK_SIZE - 1;
   stack_attrs_base = stack_attrs = ATTR_STACK;
@@ -457,13 +525,16 @@ CVOID__PROTO(get_trie_answer, TrNode node, struct sf *sf) {
 
 
   intmach_t i;
-  for (i = 0; i < sf->attr_size; i++) 
+  for (i = 0; i < sf->attr_size; i++)
     {
       stack_attrs_base[i] = sf->attrs[i];
     }
   stack_attrs = stack_attrs_base + i;
 
-  get_trie(Arg, node, stack_args, &node);
+  ENSURE_HEAP_CELLS(4 * la->plen + 64);
+  { TrNode node = la->node;
+    get_trie(Arg, node, stack_args, &node);
+  }
 
 //  for (i = answerG->not_new_size - 1; i <= max_index; i++)
 //    {
@@ -482,16 +553,16 @@ CVOID__PROTO(get_trie_answer, TrNode node, struct sf *sf) {
   stack_args++;
   for (index = 0; index < sf->size; index++)
     {
-      Unify(sf->vars[index], *stack_args++);
+      cunify(Arg, sf->vars[index], *stack_args++);
     }
 }
+
 
 static
 CFUN__PROTO(get_trie, tagged_t,
             TrNode node, tagged_t *stack_mark, TrNode *cur_node) {
   tagged_t t;
-
-  while (TrNode_parent(node)) 
+  while (TrNode_parent(node))
     {
       t = TrNode_entry(node);
 //      if (IsTrieAttr(t)) 
@@ -520,10 +591,10 @@ CFUN__PROTO(get_trie, tagged_t,
 //        PUSH_UP(stack_args, t, stack_vars);
 //      }
 //      else if (IsTrieVar(t)) 
-      if (IsTrieVar(t)) 
+      if (IsTrieVar(t))
         {
           intmach_t index = TrieVarIndex(t);
-          if (index > max_index) 
+          if (index > max_index)
             {
               intmach_t i;
               stack_vars = &stack_vars_base[index + 1];
@@ -539,15 +610,15 @@ CFUN__PROTO(get_trie, tagged_t,
             } 
           else 
             {
-              t = MkVarTerm(Arg);
+              LoadHVA(t, Arg->heap_top);
               stack_vars_base[index] = t;
             }
           PUSH_UP(stack_args, t, stack_vars);
         } 
-      else if (IsTrieAttr(t)) 
+      else if (IsTrieAttr(t))
         {
           intmach_t index = TrieVarIndex(t);
-          if (index > max_index_attr) 
+          if (index > max_index_attr)
             {
               intmach_t i;
               stack_attrs = stack_attrs_base + index + 1;
@@ -561,42 +632,35 @@ CFUN__PROTO(get_trie, tagged_t,
             } 
           else 
             {
-              t = MkVarTerm(Arg);
+              LoadHVA(t, Arg->heap_top);
               stack_attrs_base[index] = t;
             }
           PUSH_UP(stack_args, t, stack_vars);
         } 
       else
         {
-          DEREF(t,t); 
+          DEREF(t,t);
           intmach_t end = 1;
           tagged_t t2;
           tagged_t *stack_aux;
-          double f;
           tagged_t *p;
           switch(t)
             {
-            case FloatInitTag:
-            case LargeInitTag:
+            case BlobInitTag:
               break;
-            case LargeEndTag:
-              p = w->heap_top;   // make the big number on the heap
-              while (TrNode_entry(node) != LargeInitTag) {
-                node = TrNode_parent(node);
-                *p++ = TrNode_entry(node);
+            case BlobEndTag:
+              /* Rebuild the blob (bignum or float) on the heap verbatim: copy
+                 its words leaf->root until BlobInitTag, then tag as STR. */
+              {
+                tagged_t *h = w->heap_top;
+                p = h;
+                while (TrNode_entry(node) != BlobInitTag) {
+                  node = TrNode_parent(node);
+                  *p++ = TrNode_entry(node);
+                }
+                w->heap_top = p;
+                PUSH_UP(stack_args, Tagp(STR, h), stack_vars);
               }
-              PUSH_UP(stack_args, Tagp(STR, w->heap_top), stack_vars);
-              w->heap_top = p;   // move the heap pointer to the end of the big number
-              break;
-            case FloatEndTag:
-              p = (tagged_t *)((void *) &f); // to avoid gcc warning 
-              node = TrNode_parent(node);
-              *(p + 1) = TrNode_entry(node);
-              node = TrNode_parent(node);
-              *p = TrNode_entry(node);
-              node = TrNode_parent(node); 
-              t = MkFloatTerm(f);
-              PUSH_UP(stack_args, t, stack_vars);
               break;
 #if defined(TRIE_COMPACT_COMMAS)
             case CommaEndTag:
@@ -604,12 +668,19 @@ CFUN__PROTO(get_trie, tagged_t,
               t = get_trie(Arg, node, stack_args, &node);
               PUSH_UP(stack_args, t, stack_vars);
               break;
-            case CommaInitTag: 
+            case CommaInitTag:
               stack_aux = stack_mark;
               stack_aux--;
               while (STACK_NOT_EMPTY(stack_aux, stack_args)) 
                 {
-                  t = MkApplTerm(functor_comma, 2, stack_aux);
+                  {
+                    tagged_t *h = Arg->heap_top;
+                    HeapPush(h, functor_comma);
+                    HeapPush(h, stack_aux[0]);
+                    HeapPush(h, stack_aux[1]);
+                    Arg->heap_top = h;
+                    t = Tagp(STR, h - 3);
+                  }
                   *stack_aux = t;
                   stack_aux--;
                 }
@@ -629,7 +700,7 @@ CFUN__PROTO(get_trie, tagged_t,
               while (STACK_NOT_EMPTY(stack_aux, stack_args)) 
                 {
                   t2 = *stack_aux--;
-                  t = MkPairTerm(t2, t);
+                  MakeLST(t, t2, t);
                 }
               stack_args = stack_mark;
               *cur_node = node;
@@ -650,7 +721,14 @@ CFUN__PROTO(get_trie, tagged_t,
                     }
                   else
                     {
-                      t = MkApplTerm(t, arity, stack_args + 1);
+                      {
+                        tagged_t *h = Arg->heap_top;
+                        intmach_t i;
+                        HeapPush(h, t);
+                        for (i = 0; i < arity; i++) HeapPush(h, (stack_args + 1)[i]);
+                        Arg->heap_top = h;
+                        t = Tagp(STR, h - arity - 1);
+                      }
                       stack_args += arity;
                       PUSH_UP(stack_args, t, stack_vars);
                     }
@@ -676,7 +754,7 @@ TrNode put_trie_term(TrNode node, tagged_t term)
   stack_args_base = stack_args = TERM_STACK;
   stack_vars_base = stack_vars = TERM_STACK + TERM_STACK_SIZE - 1;
   stack_attrs_base = stack_attrs = ATTR_STACK + ATTR_STACK_SIZE - 1;
-  
+
   //  printf("Enter put_trie_term\n");
   node = put_trie(node, term);
 
@@ -704,7 +782,8 @@ CFUN__PROTO(get_trie_term, tagged_t, TrNode node)
   max_index_attr = - 1;
 
   tagged_t term;
- 
+
+  ENSURE_HEAP_CELLS(trie_answer_ncells(node));
   term = get_trie(Arg, node, stack_args, &node);
 
   return term;

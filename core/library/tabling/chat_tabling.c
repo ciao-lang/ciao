@@ -57,11 +57,23 @@ try_node_t *address_nd_consume_answer_attr_c;
 try_node_t *address_nd_resume_cons_c;
 try_node_t *address_nd_back_answer_c;
 
+
 //int total_memory;
 
 tagged_t functor_comma;
 tagged_t functor_copy_term;
 tagged_t functor_push_ptcp;
+/* $-prefixed projection/entailment functors, cached once in
+   initial_tabling_c; used only by exec_prolog_functions.c. */
+static tagged_t functor_call_domain_projection;
+static tagged_t functor_answer_domain_projection;
+static tagged_t functor_call_store_projection;
+static tagged_t functor_answer_store_projection;
+static tagged_t functor_call_entail;
+static tagged_t functor_answer_check_entail;
+static tagged_t functor_apply_answer;
+static tagged_t functor_current_store;
+static tagged_t functor_reinstall_store;
 tagged_t atom_pop_ptcp;
 tagged_t atom_gen_tree_backtracking;
 
@@ -72,7 +84,6 @@ tagged_t atom_gen_tree_backtracking;
 
 #include "memo_management.c"
 #include "print_st.c"
-#include "terms.c"
 #include "tries.c"
 #include "exec_prolog_functions.c"
 #include "chat_tabling_tab.c"
@@ -193,12 +204,40 @@ static void tgc_clear_gen(struct gen *g) {
   tgc_clear_sf(g->swap_sf);
   ForEachLiveCons(cl, g) tgc_clear_sf(cl->cons->sf);
 }
+/* choicepoints that keep an sf in x[0] */
+static bool_t tgc_is_consume_cp(try_node_t *alt) {
+  return alt == address_nd_consume_answer_c
+      || alt == address_nd_consume_answer_attr_c
+      ;
+}
+/* Walk the sf (x[0]) of every live consume choicepoint. */
+static CVOID__PROTO(tgc_walk_consume_cps, gc_heap_root_visitor f, void *data) {
+  choice_t *b = w->choice;
+  while (OffChoicetop(b, Choice_Start)) {
+    if (tgc_is_consume_cp(b->next_alt))
+      tgc_walk_sf(w, TermToPointer(struct sf, b->x[0]), f, data);
+    b = ChoiceCont(b);
+  }
+}
+/* Restore the sf visited marks set by tgc_walk_consume_cps. */
+static CVOID__PROTO(tgc_clear_consume_cps) {
+  choice_t *b = w->choice;
+  while (OffChoicetop(b, Choice_Start)) {
+    if (tgc_is_consume_cp(b->next_alt))
+      tgc_clear_sf(TermToPointer(struct sf, b->x[0]));
+    b = ChoiceCont(b);
+  }
+}
+
 /* walk_heap_roots hook: every tabling tagged heap root, once. Generators and their consumers
-   (last_gen_list) plus the cactus/forward trail cover all live tabling heap refs. */
+   (last_gen_list), consume choicepoints, plus the cactus/forward trail cover all live
+   tabling heap refs. */
 static CVOID__PROTO(tgc_walk_heap_roots, gc_heap_root_visitor f, void *data) {
   struct gen *g;
   ForEachGen(g) tgc_walk_gen(w, g, f, data);
+  tgc_walk_consume_cps(w, f, data);
   ForEachGen(g) tgc_clear_gen(g); /* restore sf->size visited marks */
+  tgc_clear_consume_cps(w);
   tgc_walk_nodetrs(w, f, data); /* cactus/forward trail (own visited mark) */
 }
 
@@ -248,6 +287,8 @@ static CVOID__PROTO(tgc_walk_heap_frontiers, gc_frontier_visitor visit, void *da
     CVOID__CALL(visit, &g->heap_freg, data);
   }
 }
+
+// TODO: per-predicate JIT patching to avoid 'address_call' overhead? (JFMC)
 
 /* Last call of the generator's goal without re-entering the engine.
 
@@ -778,6 +819,7 @@ CBOOL__PROTO(abolish_all_tables_c) {
 /* -------------------------- */
 //tabled_call version for non constraint mode
 CBOOL__PROTO(tabled_call_c) {
+  ENSURE_HEAP_CELLS(16); /* LoadHVA/MkApplTerm below */
 #if defined(TABLING)
 #if defined(DEBUG_ALL)
   printf("\ntabled_call START\n"); fflush(stdout);
@@ -794,16 +836,26 @@ CBOOL__PROTO(tabled_call_c) {
 
   if (callid == NULL) //it is a generator
     {
-      tagged_t on_exec = MkVarTerm(Arg);
+      tagged_t on_exec;
+      LoadHVA(on_exec, Arg->heap_top);
       //TODO - replicate for constraints
       struct sf *sf_priv = NULL; /* NULL when SWAPPING off, else INIT_CALLID stores garbage */
 #if defined(SWAPPING)
       sf_priv = (struct sf*) checkalloc(sizeof(struct sf));
       //copy_term X(0) -> private_term
-      tagged_t private_term = MkVarTerm(Arg);
+      tagged_t private_term;
+      LoadHVA(private_term, Arg->heap_top);
       args[0] = X(0);
       args[1] = private_term;
-      tagged_t copy_term_call = MkApplTerm(functor_copy_term,2,args);
+      tagged_t copy_term_call;
+      {
+        tagged_t *h = Arg->heap_top;
+        HeapPush(h, functor_copy_term);
+        HeapPush(h, args[0]);
+        HeapPush(h, args[1]);
+        Arg->heap_top = h;
+        copy_term_call = Tagp(STR, h - 3);
+      }
       ciao_frame_re_begin(Arg->misc->goal_desc_ptr);
       ciao_commit_call_term(ciao_refer(copy_term_call));
       ciao_frame_re_end();
@@ -924,7 +976,7 @@ CBOOL__PROTO(nd_consume_answer_c)
   //TODO: storing this info in data structures
   Arg->choice->x[1] = PointerToTerm(l_ans); /* l_ans ptr -> GC-safe tagged */
 
-  get_trie_answer(Arg, l_ans->node, sf);
+  get_trie_answer(Arg, l_ans, sf);
 
 #if defined(DEBUG_ALL)
   printf("\nnd_consume_answer END\n"); fflush(stdout);
@@ -937,7 +989,6 @@ CBOOL__PROTO(nd_consume_answer_c)
   return FALSE;
 #endif
 }
-
 
 /**                                 **/
 
@@ -961,8 +1012,8 @@ CBOOL__PROTO(lookup_trie_c) {
   printf("\nlookup_trie END\n"); fflush(stdout);
 #endif
 
-  return Unify(X(1),MkIntTerm((intmach_t)node)) && 
-    Unify(X(2),MkIntTerm((intmach_t)sf));
+  CBOOL__UNIFY(X(1),PointerToTermOrZero(node));
+  CBOOL__LASTUNIFY(X(2),PointerToTermOrZero(sf));
 
 #else
   printf("\nTABLING Flag must be activated\n");
@@ -973,6 +1024,7 @@ CBOOL__PROTO(lookup_trie_c) {
 
 CBOOL__PROTO(lookup_attr_call_c)
 {
+  ENSURE_HEAP_CELLS(16);
 #if defined(TABLING)
 #if defined(DEBUG_ALL)
   printf("\nlookup_attr_call START\n"); fflush(stdout);
@@ -980,10 +1032,11 @@ CBOOL__PROTO(lookup_attr_call_c)
 
   DEREF(X(0),X(0));
   DEREF(X(1),X(1));
+  ENSURE_HEAP_CELLS(16); /* LoadHVA below */
 
-  TrNode node =  (TrNode) IntOfTerm(X(0));
+  TrNode node =  TermToPointerOrNull(trie_node_t, X(0));
   struct l_gen *l_gen = (struct l_gen*) node->child;
-  struct sf *sf = (struct sf*) IntOfTerm(X(1));
+  struct sf *sf = TermToPointerOrNull(struct sf, X(1));
   tagged_t list_of_attrs, attributes;
   int i;
   
@@ -1043,10 +1096,9 @@ CBOOL__PROTO(lookup_attr_call_c)
 
   //  PRINT_TERM(Arg, "CallSpace in lookup_trie ", MkIntTerm((int)l_gen));
   
-  int check = Unify(X(2),MkIntTerm((intmach_t)(&(l_gen->node)))) &&
-    Unify(X(3),MkIntTerm((intmach_t)l_gen)) &&
-    Unify(X(4),MkIntTerm((intmach_t)l_prune));
-  return check;
+  CBOOL__UNIFY(X(2),PointerToTermOrZero((&(l_gen->node))));
+  CBOOL__UNIFY(X(3),PointerToTermOrZero(l_gen));
+  CBOOL__LASTUNIFY(X(4),PointerToTermOrZero(l_prune));
 
 #else
   printf("\nTABLING Flag must be activated\n");
@@ -1068,13 +1120,15 @@ CBOOL__PROTO(execute_call_c)
   DEREF(X(3),X(3));
 
   //TODO: pruning of LPrune (4th argument)
-  struct sf *sf = (struct sf*) IntOfTerm(X(1));
-  struct gen **callid = (struct gen**) IntOfTerm(X(2));
+  struct sf *sf = TermToPointerOrNull(struct sf, X(1));
+  struct gen **callid = TermToPointerOrNull(struct gen*, X(2));
   if (*callid == NULL)
     {
       sf->isGen = 1;
 
-      tagged_t on_exec = MkVarTerm(Arg);
+      tagged_t on_exec;
+
+      LoadHVA(on_exec, Arg->heap_top);
       struct sf *sf_priv = NULL; /* NULL when SWAPPING off, else INIT_CALLID stores garbage */
 
       push_choicept(Arg, address_nd_resume_cons_c);
@@ -1149,8 +1203,8 @@ CBOOL__PROTO(consume_answer_c) {
   DEREF(X(2),X(2));
   DEREF(X(3),X(3));
 
-  struct sf *sf = (struct sf*) IntOfTerm(X(0));
-  struct gen *gen = *((struct gen**)IntOfTerm(X(1)));
+  struct sf *sf = TermToPointerOrNull(struct sf, X(0));
+  struct gen *gen = *(TermToPointerOrNull(struct gen*, X(1)));
   struct cons_list* cons;
 
   if (sf->isGen) {LastNodeTR = gen->last_node_tr;}
@@ -1190,7 +1244,7 @@ CBOOL__PROTO(reinstall_gen_space_c)
   DEREF(X(0),X(0));
   DEREF(X(1),X(1));
 
-  struct sf *sf = (struct sf*) IntOfTerm(X(0));
+  struct sf *sf = TermToPointerOrNull(struct sf, X(0));
 
   /* printf("reinstall enter size %d Is gen? %d\n", sf->attr_size, sf->isGen); */
   /* PRINT_TERM(Arg, "CallSpace in reisntall_gen_space ", X(1)); */
@@ -1198,7 +1252,7 @@ CBOOL__PROTO(reinstall_gen_space_c)
 
   if (sf->isGen)
     {
-      struct l_gen *l_gen = (struct l_gen*) IntOfTerm(X(1));
+      struct l_gen *l_gen = TermToPointerOrNull(struct l_gen, X(1));
       tagged_t list_of_attrs;
 
       array_to_list(Arg, sf->attr_size, sf->attrs, &list_of_attrs);
@@ -1232,13 +1286,13 @@ CBOOL__PROTO(consume_attr_answer_c)
 
   //  PRINT_TERM(Arg, "Attrs in consume_attr_answer ", X(1));
 
-  struct attrs *attrs = (struct attrs*) IntOfTerm(X(1));
+  struct attrs *attrs = TermToPointerOrNull(struct attrs, X(1));
   int result;
 
   if (attrs->size > 0) 
     {
-      struct l_ans *answ = (struct l_ans*) IntOfTerm(X(0));
-    
+      struct l_ans_attr *answ = TermToPointerOrNull(struct l_ans_attr, X(0));
+
       if (answ->valid) {
         tagged_t list_of_attrs;
         array_to_list(Arg, attrs->size, attrs->attrs, &list_of_attrs);
@@ -1292,10 +1346,10 @@ CBOOL__PROTO(nd_consume_answer_attr_c) {
   //TODO: storing this info in data structures
   Arg->choice->x[1] = PointerToTerm(l_ans); /* l_ans ptr -> GC-safe tagged */
 
-  get_trie_answer(Arg, l_ans->node, sf);
+  get_trie_answer(Arg, l_ans, sf);
 
   struct attrs *attrs;
-  GET_ATTRS_ANSW(X(3),l_ans->space,attrs,X(4));
+  GET_ATTRS_ANSW(X(3),l_ans->attr,attrs,X(4));
 
 #if defined(DEBUG_ALL)
   printf("\nnd_consume_answer_attr END\n"); fflush(stdout);
@@ -1333,7 +1387,7 @@ CBOOL__PROTO(nd_resume_cons_c) {
 
   struct l_ans *l_ans;
   node_tr_t *inode_tr, *inode_tr_cons, *inode_tr_prev;
-  struct attrs *attrs;  
+  struct attrs *attrs;
   intmach_t i, iTrail;
 
 #if defined(DEBUG_ALL)
@@ -1341,8 +1395,8 @@ CBOOL__PROTO(nd_resume_cons_c) {
 #endif
 
 //  ts_ini = clock();
-  //check if nd_resume_cons has already been executed before 
-  if (icons_l != NULL) 
+  //check if nd_resume_cons has already been executed before
+  if (icons_l != NULL)
     {
       //Link shared trail of children consumers
       if (LastNodeTR != icons_l->cons->node_tr)
@@ -1452,7 +1506,7 @@ CBOOL__PROTO(nd_resume_cons_c) {
 
   LastNodeTR = icons_l->cons->node_tr;
   //Reinstalling subtitution factor from answer
-  get_trie_answer(Arg, l_ans->node, icons_l->cons->sf);
+  get_trie_answer(Arg, l_ans, icons_l->cons->sf);
   
   Arg->next_insn = icons_l->cons->next_insn;
   Arg->frame = icons_l->cons->frame;
@@ -1462,7 +1516,7 @@ CBOOL__PROTO(nd_resume_cons_c) {
   if (is_attr)
     {
       GET_ATTRS_ANSW(icons_l->cons->ans_space,
-                         l_ans->space,
+                         l_ans->attr,
                          attrs,
                          icons_l->cons->attr_vars);
     }
@@ -1537,9 +1591,13 @@ CBOOL__PROTO(new_answer_c) {
       struct l_ans *answ;
       ALLOC_GLOBAL_TABLE(answ, struct l_ans*, sizeof(struct l_ans));
       answ->node = node;
-      answ->space = (TrNode)NULL;
-      answ->ans_attrs = (TrNode)NULL;
-      answ->valid = TRUE;
+#if defined(TABLING_FLAT_LOAD)
+      trie_answer_meta(node, &answ->plen, &answ->flat); /* one walk: path length + flat */
+#else
+      answ->plen = trie_answer_plen(node);
+      answ->flat = 0;
+#endif
+      answ->attr = NULL;
       answ->next = NULL;
 
       if (PTCP->first_ans == NULL) PTCP->first_ans = answ;      
@@ -1549,7 +1607,7 @@ CBOOL__PROTO(new_answer_c) {
 
       //TODO - replicate for constraints
 #if defined(SWAPPING)
-      Unify(PTCP->on_exec,NOEXECUTING);
+      cunify(Arg,PTCP->on_exec,NOEXECUTING);
       //MAKE_UNDO has to be before answer_tr updating
       MAKE_UNDO_GEN_TREE_BACKTRACKING(Arg); 
       //insert UNDO POP_PTCP (undo before POP -> PTCP is the right value)
@@ -1560,7 +1618,7 @@ CBOOL__PROTO(new_answer_c) {
       push_choicept(Arg, address_nd_back_answer_c);
       Arg->choice->x[0] = PointerToTerm(PTCP); /* gen ptr -> GC-safe tagged */
       //TODO - Consume current answer
-      get_trie_answer(Arg, node, PTCP->sf);
+      get_trie_answer(Arg, answ, PTCP->sf);
       POP_PTCP;
 #if defined(DEBUG_ALL)
   printf("\nNEW new_answer END\n"); fflush(stdout);
@@ -1605,7 +1663,7 @@ CBOOL__PROTO(new_answer_attr_c)
   printf("\nlookup_attr_answer START\n"); fflush(stdout);
 #endif
 
-  struct l_ans *l_ans = (struct l_ans*) node->child;
+  struct l_ans_attr *l_ans = (struct l_ans_attr*) node->child;
 
   tagged_t list_of_attrs, attributes, newattributes;
   int i, comparation;
@@ -1666,7 +1724,7 @@ CBOOL__PROTO(new_answer_attr_c)
         }
     } // end (attrs->size > 0)
 
-  ALLOC_GLOBAL_TABLE(l_ans, struct l_ans*, sizeof(struct l_ans));
+  ALLOC_GLOBAL_TABLE(l_ans, struct l_ans_attr*, sizeof(struct l_ans_attr));
 
 #if defined(ANS_COUNTER)
   ans_saved++;
@@ -1686,7 +1744,7 @@ CBOOL__PROTO(new_answer_attr_c)
       l_ans->ans_attrs = save_term(Arg, attributes);
     }
 
-  l_ans->next = (struct l_ans*) node->child;
+  l_ans->next = (struct l_ans_attr*) node->child;
   l_ans->valid = TRUE;
   node->child = (TrNode)l_ans;
 
@@ -1716,8 +1774,10 @@ CBOOL__PROTO(new_answer_attr_c)
 
   struct l_ans *answ;
   ALLOC_GLOBAL_TABLE(answ, struct l_ans*, sizeof(struct l_ans));
-  answ->node = node;                   //(TrNode) IntOfTerm(X(0));
-  answ->space = (TrNode)l_ans;       // IntOfTerm(X(1));
+  answ->node = node;                   //TermToPointerOrNull(trie_node_t, X(0));
+  answ->plen = trie_answer_plen(node);
+  answ->flat = 0;                      /* attributed answers are never flat */
+  answ->attr = l_ans;                // -> this answer's l_ans_attr entry
   answ->next = NULL;
 
   struct gen *call = PTCP;
@@ -1746,7 +1806,7 @@ CBOOL__PROTO(push_ptcp_c)
 #if defined (TABLING)
 
   DEREF(X(0),X(0));
-  struct gen *gen = (struct gen*) IntOfTerm(X(0));
+  struct gen *gen = TermToPointerOrNull(struct gen, X(0));
   PUSH_PTCP(gen);
 #if defined(DEBUG_ALL)
   printf("\nPUSH_PTCP %p\n",gen);
@@ -1814,6 +1874,15 @@ CBOOL__PROTO(initial_tabling_c) {
     SetArity(GET_ATOM("forward_trail:$forward_trail"), 2);
   functor_push_ptcp =
     SetArity(GET_ATOM("tabling_rt:$push_ptcp"), 1);
+  functor_call_domain_projection = SetArity(GET_ATOM("tabling_rt:$call_domain_projection"), 2);
+  functor_answer_domain_projection = SetArity(GET_ATOM("tabling_rt:$answer_domain_projection"), 2);
+  functor_call_store_projection = SetArity(GET_ATOM("tabling_rt:$call_store_projection"), 3);
+  functor_answer_store_projection = SetArity(GET_ATOM("tabling_rt:$answer_store_projection"), 3);
+  functor_call_entail = SetArity(GET_ATOM("tabling_rt:$call_entail"), 4);
+  functor_answer_check_entail = SetArity(GET_ATOM("tabling_rt:$answer_check_entail"), 6);
+  functor_apply_answer = SetArity(GET_ATOM("tabling_rt:$apply_answer"), 3);
+  functor_current_store = SetArity(GET_ATOM("tabling_rt:$current_store"), 1);
+  functor_reinstall_store = SetArity(GET_ATOM("tabling_rt:$reinstall_store"), 3);
   atom_pop_ptcp = GET_ATOM("tabling_rt:$pop_ptcp");
   atom_gen_tree_backtracking = GET_ATOM("tabling_rt:$gen_tree_backtracking");
 
@@ -1835,7 +1904,7 @@ CBOOL__PROTO(initial_tabling_c) {
   address_nd_consume_answer_c = def_retry_c(nd_consume_answer_c,3);
   address_nd_consume_answer_attr_c = def_retry_c(nd_consume_answer_attr_c,5);
   //arity 3 for compatibility with consume answer
-  address_nd_resume_cons_c = def_retry_c(nd_resume_cons_c,3); 
+  address_nd_resume_cons_c = def_retry_c(nd_resume_cons_c,3);
   address_nd_back_answer_c = def_retry_c(nd_back_answer_c,1);
 
   //Initialize LastNodeTR

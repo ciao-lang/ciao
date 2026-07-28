@@ -66,8 +66,12 @@
 #define TERM_STACK_SIZE 1000
 #define ATTR_STACK_SIZE 100
 
+#ifndef TrNode_entry /* also defined in tabling_terms.h */
 #define TrNode_entry(X)     ((X)->entry)
+#endif
+#ifndef TrNode_parent
 #define TrNode_parent(X)    ((X)->parent)
+#endif
 #define TrNode_child(X)     ((X)->child)
 #define TrNode_next(X)      ((X)->next)
 #define TrNode_prev(X)      ((X)->prev)
@@ -258,13 +262,24 @@ typedef struct trie_hash {
 /*             API             */
 /* --------------------------- */
 
+/* TABLING_FLAT_LOAD: fast retrieval for answers that are flat tuples of ground
+   atoms/ints (no compounds, vars, or boxed values -- the reachability/closure/
+   same-generation shape).  Flagged at insertion (l_ans.flat); when attribute-free,
+   rebuilt by binding the goal vars in one leaf-to-root pass, skipping the operand-stack
+   decode and per-answer heap reserve (the ground bind cannot fail).  Non-flat answers
+   fall back to the generic decoder at no cost.  ~12% on tcr/tcn/sgm, neutral otherwise. */
+
 void init_tries_module(void);
 TrNode open_trie(void);
 void close_trie(TrNode node);
 void close_all_tries(void);
 TrNode put_trie_entry(TrNode node, tagged_t entry, struct sf* sf);
 TrNode put_trie_answer(TrNode node, struct sf* ans, struct attrs* new_attrs);
-CVOID__PROTO(get_trie_answer, TrNode node, struct sf *sf);
+CVOID__PROTO(get_trie_answer, struct l_ans *la, struct sf *sf);
+intmach_t trie_answer_plen(TrNode leaf);   /* answer trie path length n (cells = 4n+64) */
+#if defined(TABLING_FLAT_LOAD)
+void trie_answer_meta(TrNode leaf, int *plen, short *pflat); /* one metadata pass */
+#endif
 void remove_trie_entry(TrNode node);
 void trie_stats(intmach_t *nodes, intmach_t *hashes, intmach_t *buckets, intmach_t *memory);
 void trie_max_stats(intmach_t *nodes, intmach_t *hashes, intmach_t *buckets, intmach_t *memory);

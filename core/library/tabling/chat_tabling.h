@@ -104,7 +104,6 @@ void ensure_tabling_code_init(void);
   return FALSE; \
 } while(0)
 
-//TODO: take if (TYPE) out by defining two different CONSUME_ANSWER macros
 #define CONSUME_ANSWER(ARG, CALLID, SF, TYPE)                           \
   {                                                                     \
     struct gen *leader = get_leader(CALLID);                            \
@@ -121,8 +120,8 @@ void ensure_tabling_code_init(void);
             if (TYPE)                                                   \
               {                                                         \
                 push_choicept((ARG),address_nd_consume_answer_attr_c);  \
-                (ARG)->choice->x[3] = ARG3;                            \
-                (ARG)->choice->x[4] = ARG4;                            \
+                (ARG)->choice->x[3] = X(2);                            \
+                (ARG)->choice->x[4] = X(3);                            \
               }                                                         \
             else                                                        \
               push_choicept((ARG),address_nd_consume_answer_c);         \
@@ -132,12 +131,12 @@ void ensure_tabling_code_init(void);
             /*(ARG)->choice->x[2] = (tagged_t)clone_space(space);*/    \
             /*struct subs_factor *answer = get_trie_answer((ARG),*/     \
             /*(CALLID)->first_answer->answer,(SF)->attr_vars); */       \
-            get_trie_answer((ARG),(CALLID)->first_ans->node, (SF));     \
+            get_trie_answer((ARG),(CALLID)->first_ans, (SF));          \
                                                                         \
             if (TYPE)                                                   \
               {                                                         \
                 struct attrs *attrs;                                    \
-                GET_ATTRS_ANSW(ARG3,(CALLID)->first_ans->space,attrs,ARG4); \
+                GET_ATTRS_ANSW(X(2),(CALLID)->first_ans->attr,attrs,X(3)); \
               }                                                         \
             return TRUE;                                                \
           }                                                             \
@@ -235,32 +234,37 @@ void ensure_tabling_code_init(void);
     (NodeTR) = (Prev);                                                  \
   }                                                                     \
 
+#define DO_COMMIT_CALL(ARG, TERM) do { \
+  ciao_frame_re_begin((ARG)->misc->goal_desc_ptr); \
+  ciao_commit_call_term(ciao_refer(TERM)); \
+  ciao_frame_re_end(); \
+} while(0);
+
+/* As DO_COMMIT_CALL but captures the success/failure of the committed call
+   into RES (exec_* read it to decide whether to commit the output arg). */
+#define DO_COMMIT_CALL_R(ARG, TERM, RES) do { \
+  ciao_frame_re_begin((ARG)->misc->goal_desc_ptr); \
+  (RES) = ciao_commit_call_term(ciao_refer(TERM)); \
+  ciao_frame_re_end(); \
+} while(0)
+
 #if defined(TABLING_PTCP_FASTPATH)
 /* Fast path for running '$push_ptcp'(GEN) and '$pop_ptcp' trail goals
    without re-entering wam() (which is very slow) */
-#define RUN_TRAIL_GOAL(ARG, TERM)                                       \
-  {                                                                     \
-    tagged_t g__ = (TERM);                                              \
-    if (g__ == atom_pop_ptcp) {                                         \
-      POP_PTCP;                                                         \
-    } else if (TaggedIsSTR(g__) &&                                      \
-               TaggedToHeadfunctor(g__) == functor_push_ptcp) {         \
-      tagged_t a__ = ArgOfTerm(1, g__);                                 \
-      DEREF(a__, a__);                                                  \
-      PUSH_PTCP((struct gen *)IntOfTerm(a__));                          \
-    } else {                                                            \
-      ciao_frame_re_begin((ARG)->misc->goal_desc_ptr);                  \
-      ciao_commit_call_term(ciao_refer(g__));                           \
-      ciao_frame_re_end();                                              \
-    }                                                                   \
-  }
+#define RUN_TRAIL_GOAL(ARG, TERM) do { \
+  tagged_t g__ = (TERM); \
+  if (g__ == atom_pop_ptcp) { \
+    POP_PTCP; \
+  } else if (TaggedIsSTR(g__) && TaggedToHeadfunctor(g__) == functor_push_ptcp) { \
+    tagged_t a__ = ArgOfTerm(1, g__); \
+    DEREF(a__, a__); \
+    PUSH_PTCP(TermToPointerOrNull(struct gen, a__)); \
+  } else { \
+    DO_COMMIT_CALL((ARG), g__); \
+  } \
+} while(0)
 #else
-#define RUN_TRAIL_GOAL(ARG, TERM)                                       \
-  {                                                                     \
-    ciao_frame_re_begin((ARG)->misc->goal_desc_ptr);                    \
-    ciao_commit_call_term(ciao_refer(TERM));                            \
-    ciao_frame_re_end();                                                \
-  }
+#define RUN_TRAIL_GOAL(ARG, TERM) DO_COMMIT_CALL((ARG), (TERM))
 #endif
 
 
@@ -402,7 +406,7 @@ void ensure_tabling_code_init(void);
 
 #define GET_ATTRS_ANSW(SPACE,ANSW_SPACE,ATTRS,ATTR_VARS)                \
   {                                                                     \
-    Unify((SPACE),MkIntTerm((intmach_t)(ANSW_SPACE)));                  \
+    cunify(Arg,(SPACE),PointerToTermOrZero((ANSW_SPACE)));                  \
     (ATTRS) = (struct attrs*) checkalloc (sizeof(struct attrs));        \
     (ATTRS)->size = (stack_attrs - stack_attrs_base);                   \
     if ((ATTRS)->size > 0)  {                                           \
@@ -414,7 +418,7 @@ void ensure_tabling_code_init(void);
           (ATTRS)->attrs[i] = stack_attrs_base[i];                      \
         }                                                               \
     }                                                                   \
-    Unify((ATTR_VARS),MkIntTerm((intmach_t)(ATTRS)));                           \
+    cunify(Arg,(ATTR_VARS),PointerToTermOrZero((ATTRS)));                           \
   }
 
 #define GET_ATTRS_ANSW_ANS(SPACE,ANSW_SPACE,ATTRS,ATTR_VARS)            \
@@ -425,7 +429,7 @@ void ensure_tabling_code_init(void);
       { printf("ERROR\n");                                              \
         *(TaggedToPointer(SPACE)) = (SPACE);       }                       \
     PRINT_DEREF(Arg, " SPACE ", SPACE);                                 \
-    Unify((SPACE),MkIntTerm((intmach_t)(ANSW_SPACE)));                  \
+    cunify(Arg,(SPACE),PointerToTermOrZero((ANSW_SPACE)));                  \
     PRINT_DEREF(Arg, " SPACE ", SPACE);                                 \
     (ATTRS) = (struct attrs*) checkalloc (sizeof(struct attrs));        \
     (ATTRS)->size = (stack_attrs - stack_attrs_base);                   \
@@ -440,26 +444,46 @@ void ensure_tabling_code_init(void);
     }                                                                   \
     PRINT_DEREF(Arg, " ATTR_VARS ", ATTR_VARS);                         \
     printf(" Unify with ATTRS = %d\n", (intmach_t)ATTRS);                       \
-    Unify((ATTR_VARS),MkIntTerm((intmach_t)(ATTRS)));                           \
+    cunify(Arg,(ATTR_VARS),PointerToTermOrZero((ATTRS)));                           \
     PRINT_DEREF(Arg, " ATTR_VARS ", ATTR_VARS);                         \
   }
 
 #define MAKE_UNDO_PUSH_PTCP(ARG,GEN)                                    \
   {                                                                     \
-    args[0] = MkIntTerm((tagged_t)GEN);                                 \
-    tmp_term = MkApplTerm(functor_push_ptcp,1,args);                    \
+    tagged_t *h;                                                        \
+    args[0] = PointerToTermOrZero(GEN);                                 \
+    h = Arg->heap_top;                                                  \
+    HeapPush(h, functor_push_ptcp);                                     \
+    HeapPush(h, args[0]);                                               \
+    Arg->heap_top = h;                                                  \
+    tmp_term = Tagp(STR, h-2);                                          \
     args[1] = atom_pop_ptcp;                                            \
     args[0] = tmp_term;                                                 \
-    tmp_term = MkApplTerm(functor_forward_trail,2,args);                \
+    h = Arg->heap_top;                                                  \
+    HeapPush(h, functor_forward_trail);                                 \
+    HeapPush(h, args[0]);                                               \
+    HeapPush(h, args[1]);                                               \
+    Arg->heap_top = h;                                                  \
+    tmp_term = Tagp(STR, h-3);                                          \
     TrailPush((ARG)->trail_top,tmp_term);                               \
   }
 
 #define MAKE_UNDO_POP_PTCP(ARG,GEN)                                     \
   {                                                                     \
-    args[0] = MkIntTerm((tagged_t)GEN);                                 \
-    args[1] = MkApplTerm(functor_push_ptcp,1,args);                     \
+    tagged_t *h;                                                        \
+    args[0] = PointerToTermOrZero(GEN);                                 \
+    h = Arg->heap_top;                                                  \
+    HeapPush(h, functor_push_ptcp);                                     \
+    HeapPush(h, args[0]);                                               \
+    Arg->heap_top = h;                                                  \
+    args[1] = Tagp(STR, h-2);                                           \
     args[0] = atom_pop_ptcp;                                            \
-    tmp_term = MkApplTerm(functor_forward_trail,2,args);                \
+    h = Arg->heap_top;                                                  \
+    HeapPush(h, functor_forward_trail);                                 \
+    HeapPush(h, args[0]);                                               \
+    HeapPush(h, args[1]);                                               \
+    Arg->heap_top = h;                                                  \
+    tmp_term = Tagp(STR, h-3);                                          \
     TrailPush((ARG)->trail_top,tmp_term);                               \
   }
 

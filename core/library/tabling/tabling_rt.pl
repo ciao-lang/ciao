@@ -200,14 +200,9 @@ tabled_call_attr(PredInit) :-
 %%:- trust pred print_counters + foreign_low(print_counters_c).
 print_counters.
 
-% :- use_module(library(messages)).
-% suspend_gc :-
-%       current_prolog_flag(gc, on),
-%       set_prolog_flag(gc, off).
-
-% :- initialization(suspend_gc).
 :- initialization(initial_tabling).
 
+:- extra_compiler_opts(['-DTABLING_FLAT_LOAD']). % S8: one-pass direct-bind loader for flat plain-tuple answers (per-answer l_ans->flat_len); active + completed path
 %% :- extra_compiler_opts(['-DTABLING_SUBSUMPTIVE']). % (unfinished, see check_term in tries.c)
 %% :- extra_compiler_opts(['-DSWAPPING']).
 %% :- extra_compiler_opts(['-DDEBUG_ALL -DSWAPPING']).

@@ -7,6 +7,10 @@
 /////////   GLOBAL TABLE  //////////////////////////////////////////////////
 ////////////////////////////////////////////////////////////////////////////
 
+/* Tabling scheduler struct layouts.  struct gen's full definition stays private below;
+   only a forward declaration is needed here (cons/l_gen reference it by pointer). */
+struct gen; /* full definition below */
+
 typedef struct trie_node_ trie_node_t;
 typedef trie_node_t *TrNode;
 struct trie_node_ {
@@ -16,8 +20,14 @@ struct trie_node_ {
   trie_node_t *next;
 };
 
-struct sf 
-{
+#ifndef TrNode_entry
+#define TrNode_entry(X)     ((X)->entry)
+#endif
+#ifndef TrNode_parent
+#define TrNode_parent(X)    ((X)->parent)
+#endif
+
+struct sf {
   intmach_t isGen;
   intmach_t size;
   tagged_t *vars;
@@ -25,40 +35,48 @@ struct sf
   tagged_t *attrs;
 };
 
-struct attrs 
-{
+struct attrs {
   intmach_t size;
   tagged_t *attrs;
 };
 
-struct l_gen
-{
+struct l_gen {
   struct gen *node;
-  TrNode space; 
+  TrNode space;
   TrNode orig_space;
-  // struct space *clone_space;
   TrNode orig_attrs;
   struct l_gen *next;
 };
 
-struct l_ans
-{
-  trie_node_t *node;
-  TrNode space;
-  TrNode ans_attrs;
-  intmach_t valid;
-  struct l_ans *next;
+/* TCLP attribute entry: the projected constraint store for one attributed answer,
+   chained at the trie leaf's node->child.  Separate from the answer-list node so plain
+   answers carry none of these fields. */
+struct l_ans_attr {
+  TrNode space;                  /* projected constraint space */
+  TrNode ans_attrs;              /* saved attributes */
+  struct l_ans_attr *next;       /* chain at node->child */
+  short valid;                   /* subsumption validity */
 };
 
-struct cons_list
-{
+/* gen answer-list node (plain and attributed).  Metadata computed once at insertion
+   (trie_answer_meta): plen is the trie path length n (heap-cell bound 4n+64, derived);
+   flat marks a flat plain atom/num tuple (single-pass bind).  attr links to this
+   answer's l_ans_attr entry when attributed, NULL when plain.  32 bytes. */
+struct l_ans {
+  trie_node_t *node;
+  struct l_ans *next;
+  struct l_ans_attr *attr;
+  int plen;
+  short flat;
+};
+
+struct cons_list {
   intmach_t type;
   struct cons *cons;
   struct cons_list *next;
 };
 
-struct cons
-{
+struct cons {
   struct sf* sf;
   node_tr_t *node_tr;
   frame_t *frame;
