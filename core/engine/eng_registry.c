@@ -1108,6 +1108,8 @@ CBOOL__PROTO(bu2_lexle, tagged_t x0, tagged_t x1);
 CBOOL__PROTO(bu2_lexlt, tagged_t x0, tagged_t x1);
 CBOOL__PROTO(bu2_lexne, tagged_t x0, tagged_t x1);
 CFUN__PROTO(fu2_compare, tagged_t, tagged_t x1, tagged_t x2);
+CBOOL__PROTO(prolog_keysort_c); /* C sort/keysort prototype */
+CBOOL__PROTO(prolog_sort_c);
 /* term_typing.c */
 CBOOL__PROTO(bu1_atom, tagged_t x0);
 CBOOL__PROTO(bu1_atomic, tagged_t x0);
@@ -1503,6 +1505,8 @@ void init_once(void) {
   define_c_mod_predicate("internals","$atom_mode",2,prolog_atom_mode);
   define_c_mod_predicate("internals","ciao_root",1,prolog_ciao_root);
   define_c_mod_predicate("system_info","ciao_c_headers_dir",1,prolog_ciao_c_headers_dir);
+  define_c_mod_predicate("sort","$keysort_c",2,prolog_keysort_c); /* C sort prototype */
+  define_c_mod_predicate("sort","$sort_c",2,prolog_sort_c);
 
   /* stream_basic.c */
   

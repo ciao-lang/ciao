@@ -1,17 +1,24 @@
-% Adapted from shared code written by Richard A. O'Keefe.
-% All changes by UPM CLIP Group.
 :- module(sort, [sort/2, keysort/2, keylist/1, keypair/1],
         [assertions, nortchecks, isomodes]).
 
-:- doc(title,"Sorting lists").  
+:- doc(title, "Sorting lists").  
+:- doc(author, "The Ciao Development Team").
 
-:- doc(author,"Richard A. O'Keefe (original version)").
-:- doc(author,"The Ciao Development Team (changes and modifications)").
-
-:- doc(module,"This module implements some sorting list
-   predicates.").
+:- doc(module, "This module implements some sorting list predicates.").
 
 :- set_prolog_flag(multi_arity_warnings, off).
+
+% sort/2 and keysort/2 use the C engine builtins ($sort_c/$keysort_c, in
+% term_compare.c) by default.
+%
+% Comment out the fact below to fall back to the pure-Prolog merge
+% sort by Richard A. O'Keefe.
+:- compilation_fact(use_c_sort).
+
+:- if(defined(use_c_sort)).
+:- impl_defined('$sort_c'/2).
+:- impl_defined('$keysort_c'/2).
+:- endif.
 
 :- doc(sort(List1,List2), "The elements of @var{List1} are sorted
     into the standard order (see @ref{Comparing terms}) and any
@@ -27,15 +34,20 @@
 :- trust comp sort(A,B) : list(A) + eval.
 :- trust comp sort(A,B) + sideff(free).
 
+:- if(defined(use_c_sort)).
 sort(List, Sorted) :-
-    sort(List, -1, S, []), !,
-    Sorted = S.
+    '$sort_c'(List, S), !, Sorted = S.
+:- else.
+sort(List, Sorted) :-
+    sort(List, -1, S, []), !, Sorted = S.
+:- endif.
 sort(List, _) :-
     list(List), !,
     throw(error(instantiation_error, sort/2-1)).
 sort(NoList, _) :-
     throw(error(type_error(list,NoList), sort/2-1)).
 
+:- if(\+ defined(use_c_sort)). % pure-Prolog merge sort (not compiled when use_c_sort)
 sort([Head|Tail], Lim, Sorted, Rest) :- !,
     Qh = [Head|_],
     samrun(Tail, Qh, Qh, Run, Rest0),
@@ -99,6 +111,8 @@ merge(>, O, Os, N1, [N|Ns], [N1|Set]) :-
     merge(C, O, Os, N, Ns, Set).
 
 
+:- endif. % end pure-Prolog merge sort
+
 :- doc(keysort(List1,List2),"@var{List1} is sorted into order
     according to the value of the @em{keys} of its elements,
     yielding the list @var{List2}. No merging takes place.  This
@@ -114,19 +128,24 @@ merge(>, O, Os, N1, [N|Ns], [N1|Set]) :-
 %% :- trust pred keysort(+list(keypair),?list(keypair))
 %%      # "@var{Arg1} is the (key-)sorted list corresponding to @var{Arg2}.".
 
-%   Keysorting.  Adapted from O'Keefe's code, but uses recursion instead of
-%   an auxiliary stack.  Takes care to check validity of arguments.
-%   Could be sped up if there were an inline keycompare/3.
-
+:- if(defined(use_c_sort)).
 keysort(List, Sorted) :-
-    keysort(List, -1, S, []), !,
-    Sorted = S.
+    '$keysort_c'(List, S), !, Sorted = S.
+:- else.
+keysort(List, Sorted) :-
+    keysort(List, -1, S, []), !, Sorted = S.
+:- endif.
 keysort(List, _) :-
     keylist(List), !,
     throw(error(instantiation_error, keysort/2-1)).
 keysort(NoList, _) :-
     throw(error(type_error(keylist,NoList), keysort/2-1)).
 
+:- if(\+ defined(use_c_sort)). % pure-Prolog key merge sort (not compiled when use_c_sort)
+
+%   Keysorting.  Adapted from O'Keefe's code, but uses recursion instead of
+%   an auxiliary stack.  Takes care to check validity of arguments.
+%   Could be sped up if there were an inline keycompare/3.
 
 keysort([Head|Tail], Lim, Sorted, Rest) :- !,
     nonvar(Head),
@@ -183,6 +202,7 @@ keymerge(L1, [H2|L2], Out) :- !,
     Out = [H2|Out1],
     keymerge(L1, L2, Out1).
 keymerge(List, _, List).
+:- endif. % end pure-Prolog key merge sort
 
 :- prop keylist(L) + regtype
    # "@var{L} is a list of pairs of the form @tt{Key-Value}.".
