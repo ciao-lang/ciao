@@ -193,7 +193,6 @@ exfilter.test:
 
 tabling.test:
   stage: test
-  allow_failure: true          # drop once proven green on the Linux runner
   script:
     # genmt.py expands the multisystem sources; install python3 only if the image lacks it
     - command -v python3 >/dev/null 2>&1 || { DEBIAN_FRONTEND=noninteractive apt-get update && DEBIAN_FRONTEND=noninteractive apt-get -qq install -y --no-install-recommends python3; }
