@@ -558,7 +558,7 @@ CVOID__PROTO(choice_overflow, intmach_t pad, bool_t remove_trail_uncond) {
     {
       mincount = pad - ChoiceCharDifference(choice_top,G->trail_top);
       oldcount = ChoiceCharDifference(Choice_Start,Choice_End);
-      newcount = oldcount + (oldcount<mincount ? mincount : oldcount);
+      newcount = GROW_DOUBLE_MIN(oldcount, mincount);
       newtr = REALLOC_AREA(Trail_Start, oldcount, newcount);
       DEBUG__TRACE(debug_gc, "Thread %" PRIdm " is reallocing TRAIL from %p to %p\n", (intmach_t)Thread_Id, Trail_Start, newtr);
     }
@@ -992,7 +992,7 @@ CVOID__PROTO(heap_overflow, intmach_t pad) {
     
     mincount = pad - HeapCharAvailable(G->heap_top);
     oldcount = HeapCharSize();
-    newcount = oldcount + (oldcount<mincount ? mincount : oldcount);
+    newcount = GROW_DOUBLE_MIN(oldcount, mincount);
 
     newh = REALLOC_AREA(Heap_Start, oldcount, newcount);
     DEBUG__TRACE(debug_gc, "Thread %" PRIdm " is reallocing HEAP from %p to %p\n", (intmach_t)Thread_Id, Heap_Start, newh);

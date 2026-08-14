@@ -15,6 +15,9 @@
 :- '$native_include_c_header'('ciao_gluecode.h').
 :- '$native_include_c_header'('os_threads.h').
 :- '$native_include_c_header'('eng_profile.h').
+:- '$native_include_c_header'('mem_gapbuf.h').
+:- '$native_include_c_header'('mem_arena.h').
+:- '$native_include_c_header'('mem_segstk.h').
 :- '$native_include_c_header'('tabling.h').
 :- '$native_include_c_header'('basiccontrol.h').
 
@@ -82,6 +85,10 @@
 
 :- '$native_include_c_header'('eng_registry.h').
 :- '$native_include_c_source'('eng_registry.c').
+
+:- '$native_include_c_source'('mem_gapbuf.c').
+:- '$native_include_c_source'('mem_arena.c').
+:- '$native_include_c_source'('mem_segstk.c').
 
 :- '$native_include_c_source'('terms_check.c').
 

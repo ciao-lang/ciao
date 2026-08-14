@@ -17,6 +17,22 @@ char *checkalloc(intmach_t size);
 char *checkrealloc(char *ptr, intmach_t decr, intmach_t size);
 void checkdealloc(char *ptr, intmach_t decr);
 
+/* Geometric per-block sizing for the demand-grown pools (mem_arena/mem_segstk):
+   returns >= MinCells; for a normal (non-oversized) block, doubles the Next counter
+   in place (an lvalue), capped at Max. Statement-expression (cf. checkalloc_FLEXIBLE_S)
+   so it stays usable in a value context. */
+#define GEOM_CELLS(MinCells, Next, Max) ({                             \
+  intmach_t __min = (MinCells), __c;                                   \
+  if (__min > (Next)) { __c = __min; } /* oversized: own block; counter untouched */ \
+  else { __c = (Next); if ((Next) < (Max)) (Next) <<= 1; }             \
+  __c;                                                                 \
+})
+
+/* WAM area growth on overflow: grow to Old + max(Old, Min) -- at least double, but by
+   at least the requested pad Min. TOTAL-area growth (realloc + relocate contents),
+   unlike GEOM_CELLS (per-block, retained, no relocation). Used by eng_gc.c heap/choice. */
+#define GROW_DOUBLE_MIN(Old, Min)  ((Old) + ((Old) < (Min) ? (Min) : (Old)))
+
 /* Memory management for objects of type Type */
 
 #define checkalloc_TYPE(Type) \
