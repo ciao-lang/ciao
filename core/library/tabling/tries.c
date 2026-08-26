@@ -14,7 +14,7 @@ static TrNode put_trie(struct trie_scratch *ts, TrNode node, tagged_t entry);
 } while(0)
 
 static CFUN__PROTO(get_trie, tagged_t,
-                   struct trie_scratch *ts, TrNode node, tagged_t *stack_list, TrNode *cur_node);
+                   struct trie_scratch *ts, TrNode node, intmach_t stack_mark, TrNode *cur_node);
 //static void free_child_nodes(TrNode node);
 //static void traverse_trie_usage(TrNode node, int depth);
 
@@ -697,7 +697,7 @@ CVOID__PROTO(get_trie_answer, struct l_ans *la, struct sf *sf) {
 
   ENSURE_HEAP_CELLS(4 * la->plen + 64);
   { TrNode node = la->node;
-    get_trie(Arg, ts, node, ts->args.cur, &node);
+    get_trie(Arg, ts, node, ts->args.base - ts->args.cur, &node);
   }
 
 //  for (i = answerG->not_new_size - 1; i <= ts->max_index; i++)
@@ -723,8 +723,12 @@ CVOID__PROTO(get_trie_answer, struct l_ans *la, struct sf *sf) {
 
 
 static
+/* `stack_mark` is the args DEPTH (ts->args.base - ts->args.cur) at entry, not a raw
+   pointer: a PUSH_UP below may grow the scratch, and gapbuf_grow reallocates the
+   region and rebases ts->args.{base,cur} -- a saved pointer would then dangle into
+   the freed buffer. The depth survives the rebase; recover the pointer on use. */
 CFUN__PROTO(get_trie, tagged_t,
-            struct trie_scratch *ts, TrNode node, tagged_t *stack_mark, TrNode *cur_node) {
+            struct trie_scratch *ts, TrNode node, intmach_t stack_mark, TrNode *cur_node) {
   tagged_t t;
   while (TrNode_parent(node))
     {
@@ -831,11 +835,11 @@ CFUN__PROTO(get_trie, tagged_t,
 #if defined(TRIE_COMPACT_COMMAS)
             case CommaEndTag:
               node = TrNode_parent(node);
-              t = get_trie(Arg, ts, node, ts->args.cur, &node);
+              t = get_trie(Arg, ts, node, ts->args.base - ts->args.cur, &node);
               PUSH_UP(ts->args.cur, t, ts->vars.cur);
               break;
             case CommaInitTag:
-              stack_aux = stack_mark;
+              stack_aux = ts->args.base - stack_mark;
               stack_aux--;
               while (STACK_NOT_EMPTY(stack_aux, ts->args.cur)) 
                 {
@@ -850,25 +854,25 @@ CFUN__PROTO(get_trie, tagged_t,
                   *stack_aux = t;
                   stack_aux--;
                 }
-              ts->args.cur = stack_mark;
+              ts->args.cur = ts->args.base - stack_mark;
               *cur_node = node;
               return t;
 #endif /* TRIE_COMPACT_COMMAS */
             /* Decoder for the flat list format written by put_trie's LST arm. */
             case PairEndTag:
               node = TrNode_parent(node);
-              t = get_trie(Arg, ts, node, ts->args.cur, &node);
+              t = get_trie(Arg, ts, node, ts->args.base - ts->args.cur, &node);
               PUSH_UP(ts->args.cur, t, ts->vars.cur);
               break;
             case PairInitTag:
-              stack_aux = stack_mark;
+              stack_aux = ts->args.base - stack_mark;
               t = *stack_aux--;
               while (STACK_NOT_EMPTY(stack_aux, ts->args.cur)) 
                 {
                   t2 = *stack_aux--;
                   MakeLST(t, t2, t);
                 }
-              ts->args.cur = stack_mark;
+              ts->args.cur = ts->args.base - stack_mark;
               *cur_node = node;
               return t;
             default:
@@ -1061,7 +1065,7 @@ CFUN__PROTO(get_trie_term, tagged_t, TrNode node)
   tagged_t term;
 
   ENSURE_HEAP_CELLS(trie_answer_ncells(node));
-  term = get_trie(Arg, ts, node, ts->args.cur, &node);
+  term = get_trie(Arg, ts, node, ts->args.base - ts->args.cur, &node);
 
   return term;
 }
