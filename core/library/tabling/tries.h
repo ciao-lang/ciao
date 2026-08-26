@@ -127,32 +127,29 @@ typedef struct trie_hash {
 #define STACK_NOT_EMPTY(STACK, STACK_BASE) STACK != STACK_BASE
 #define POP_UP(STACK)                      *--STACK
 #define POP_DOWN(STACK)                    *++STACK
+/* On overflow grow/migrate the per-worker scratch (grow_scratch,
+   tries.c). It rebases STACK/STACK_TOP into the heap array, so they
+   are re-read after. `ts` is the local per-worker scratch pointer in
+   scope at every push site. */
 #define PUSH_UP(STACK, ITEM, STACK_TOP)                              \
-        { if (STACK < STACK_TOP)                                     \
-            SERIOUS_FAULT("tabling trie term stack exhausted");      \
-          *STACK = (tagged_t)(ITEM);                        \
+        { if (STACK < STACK_TOP) grow_scratch(ts, STACK);            \
+          *STACK = (tagged_t)(ITEM);                                 \
           STACK--;                                                   \
         }
 #define PUSH_DOWN(STACK, ITEM, STACK_TOP)                            \
-        { if (STACK > STACK_TOP)                                     \
-            SERIOUS_FAULT("tabling trie term stack exhausted");      \
-          *STACK = (tagged_t)(ITEM);                        \
+        { if (STACK > STACK_TOP) grow_scratch(ts, STACK);            \
+          *STACK = (tagged_t)(ITEM);                                 \
           STACK++;                                                   \
         }
 
 
 #define free_struct(STR)                        \
   FreeSpaceFromYap((char *) (STR))
-#define free_trie_node(STR)                                          \
-  free_struct(STR);                                                  \
-  STATS_node_dec()
-#define free_hash_buckets(STR, NUM_BUCKETS)                          \
-  free_struct(STR);                                                  \
-  STATS_buckets_dec(NUM_BUCKETS)
-#define free_trie_hash(STR)                                          \
-  free_struct(STR);                                                  \
-  STATS_hash_dec()
-
+/* Reclaim a trie node: push it onto trie_node_freelist (its `next'
+   word becomes the free-list link) for reuse by new_trie_node. Hash
+   headers and bucket arrays are not reclaimed this way
+   (arena-only). */
+#define free_trie_node(STR)  TAB_POOL_FREE(STR, trie_node_freelist, next)
 
 
 #ifdef ALLOW_REMOVE_TRIE
@@ -163,25 +160,31 @@ typedef struct trie_hash {
 #define TrNode_allow_remove_trie(TR_NODE, PREV)
 #endif /* ALLOW_REMOVE_TRIE */
 
+/* Allocate a trie node: reuse one from trie_node_freelist if available (freed by
+   library(tries) trie_destroy; empty during pure tabling), else bump the arena.
+   Wrapped in a block so it stays a single statement in every caller context. */
 #define new_trie_node(TR_NODE, ENTRY, PARENT, CHILD, NEXT, PREV)     \
-  ALLOC_GLOBAL_TABLE(TR_NODE, trie_node_t*, SIZEOF_TR_NODE);         \
-        TrNode_entry(TR_NODE) = ENTRY;                               \
-        TrNode_parent(TR_NODE) = PARENT;                             \
-        TrNode_child(TR_NODE) = CHILD;                               \
-        TrNode_next(TR_NODE) = NEXT;                                 \
-        TrNode_allow_remove_trie(TR_NODE, PREV)    ;                 
+  { TAB_POOL_ALLOC(TR_NODE, trie_node_t*, trie_node_freelist, next, SIZEOF_TR_NODE); \
+        TrNode_entry(TR_NODE) = ENTRY;                              \
+        TrNode_parent(TR_NODE) = PARENT;                            \
+        TrNode_child(TR_NODE) = CHILD;                              \
+        TrNode_next(TR_NODE) = NEXT;                                \
+        TrNode_allow_remove_trie(TR_NODE, PREV)    ; }
 //        STATS_node_inc()
+/* hash header + bucket-array reuse (definitions in tries.c) */
+void *alloc_hash_buckets(intmach_t num_buckets);
+void free_hash_buckets(void **bkt, intmach_t num_buckets);
+struct trie_hash *alloc_trie_hash(void);
+void free_trie_hash(struct trie_hash *h);
+
+/* buckets from the per-class reuse list (alloc_hash_buckets, tries.c), else the arena */
 #define new_hash_buckets(TR_HASH, NUM_BUCKETS)                       \
-        { int i; void **ptr;                                         \
-          ALLOC_GLOBAL_TABLE(ptr, void **, NUM_BUCKETS * sizeof(void *)); \
-          TrHash_buckets(TR_HASH) = (TYPE_TR_NODE **) ptr;           \
-          for (i = NUM_BUCKETS; i != 0; i--)                         \
-            *ptr++ = NULL;                                           \
-        }
-//          STATS_buckets_inc(NUM_BUCKETS);                            
+        { TrHash_buckets(TR_HASH) =                                  \
+            (TYPE_TR_NODE **) alloc_hash_buckets(NUM_BUCKETS); }
+//          STATS_buckets_inc(NUM_BUCKETS);
 
 #define new_trie_hash(TR_HASH, NUM_NODES)                            \
-  ALLOC_GLOBAL_TABLE(TR_HASH, struct trie_hash*, SIZEOF_TR_HASH);    \
+  (TR_HASH) = alloc_trie_hash();                                     \
         TrHash_mark(TR_HASH) = HASH_MARK;                            \
         TrHash_num_buckets(TR_HASH) = BASE_HASH_BUCKETS;             \
         new_hash_buckets(TR_HASH, BASE_HASH_BUCKETS);                \
@@ -273,8 +276,8 @@ void init_tries_module(void);
 TrNode open_trie(void);
 void close_trie(TrNode node);
 void close_all_tries(void);
-TrNode put_trie_entry(TrNode node, tagged_t entry, struct sf* sf);
-TrNode put_trie_answer(TrNode node, struct sf* ans, struct attrs* new_attrs);
+CFUN__PROTO(put_trie_entry, TrNode, TrNode node, tagged_t entry, struct sf* sf);
+CFUN__PROTO(put_trie_answer, TrNode, TrNode node, struct sf* ans, struct attrs* new_attrs);
 CVOID__PROTO(get_trie_answer, struct l_ans *la, struct sf *sf);
 intmach_t trie_answer_plen(TrNode leaf);   /* answer trie path length n (cells = 4n+64) */
 #if defined(TABLING_FLAT_LOAD)

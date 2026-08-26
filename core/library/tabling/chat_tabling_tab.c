@@ -15,7 +15,7 @@ CFUN__PROTO(save_term, TrNode, tagged_t term)
   TrNode copy;
 
   if (auxiliar_trie == NULL) auxiliar_trie = open_trie();
-  copy = put_trie_term(auxiliar_trie, term);
+  copy = put_trie_term(w, auxiliar_trie, term);
 
   return copy;
 }

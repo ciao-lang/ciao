@@ -33,6 +33,9 @@
 #include <ciao/eng_gc.h>
 #include <ciao/rt_exp.h>
 #include <ciao/runtime_control.h>
+#if defined(TABLING)
+#include <ciao/tabling.h>
+#endif
 #include <ciao/qread.h>
 #include <ciao/modload.h>
 
@@ -272,12 +275,9 @@ try_node_t *address_nd_atom_concat;
 try_node_t *address_nd_fake_choicept;
 tagged_t functor_forward_trail;
 double trail_time;
-tagged_t *global_table;
-tagged_t *tabling_stack;
-tagged_t *global_table_free;
-tagged_t *tabling_stack_free;
-tagged_t *global_table_end;
-tagged_t *tabling_stack_end;
+/* TODO: embed in misc_t for multithread safe tabling */
+arena_t global_table_arena; /* global table: trie nodes / gen / l_ans */
+segstk_t tabling_stack; /* trail-cactus + consumers */
 #endif
 
 #if defined(PARBACK)
@@ -2103,6 +2103,8 @@ worker_t *create_wam_storage(void) {
 #if defined(TABLING)
   /* GC heap-frontier relocation scratch: lazily allocated/grown on first use (see eng_gc.c) */
   GcFrontiersInit(w->misc->gc_frontiers);
+  /* Per-worker trie term/attr scratch: lazily allocated on first use (trie_ts, tries.c) */
+  w->misc->trie_scratch = NULL;
 #endif
   w->streams = checkalloc_TYPE(io_streams_t);
   w->debugger_info = checkalloc_TYPE(debugger_state_t);

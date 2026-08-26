@@ -86,8 +86,7 @@ CBOOL__PROTO(current_tabling_flag_c) {
     printf("Set_tabling_flag\n"); //XS
 #endif
 
-  char * flag, * value;
-  tagged_t newvalue;
+  char * flag;
 
   /* check flag is correct */
 
@@ -119,8 +118,6 @@ CBOOL__PROTO(current_tabling_flag_c) {
 
 CBOOL__PROTO(tabling_stats_c){
 
-  frame_t *newa;
-
   /* printf("Heap   (%p-%p)  heap_top  = (%p) %d \n", */
   /*     Heap_Start, Heap_End, w->heap_top, (int)HeapDifference(Heap_Start, w->heap_top)); */
   /* GetFrameTop(newa,w->choice,G->frame); */
@@ -131,11 +128,12 @@ CBOOL__PROTO(tabling_stats_c){
   /* printf("Choice (%p-%p)  choice_top  = (%p) %d \n", */
   /*     Choice_Start, Choice_End, w->choice+w->value_trail, (int)ChoiceDifference(Choice_Start, ChoiceTopFromChoice(w->choice))); */
 
-  printf("TABLING_GLOBAL_TABLE (%p-%p) size = %lu\n\n",
-         global_table, global_table_end, (global_table_free-global_table));
+  printf("TABLING_GLOBAL_TABLE (%p-%p) size = %lu\n\n",   /* global_table_arena instance */
+         global_table_arena.base, global_table_arena.end,
+         (global_table_arena.free - global_table_arena.base));
 
-  printf("TABLING_STACK_TABLE  (%p-%p) size = %lu\n\n",
-         tabling_stack, tabling_stack_end, (tabling_stack_free-tabling_stack));
+  printf("TABLING_STACK_TABLE  (%p-%p) size = %lu\n\n",   /* current segstk segment */
+         tabling_stack.base, tabling_stack.end, (tabling_stack.free - tabling_stack.base));
 
   return TRUE;
 

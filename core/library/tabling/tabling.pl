@@ -27,7 +27,10 @@
             tabling_stats/0,
             set_tabling_flag/2,      % debug:    set_tabling_flag_c
             current_tabling_flag/2,  % debug:    current_tabling_flag_c
-            abolish_all_tables/0
+            abolish_all_tables/0,
+            abolish_table/1,         % per-table abolish
+            abolish_table_pred/1,
+            abolish_module_tables/1
         ]).
 :- endif.
 

@@ -47,7 +47,22 @@ FTYPE_ctype(f_o) dummy_frame_op = LASTCALL; /* TODO: (JFMC) */
 TrNode trie_node_top;
 TrNode auxiliar_trie;
 //last generator
-struct gen *last_gen_list;   
+struct gen *last_gen_list; /* (only the active scheduling list) */
+/* Reuse free lists for per-table abolish (abolish_table/1):
+    - freed gens and answer-list nodes are recycled by INIT_CALLID /
+      the l_ans allocation
+    - freed answer-trie nodes go to trie_node_freelist (tries.c)
+    - reset when the arena is wiped by abolish_all_tables (their
+      nodes lived in the freed global_table)
+*/
+struct gen *gen_freelist = NULL;
+struct l_ans *l_ans_freelist = NULL;
+intmach_t n_zombies = 0; /* # tables abolished-while-in-use, awaiting reclaim_zombies */
+/* Registry of every live table (see struct gen):
+    - keeps completed tables too, for abolish_table_pred/module + zombie reclaim
+    - reset (with the free lists) when abolish_all wipes the arena
+*/
+struct gen *all_tables = NULL;
 
 node_tr_t *initial_node_tr;             //NodeTR to check nested consumers.
 
@@ -183,7 +198,7 @@ static CVOID__PROTO(tgc_walk_sf, struct sf *sf, gc_heap_root_visitor f, void *da
 }
 static void tgc_clear_sf(struct sf *sf) { if (sf != NULL && sf->size < 0) sf->size = ~sf->size; }
 
-static void tgc_walk_gen(worker_t *w, struct gen *g, gc_heap_root_visitor f, void *data) {
+static CVOID__PROTO(tgc_walk_gen, struct gen *g, gc_heap_root_visitor f, void *data) {
   struct cons_list *cl;
   f(w, &g->on_exec, data); /* generator's free "on execution" var (heap) */
   f(w, &g->realcall, data); /* trace term (set only under tabling_trace) */
@@ -765,8 +780,229 @@ CFUN__PROTO(complete, int,
 
 
 /* -------------------------- */
-/*            API             */     
+/*            API             */
 /* -------------------------- */
+
+/* Per-table abolish (abolish_table/1, abolish_table_pred/1,
+   abolish_module_tables/1). 
+
+   Completed tables reclaimed to the reuse free lists. */
+
+/* Free a complete table's answer-trie nodes back to
+   trie_node_freelist (reused by future answer tries).
+
+   Native answer-trie leaves flag a stored answer with
+   child==(TrNode)1 -- must NOT descend into that marker. Plain
+   tabling only; attributed (TCLP) tables are refused by
+   abolish_table_c. */
+static void free_answer_trie_level(TrNode x) {
+  if (IS_TRIE_HASH(x)) {
+    TrHash h = (TrHash)x;
+    TrNode *bkt = TrHash_buckets(h);
+    intmach_t nb = TrHash_num_buckets(h), i;
+    for (i = 0; i < nb; i++) {
+      TrNode n = bkt[i];
+      while (n != NULL) {
+        TrNode next = TrNode_next(n), c = TrNode_child(n);
+        if (c != NULL && c != (TrNode)1) free_answer_trie_level(c);
+        free_trie_node(n);
+        n = next;
+      }
+    }
+    free_hash_buckets((void **)bkt, nb); /* recycle the (variable-size) bucket array + header */
+    free_trie_hash(h);
+  } else {
+    TrNode n = x;
+    while (n != NULL) {
+      TrNode next = TrNode_next(n), c = TrNode_child(n);
+      if (c != NULL && c != (TrNode)1) free_answer_trie_level(c);
+      free_trie_node(n);
+      n = next;
+    }
+  }
+}
+static void free_answer_trie(TrNode root) {   /* also reclaim the root: no residue */
+  TrNode c = TrNode_child(root);
+  if (c != NULL && c != (TrNode)1) free_answer_trie_level(c);
+  /* unlink the root from the global tries list (open_trie linked it
+     at the head), then recycle it too */
+  if (TRIES == root) TRIES = TrNode_next(root);
+  else { TrNode p = TRIES;
+         while (p != NULL && TrNode_next(p) != root) p = TrNode_next(p);
+         if (p != NULL) TrNode_next(p) = TrNode_next(root); }
+  free_trie_node(root);
+}
+
+/* Reclaim a complete table's memory now: answer-trie nodes (+root),
+   answer-list nodes and the generator -- to the reuse free lists.
+
+   Unlinks it from the persistent all-tables registry first (a
+   complete table is not on last_gen_list -- `complete' already popped
+   it -- so we must not touch that list here). Caller ensured no live
+   consumer CP references it (see gen_in_use). */
+static void free_gen_now(struct gen *g) {
+  if (g->all_next != NULL) g->all_next->all_prev = g->all_prev;
+  if (g->all_prev != NULL) {
+    g->all_prev->all_next = g->all_next;
+  } else {
+    all_tables = g->all_next;
+  }
+  {
+    struct l_ans *a = g->first_ans, *nx; /* recycle answer-list nodes */
+    while (a != NULL) { nx = a->next; TAB_POOL_FREE(a, l_ans_freelist, next); a = nx; }
+  }
+  free_answer_trie(g->trie_ans); /* recycle answer-trie nodes + root */
+  /* Free the subgoal frame iff the consume CP has not already freed it.
+
+     The generator's sf (isGen) aliases that CP's x[0]; on exhaustion
+     the CP does checkdealloc_sf and nulls g->sf (see
+     nd_consume_answer_c/_attr_c). So:
+     - g->sf != NULL => cut/not fully backtracked, still owns its sf, free here
+     - g->sf == NULL => already freed, skip (avoiding a double free)
+  */
+  if (g->sf != NULL) { checkdealloc_sf(g->sf); g->sf = NULL; }
+  if (g->is_zombie) n_zombies--;
+  g->is_zombie = 0;
+  TAB_POOL_FREE(g, gen_freelist, post); /* recycle the generator */
+}
+
+/* Is a complete table still being backtracked? A consume choicepoint
+   keeps the gen it iterates in x[2] (CONSUME_ANSWER; a completed
+   generator CP is likewise converted to a consume CP with x[2]=gen).
+   
+   So g is in use iff some live consume CP has x[2]==g. Scan cost is
+   O(#choicepoints), paid only at abolish time -- no hot-path
+   bookkeeping. */
+static CBOOL__PROTO(gen_in_use, struct gen *g) {
+  choice_t *b = w->choice;
+  while (OffChoicetop(b, Choice_Start)) {
+    if (tgc_is_consume_cp(b->next_alt) &&
+        TermToPointer(struct gen, b->x[2]) == g)
+      return TRUE;
+    b = ChoiceCont(b);
+  }
+  return FALSE;
+}
+
+/* Deferred-abolish sweep: free any zombie table (one abolished while
+   in use) whose last consumer choicepoint is now gone.
+
+   Run at each abolish_table entry; abolish_all reclaims the rest wholesale.
+*/
+static CVOID__PROTO(reclaim_zombies) {
+  if (n_zombies == 0) return; /* common case: no deferred abolishes */
+  struct gen *g = all_tables, *ng; /* zombies are COMPLETE -> all_tables */
+  while (g != NULL) {
+    ng = g->all_next; /* save: free_gen_now may unlink g */
+    if (g->is_zombie && !gen_in_use(w, g)) free_gen_now(g);
+    g = ng;
+  }
+}
+
+/* Abolish one table (gen at `leaf`): the shared core of abolish_table/pred/module.
+
+   - A complete table with no live consumer CP is freed immediately;
+   - A complete table still being backtracked is deferred: detached
+     from the call index (new calls recompute) but kept live in
+     last_gen_list for the in-flight consumer, then reclaimed by a
+     later reclaim_zombies.
+   - Returns 0 (refused) for an incomplete or attributed (TCLP) table, else 1.
+*/
+static CFUN__PROTO(abolish_one_gen, int, struct gen *g, TrNode leaf) {
+  if (g == NULL || g == (struct gen *)1) return 1; /* nothing there: treat as done */
+  if (g->state != COMPLETE) return 0; /* only completed tables are safe */
+  {
+    struct l_ans *a; /* refuse attributed (TCLP) tables */
+    for (a = g->first_ans; a != NULL; a = a->next) if (a->attr != NULL) return 0;
+  }
+  if (leaf != NULL) TrNode_child(leaf) = NULL; /* detach: a later call recreates it */
+  if (gen_in_use(w, g)) { g->is_zombie = 1; n_zombies++; } /* backtracked -> defer */
+  else free_gen_now(g); /* not in use -> reclaim now */
+  return 1;
+}
+
+/* abolish_table(+Goal): reclaim the single table for Goal. No-op
+   success if no such table; fails (FALSE) for an incomplete or
+   attributed table. */
+CBOOL__PROTO(abolish_table_c) {
+#if defined(TABLING)
+  DEREF(X(0), X(0));
+  reclaim_zombies(w); /* sweep deferred-abolish zombies */
+  if (trie_node_top == NULL) return TRUE; /* no tables at all */
+  TrNode leaf = find_trie_term(w, trie_node_top, X(0)); /* non-mutating call lookup */
+  if (leaf == NULL) return TRUE; /* no such table */
+  struct gen *g = (struct gen *) TrNode_child(leaf);
+  if (g == NULL || g == (struct gen *)1) return TRUE;
+  return abolish_one_gen(w, g, leaf) ? TRUE : FALSE;
+#else
+  return FALSE;
+#endif
+}
+
+// TODO: better way? integration with module system?
+
+/* abolish_table_pred(+MangledTemplate): abolish every table whose
+   call functor matches -- all variant tables of one tabled predicate
+   (functor is '<Module>:$F'/N). */
+CBOOL__PROTO(abolish_table_pred_c) {
+#if defined(TABLING)
+  DEREF(X(0), X(0));
+  reclaim_zombies(w);
+  tagged_t target = IsApplTerm(X(0)) ? TaggedToHeadfunctor(X(0)) : X(0);
+  struct gen *g = all_tables, *ng;
+  while (g != NULL) {
+    ng = g->all_next; /* save: abolish may unlink g */
+    if (!g->is_zombie && g->call_functor == target) abolish_one_gen(w, g, g->leaf);
+    g = ng;
+  }
+  return TRUE;
+#else
+  return FALSE;
+#endif
+}
+
+// TODO: weak... better integration with module system?
+
+/* abolish_module_tables(+PrefixAtom): abolish every table whose call
+   functor name starts with the '<Module>:$' prefix (all tabled
+   predicates of a module) */
+CBOOL__PROTO(abolish_module_tables_c) {
+#if defined(TABLING)
+  DEREF(X(0), X(0));
+  reclaim_zombies(w);
+  char *prefix = GetString(X(0));
+  intmach_t plen = strlen(prefix);
+  struct gen *g = all_tables, *ng;
+  while (g != NULL) {
+    ng = g->all_next;
+    if (!g->is_zombie && g->call_functor != atom_nil) {
+      char *name = GetString(SetArity(g->call_functor, 0));
+      if (strncmp(name, prefix, plen) == 0) abolish_one_gen(w, g, g->leaf);
+    }
+    g = ng;
+  }
+  return TRUE;
+#else
+  return FALSE;
+#endif
+}
+
+/* Reset all tabling state that lives in the global-table arena.
+
+   Called at startup (initial_tabling_c) and by abolish_all_tables
+   after the arena is wiped (DEALLOC_GLOBAL_TABLE): every pointer
+   reset here is into that arena and dangles once it is freed, so both
+   callers must reset the same set. */
+static void reset_tabling_tables(void) {
+  trie_node_top = NULL;
+  auxiliar_trie = NULL;
+  last_gen_list = NULL;    /* active scheduling list */
+  all_tables = NULL;       /* persistent registry (traversed by abolish_table_pred/module) */
+  gen_freelist = NULL;     /* gen / answer-list reuse lists (their nodes lived in the arena) */
+  l_ans_freelist = NULL;
+  n_zombies = 0;           /* deferred-abolish zombies are wiped with the arena */
+  init_tries_module();     /* trie node/hash reuse lists + TRIES/HASHES */
+}
 
 CBOOL__PROTO(abolish_all_tables_c) {
 #if defined(TABLING)
@@ -780,6 +1016,10 @@ CBOOL__PROTO(abolish_all_tables_c) {
 //  sch_time = 0;
 
   DEALLOC_GLOBAL_TABLE;
+  /* NOTE: the tabling stack is deliberately not reset here:
+     abolish_all_tables can run while the ongoing computation still
+     references live tabling-stack content. Segments grow to the
+     high-water mark and are retained for the process lifetime. */
 
 //  printf("\nTOTAL MEMORY %g\n",(total_memory-24816)/(double)1024);
 //  GetFrameTop(Arg->local_top,Arg->choice,G->frame);
@@ -790,9 +1030,7 @@ CBOOL__PROTO(abolish_all_tables_c) {
 //       ChoiceCharDifference(Arg->choice_start,Arg->choice),
 //       (tabling_stack_free - tabling_stack) * sizeof(tagged_t));
 //  total_memory = 0;
-  init_tries_module();
-  trie_node_top = NULL;
-  auxiliar_trie = NULL;
+  reset_tabling_tables();   /* all_tables/last_gen_list/free lists lived in the wiped arena */
 
 
 #if defined(ANS_COUNTER)
@@ -890,6 +1128,9 @@ CBOOL__PROTO(tabled_call_c) {
       //#endif
 
       node->child = (TrNode) callid;
+      callid->leaf = node;                 /* for by-functor / by-module abolish */
+      { tagged_t g0; DEREF(g0, X(0));
+        callid->call_functor = IsApplTerm(g0) ? TaggedToHeadfunctor(g0) : g0; }
       PUSH_PTCP(callid);
 #if defined(DEBUG_ALL)
       printf("\nPUSH_PTCP %p\n",callid);
@@ -948,8 +1189,10 @@ CBOOL__PROTO(nd_consume_answer_c)
   struct sf *sf = TermToPointer(struct sf, X(0));
   struct l_ans *l_ans = TermToPointerOrNull(struct l_ans, X(1));
   
-  if(l_ans->next == NULL) 
+  if(l_ans->next == NULL)
     {
+      { struct gen *g2 = TermToPointer(struct gen, X(2)); /* if x[0] IS this gen's own sf, null   */
+        if (g2 != NULL && g2->sf == sf) g2->sf = NULL; }  /* g->sf so abolish won't double-free it */
       checkdealloc_sf(sf);
       //check for swapping
 #if defined(SWAPPING)
@@ -1004,7 +1247,6 @@ CBOOL__PROTO(lookup_trie_c) {
   //all its answers (from a complete generator) and this not
   //chronological
   struct sf *sf = (struct sf*) checkalloc(sizeof(struct sf));
-  struct gen *callid;
   TrNode node;
   TABLED_CALL(Arg, X(0), node, sf);
 
@@ -1021,6 +1263,242 @@ CBOOL__PROTO(lookup_trie_c) {
 #endif
 }
 
+/* ===== library(tries): safe general term-set / key->value map =====
+
+  A variant-keyed trie based on the native term trie (open_trie /
+  put_trie_term / get_trie_term).
+ 
+  Handle is '$trie'(<address>,<label>) (similar to '$stream'):
+   - <address> boxes a trie_handle_t*
+   - <label> a unique small int also kept in the struct.
+   - trie_from_term validates like stream_to_ptr (functor, both args
+     small, label match), so a wrong-type, unbound or stale handle
+     fails cleanly.
+   - destroy sets label=ERRORTAG and KEEPS the struct, so
+     use-after-destroy reads a live struct and fails rather than
+     touching freed memory. As with streams, a forged
+     '$trie'(int,label) can still deref a wild pointer (accepted
+     norm).
+ 
+  For KEY->VALUE: two native tries `keys' and `vals': a key leaf's
+  `child' holds the value's leaf in `vals' (a trie node --
+  GC-independent; get_trie_term rebuilds on demand).
+
+  Key present iff its leaf child != NULL; set entries store `true'. 
+
+  lookup/contains use find_trie_term: a non-mutating walk that never
+  creates nodes, so an absent-key lookup does not grow the trie.
+*/
+#if defined(TABLING)
+typedef struct {
+  TrNode keys;
+  TrNode vals;
+  tagged_t label;
+  /* entries[] lists every key-leaf (in insertion order) so
+     enumeration ($trie_count/$trie_nth) can reconstruct each Key +
+     Value without a trie walk (which the key-leaf-child value
+     overload would otherwise make ambiguous) */
+  TrNode *entries; /* (reserved with checkalloc, freed on destroy) */
+  intmach_t n_entries, cap_entries;
+} trie_handle_t;
+static tagged_t functor_trie_2 = (tagged_t)0;
+static intmach_t trie_label_ctr = 0;
+
+static void trie_entries_append(trie_handle_t *h, TrNode kleaf) {
+  /* NOTE: checkrealloc cannot be called with a NULL pointer, use
+     checkalloc for the first allocation. */
+  if (h->entries == NULL) {
+    h->cap_entries = 8;
+    h->entries = checkalloc_ARRAY(TrNode, h->cap_entries);
+  } else if (h->n_entries == h->cap_entries) {
+    intmach_t nc = h->cap_entries * 2;
+    h->entries = checkrealloc_ARRAY(TrNode, h->cap_entries, nc, h->entries);
+    h->cap_entries = nc;
+  }
+  h->entries[h->n_entries++] = kleaf;
+}
+
+/* '$trie'(<address>,<label>) --> trie_handle_t*, or NULL if invalid.
+   Mirrors stream_to_ptr's STR branch. */
+static trie_handle_t *trie_from_term(tagged_t t) {
+  DEREF(t, t);
+  if (!(TaggedIsSTR(t) && TaggedToHeadfunctor(t) == functor_trie_2)) return NULL;
+  tagged_t x1, x2;
+  DerefArg(x1, t, 1);
+  DerefArg(x2, t, 2);
+  if (!TaggedIsSmall(x1) || !TaggedIsSmall(x2)) return NULL;
+  trie_handle_t *h = TermToPointer(trie_handle_t, x1);
+  if (h->label != x2) return NULL; /* stale/destroyed -> label mismatch */
+  return h;
+}
+
+/* value `true' for set entries. */
+static tagged_t trie_true_val(void) {
+  static tagged_t v = (tagged_t)0;
+  if (v == (tagged_t)0) v = GET_ATOM("true");
+  return v;
+}
+#endif
+
+/* '$trie_new'(-Trie) */
+CBOOL__PROTO(tcc_trie_new_c) {
+#if defined(TABLING)
+  if (functor_trie_2 == (tagged_t)0) functor_trie_2 = deffunctor("$trie", 2);
+  trie_handle_t *h = checkalloc_TYPE(trie_handle_t);
+  h->keys  = open_trie();
+  h->vals  = open_trie();
+  h->label = MakeSmall(++trie_label_ctr);
+  h->entries = NULL; h->n_entries = 0; h->cap_entries = 0;
+  /* build '$trie'(PointerToTerm(h), h->label) -- mirrors ptr_to_stream_noalias */
+  ENSURE_HEAP_CELLS(3);
+  tagged_t *pt = Arg->heap_top;
+  HeapPush(pt, functor_trie_2);
+  HeapPush(pt, PointerToTerm(h));
+  HeapPush(pt, h->label);
+  Arg->heap_top = pt;
+  CBOOL__LASTUNIFY(X(0), Tagp(STR, HeapCharOffset(pt, -3*sizeof(tagged_t))));
+#else
+  return FALSE;
+#endif
+}
+
+/* '$trie_is'(+Trie) semidet */
+CBOOL__PROTO(tcc_trie_is_c) {
+#if defined(TABLING)
+  return (trie_from_term(X(0)) != NULL);
+#else
+  return FALSE;
+#endif
+}
+
+/* '$trie_destroy'(+Trie) */
+CBOOL__PROTO(tcc_trie_destroy_c) {
+#if defined(TABLING)
+  trie_handle_t *h = trie_from_term(X(0));
+  if (h == NULL) return FALSE;
+  /* Reclaim the trie's structure to the free lists (reused by
+     new_trie_node etc.):
+
+     - First sever every key-leaf -> value-leaf cross-pointer (all
+       key-leaves are in entries[], so freeing the `keys' trie does
+       not descend into `vals')
+
+     - Then free each structurally: everything under the two roots
+       (nodes + hash structures) is recycled, the roots themselves
+       left for abolish_all_tables (see library(tries) doc(bug)).
+
+     - Then invalidate the handle and free the engine-malloc entries[]
+       index.
+  */
+  intmach_t i;
+  for (i = 0; i < h->n_entries; i++) TrNode_child(h->entries[i]) = NULL;
+  free_trie_children(h->keys);
+  free_trie_children(h->vals);
+  if (h->entries != NULL) {
+    checkdealloc_ARRAY(TrNode, h->cap_entries, h->entries);
+    h->entries = NULL; h->n_entries = 0; h->cap_entries = 0;
+  }
+  h->label = ERRORTAG;
+  return TRUE;
+#else
+  return FALSE;
+#endif
+}
+
+/* '$trie_add'(+Trie,+Key,-IsNew): set add, no clobber */
+CBOOL__PROTO(tcc_trie_add_c) {
+#if defined(TABLING)
+  trie_handle_t *h = trie_from_term(X(0));
+  if (h == NULL) return FALSE;
+  DEREF(X(1), X(1));
+  TrNode kleaf = put_trie_term(w, h->keys, X(1));
+  intmach_t isnew;
+  if (TrNode_child(kleaf) == NULL) {
+    TrNode_child(kleaf) = put_trie_term(w, h->vals, trie_true_val());
+    trie_entries_append(h, kleaf);
+    isnew = 1;
+  } else isnew = 0;
+  CBOOL__LASTUNIFY(X(2), MakeSmall(isnew));
+#else
+  return FALSE;
+#endif
+}
+
+/* '$trie_put'(+Trie,+Key,+Value,-IsNew): map, overwrite */
+CBOOL__PROTO(tcc_trie_put_c) {
+#if defined(TABLING)
+  trie_handle_t *h = trie_from_term(X(0));
+  if (h == NULL) return FALSE;
+  DEREF(X(1), X(1));
+  TrNode kleaf = put_trie_term(w, h->keys, X(1));
+  intmach_t isnew = (TrNode_child(kleaf) == NULL) ? 1 : 0;
+  DEREF(X(2), X(2));
+  TrNode_child(kleaf) = put_trie_term(w, h->vals, X(2));
+  if (isnew) trie_entries_append(h, kleaf);
+  CBOOL__LASTUNIFY(X(3), MakeSmall(isnew));
+#else
+  return FALSE;
+#endif
+}
+
+/* '$trie_lookup'(+Trie,+Key,-Value) semidet */
+CBOOL__PROTO(tcc_trie_lookup_c) {
+#if defined(TABLING)
+  trie_handle_t *h = trie_from_term(X(0));
+  if (h == NULL) return FALSE;
+  DEREF(X(1), X(1));
+  TrNode kleaf = find_trie_term(w, h->keys, X(1));  /* non-mutating */
+  if (kleaf == NULL) return FALSE; /* absent */
+  TrNode vleaf = TrNode_child(kleaf);
+  if (vleaf == NULL) return FALSE; /* defensive */
+  CBOOL__LASTUNIFY(X(2), get_trie_term(Arg, vleaf));
+#else
+  return FALSE;
+#endif
+}
+
+/* '$trie_contains'(+Trie,+Key) semidet */
+CBOOL__PROTO(tcc_trie_contains_c) {
+#if defined(TABLING)
+  trie_handle_t *h = trie_from_term(X(0));
+  if (h == NULL) return FALSE;
+  DEREF(X(1), X(1));
+  TrNode kleaf = find_trie_term(w, h->keys, X(1)); /* non-mutating */
+  return (kleaf != NULL && TrNode_child(kleaf) != NULL);
+#else
+  return FALSE;
+#endif
+}
+
+/* '$trie_count'(+Trie,-N) */
+CBOOL__PROTO(tcc_trie_count_c) {
+#if defined(TABLING)
+  trie_handle_t *h = trie_from_term(X(0));
+  if (h == NULL) return FALSE;
+  CBOOL__LASTUNIFY(X(1), MakeSmall(h->n_entries));
+#else
+  return FALSE;
+#endif
+}
+
+/* '$trie_nth'(+Trie,+I,-Key,-Value) semidet */
+CBOOL__PROTO(tcc_trie_nth_c) {
+#if defined(TABLING)
+  trie_handle_t *h = trie_from_term(X(0));
+  if (h == NULL) return FALSE;
+  DEREF(X(1), X(1));
+  if (!TaggedIsSmall(X(1))) return FALSE;
+  intmach_t i = GetSmall(X(1));
+  if (i < 0 || i >= h->n_entries) return FALSE;
+  TrNode kleaf = h->entries[i];
+  /* Bind Key into X(2) before reconstructing Value, so a GC during the second
+     get_trie_term keeps Key alive (X(2) is a root). */
+  CBOOL__UNIFY(X(2), get_trie_term(Arg, kleaf));
+  CBOOL__LASTUNIFY(X(3), get_trie_term(Arg, TrNode_child(kleaf)));
+#else
+  return FALSE;
+#endif
+}
 
 CBOOL__PROTO(lookup_attr_call_c)
 {
@@ -1038,8 +1516,7 @@ CBOOL__PROTO(lookup_attr_call_c)
   struct l_gen *l_gen = (struct l_gen*) node->child;
   struct sf *sf = TermToPointerOrNull(struct sf, X(1));
   tagged_t list_of_attrs, attributes;
-  int i;
-  
+
   // Maybe create this list previously and pass it as argument 
   // (it is also used in loopup_attr_answer_c)
 
@@ -1332,8 +1809,13 @@ CBOOL__PROTO(nd_consume_answer_attr_c) {
   struct sf *sf = TermToPointer(struct sf, X(0));
   struct l_ans *l_ans = TermToPointerOrNull(struct l_ans, X(1));
 
-  if(l_ans->next == NULL) 
+  if(l_ans->next == NULL)
     {
+      {
+        /* mark the gen's own sf freed so abolish won't double-free it */
+        struct gen *g2 = TermToPointer(struct gen, X(2));
+        if (g2 != NULL && g2->sf == sf) g2->sf = NULL;
+      }
       checkdealloc_sf(sf);
       pop_choicept(Arg);
 
@@ -1388,7 +1870,7 @@ CBOOL__PROTO(nd_resume_cons_c) {
   struct l_ans *l_ans;
   node_tr_t *inode_tr, *inode_tr_cons, *inode_tr_prev;
   struct attrs *attrs;
-  intmach_t i, iTrail;
+  intmach_t iTrail;
 
 #if defined(DEBUG_ALL)
   printf("\nCONS %p is attr = %ld\n", icons_l, (long)is_attr); fflush(stdout);
@@ -1535,15 +2017,14 @@ CBOOL__PROTO(nd_resume_cons_c) {
 }
 
 #if defined(TABLING)
-TrNode set_diff_answer_trie(struct attrs *attrs)
+CFUN__PROTO(set_diff_answer_trie, TrNode, struct attrs *attrs)
 {
   struct gen *call = PTCP;
-  TrNode node;
 
 #if defined(SWAPPING)
-  return put_trie_answer(call->trie_ans, call->sf_priv, attrs);
+  return put_trie_answer(w, call->trie_ans, call->sf_priv, attrs);
 #else
-  return put_trie_answer(call->trie_ans, call->sf, attrs);
+  return put_trie_answer(w, call->trie_ans, call->sf, attrs);
 #endif
 }
 #endif
@@ -1578,7 +2059,7 @@ CBOOL__PROTO(new_answer_c) {
 //      total_memory = current_memory;
 //    }
 
-  TrNode node = set_diff_answer_trie(NULL);
+  TrNode node = set_diff_answer_trie(w, NULL);
 
   if (node->child == NULL)
     { 
@@ -1589,7 +2070,7 @@ CBOOL__PROTO(new_answer_c) {
       //#endif
 
       struct l_ans *answ;
-      ALLOC_GLOBAL_TABLE(answ, struct l_ans*, sizeof(struct l_ans));
+      TAB_POOL_ALLOC(answ, struct l_ans*, l_ans_freelist, next, sizeof(struct l_ans));
       answ->node = node;
 #if defined(TABLING_FLAT_LOAD)
       trie_answer_meta(node, &answ->plen, &answ->flat); /* one walk: path length + flat */
@@ -1652,7 +2133,7 @@ CBOOL__PROTO(new_answer_attr_c)
   struct attrs *attrs;
   ALLOC_TABLING_STK(attrs, struct attrs*, sizeof(struct attrs));
 //  attrs = (struct attrs*) checkalloc(sizeof(struct attrs));
-  TrNode node = set_diff_answer_trie(attrs);
+  TrNode node = set_diff_answer_trie(w, attrs);
 
 #if defined(DEBUG_ALL)
   printf("\nlookup_answer END\n"); fflush(stdout);
@@ -1666,7 +2147,7 @@ CBOOL__PROTO(new_answer_attr_c)
   struct l_ans_attr *l_ans = (struct l_ans_attr*) node->child;
 
   tagged_t list_of_attrs, attributes, newattributes;
-  int i, comparation;
+  int comparation;
 
   if (attrs->size ==  0)
     {
@@ -1755,8 +2236,6 @@ CBOOL__PROTO(new_answer_attr_c)
   printf("\nlookup_attr_answer END III\n"); fflush(stdout);
 #endif
 
-  tagged_t l_prune = (tagged_t)NULL;
-
 #if defined(DEBUG_ALL)
   printf("l_ans = %p\n", (void*)l_ans->space);
 #endif
@@ -1773,7 +2252,7 @@ CBOOL__PROTO(new_answer_attr_c)
   //#endif
 
   struct l_ans *answ;
-  ALLOC_GLOBAL_TABLE(answ, struct l_ans*, sizeof(struct l_ans));
+  TAB_POOL_ALLOC(answ, struct l_ans*, l_ans_freelist, next, sizeof(struct l_ans));
   answ->node = node;                   //TermToPointerOrNull(trie_node_t, X(0));
   answ->plen = trie_answer_plen(node);
   answ->flat = 0;                      /* attributed answers are never flat */
@@ -1897,10 +2376,7 @@ CBOOL__PROTO(initial_tabling_c) {
 
 //  total_memory = 0;
 
-  trie_node_top = NULL;
-  auxiliar_trie = NULL;
-  last_gen_list = NULL;
-  init_tries_module();
+  reset_tabling_tables();
   address_nd_consume_answer_c = def_retry_c(nd_consume_answer_c,3);
   address_nd_consume_answer_attr_c = def_retry_c(nd_consume_answer_attr_c,5);
   //arity 3 for compatibility with consume answer

@@ -48,12 +48,12 @@ extern tagged_t atom_gen_tree_backtracking;
 #define TABLED_CALL(ARG, CALL, NODE, SF)                                \
   {                                                                     \
     if (trie_node_top == NULL) trie_node_top = open_trie();             \
-    NODE = put_trie_entry(trie_node_top, (CALL), (SF));                 \
+    NODE = put_trie_entry((ARG), trie_node_top, (CALL), (SF));          \
   }
 
 #define INIT_CALLID(ARG, CALLID, SF, ON_EXEC, SF_PRIV)                  \
   {                                                                     \
-    ALLOC_GLOBAL_TABLE(*(CALLID), struct gen*, sizeof(struct gen));     \
+    TAB_POOL_ALLOC(*(CALLID), struct gen*, gen_freelist, post, sizeof(struct gen)); \
     (*(CALLID))->ptcp = PTCP;                                           \
     (*(CALLID))->on_exec = (ON_EXEC);                                   \
     (*(CALLID))->sf = (SF);                                             \
@@ -85,6 +85,14 @@ extern tagged_t atom_gen_tree_backtracking;
     else (*(CALLID))->id = ((struct gen *)last_gen_list)->id + 1;       \
                                                                         \
     (*(CALLID))->leader = *(CALLID);                                    \
+    (*(CALLID))->is_zombie = 0;                                         \
+    (*(CALLID))->call_functor = atom_nil; /* set by tabled_call once the leaf is known */ \
+    (*(CALLID))->leaf = NULL;                                           \
+    /* link into the persistent all-tables registry (survives completion) */ \
+    (*(CALLID))->all_prev = NULL;                                       \
+    (*(CALLID))->all_next = all_tables;                                 \
+    if (all_tables != NULL) all_tables->all_prev = (*(CALLID));         \
+    all_tables = (*(CALLID));                                           \
     (*(CALLID))->prev = last_gen_list;                                  \
     (*(CALLID))->post = NULL;                                           \
     if (last_gen_list != NULL) last_gen_list->post = (*(CALLID));       \
@@ -404,18 +412,21 @@ void ensure_tabling_code_init(void);
   }
 #endif
 
+/* Reads the residual attr scratch left by the preceding get_trie_answer, now per-worker:
+   ts__ (distinct from the tries.c-local `ts`) reaches it via trie_ts(Arg). */
 #define GET_ATTRS_ANSW(SPACE,ANSW_SPACE,ATTRS,ATTR_VARS)                \
   {                                                                     \
+    struct trie_scratch *ts__ = trie_ts(Arg);                          \
     cunify(Arg,(SPACE),PointerToTermOrZero((ANSW_SPACE)));                  \
     (ATTRS) = (struct attrs*) checkalloc (sizeof(struct attrs));        \
-    (ATTRS)->size = (stack_attrs - stack_attrs_base);                   \
+    (ATTRS)->size = (ts__->attrs.cur - ts__->attrs.base);      \
     if ((ATTRS)->size > 0)  {                                           \
       (ATTRS)->attrs = (tagged_t*) checkalloc                           \
         ((ATTRS)->size * sizeof(tagged_t));                             \
       intmach_t i;                                                              \
       for (i = 0; i < (ATTRS)->size; i++)                               \
         {                                                               \
-          (ATTRS)->attrs[i] = stack_attrs_base[i];                      \
+          (ATTRS)->attrs[i] = ts__->attrs.base[i];               \
         }                                                               \
     }                                                                   \
     cunify(Arg,(ATTR_VARS),PointerToTermOrZero((ATTRS)));                           \
@@ -431,15 +442,16 @@ void ensure_tabling_code_init(void);
     PRINT_DEREF(Arg, " SPACE ", SPACE);                                 \
     cunify(Arg,(SPACE),PointerToTermOrZero((ANSW_SPACE)));                  \
     PRINT_DEREF(Arg, " SPACE ", SPACE);                                 \
+    struct trie_scratch *ts__ = trie_ts(Arg);                          \
     (ATTRS) = (struct attrs*) checkalloc (sizeof(struct attrs));        \
-    (ATTRS)->size = (stack_attrs - stack_attrs_base);                   \
+    (ATTRS)->size = (ts__->attrs.cur - ts__->attrs.base);      \
     if ((ATTRS)->size > 0)  {                                           \
       (ATTRS)->attrs = (tagged_t*) checkalloc                           \
         ((ATTRS)->size * sizeof(tagged_t));                             \
       intmach_t i;                                                              \
       for (i = 0; i < (ATTRS)->size; i++)                               \
         {                                                               \
-          (ATTRS)->attrs[i] = stack_attrs_base[i];                      \
+          (ATTRS)->attrs[i] = ts__->attrs.base[i];               \
         }                                                               \
     }                                                                   \
     PRINT_DEREF(Arg, " ATTR_VARS ", ATTR_VARS);                         \

@@ -17,6 +17,13 @@
 /* --------------------------------------------------------------------------- */
 /* (default options) */
 
+#if defined(TABLING)
+/* Additional memory primitives used in tabling */
+#define USE_MEM_ARENA
+#define USE_MEM_SEGSTK
+#define USE_MEM_GAPBUF
+#endif
+
 /* (for some reason this makes the engine around 6% faster) */
 //#define USE_TAGGED_CHOICE_START
 
@@ -976,6 +983,8 @@ struct misc_info_ {
   node_tr_t *last_node_tr;
   /* TODO: generalize, not only for tabling */
   gc_frontiers_t gc_frontiers;
+  /* Per-worker trie term/attr scratch (struct trie_scratch, library/tabling/tries.c) */
+  void *trie_scratch;
 #endif
 
 #if defined(ANDPARALLEL)

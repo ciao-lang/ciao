@@ -128,8 +128,30 @@ struct gen
   node_tr_t *answer_node_tr;      //LastNodeTR when last answer was found.
   struct sf* swap_sf;             //copy of substitution factor for swapping execution.
 
-  struct gen *prev;               //Double generator linked list - prev
-  struct gen *post;               //Double generator linked list - post
+  // ---------------------------------------------------------------------------
+
+  // Double linked list of struct gen
+  struct gen *prev;
+  struct gen *post;
+
+  // TRUE if abolished while a consumer CP still reads it:
+  //  - kept live in last_gen_list (so GC keeps tracing it for that in-flight CP)
+  //  - reclaimed by reclaim_zombies once no consume CP references it
+  short is_zombie;                
+
+  // functor of the tabled call (for abolish_table_pred/module)
+  tagged_t call_functor;          
+  // call-trie leaf this gen hangs off (stable arena ptr)
+  // (for by-functor/by-module abolish)
+  trie_node_t *leaf;
+
+  // All live tables (survives completion):
+  //  - independent of last_gen_list (only active scheduling list)
+  //  - tables stay here from creation until abolish, so abolish_table_pred/module + reclaim_zombies can
+  //    find completed tables
+  //  - free_gen_now unlinks from here
+  struct gen *all_next;
+  struct gen *all_prev;
 };
 
 
