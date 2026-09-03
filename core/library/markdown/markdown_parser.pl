@@ -593,7 +593,10 @@ match_front_cmd(Cmd) --> sc_str("- "), !,
 match_front_cmd(Cmd) --> sc_str("-# "), !, % "Fix font-lock
     { Cmd = 'item_num'("") }.
 % A numbered item (Num.)
-match_front_cmd(Cmd) --> match_num(N), sc_char(0'.), !,
+% Note: at least one digit is required. match_num//1 also matches the
+% empty string. Without this a paragraph opening with an ellipsis
+% ('... and then') was read as an item with no number.
+match_front_cmd(Cmd) --> match_num(N), { N = [_|_] }, sc_char(0'.), !,
     { Cmd = 'item_num'(N) }.
 % A quotation line (> ...)
 match_front_cmd(Cmd) --> sc_str("> "), !,
