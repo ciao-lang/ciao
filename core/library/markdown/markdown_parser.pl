@@ -407,9 +407,9 @@ valid_decorated_text(Text) :-
     \+ is_blank_or_nl(B).
 
 % Alphanumeric % TODO: extend with valid unicode for code identifiers?
-alphanum(C) :- C >= 0'a, C >= 0'z, !.
-alphanum(C) :- C >= 0'A, C >= 0'Z, !.
-alphanum(C) :- C >= 0'0, C >= 0'9, !.
+alphanum(C) :- C >= 0'a, C =< 0'z, !.
+alphanum(C) :- C >= 0'A, C =< 0'Z, !.
+alphanum(C) :- C >= 0'0, C =< 0'9, !.
 alphanum(0'_).
 
 is_blank_or_nl(0' ).
@@ -683,11 +683,7 @@ canonical_head_string([C|Cs]) :-
 
 head_name_rest([0'(|_]) :- !.
 head_name_rest([C|Cs]) :-
-    ( C >= 0'a, C =< 0'z
-    ; C >= 0'A, C =< 0'Z
-    ; C >= 0'0, C =< 0'9
-    ; C = 0'_
-    ),
+    alphanum(C),
     head_name_rest(Cs).
 
 % The body of a quoted atom: '' and \X are an escaped character (not
