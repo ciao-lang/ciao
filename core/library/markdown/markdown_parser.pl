@@ -623,18 +623,19 @@ match_front_cmd(Cmd) --> sc_str("### "), !,
 %
 %         %! foo(3.4, a:m). Many problems. That is: colon and period.
 %
-%       Other solution: parse the term and compare the rest (it it is
+%       Other solution: parse the term and compare the rest (if it is
 %       0': or 0'., you are done).
 
 match_docpred(Head, VarNames) -->
     sc_col(Col), { Col = 0 }, % no left margin allowed at all
     match_docpred_(Head0),
     { valid_docpred_string(Head0) },
+    { canonical_head_string(Head0) },
     { read_from_string_opts(Head0, Head, [], variable_names(VarNames)) },
     { nonvar(Head), \+ number(Head), \+ atom(Head) }.
 
 match_docpred_([]) --> sc_char(0':), !.
-% match_docpred_([]) --> sc_char(0'.), !. % TODO: disabled by now
+% match_docpred_([]) --> sc_char(0'.), !. % TODO: disabled for now
 match_docpred_(_) -->
     % Newline
     sc_nl,
@@ -646,10 +647,64 @@ match_docpred_([C|Head]) -->
 
 valid_docpred_string([X|_]) :-
     ( X = 0'- ; X = 0'` ),
-    % forbid strings that begin with '`' or '-' (reserved for items,
-    % use parenthesis if you wish to document the predicate "-/1")
+    % forbid strings that begin with '`' or '-': the former is markdown
+    % inline code, the latter would be ambiguous with an item bullet
+    % ('- text') if we allowed a bare, unquoted leading '-'. Quote the
+    % name (see canonical_head_string/1) to document a predicate whose
+    % name is not a plain identifier, e.g. '-'(X): ... for '-'/1.
     !, fail.
 valid_docpred_string(_).
+
+% Checking for predicate heads; we need to assume they are written
+% 'canonically': a (simple) name, immediately followed by
+% '('). Without this any text before a ':' that happens to read as a
+% compound term was taken as a head. Unfortunately, this happens more
+% often than one would think, e.g.., in:
+%
+%     The **domain** list: ...
+%
+% ** was accepted, so the text parsed, was taken as a head, and
+% the lpdoc run aborted.
+%
+
+% Changed so that a predicate name is either a plain identifier
+% (starting lowercase) or a quoted atom, which is the general escape
+% for anything else: an operator ('-'/1, '**'/2, ...), a name with
+% uppercase start or symbol characters, even one with spaces. 'p'(X)
+% and p(X) are the same term, so quoting never changes what gets
+% documented, only whether the ':' -> compound-term reading is
+% deliberate rather than accidental.
+
+canonical_head_string([0'\'|Cs]) :- !,
+    quoted_name_rest(Cs).
+canonical_head_string([C|Cs]) :-
+    C >= 0'a, C =< 0'z,
+    head_name_rest(Cs).
+
+head_name_rest([0'(|_]) :- !.
+head_name_rest([C|Cs]) :-
+    ( C >= 0'a, C =< 0'z
+    ; C >= 0'A, C =< 0'Z
+    ; C >= 0'0, C =< 0'9
+    ; C = 0'_
+    ),
+    head_name_rest(Cs).
+
+% The body of a quoted atom: '' and \X are an escaped character (not
+% the end of the quote), any other ' ends it, and the quote must be
+% immediately followed by '(' -- exactly parallel to head_name_rest/1
+% for the unquoted case. The full escaping rules are not replicated
+% here: read_from_string_opts/4, called after this succeeds, is the
+% real Prolog reader and will reject anything this lets through that it
+% should not.
+quoted_name_rest([0'\', 0'\'|Cs]) :- !,
+    quoted_name_rest(Cs).
+quoted_name_rest([0'\\, _|Cs]) :- !,
+    quoted_name_rest(Cs).
+quoted_name_rest([0'\'|Cs]) :- !,
+    Cs = [0'(|_].
+quoted_name_rest([_|Cs]) :- !,
+    quoted_name_rest(Cs).
     
 % Parse an indented block `Block`. The whole block indentation must be
 % greater than `BaseCol`. Blank characters on the left of `BaseCol`
