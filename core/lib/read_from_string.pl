@@ -166,6 +166,13 @@ readS_opts0(0'",String0,Term,String,_):- !, % string
 readS_opts0(0') , _, _, _, _):- !, fail.
 readS_opts0(0'] , _, _, _, _):- !, fail.
 readS_opts0(0', , _, _, _, _):- !, fail.
+readS_opts0(0'\',String0,Term,String,Opts):- !, % quoted atom
+    % As with the "..." string clause above, this stops at the first
+    % closing quote: no '' or \-escapes are recognized. A quoted atom
+    % is always an atom (never a variable), unlike a bare name.
+    readS_quoted(String0,NameStr,String1),
+    atom_codes(Term0,NameStr),
+    readS_after_atom(Term0,String1,Term,String,Opts).
 readS_opts0(C0,String0,Term,String,Opts):- % struct, atom, or var
     readS_symbol_or_name([C0|String0],NameStr,String1),
     !,
@@ -190,6 +197,17 @@ readS_opts0(C0,String0,Term,String,Opts):- % struct, atom, or var
     % atom_codes(Name,NameStr),
     % We use name instead because by default we 
     % want '1' to be converted to a number.
+    readS_after_atom(Term0,String1,Term,String,Opts).
+readS_opts0(C0,String0,Term,String,_Opts):- % (nothing?)
+    Term = '',
+    String = [C0|String0].
+
+% Once a name or (quoted or unquoted) atom Term0 has been read, and
+% String1 is what follows it: is it immediately followed by '(' (a
+% compound term), an infix operator, or a prefix operator? Otherwise
+% Term0 stands for itself. Shared by both readS_opts0/5 clauses above
+% that produce an atom or variable.
+readS_after_atom(Term0,String1,Term,String,Opts) :-
     ( String1 = [0'(|_] ->
       % Term0(...)
         readS_args(String1,Args,String1a,Opts),
@@ -216,9 +234,17 @@ readS_opts0(C0,String0,Term,String,Opts):- % struct, atom, or var
       Term = Term0a,
       String = String1a
     ).
-readS_opts0(C0,String0,Term,String,_Opts):- % (nothing?)
-    Term = '',
-    String = [C0|String0].
+
+% The body of a quoted atom: read up to (not including) the first
+% closing quote. Mirrors readS_string/3 above, including its lack of
+% escape processing.
+readS_quoted([],[],[]).
+readS_quoted([C|String],List,String1):-
+    readS_quoted0(C,String,List,String1).
+
+readS_quoted0(0'\',String,[],String):- !.
+readS_quoted0(C,String,[C|List],String1):-
+    readS_quoted(String,List,String1).
 
 term_follows(String1) :-
     skip_blanks(String1, String2),
