@@ -70,9 +70,35 @@ parse_substring(Layout, Str, Envs) :-
 % This includes some heuristics to group commands and create missing
 % environments (e.g., group 'item' into 'itemize' environments).
 
-rectify_envs(Envs, Envs3) :-
-    itemize_envs(Envs, Envs2),
-    sectionize_envs(Envs2, Envs3).
+rectify_envs(Envs, Envs4) :-
+    quote_envs(Envs, Envs2),
+    itemize_envs(Envs2, Envs3),
+    sectionize_envs(Envs3, Envs4).
+
+% Put together contiguous 'quoteline' environments into one quotation.
+quote_envs([], []).
+quote_envs(Envs, [Quote|PEnvs]) :-
+    take_quote_envs(Envs, QEnvs, Rest), \+ QEnvs = [], !,
+    Quote = env('quotation', QEnvs),
+    quote_envs(Rest, PEnvs).
+quote_envs([Env|Envs], [Env|PEnvs]) :-
+    quote_envs(Envs, PEnvs).
+
+% Get the body of all consecutive quotation lines, joined together
+take_quote_envs([Env0|Envs0], Body, Rest) :-
+    Env0 = env('quoteline', Body0),
+    !,
+    take_quote_envs(Envs0, Body1, Rest),
+    join_quote_lines(Body0, Body1, Body).
+take_quote_envs(Envs, [], Envs).
+
+% The lines of a quotation flow together, as they do in a paragraph; an
+% empty one (a lone '>') separates paragraphs.
+join_quote_lines(Body0, [], Body0) :- !.
+join_quote_lines([], Body1, Body) :- !,
+    Body = [env('text', "\n")|Body1].
+join_quote_lines(Body0, Body1, Body) :-
+    append(Body0, [env('text', " ")|Body1], Body).
 
 % Put together contiguous 'item' environments.
 itemize_envs([], []).
@@ -569,6 +595,12 @@ match_front_cmd(Cmd) --> sc_str("-# "), !, % "Fix font-lock
 % A numbered item (Num.)
 match_front_cmd(Cmd) --> match_num(N), sc_char(0'.), !,
     { Cmd = 'item_num'(N) }.
+% A quotation line (> ...)
+match_front_cmd(Cmd) --> sc_str("> "), !,
+    { Cmd = 'quoteline' }.
+% An empty quotation line (a lone >), separating paragraphs in it
+match_front_cmd(Cmd) --> sc_char(0'>), sc_peek(0'\n), !,
+    { Cmd = 'quoteline' }.
 % A section name
 match_front_cmd(Cmd) --> sc_str("# "), !,
     { Cmd = 'section' }.

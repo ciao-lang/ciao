@@ -64,6 +64,8 @@ cmd_type(text, docstring). % (internal) % TODO: use
 cmd_type(section, docstring_oneline). % (internal)
 cmd_type(subsection, docstring_oneline). % (internal)
 cmd_type(subsubsection, docstring_oneline). % (internal)
+cmd_type(quotation, docstring). % (internal)
+cmd_type(quoteline, docstring). % (internal) one line of a quotation
 cmd_type(item, docstring).
 cmd_type(item(_), docstring). % (internal)
 cmd_type(item_num(_), docstring). % (internal)
@@ -131,6 +133,7 @@ block_cmd(itemize).
 block_cmd(enumerate).
 block_cmd(description).
 block_cmd(verbatim).
+block_cmd(quotation).
 
 % Commands that are printed using `@cmd ...`
 :- export(prefix_cmd/1).
