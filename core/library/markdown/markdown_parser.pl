@@ -423,7 +423,14 @@ match_substring_arg(string, Text, End) -->
     match_until_nonl(Text, End).
 match_substring_arg(docstring, Text, End) -->
 %    match_until_nonl(Text, End).
-    match_multiline(Text, End).
+    ( { doubled_end_is_decorator(End) } ->
+        % End is a single delimiter character that is also the first
+        % character of a longer, different decorator when doubled (see
+        % match_multiline_lone/2 below): only an isolated occurrence of
+        % it should close.
+        match_multiline_lone(Text, End)
+    ; match_multiline(Text, End)
+    ).
 
 % Parse a command argument that has been already read as raw text.
 parse_substring_arg(multiline, _Layout, Text, Envs) :- !,
@@ -844,6 +851,78 @@ match_multiline_nl(Str, End) --> sc_str(End), !,
 match_multiline_nl(Str, End) -->
     { Str = [0' |Str0] },
     match_multiline(Str0, End).
+
+% True if doubling End (a decorator's closing delimiter) gives another
+% decorator's opening one, e.g. End="*" (em) doubling to "**" (bf).
+doubled_end_is_decorator(End) :-
+    append(End, End, DoubledEnd),
+    decorator_fxf(DoubledEnd, _, _, _).
+
+% Like match_multiline/2, but for an End that is a single delimiter
+% character which doubled would open a different, longer decorator
+% (see doubled_end_is_decorator/1 above): only an ISOLATED occurrence
+% of that character -- neither immediately followed nor (by
+% construction below) immediately preceded by another copy of it --
+% closes. A run of two or more (e.g., the "**" that opens or closes a
+% *nested* bf inside this em) is instead consumed whole, as ordinary
+% content, to be recognized as its own nested decorator once the
+% captured text is recursively re-parsed (see fix_env/2,
+% parse_substring_arg/4). Without this, scanning
+%     Aristotle **likes** cookies, and* done.
+% for the "*" that closes an em stops at the first star of
+% "**likes**", and the whole em is abandoned (its captured text ends
+% in a blank, which valid_decorated_text/1 rejects) -- so the outer
+% *...* is left as literal text even though the inner **...** renders
+% correctly.
+% Consuming a whole run in one step (rather than tracking "was the
+% previous character the same") is what keeps a later, isolated
+% occurrence from ever being mistaken for the tail of an earlier run:
+% by the time this predicate is called again, the entire run is
+% already behind it.
+
+match_multiline_lone(Str, [EndChar]) -->
+    match_multiline_lone_(Str, EndChar).
+
+match_multiline_lone_(Str, EndChar) --> sc_char(0'\n), !,
+    ( skip_blanks(EmptyLines),
+      { EmptyLines = yes } ->
+        { fail }
+    ; match_multiline_lone_nl(Str, EndChar)
+    ).
+match_multiline_lone_(Str, EndChar) -->
+    % An isolated EndChar: not followed by another copy of it.
+    sc_char(EndChar), \+ sc_char(EndChar), !,
+    { Str = [] }.
+match_multiline_lone_(Str, EndChar) -->
+    % The start of a run of two (or more): not our end, swallow the
+    % whole run as ordinary content.
+    sc_char(EndChar), sc_char(EndChar), !,
+    { Str = [EndChar,EndChar|Str1] },
+    match_run_tail(Str1, Str2, EndChar),
+    match_multiline_lone_(Str2, EndChar).
+match_multiline_lone_([C|Str], EndChar) --> sc_char(C), !,
+    match_multiline_lone_(Str, EndChar).
+match_multiline_lone_(_Str, _EndChar) -->
+    { fail }.
+
+match_multiline_lone_nl(Str, EndChar) -->
+    sc_char(EndChar), \+ sc_char(EndChar), !,
+    { Str = [] }.
+match_multiline_lone_nl(Str, EndChar) -->
+    sc_char(EndChar), sc_char(EndChar), !,
+    { Str = [0' ,EndChar,EndChar|Str1] },
+    match_run_tail(Str1, Str2, EndChar),
+    match_multiline_lone_(Str2, EndChar).
+match_multiline_lone_nl(Str, EndChar) -->
+    { Str = [0' |Str0] },
+    match_multiline_lone_(Str0, EndChar).
+
+% Any further copies of EndChar beyond the first two of a run (i.e., a
+% run of 3+, as in "***"), consumed as ordinary content.
+match_run_tail(Str, Str0, EndChar) --> sc_char(EndChar), !,
+    { Str = [EndChar|Str1] },
+    match_run_tail(Str1, Str0, EndChar).
+match_run_tail(Str, Str, _EndChar) --> [].
 
 % TODO: almost duplicated from autodoc_parse, but using layout_dcg
 pick_until_endcmd([], CmdStr) -->
