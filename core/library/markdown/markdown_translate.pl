@@ -96,6 +96,17 @@ env_to_docstring_(env('text', "\n"), _A0, A) --> !,
 env_to_docstring_(env('text', Arg), A0, A) --> !,
     % <Arg>(text)
     arg_to_docstring_(Arg, A0, A).
+env_to_docstring_(env('table', Rows), A0, A) --> !,
+    % <newline>@begin{table}<newline><rows><newline>@end{table}<newline>
+    % A single newline after "@end{table}" would only be a soft line
+    % break for the markup parser, gluing whatever follows to the last
+    % row; the table needs a paragraph break on both sides.
+    ensure_nl(A0, _), "\n",
+    "@begin{table}", ensure_nl(nonl, A1),
+    table_rows_to_docstring(Rows, A1, A2),
+    ensure_nl(A2, _),
+    "@end{table}", "\n\n",
+    { A = nl }.
 env_to_docstring_(env(Cmd, Arg), A0, A) --> { block_cmd(Cmd) }, !,
     % <newline>@begin{h}<newline><Arg><newline>@end{h}<newline>
     { atom_codes(Cmd, CmdS) },
@@ -164,6 +175,34 @@ env_to_docstring_(env(Cmd, Arg), _A0, A) -->
     { atom_codes(Cmd, CmdS) },
     "@", s(CmdS), "{", arg_to_docstring_(Arg, nonl, _), "}",
     { A = nonl }.
+
+% A table row per line: "[@hrow ]cell[ @& cell]... @br". Markdown gives
+% the alignment once per column, in the separator row, while the markup
+% has it per cell, so an aligned column becomes an explicit
+% @cellr{...}/@cellc{...} (or @hcellr/@hcellc in the header) on each of
+% its cells. Left alignment needs no command, being the default.
+table_rows_to_docstring([], A, A) --> [].
+table_rows_to_docstring([trow(Kind, Cells)|Rows], A0, A) -->
+    ( { Kind = head } -> "@hrow " ; [] ),
+    table_cells_to_docstring(Cells, Kind, A0, A1),
+    " @br", ensure_nl(A1, A2),
+    table_rows_to_docstring(Rows, A2, A).
+
+table_cells_to_docstring([], _Kind, A, A) --> [].
+table_cells_to_docstring([tcell(Align, Body)|Cells], Kind, A0, A) -->
+    ( { cell_cmd(Kind, Align, Cmd) } ->
+        "@", s(Cmd), "{", arg_to_docstring_(Body, nonl, _), "}", { A1 = nonl }
+    ; arg_to_docstring_(Body, A0, A1)
+    ),
+    ( { Cells = [] } -> { A2 = A1 }
+    ; " @& ", { A2 = nonl }
+    ),
+    table_cells_to_docstring(Cells, Kind, A2, A).
+
+cell_cmd(head, c, "hcellc").
+cell_cmd(head, r, "hcellr").
+cell_cmd(body, c, "cellc").
+cell_cmd(body, r, "cellr").
 
 is_section_cmd('section').
 is_section_cmd('subsection').
