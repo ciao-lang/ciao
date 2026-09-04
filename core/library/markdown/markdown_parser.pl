@@ -386,6 +386,29 @@ parse_text_(Layout, PrevC, StrHead, StrTail, Envs) -->
     { fix_env(Env0, Env) },
     { Envs1 = [Env|Envs0] },
     parse_text(Layout, Envs0).
+parse_text_(Layout, _PrevC, StrHead, [0xE2,0x80,0x94|StrTail], Envs) -->
+    % --- (three or more dashes) becomes an em-dash; any dashes beyond the
+    % first three are absorbed into the same one. A single "-", as in
+    % an ordinary hyphenated word, is untouched: sc_str/3 only matches
+    % at this exact position, so this clause simply does not apply until
+    % a second (and, for the em-dash, third) "-" is actually there too.
+    % Codes are UTF-8 bytes here (as elsewhere in this file), not
+    % Unicode scalar values, hence the three bytes rather than one
+    % character: U+2014 is E2 80 94. The bytes go directly in the head,
+    % as the "two cmdchar" clause above does for its pair: StrHead and
+    % StrTail alias the very same variable on the outermost call (see
+    % parse_text/2), so unifying StrHead against a list *in the body*
+    % would corrupt StrTail too, instead of leaving it open for the
+    % recursive call below to extend further.
+    sc_str("---"),
+    !,
+    skip_extra_dashes,
+    parse_text_(Layout, 0x94, StrHead, StrTail, Envs).
+parse_text_(Layout, _PrevC, StrHead, [0xE2,0x80,0x93|StrTail], Envs) -->
+    % -- (exactly two) becomes an en-dash (U+2013, E2 80 93).
+    sc_str("--"),
+    !,
+    parse_text_(Layout, 0x93, StrHead, StrTail, Envs).
 parse_text_(Layout, _PrevC, StrHead, [C|StrTail], Envs) -->
     % Other character code
     sc_char(C),
@@ -394,6 +417,9 @@ parse_text_(Layout, _PrevC, StrHead, [C|StrTail], Envs) -->
 parse_text_(_Layout, _PrevC, StrHead, StrTail, Envs) -->
     % Nothing else, stop here
     { flush_text(StrHead, StrTail, Envs, []) }.
+
+skip_extra_dashes --> sc_char(0'-), !, skip_extra_dashes.
+skip_extra_dashes --> [].
 
 % Edges: 'any' for anything, 'noalpha' to avoid alphanum/1
 valid_decorated_edge(any, _).
