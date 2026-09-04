@@ -64,6 +64,7 @@ cmd_type(text, docstring). % (internal) % TODO: use
 cmd_type(section, docstring_oneline). % (internal)
 cmd_type(subsection, docstring_oneline). % (internal)
 cmd_type(subsubsection, docstring_oneline). % (internal)
+cmd_type(hrule, docstring_oneline). % (internal)
 cmd_type(quotation, docstring). % (internal)
 cmd_type(quoteline, docstring). % (internal) one line of a quotation
 cmd_type(item, docstring).

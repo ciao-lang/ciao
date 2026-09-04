@@ -387,19 +387,12 @@ parse_text_(Layout, PrevC, StrHead, StrTail, Envs) -->
     { Envs1 = [Env|Envs0] },
     parse_text(Layout, Envs0).
 parse_text_(Layout, _PrevC, StrHead, [0xE2,0x80,0x94|StrTail], Envs) -->
-    % --- (three or more dashes) becomes an em-dash; any dashes beyond the
-    % first three are absorbed into the same one. A single "-", as in
-    % an ordinary hyphenated word, is untouched: sc_str/3 only matches
-    % at this exact position, so this clause simply does not apply until
-    % a second (and, for the em-dash, third) "-" is actually there too.
-    % Codes are UTF-8 bytes here (as elsewhere in this file), not
-    % Unicode scalar values, hence the three bytes rather than one
-    % character: U+2014 is E2 80 94. The bytes go directly in the head,
-    % as the "two cmdchar" clause above does for its pair: StrHead and
-    % StrTail alias the very same variable on the outermost call (see
-    % parse_text/2), so unifying StrHead against a list *in the body*
-    % would corrupt StrTail too, instead of leaving it open for the
-    % recursive call below to extend further.
+    % --- (three or more dashes) becomes an em-dash; any dashes beyond
+    % the first three are absorbed into the same one. A single "-", as
+    % in an ordinary hyphenated word, is untouched.  Codes are UTF-8
+    % bytes here (as elsewhere in this file), not Unicode scalar
+    % values, hence the three bytes rather than one character: U+2014
+    % is E2 80 94. 
     sc_str("---"),
     !,
     skip_extra_dashes,
@@ -646,6 +639,25 @@ match_front_cmd(Cmd) --> sc_str("## "), !,
 % A subsubsection name
 match_front_cmd(Cmd) --> sc_str("### "), !,
     { Cmd = 'subsubsection' }.
+% A horizontal rule: a line made up of three or more of the same
+% character (- or *) and nothing else (trailing blanks are fine). C.f.
+% item-bullet clauses note second character of a rule is never a space.
+match_front_cmd(Cmd) --> match_hrule, !,
+    { Cmd = 'hrule' }.
+
+match_hrule -->
+    { hrule_char(RuleChar) },
+    sc_char(RuleChar), sc_char(RuleChar), sc_char(RuleChar),
+    hrule_rest(RuleChar),
+    % Peek only: the rest of the line (if any) is left for
+    % cmd_type(hrule, docstring_oneline) to consume as usual.
+    \+ \+ ( skip_blanks_nonl, ( sc_nl ; sc_empty ) ).
+
+hrule_char(0'-).
+hrule_char(0'*).
+
+hrule_rest(RuleChar) --> sc_char(RuleChar), !, hrule_rest(RuleChar).
+hrule_rest(_RuleChar) --> [].
 
 %! match_docpred(?Head, ?VarNames):
 %    Match a predicate documentation head (@tt{Pred}) followed by 
