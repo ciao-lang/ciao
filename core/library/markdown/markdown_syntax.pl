@@ -172,4 +172,5 @@ reserved_char(0'().
 reserved_char(0')).
 reserved_char(0'<). % TODO: not used yet
 reserved_char(0'>). % TODO: not used yet
+reserved_char(0'-). % escapes a run of 2+ from becoming an en/em-dash
 
