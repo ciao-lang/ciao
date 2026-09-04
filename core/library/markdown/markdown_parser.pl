@@ -352,7 +352,12 @@ parse_text_(Layout, _PrevC, StrHead, StrTail, Envs) -->
     % Hack to avoid parsing of text between {...}
     % TODO: With integration in the LPdoc parser, this would not be necessary
     % TODO: Text inside {...} is not parsed (it may be, depending on the command).
-    sc_char(0'{), match_until_nonl(Text, "}"),
+    %
+    % The closing brace may be on a later line: an editor wrapping a
+    % paragraph can leave e.g. "@tt{X2" and ".>=. X3}" on separate
+    % lines. match_multiline//2 stops at an empty line, so an
+    % unclosed '{' still cannot swallow more than its own paragraph.
+    sc_char(0'{), match_multiline(Text, "}"),
     !,
     { flush_text(StrHead, StrTail, Envs, Envs1) },
     { Envs1 = [env('text', "{"), env('text', Text), env('text', "}")|Envs0] },
