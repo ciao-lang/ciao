@@ -147,6 +147,19 @@ env_to_docstring_(env(Cmd, Arg), A0, A) -->
     arg_to_docstring_(Arg, nonl, _),
     "}", ensure_nl(nonl, A).
 env_to_docstring_(env(Cmd, Arg), _A0, A) -->
+    % A standalone, block-level command (currently just hrule): unlike
+    % the plain "@h{Arg}" fallback below -- for INLINE commands
+    % (@today{}, @hfill{}) meant to sit mid-sentence -- this needs a
+    % full paragraph break on both sides.
+    { standalone_cmd(Cmd) },
+    !,
+    { atom_codes(Cmd, CmdS) },
+    "\n\n",
+    "@", s(CmdS), "{",
+    arg_to_docstring_(Arg, nonl, _),
+    "}", "\n\n",
+    { A = nl }.
+env_to_docstring_(env(Cmd, Arg), _A0, A) -->
     % @h{Arg}
     { atom_codes(Cmd, CmdS) },
     "@", s(CmdS), "{", arg_to_docstring_(Arg, nonl, _), "}",
@@ -155,6 +168,8 @@ env_to_docstring_(env(Cmd, Arg), _A0, A) -->
 is_section_cmd('section').
 is_section_cmd('subsection').
 is_section_cmd('subsubsection').
+
+standalone_cmd('hrule').
 
 :- export(arg_to_docstring/5).
 arg_to_docstring(B0, A0, A1) -->
