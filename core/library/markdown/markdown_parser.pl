@@ -11,7 +11,7 @@
 :- use_module(library(read_from_string),
     [read_from_string/2,
      read_from_string_opts/4]).
-:- use_module(library(lists), [member/2, append/3]).
+:- use_module(library(lists), [member/2, append/3, reverse/2]).
 
 :- use_module(library(markdown/markdown_syntax)).
 
@@ -70,10 +70,53 @@ parse_substring(Layout, Str, Envs) :-
 % This includes some heuristics to group commands and create missing
 % environments (e.g., group 'item' into 'itemize' environments).
 
-rectify_envs(Envs, Envs4) :-
+rectify_envs(Envs, Envs5) :-
     quote_envs(Envs, Envs2),
-    itemize_envs(Envs2, Envs3),
-    sectionize_envs(Envs3, Envs4).
+    table_envs(Envs2, Envs3),
+    itemize_envs(Envs3, Envs4),
+    sectionize_envs(Envs4, Envs5).
+
+% Put together contiguous table rows into one table. A separator row
+% (|---|), if present, must come second: it fixes the column
+% alignments and makes the row above it the header.
+table_envs([], []).
+table_envs(Envs, [Table|PEnvs]) :-
+    take_table_envs(Envs, TEnvs, Rest), \+ TEnvs = [], !,
+    build_table(TEnvs, Table),
+    table_envs(Rest, PEnvs).
+table_envs([Env|Envs], [Env|PEnvs]) :-
+    table_envs(Envs, PEnvs).
+
+take_table_envs([Env0|Envs0], [Env0|Body], Rest) :-
+    ( Env0 = env('tablerow'(_), _) ; Env0 = env('tablesep'(_), _) ),
+    !,
+    take_table_envs(Envs0, Body, Rest).
+take_table_envs(Envs, [], Envs).
+
+build_table(TEnvs, env('table', Rows)) :-
+    ( TEnvs = [env('tablerow'(HCells), _), env('tablesep'(Aligns), _)|BodyEnvs] ->
+        table_row_cells_aligned(HCells, Aligns, HeadCells),
+        Rows = [trow(head, HeadCells)|BodyRows],
+        table_body_rows(BodyEnvs, Aligns, BodyRows)
+    ; % No separator row: every row is a body row, with no alignments
+      table_body_rows(TEnvs, [], Rows)
+    ).
+
+table_body_rows([], _Aligns, []).
+table_body_rows([env('tablerow'(Cells), _)|Envs], Aligns, [trow(body, Cs)|Rows]) :- !,
+    table_row_cells_aligned(Cells, Aligns, Cs),
+    table_body_rows(Envs, Aligns, Rows).
+table_body_rows([_|Envs], Aligns, Rows) :- % a stray separator row: drop it
+    table_body_rows(Envs, Aligns, Rows).
+
+% Attach to each cell the alignment of its column (none if the table
+% has no separator row, or if the row has more cells than the header).
+table_row_cells_aligned([], _, []).
+table_row_cells_aligned([Cell|Cells], Aligns, [tcell(Align, Cell)|Cs]) :-
+    ( Aligns = [Align0|Aligns0] -> Align = Align0, Aligns1 = Aligns0
+    ; Align = none, Aligns1 = []
+    ),
+    table_row_cells_aligned(Cells, Aligns1, Cs).
 
 % Put together contiguous 'quoteline' environments into one quotation.
 quote_envs([], []).
@@ -644,6 +687,96 @@ match_front_cmd(Cmd) --> sc_str("### "), !,
 % item-bullet clauses note second character of a rule is never a space.
 match_front_cmd(Cmd) --> match_hrule, !,
     { Cmd = 'hrule' }.
+% The separator row of a table (|---|:---:|---:|). Tried before the
+% row clause below, which would otherwise match it as a row of dashes.
+match_front_cmd(Cmd) --> match_table_sep(Aligns), !,
+    { Cmd = 'tablesep'(Aligns) }.
+% A table row (| a | b |)
+match_front_cmd(Cmd) --> sc_col(Col), { layout_new(Col, Layout) },
+    match_table_row(Layout, Cells), !,
+    { Cmd = 'tablerow'(Cells) }.
+
+% ---------------------------------------------------------------------------
+% Tables, written as in GFM: a row is a line beginning with '|', whose
+% cells are separated by '|' (a trailing '|' is optional). A row of the
+% shape |---|:---:|---:| is a separator row, giving the column
+% alignments and marking the row above it as the header.
+%
+% Unlike GFM, a run of rows with no separator row is still a table (of
+% body rows only), rather than being left as text: a line that begins
+% with '|' is taken to mean a table row and nothing else.
+
+match_table_row(Layout, Cells) -->
+    sc_char(0'|),
+    table_row_cells(Layout, Cells),
+    { Cells = [_|_] }.
+
+table_row_cells(Layout, [Cell|Cells]) -->
+    table_cell_text(Text),
+    { trim_blanks(Text, Text1) },
+    { parse_substring_arg(docstring, Layout, Text1, Cell) },
+    ( sc_char(0'|) ->
+        ( at_line_end ->
+            % A trailing '|' just closes the last cell
+            { Cells = [] }, skip_blanks_nonl
+        ; table_row_cells(Layout, Cells)
+        )
+    ; { Cells = [] }
+    ).
+
+% A cell's raw text, up to (but not consuming) an unescaped '|' or the
+% end of the line. A literal '|' in a cell is written \|.
+table_cell_text([]) --> sc_peek(0'|), !.
+table_cell_text([]) --> at_line_end, !.
+table_cell_text([0'||Cs]) --> sc_char(0'\\), sc_peek(0'|), !, sc_char(0'|),
+    table_cell_text(Cs).
+table_cell_text([C|Cs]) --> sc_char(C), !, table_cell_text(Cs).
+table_cell_text([]) --> [].
+
+match_table_sep(Aligns) -->
+    sc_char(0'|),
+    table_sep_cells(Aligns),
+    { Aligns = [_|_] }.
+
+table_sep_cells([Align|Aligns]) -->
+    skip_blanks_nonl,
+    table_sep_align(Align),
+    skip_blanks_nonl,
+    ( sc_char(0'|) ->
+        ( at_line_end -> { Aligns = [] }, skip_blanks_nonl
+        ; table_sep_cells(Aligns)
+        )
+    ; at_line_end, { Aligns = [] }
+    ).
+
+table_sep_align(Align) -->
+    ( sc_peek(0':) -> sc_char(0':), { L = yes } ; { L = no } ),
+    sc_char(0'-), table_dashes,
+    ( sc_peek(0':) -> sc_char(0':), { R = yes } ; { R = no } ),
+    { table_align(L, R, Align) }.
+
+table_dashes --> sc_peek(0'-), !, sc_char(0'-), table_dashes.
+table_dashes --> [].
+
+table_align(yes, yes, c).
+table_align(no,  yes, r).
+table_align(yes, no,  l).
+table_align(no,  no,  none).
+
+% At the end of the line (not consumed), ignoring trailing blanks.
+at_line_end --> \+ \+ ( skip_blanks_nonl, ( sc_nl ; sc_empty ) ).
+
+trim_blanks(Cs0, Cs) :-
+    trim_blanks_left(Cs0, Cs1),
+    reverse(Cs1, Rs1),
+    trim_blanks_left(Rs1, Rs),
+    reverse(Rs, Cs).
+
+trim_blanks_left([C|Cs], Ds) :- blank_code(C), !, trim_blanks_left(Cs, Ds).
+trim_blanks_left(Cs, Cs).
+
+blank_code(0' ).
+blank_code(0'\t).
 
 match_hrule -->
     { hrule_char(RuleChar) },

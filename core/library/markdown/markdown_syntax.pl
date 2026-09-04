@@ -67,6 +67,13 @@ cmd_type(subsubsection, docstring_oneline). % (internal)
 cmd_type(hrule, docstring_oneline). % (internal)
 cmd_type(quotation, docstring). % (internal)
 cmd_type(quoteline, docstring). % (internal) one line of a quotation
+% Tables. The cells of a row, and the column alignments of a separator
+% row, are already parsed into the command itself (the rest of the line
+% is empty by then); table_envs/2 groups contiguous rows into a
+% 'table', whose body is a list of trow/2 (see markdown_translate.pl).
+cmd_type(tablerow(_), docstring_oneline). % (internal) one row of a table
+cmd_type(tablesep(_), docstring_oneline). % (internal) the |---|:-:| row
+cmd_type(table, docstring). % (internal)
 cmd_type(item, docstring).
 cmd_type(item(_), docstring). % (internal)
 cmd_type(item_num(_), docstring). % (internal)
