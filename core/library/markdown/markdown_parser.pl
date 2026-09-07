@@ -642,11 +642,15 @@ detect_code_cmd(Text, Cmd) :-
 %! match_front_cmd(?Cmd):
 %    Match a valid front command `Cmd`.
 
-% Hack to avoid parsing @author{...} as a front command
-% TODO: better solution!
+% A command name followed by a brace is the inline form, `@author{...}`
+% or `@section{...}`, and not a front command: the name happens to be
+% usable both ways, and what tells them apart is the brace. (This used
+% to be a special case for `@author{` alone.)
 match_front_cmd(_Cmd) -->
     sc_char(C), { cmdchar(C) },
-    sc_str("author{"),
+    match_cmdname(Cmd0), { Cmd0 = [_|_] },
+    { atom_codes(Cmd1, Cmd0) }, { front_cmd(Cmd1) },
+    sc_char(0'{),
     !,
     { fail }.
 % A front command

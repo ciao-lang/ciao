@@ -64,6 +64,9 @@ cmd_type(text, docstring). % (internal) % TODO: use
 cmd_type(section, docstring_oneline). % (internal)
 cmd_type(subsection, docstring_oneline). % (internal)
 cmd_type(subsubsection, docstring_oneline). % (internal)
+cmd_type(internalsection, docstring_oneline).
+cmd_type(internalsubsection, docstring_oneline).
+cmd_type(internalsubsubsection, docstring_oneline).
 cmd_type(hrule, docstring_oneline). % (internal)
 cmd_type(quotation, docstring). % (internal)
 cmd_type(quoteline, docstring). % (internal) one line of a quotation
@@ -111,6 +114,14 @@ front_cmd(author).
 front_cmd(summary).
 front_cmd(module).
 front_cmd(bug).
+% Sectioning, so that "\section Title" can be written as well as the
+% markdown "# Title" (both give the same declaration).
+front_cmd(section).
+front_cmd(subsection).
+front_cmd(subsubsection).
+front_cmd(internalsection).
+front_cmd(internalsubsection).
+front_cmd(internalsubsubsection).
 
 :- export(decl_cmd/1).
 % LPdoc commands that can appear as declaration commands, i.e.,
@@ -133,6 +144,18 @@ decl_cmd(author).
 decl_cmd(summary).
 decl_cmd(module).
 decl_cmd(bug).
+% Sectioning. These put the file into LPdoc's section mode, which lays
+% its definitions out in the order they are written rather than in the
+% order they are exported (see the doc(section,...) entry of the LPdoc
+% manual). Note that section/subsection/subsubsection already have a
+% cmd_type/2 above, the one "#" headings use, and it is the same thing
+% as far as arg_to_term/3 is concerned.
+decl_cmd(section).
+decl_cmd(subsection).
+decl_cmd(subsubsection).
+decl_cmd(internalsection).
+decl_cmd(internalsubsection).
+decl_cmd(internalsubsubsection).
 decl_cmd(docpred(_, _)). % (internal)
 
 % Commands that are printed using `@begin{cmd}...@end{cmd}`
