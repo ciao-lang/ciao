@@ -46,7 +46,7 @@ NOTE: Configuration flags and nested definitions must be defined in a
 :- use_module(library(messages), [error_message/2]).
 
 % ===========================================================================
-:- doc(section, "Database").
+:- doc(internalsection, "Database").
 
 % loaded_with_hooks(Bundle): Manifest loaded via ensure_load_manifest
 :- data loaded_with_hooks/1.
@@ -172,7 +172,7 @@ hooks_file(Bundle, BundleDir) := File :-
     File = ~path_concat(~path_concat(BundleDir, 'Manifest'), Pl).
 
 % ===========================================================================
-:- doc(section, "Manifest reader").
+:- doc(internalsection, "Manifest reader").
 
 :- use_module(library(read), [read/2]).
 

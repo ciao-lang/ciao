@@ -63,7 +63,7 @@ parse_fmt([raw_args|CmdFmt], Flags, Opts, Targets) --> !,
 parse_fmt([], _, _, _) --> !.
 
 % ---------------------------------------------------------------------------
-:- doc(section, "Hooks for definition of command formats").
+:- doc(internalsection, "Hooks for definition of command formats").
 
 :- discontiguous(cmd_fmt/2).
 % cmd_fmt(Cmd, CmdFmt):

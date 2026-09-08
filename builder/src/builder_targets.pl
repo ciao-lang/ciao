@@ -11,7 +11,7 @@
 :- use_module(library(hiordlib), [maplist/2, maplist/3]).
 
 % ---------------------------------------------------------------------------
-:- doc(section, "Target names for the builder").
+:- doc(internalsection, "Target names for the builder").
 
 :- regtype target/1 # "A target for the builder".
 target(X) :- bundle(X). % e.g., core

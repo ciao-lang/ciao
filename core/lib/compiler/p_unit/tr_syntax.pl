@@ -263,7 +263,7 @@ pa_internal_name(Id, AuxName) :-
     make_atom([Id,'$pa',N1],AuxName).
 
 % ===========================================================================
-:- doc(section, "Add remote cut/choice").
+:- doc(internalsection, "Add remote cut/choice").
 
 %-------------------------------------------------------------------------
 % add remote cuts
@@ -472,7 +472,7 @@ cut_idiom(Var,'basiccontrol:CUT IDIOM'(Var)).
 choice_idiom(Var,'basiccontrol:CHOICE IDIOM'(Var)).
 
 % ===========================================================================
-:- doc(section, "Transform clause (remove disjunctions)").
+:- doc(internalsection, "Transform clause (remove disjunctions)").
 
 % TODO: pl2wam:transform_clause/8
 %   Given a clause, break off separate predicates for special forms such as
