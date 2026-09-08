@@ -5,7 +5,7 @@
 
 :- use_module(library(port_reify), [once_port_reify/2, port_call/1]).
 :- use_module(library(system),
-    [file_exists/1, file_property/2, copy_file/3, delete_file/1]).
+    [file_exists/1, file_property/2, copy_file/3, delete_file/1, touch/1]).
 :- use_module(library(system), [modif_time/2, modif_time0/2]).
 :- use_module(library(stream_utils), [file_to_bytes/2]).
 
@@ -103,7 +103,10 @@ eval_task(Task, Changed) :-
 % did not, the previous file is put back, so that its modification time
 % goes on telling when the contents last changed (and not merely when
 % the task was last run). This is what keeps the tasks that depend on
-% it from being recomputed for nothing.
+% it from being recomputed for nothing. Note that the time at which
+% the task itself last ran is not lost, it is just kept elsewhere,
+% which is what touch_run_stamp/1 below is for (see
+% run_stamp_filename/2).
 run_and_check(Task, Key, Changed) :-
     key_to_file(Key, File),
     ( comparable_target(File) ->
@@ -112,12 +115,15 @@ run_and_check(Task, Key, Changed) :-
         once_port_reify(run_task(Task), Port),
         ( Port = success, same_file_contents(Prev, File) ->
             copy_file(Prev, File, [overwrite, timestamp]),
+            touch_run_stamp(File),
             Changed = unchanged
-        ; Changed = changed
+        ; del_run_stamp(File),
+          Changed = changed
         ),
         del_file_nofail(Prev),
         port_call(Port)
     ; run_task(Task),
+      del_run_stamp(File),
       Changed = changed
     ).
 
@@ -146,6 +152,42 @@ comparable_target(File) :-
 
 % Where the previous contents of a target are kept while its task runs
 prev_filename(File, Prev) :- atom_concat(File, '.fsmemo-prev', Prev).
+
+% When a task runs and produces the same contents that its target
+% already had, the target keeps its old modification time (see
+% run_and_check/3), which then no longer corresponds to when the task
+% last ran.  Those are two different things, i.e., "have the contents
+% changed?", asked by whatever depends on this target, and "is this
+% task up to date?", asked of the target itself. The issue here is
+% that one modification time cannot answer both, since the first needs
+% the time to be left as is, and the second needs it moved forward. If
+% only the target is used, a source edit that does not change the
+% output makes the task run again on *every* later build, since the
+% source stays newer than a target whose time never advances.
+%
+% To solve this, the time of the last run is kept apart, in an empty
+% file beside the target, and only for the targets that need it. Note
+% that a task whose output did change has a fresh target, which
+% already covers both cases and thus does not need the auxiliary file.
+%
+% Keeping the stamp beside the target has one drawback, for a target
+% that is not final and yet lives in a directory that is published. In
+% lpdoc that is the case of the .htmlmeta file, which other manuals
+% read to resolve cross references: a built ciao.html/ then contains
+% an empty ciao.htmlmeta.fsmemo-run as well. Cleaning removes it,
+% since it eraes the whole output directory, but installing would
+% carry it along. Letting the caller say where stamps are to be kept
+% (for lpdoc, the cache directory) would avoid this, at the cost of
+% changing the fsmemo interface.
+run_stamp_filename(File, Stamp) :- atom_concat(File, '.fsmemo-run', Stamp).
+
+touch_run_stamp(File) :-
+    run_stamp_filename(File, Stamp),
+    touch(Stamp).
+
+del_run_stamp(File) :-
+    run_stamp_filename(File, Stamp),
+    del_file_nofail(Stamp).
 
 same_file_contents(F1, F2) :-
     file_exists(F1), file_exists(F2),
@@ -178,7 +220,13 @@ get_task_key(Task, Key) :-
 newer_data(Deps, Key) :-
     key_to_file(Key, File),
     file_exists(File),
-    modif_time0(File, Time),
+    modif_time0(File, TargetTime),
+    % The later of "when the contents changed" and "when the task ran";
+    % modif_time0/2 gives 0 for the stamp when there is none, which is
+    % the usual case (see run_stamp_filename/2).
+    run_stamp_filename(File, Stamp),
+    modif_time0(Stamp, StampTime),
+    Time is max(TargetTime, StampTime),
     newer_data_(Deps, Time).
 
 newer_data_([], _) :- !.
