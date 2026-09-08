@@ -1224,7 +1224,7 @@ maybe_expand_term(Data0, M, VNs, Data) :-
     ).
 
 % ---------------------------------------------------------------------------
-:- doc(section, "'export' declaration").
+:- doc(internalsection, "'export' declaration").
 
 assert_export_list(All, Base, _Ln0,_Ln1) :-
     var(All), !,
@@ -1243,7 +1243,7 @@ assert_export(Spec,_Base, Ln0, Ln1) :-
     compiler_error(Ln0, Ln1, bad_export(Spec)).
 
 % ---------------------------------------------------------------------------
-:- doc(section, "Support for declaration contexts").
+:- doc(internalsection, "Support for declaration contexts").
 
 undo_decls(Base) :-
     current_fact(undo_decl(Base, _, UndoGoal)),
@@ -1292,7 +1292,7 @@ handle_syntax_error(Base,L0,L1,Msg,ErrorLoc) :-
 default_package(library(default)).
 
 % ---------------------------------------------------------------------------
-:- doc(section, "Check module name").
+:- doc(internalsection, "Check module name").
 
 check_define_module(Base, M, Ln0, Ln1) :-
     module_from_base(Base, SM),
@@ -1310,7 +1310,7 @@ check_other_defines(Base, M, Ln0, Ln1) :-
 check_other_defines(_, _, _, _).
 
 % ---------------------------------------------------------------------------
-:- doc(section, "Treat sentence after expansion (term, sentence)").
+:- doc(internalsection, "Treat sentence after expansion (term, sentence)").
 
 % :- pred read_assertion/6 + not_fails.
 read_assertion(Assr, M, S, LB, LE, Dict) :-
@@ -1362,7 +1362,7 @@ defined_in_source(Base, F, A) :-
     assertz_fact(defines_pred(Base,F,A)).
 
 % ---------------------------------------------------------------------------
-:- doc(section, "Support for dynamic_clauses package").
+:- doc(internalsection, "Support for dynamic_clauses package").
 
 % TODO:[JF] it was added for all dynamic multifile predicates even if the
 %   module is not using dynamic_handling; show error/warning instead?
@@ -1382,7 +1382,7 @@ dynamic_handling(Base, F, A, H, B, VNs, Pl, Ln0, Ln1) :-
 dynamic_handling(_Base,_F,_A,_H,_B,_VNs,_Pl,_Ln0,_Ln1).
 
 % ---------------------------------------------------------------------------
-:- doc(section, "Treat declarations").
+:- doc(internalsection, "Treat declarations").
 
 % NOTE: this predicate handles code before module expansion
 construct(true).
@@ -1417,13 +1417,13 @@ bad_spec_error(Decl, Ln0, Ln1, Spec) :-
     compiler_error(Ln0, Ln1, badly_formed(Decl,Spec)).
 
 % ---------------------------------------------------------------------------
-:- doc(section, "Language definitions for the front-end").
+:- doc(internalsection, "Language definitions for the front-end").
 
 :- include(library(compiler/frontend_core)).
 :- include(library(compiler/clause_check)).
 
 % ---------------------------------------------------------------------------
-:- doc(section, "Generate exports and multifile data").
+:- doc(internalsection, "Generate exports and multifile data").
 
 gen_exports(Base) :-
     exports_pred(Base, all, all), !,
@@ -1464,7 +1464,7 @@ gen_def_multifile(Base) :-
 gen_def_multifile(_).
 
 % ---------------------------------------------------------------------------
-:- doc(section, "Check and complete module interface data").
+:- doc(internalsection, "Check and complete module interface data").
 
 % fails if incorrect imports/exports
 check_itf_data(Base, PlName) :-
@@ -1484,7 +1484,7 @@ check_itf_data(Base, _) :-
     signal_compilation_error,
     fail.
 
-:- doc(subsection, "Generate imports data").
+:- doc(internalsubsection, "Generate imports data").
 
 gen_imports(Base) :-
     ( imports_all(Base, File) ; reexports_all(Base, File) ),
@@ -1513,7 +1513,7 @@ gen_imports(_).
 base_name_or_user(user, Base) :- !, Base = user.
 base_name_or_user(File, Base) :- base_name(File, Base).
 
-:- doc(subsection, "Generate exports data").
+:- doc(internalsubsection, "Generate exports data").
 
 exports_thru(user,_F,_A, DefType, Meta, EndFile) :- !,
     DefType = static, Meta = 0, EndFile = '.'.
@@ -1559,7 +1559,7 @@ interface_error(Error) :-
     compiler_error(_, _, Error),
     asserta_fact(module_error).
 
-:- doc(subsection, "Other interface data checks").
+:- doc(internalsubsection, "Other interface data checks").
 
 do_expansion_checks(Base) :-
     retract_fact(expansion_check(Base, Pred)),
@@ -1567,7 +1567,7 @@ do_expansion_checks(Base) :-
     fail.
 do_expansion_checks(_).
 
-:- doc(subsection, "Relocate for reexports").
+:- doc(internalsubsection, "Relocate for reexports").
 
 % TODO: EndFile relocation do not support alias paths in File, fix?
 
@@ -1607,7 +1607,7 @@ get_base_dir(File, BFile, BFileDir) :-
     atom_concat(BFileDir, '/', BFileDir0).
 
 % ---------------------------------------------------------------------------
-:- doc(section, "Generate itf file").
+:- doc(internalsection, "Generate itf file").
 % TODO: move to a separate file (not dealing with incremental compilation)
 
 generate_itf(ItfName, Mode, Base) :-
@@ -1639,7 +1639,7 @@ do_write(f,Term) :- fast_write(Term).
 do_write(r,Term) :- term_write(Term).
 
 % ---------------------------------------------------------------------------
-:- doc(section, "Read itf file").
+:- doc(internalsection, "Read itf file").
 
 % (just get base names in stored itf data)
 base_names_in_itf(ItfName, Base, Dir) :-
@@ -1711,7 +1711,7 @@ do_get_base_name(user) :- !.
 do_get_base_name(File) :- get_base_name(File, _, _, _).
 
 % ---------------------------------------------------------------------------
-:- doc(section, "Format of itf files").
+:- doc(internalsection, "Format of itf files").
 
 % We keep itf data split in two sections to speedup dependency
 % checking operations.
@@ -1738,7 +1738,7 @@ itf_data(r(File),          Base, user, 1, reexports_all(Base,File)).
 itf_data(d(Decl),          Base, user, 1, decl(Base,Decl)).
 
 % ---------------------------------------------------------------------------
-:- doc(section, "Fill data for mexpand (and treat_file/2)").
+:- doc(internalsection, "Fill data for mexpand (and treat_file/2)").
 
 generate_module_data(Base, M) :-
     defines_pred(Base, F, A),
@@ -1767,7 +1767,7 @@ generate_module_data(Base, M) :-
 generate_module_data(_, _).
 
 % ---------------------------------------------------------------------------
-:- doc(section, "Detect changes in dependencies").
+:- doc(internalsection, "Detect changes in dependencies").
 
 :- if(\+ defined(itf_sections)).
 % Fine-grained dependency changes
@@ -1834,7 +1834,7 @@ sequence_contains(S, BadP, _, _) :-
     BadP(S), fail.
 
 % ---------------------------------------------------------------------------
-:- doc(section, "Support for ciao-shell scripts").
+:- doc(internalsection, "Support for ciao-shell scripts").
 
 skip_shell_lines(Stream) :-
     peek_code(Stream, 0'#), !,
@@ -1999,7 +1999,7 @@ make_po_file_2(PoName, Mode, Base, Module, Source) :-
     ).
 
 % ---------------------------------------------------------------------------
-:- doc(section, "Expand and check assertions").
+:- doc(internalsection, "Expand and check assertions").
 
 check_assertions_syntax(M) :-
     current_fact(assertion_read(_P, M, _S, T, B, Dict, S, LB, LE)),
@@ -2055,7 +2055,7 @@ expand_subbody(M, Dict, C, EC) :-
 %       asbody_to_conj(CO, EC).
 
 % ---------------------------------------------------------------------------
-:- doc(section, "Module compilation pass (after source is read)").
+:- doc(internalsection, "Module compilation pass (after source is read)").
 
 compiler_pass(Source, Base, Module, Mode, OK) :-
     del_compiler_pass_data,
@@ -2203,7 +2203,7 @@ compile_clause_incore(Mode, Head, Body, _) :-
     compile_clause_in_mode(Mode, Head, Body).
 
 % ---------------------------------------------------------------------------
-:- doc(section, "Compile initialization/1, on_abort/1").
+:- doc(internalsection, "Compile initialization/1, on_abort/1").
 
 compile_goal_decl(DN, Base, Module, Mode) :-
     functor(Decl, DN, 1),
@@ -2349,7 +2349,7 @@ static_internal_pred('multifile:$defines'(_,_,_)).
 :- endif.
 
 % ---------------------------------------------------------------------------
-:- doc(section, "Compile mod name").
+:- doc(internalsection, "Compile mod name").
 
 compile_set_currmod(ql(_), Module) :- !,
     mod_declaration(Module). % in pl2wam
@@ -2376,7 +2376,7 @@ flatten_mod_name(Module0, Module) :-
     ).
 
 % ---------------------------------------------------------------------------
-:- doc(section, "Compile declarations").
+:- doc(internalsection, "Compile declarations").
 
 compile_multifile_decls(Base, Module, Mode) :-
     def_multifile(Base, F, A, D),
@@ -2483,7 +2483,7 @@ incore_internal_mode(interpreted, interpreted).
 incore_internal_mode(incore(Profiling), Profiling).
 
 % ---------------------------------------------------------------------------
-:- doc(section, "Add multifile clauses (at runtime)").
+:- doc(internalsection, "Add multifile clauses (at runtime)").
 
 :- if(defined(use_renamed_multifile)).
 add_multifile_clause(H, B, M, Mode) :-
@@ -2526,7 +2526,7 @@ new_mp_name(Base, P) :-
 :- endif.
 
 % ---------------------------------------------------------------------------
-:- doc(section, "Compilation mode for incore predicates").
+:- doc(internalsection, "Compilation mode for incore predicates").
 
 % Determines the compilation mode of a predicate
 incore_mode(_, Head, _, Mode) :- incore_mode_of(Head, Mode), !.
@@ -2647,7 +2647,7 @@ del_compiler_pass_data :-
     retractall_fact(last_error_in_src(_)).
 
 % ---------------------------------------------------------------------------
-:- doc(section, "Errors for compiler_pass").
+:- doc(internalsection, "Errors for compiler_pass").
 
 % This predicate is called from mexpand
 module_warning(Error) :-
@@ -2717,7 +2717,7 @@ mexpand_multifile(M, F, N) :-
 multifile(M, F, N) :- multifile(M, F, N, _DynMode).
 
 % ---------------------------------------------------------------------------
-:- doc(section, "Head module expansion").
+:- doc(internalsection, "Head module expansion").
 
 head_expansion('$:'(H), _, H) :- !. % For use by code translators
 head_expansion(H, M, NH) :-
@@ -2957,7 +2957,7 @@ module_loaded_now(Module, Base, Mode) :-
     assertz_fact(module_loaded(Module, Base, Now, Mode)).
 
 % ---------------------------------------------------------------------------
-:- doc(section, "Delayed dynamic link (for .so)").
+:- doc(internalsection, "Delayed dynamic link (for .so)").
 
 :- data delayed_dynlink/3.
 :- data dynlink_error/0.
@@ -3161,7 +3161,7 @@ unload_mod(File) :-
     delete_itf_data_opt(Base).
 
 % ---------------------------------------------------------------------------
-:- doc(section, "Compilation mode (interpreted, bytecode, etc.)").
+:- doc(internalsection, "Compilation mode (interpreted, bytecode, etc.)").
 
 :- export(interpret_file/1).
 :- data interpret_file/1.   % SOURCE will be interpreted when loaded
@@ -3180,7 +3180,7 @@ compilation_mode(_, _, Profiling) :-
     current_prolog_flag(compiling, Profiling).
 
 % ---------------------------------------------------------------------------
-:- doc(section, "Load actions for load_compile").
+:- doc(internalsection, "Load actions for load_compile").
 
 load_interpreted(Source, Base, Module) :-
     now_doing(['Consulting ',Source]),
@@ -3232,7 +3232,7 @@ compute_pred_module(M) :-
 compute_pred_module(_).
 
 % ---------------------------------------------------------------------------
-:- doc(section, "Loading of .po files (QL)").
+:- doc(internalsection, "Loading of .po files (QL)").
 
 qload_dyn(File, Module) :-
     now_doing(['Loading ',File]),
@@ -3400,7 +3400,7 @@ subst_basepred(_, R, R).
 :- endif.
 
 % ---------------------------------------------------------------------------
-:- doc(section, "Error messages").
+:- doc(internalsection, "Error messages").
 
 doing_verbose(VF) :-
     current_prolog_flag(verbose_compilation, VF).

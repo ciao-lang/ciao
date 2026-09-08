@@ -257,7 +257,7 @@ separate_with_blanks([A]) := [A] :- !.
 separate_with_blanks([A, B|Cs]) := [A, ' '|~separate_with_blanks([B|Cs])] :- !.
 
 % ===========================================================================
-:- doc(section, "Version info for engine").
+:- doc(internalsection, "Version info for engine").
 
 :- use_module(library(bundle/bundle_info), [bundle_version/2]).
 :- use_module(library(version_strings), [version_parse/4, version_split_patch/3]).
@@ -328,7 +328,7 @@ version_c(Bundle) -->
     "char *ciao_commit_desc = \"", atm(CommitDesc), "\";\n".
 
 % ===========================================================================
-:- doc(section, "Interface to build_car.sh").
+:- doc(internalsection, "Interface to build_car.sh").
 
 % Target = build|clean|... (see build_car.sh for details)
 

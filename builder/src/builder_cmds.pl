@@ -481,7 +481,7 @@ set_default_recursive(Targets) :-
     ).
 
 % ===========================================================================
-:- doc(section, "Grades").
+:- doc(internalsection, "Grades").
 
 % use_grade(Grade): Grade is selected (multidet)
 :- data use_grade/1.

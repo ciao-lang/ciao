@@ -35,7 +35,7 @@
 % cmdline_cmd_details(''(_, _, _, _, P), X, Y) :- P(X,Y).
 
 % ---------------------------------------------------------------------------
-:- doc(section, "Help modifiers").
+:- doc(internalsection, "Help modifiers").
 
 :- use_package(datafacts).
 
@@ -106,7 +106,7 @@ grps_str(Grps) -->
     show_items(Xs).
 
 % ---------------------------------------------------------------------------
-:- doc(section, "Generate documentation items").
+:- doc(internalsection, "Generate documentation items").
 
 grps_items([]) --> [].
 grps_items([Grp|Grps]) --> grp_items(Grp), grps_items(Grps).
@@ -135,7 +135,7 @@ cmd_items(Cmd) -->
     ).
 
 % ---------------------------------------------------------------------------
-:- doc(section, "Format documentation items").
+:- doc(internalsection, "Format documentation items").
 
 show_items([]) --> !, [].
 show_items([sep]) --> !, []. % skip trailing sep
@@ -154,7 +154,7 @@ show_item(sep) -->
 top_cmd_str(Str, Args) :- top_cmd_name(X, Args), atom_codes(X, Str).
 
 % ---------------------------------------------------------------------------
-:- doc(section, "Help banner").
+:- doc(internalsection, "Help banner").
 
 banner_help_str -->
     { top_cmd_str(Cmd, Args) },
@@ -187,7 +187,7 @@ ending_help_str --> [].
 %   temporary hack.
 
 % ---------------------------------------------------------------------------
-:- doc(section, "Formatting").
+:- doc(internalsection, "Formatting").
 
 dashify(X, Y) :-
     atom_codes(X, Xs),

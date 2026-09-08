@@ -1,5 +1,5 @@
 % (included file)
-:- doc(section, "Clause sanity checks").
+:- doc(internalsection, "Clause sanity checks").
 % This code implements a checker to detect some conditions that
 % frequently are identified with programming mistakes:
 %
@@ -18,7 +18,7 @@ define_flag(multi_arity_warnings,   [on,  off], on).
 :- use_module(engine(runtime_control), [current_prolog_flag/2]).
 
 % ---------------------------------------------------------------------------
-:- doc(subsection, "Declarations").
+:- doc(internalsubsection, "Declarations").
 
 % ---------------------------------------------------------------------------
 % discontiguous/1 - Declare a predicate as discontiguous
@@ -34,7 +34,7 @@ do_discontiguous(L, Base, Ln0, Ln1) :-
 do_discontiguous(_, _, _, _).
 
 % ---------------------------------------------------------------------------
-:- doc(subsection, "Clause check").
+:- doc(internalsubsection, "Clause check").
 
 clause_check(F, A, Base,_Ln0,_Ln1) :-
     reading_pred(F, A, Base), !.
