@@ -92,7 +92,7 @@ eval_task(Task, Changed) :-
       'fsmemo.deps'(Task, Deps),
       eval_tasks(Deps, DepChanged),
       ( DepChanged = unchanged,
-        newer_data(Deps, Key) ->
+        newer_data(Deps, Task, Key) ->
           Changed = unchanged % no need to recompute
       ; run_and_check(Task, Key, Changed)
       ),
@@ -106,7 +106,7 @@ eval_task(Task, Changed) :-
 % it from being recomputed for nothing. Note that the time at which
 % the task itself last ran is not lost, it is just kept elsewhere,
 % which is what touch_run_stamp/1 below is for (see
-% run_stamp_filename/2).
+% run_stamp_filename/3).
 run_and_check(Task, Key, Changed) :-
     key_to_file(Key, File),
     ( comparable_target(File) ->
@@ -115,15 +115,15 @@ run_and_check(Task, Key, Changed) :-
         once_port_reify(run_task(Task), Port),
         ( Port = success, same_file_contents(Prev, File) ->
             copy_file(Prev, File, [overwrite, timestamp]),
-            touch_run_stamp(File),
+            touch_run_stamp(Task, File),
             Changed = unchanged
-        ; del_run_stamp(File),
+        ; del_run_stamp(Task, File),
           Changed = changed
         ),
         del_file_nofail(Prev),
         port_call(Port)
     ; run_task(Task),
-      del_run_stamp(File),
+      del_run_stamp(Task, File),
       Changed = changed
     ).
 
@@ -170,23 +170,24 @@ prev_filename(File, Prev) :- atom_concat(File, '.fsmemo-prev', Prev).
 % that a task whose output did change has a fresh target, which
 % already covers both cases and thus does not need the auxiliary file.
 %
-% Keeping the stamp beside the target has one drawback, for a target
-% that is not final and yet lives in a directory that is published. In
-% lpdoc that is the case of the .htmlmeta file, which other manuals
-% read to resolve cross references: a built ciao.html/ then contains
-% an empty ciao.htmlmeta.fsmemo-run as well. Cleaning removes it,
-% since it eraes the whole output directory, but installing would
-% carry it along. Letting the caller say where stamps are to be kept
-% (for lpdoc, the cache directory) would avoid this, at the cost of
-% changing the fsmemo interface.
-run_stamp_filename(File, Stamp) :- atom_concat(File, '.fsmemo-run', Stamp).
+% By default the stamp sits beside the target, but that is not always
+% a good place: a target may be a file that gets published or
+% installed, and then an empty .fsmemo-run appears next to it (and
+% outlives a cleaning that only knows the extensions it publishes). A
+% caller that has somewhere better to put them -- e.g., lpdoc keeps
+% them in its cache directory, with the rest of its build state --
+% specifies it with 'fsmemo.stamp'/2.
+run_stamp_filename(Task, File, Stamp) :-
+    ( 'fsmemo.stamp'(Task, Stamp0) -> Stamp = Stamp0
+    ; atom_concat(File, '.fsmemo-run', Stamp)
+    ).
 
-touch_run_stamp(File) :-
-    run_stamp_filename(File, Stamp),
+touch_run_stamp(Task, File) :-
+    run_stamp_filename(Task, File, Stamp),
     touch(Stamp).
 
-del_run_stamp(File) :-
-    run_stamp_filename(File, Stamp),
+del_run_stamp(Task, File) :-
+    run_stamp_filename(Task, File, Stamp),
     del_file_nofail(Stamp).
 
 same_file_contents(F1, F2) :-
@@ -217,14 +218,14 @@ get_task_key(Task, Key) :-
 get_task_key(Task, Key) :-
     'fsmemo.key'(Task, Key).
 
-newer_data(Deps, Key) :-
+newer_data(Deps, Task, Key) :-
     key_to_file(Key, File),
     file_exists(File),
     modif_time0(File, TargetTime),
     % The later of "when the contents changed" and "when the task ran";
     % modif_time0/2 gives 0 for the stamp when there is none, which is
-    % the usual case (see run_stamp_filename/2).
-    run_stamp_filename(File, Stamp),
+    % the usual case (see run_stamp_filename/3).
+    run_stamp_filename(Task, File, Stamp),
     modif_time0(Stamp, StampTime),
     Time is max(TargetTime, StampTime),
     newer_data_(Deps, Time).
