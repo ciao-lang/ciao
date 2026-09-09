@@ -172,7 +172,7 @@ third_party_relpath31(private(Lib, DirId), Path) :- level3(DirId, DirId2), !,
     level1(DirId, Base),
     path_concat(Path_, Base, Path).
 
-:- doc(internalsection, "Aggregates").
+:- doc(section, "_Aggregates").
 
 get_env(Env) :-
     findall(Var=Value, env(Var, Value), Env).
@@ -474,7 +474,7 @@ get_build_system(Lib, BuildSystem) :-
     ; BuildSystem = unknown
     ).
 
-:- doc(internalsection, "Utils").
+:- doc(section, "_Utils").
 
 :- doc(bug, "We use our system recursive, because the one available in
    the system pollutes the atom table.").
