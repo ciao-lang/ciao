@@ -124,7 +124,7 @@ actI_in_process(ActRef) :-
     '$local_actmod'(DMod).
 
 % ----------------------------------------------------------------
-:- doc(internalsection, "Node state").
+:- doc(section, "_Node state").
 
 % Hostname:Port and socket for this node
 :- data curr_addr/2.
@@ -270,7 +270,7 @@ get_addr_stream(a(Hostname,Port), Stream) :-
     assertz_fact(addr_stream(Port, Hostname, Stream)).
 
 % ----------------------------------------------------------------
-:- doc(internalsection, "Publishing").
+:- doc(section, "_Publishing").
 
 % :- export(dist_publish_actmod/3).
 % TODO: publish node names instead of actmods too?

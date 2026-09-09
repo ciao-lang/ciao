@@ -85,7 +85,7 @@ add_config_prolog_flags(Cmds, CmdsR) :-
 
 
 % ===========================================================================
-:- doc(internalsection, "Build of Executables").
+:- doc(section, "_Build of Executables").
 
 % Build the executable for InDir/InFile, store in the build area for the
 % specified Bundle and select the current version (add a symbolic link).

@@ -46,7 +46,7 @@ actref_send(ActRef, Msg) :-
     actref_to_fid(ActRef, FID).
 
 % ---------------------------------------------------------------------------
-:- doc(internalsection, "Initialization").
+:- doc(section, "_Initialization").
 
 :- export('$actmod_start_main'/1).
 % '$actmod_start_main'(G): start io_sched calling G and terminating on success
@@ -513,7 +513,7 @@ actmod_get_self_mod(DMod) :-
     curr_actI_dmod(DMod).
 
 % ---------------------------------------------------------------------------
-:- doc(internalsection, "Tracing").
+:- doc(section, "_Tracing").
 
 :- if(defined(trace_actmod)).
 

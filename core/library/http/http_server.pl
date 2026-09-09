@@ -27,7 +27,7 @@
 :- use_module(library(http/http_messages)).
 
 % ===========================================================================
-:- doc(internalsection, "Read HTTP requests").
+:- doc(section, "_Read HTTP requests").
 
 :- use_module(library(sockets), [socket_recv/3, socket_getpeername/2]).
 
@@ -124,7 +124,7 @@ trim([X|Xs],N,[X|Ys]):-
     trim(Xs,N1,Ys).
 
 % ===========================================================================
-:- doc(internalsection, "Write HTTP responses").
+:- doc(section, "_Write HTTP responses").
 
 :- use_module(library(sockets), [socket_sendall/2, socket_send_stream/2]).
 :- use_module(library(stream_utils), [write_bytes/2, copy_stream/3]).

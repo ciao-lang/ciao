@@ -159,11 +159,11 @@
 
 % ===========================================================================
 
-:- doc(internalsection, "Generic support for source tree walking").
+:- doc(section, "_Generic support for source tree walking").
 
 % ---------------------------------------------------------------------------
 
-:- doc(internalsubsection, "Interface for walk actions").
+:- doc(subsection, "_Interface for walk actions").
 
 :- regtype walk_action(Action) # "@var{Action} is a walk action".
 :- impl_defined(walk_action/1).
@@ -193,7 +193,7 @@ walk_event(file).
 
 % ---------------------------------------------------------------------------
 
-:- doc(internalsubsection, "Source tree walk algorithm").
+:- doc(subsection, "_Source tree walk algorithm").
 
 :- use_module(library(system),
     [file_exists/1, file_exists/2,
@@ -268,7 +268,7 @@ foreach_file_find(Filter, BaseDir, Action) :-
 
 % ---------------------------------------------------------------------------
 
-:- doc(internalsubsection, "Filter normalization").
+:- doc(subsection, "_Filter normalization").
 
 :- use_module(library(sort), [sort/2]).
 :- use_module(library(aggregates), [findall/3]).
@@ -345,7 +345,7 @@ expand_match_list([X|Xs], Arg, [X2|Xs2]) :-
 
 % ---------------------------------------------------------------------------
 
-:- doc(internalsubsection, "Evaluation of normalized filter formulas").
+:- doc(subsection, "_Evaluation of normalized filter formulas").
 
 % Environment dependencies for the literal (at the given step)
 :- discontiguous depend_p/3.
@@ -757,7 +757,7 @@ process_file(remove_file_or_dir, FileName) :-
 
 % ---------------------------------------------------------------------------
 
-:- doc(internalsubsection, "Some simple filters").
+:- doc(subsection, "_Some simple filters").
 
 filter_def(nonrec, [walk_p-false]).
 
@@ -793,7 +793,7 @@ match_def(repo, dir) := '.git'.
 
 % ---------------------------------------------------------------------------
 
-:- doc(internalsubsection, "Mark-based tree projection filter").
+:- doc(subsection, "_Mark-based tree projection filter").
 
 filter_def(proj(TreeProj), [
     file_p-not(match(name, file(~neg_proj(TreeProj)))),
@@ -842,7 +842,7 @@ match_def(nocompilable, file) := 'Makefile.pl'.
 
 % ---------------------------------------------------------------------------
 
-:- doc(internalsubsection, "Source type filter").
+:- doc(subsection, "_Source type filter").
 
 filter_def(srctype(SrcTypes), [
     file_p-match(name, file(pl_source)),
@@ -1000,7 +1000,7 @@ precomp_builddir_yield_(bin) := ~path_concat(~ciao_root, 'third-party'). % bin l
 
 % ---------------------------------------------------------------------------
 
-:- doc(internalsubsection, "Extended filter definitions").
+:- doc(subsection, "_Extended filter definitions").
 
 filter_def(compilable_module,
     [untainted, proj(compilable), srctype(module)]).

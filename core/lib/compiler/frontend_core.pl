@@ -1,9 +1,9 @@
 % (included file)
-:- doc(internalsection, "Front-end definitions for the core language").
+:- doc(section, "_Front-end definitions for the core language").
 % TODO: This can be split in smaller pieces
 
 % ---------------------------------------------------------------------------
-:- doc(internalsubsection, "Definition of Module Handlers").
+:- doc(subsection, "_Definition of Module Handlers").
 % TODO: merge with compiler_oc
 
 decl__treatDom(module(_,_)).
@@ -19,7 +19,7 @@ decl__treat(package(_),_Base,_M,_VNs, Ln0, Ln1) :- !,
     compiler_error(Ln0, Ln1, nonstarting_package).
 
 % ---------------------------------------------------------------------------
-:- doc(internalsubsection, "Support for compilation modules").
+:- doc(subsection, "_Support for compilation modules").
 
 % TODO: Load compilation modules in a separate module so that the
 %   scope of runtime module expansions is reduced.
@@ -62,7 +62,7 @@ do_add_term_trans(M, P, Prior, Base, Ln0, Ln1) :-
     ).
 
 % ---------------------------------------------------------------------------
-:- doc(internalsubsubsection, "Directives to add translation hooks").
+:- doc(subsubsection, "_Directives to add translation hooks").
 
 % ---------------------------------------------------------------------------
 % load_compilation_module/1 - Load a compilation module
@@ -107,7 +107,7 @@ decl__treat(add_clause_trans(P, _),_Base,_M,_VNs,Ln0,Ln1) :- !,
     check_qualified_hook(P, add_clause_trans, 2, Ln0, Ln1).
 
 % ---------------------------------------------------------------------------
-:- doc(internalsubsection, "Extensible Declarations").
+:- doc(subsection, "_Extensible Declarations").
 
 % ---------------------------------------------------------------------------
 % new_declaration/1 - Declare a new declaration
@@ -130,7 +130,7 @@ do_new_decl(S, ITF, Base, Ln0, Ln1) :-
     ).
 
 % ---------------------------------------------------------------------------
-:- doc(internalsubsection, "Module entities").
+:- doc(subsection, "_Module entities").
 
 % initialization/1 - Initialization hook
 decl__treatDom(initialization(_)).
@@ -269,7 +269,7 @@ real_meta_arg(list(X)) :- real_meta_arg(X).
 real_meta_arg(addterm(X)) :- real_meta_arg(X).
 
 % ---------------------------------------------------------------------------
-:- doc(internalsubsection, "Support for conditional compilation").
+:- doc(subsection, "_Support for conditional compilation").
 
 decl__treatDom(compilation_fact(_)).
 decl__treat(compilation_fact(Fact), _Base, M,_VNs, _Ln0, _Ln1) :- !,
@@ -277,7 +277,7 @@ decl__treat(compilation_fact(Fact), _Base, M,_VNs, _Ln0, _Ln1) :- !,
     add_condcomp_fact(Fact, M).
 
 % ---------------------------------------------------------------------------
-:- doc(internalsubsection, "Definitions for packages and included files").
+:- doc(subsection, "_Definitions for packages and included files").
 
 % ---------------------------------------------------------------------------
 % use_package/1 - Include a package
@@ -371,7 +371,7 @@ warning_package_missing(L0, L1) :-
                  ['Source used as package without package declaration']).
 
 % ---------------------------------------------------------------------------
-:- doc(internalsubsection, "Declaration of Module Properties").
+:- doc(subsection, "_Declaration of Module Properties").
 
 % ---------------------------------------------------------------------------
 % Import/(re)export symbols from/to modules/classes
@@ -409,7 +409,7 @@ decl__treat(export(Exports), Base,_M,_VNs, Ln0, Ln1) :- !,
     assert_export_list(Exports, Base, Ln0, Ln1).
 
 % ---------------------------------------------------------------------------
-:- doc(internalsubsection, "Compiler/system options and syntactic extensions for this module").
+:- doc(subsection, "_Compiler/system options and syntactic extensions for this module").
 
 % op/3 - Define an operator
 decl__treatDom(op(_, _, _)).
