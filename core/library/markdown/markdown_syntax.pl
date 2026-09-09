@@ -64,9 +64,6 @@ cmd_type(text, docstring). % (internal) % TODO: use
 cmd_type(section, docstring_oneline). % (internal)
 cmd_type(subsection, docstring_oneline). % (internal)
 cmd_type(subsubsection, docstring_oneline). % (internal)
-cmd_type(internalsection, docstring_oneline).
-cmd_type(internalsubsection, docstring_oneline).
-cmd_type(internalsubsubsection, docstring_oneline).
 cmd_type(hrule, docstring_oneline). % (internal)
 cmd_type(quotation, docstring). % (internal)
 cmd_type(quoteline, docstring). % (internal) one line of a quotation
@@ -119,9 +116,6 @@ front_cmd(bug).
 front_cmd(section).
 front_cmd(subsection).
 front_cmd(subsubsection).
-front_cmd(internalsection).
-front_cmd(internalsubsection).
-front_cmd(internalsubsubsection).
 
 :- export(decl_cmd/1).
 % LPdoc commands that can appear as declaration commands, i.e.,
@@ -153,9 +147,6 @@ decl_cmd(bug).
 decl_cmd(section).
 decl_cmd(subsection).
 decl_cmd(subsubsection).
-decl_cmd(internalsection).
-decl_cmd(internalsubsection).
-decl_cmd(internalsubsubsection).
 decl_cmd(docpred(_, _)). % (internal)
 
 % Commands that are printed using `@begin{cmd}...@end{cmd}`
