@@ -843,25 +843,15 @@ valid_docpred_string([X|_]) :-
     !, fail.
 valid_docpred_string(_).
 
-% Checking for predicate heads; we need to assume they are written
-% 'canonically': a (simple) name, immediately followed by
-% '('). Without this any text before a ':' that happens to read as a
-% compound term was taken as a head. Unfortunately, this happens more
-% often than one would think, e.g.., in:
-%
-%     The **domain** list: ...
-%
-% ** was accepted, so the text parsed, was taken as a head, and
-% the lpdoc run aborted.
-%
-
-% Changed so that a predicate name is either a plain identifier
-% (starting lowercase) or a quoted atom, which is the general escape
-% for anything else: an operator ('-'/1, '**'/2, ...), a name with
-% uppercase start or symbol characters, even one with spaces. 'p'(X)
-% and p(X) are the same term, so quoting never changes what gets
-% documented, only whether the ':' -> compound-term reading is
-% deliberate rather than accidental.
+% A predicate head has to be written canonically: a name immediately
+% followed by '(', the name being a plain identifier (lowercase start)
+% or a quoted atom, which is the escape for anything else --- an
+% operator ('-'/1, '**'/2), an uppercase or symbolic name, even one
+% with spaces. The restriction is what keeps prose out: without it,
+% text before a ':' that happens to read as a compound term is taken
+% as a head, as in "The **domain** list: ...". Quoting does not change
+% the term ('p'(X) and p(X) are the same), only whether the reading is
+% deliberate.
 
 canonical_head_string([0'\'|Cs]) :- !,
     quoted_name_rest(Cs).
