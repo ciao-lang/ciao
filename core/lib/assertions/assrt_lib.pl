@@ -60,7 +60,7 @@ library @lib{compiler/c_itf}.
 :- use_module(engine(stream_basic)).
 :- use_module(library(terms_io), [term_write/1]).
 :- use_module(engine(messages_basic), [message/2]).
-:- use_module(engine(internals), [asr_filename/2]).
+:- use_module(engine(internals), [asr_filename/2, doc_filename/2]).
 :- use_module(library(fastrw)).
 :- use_module(library(assertions/assrt_write), [write_assertion/6]).
 :- use_module(library(compiler/c_itf), [
@@ -170,6 +170,7 @@ get_code_and_related_assertions_opts(I,Opts,M,Base,Suffix,Dir):-
     -> Verb = verbose
     ;  Verb = quiet ),
 %       push_prolog_flag(runtime_checks, no),
+    want_doc_decls(Opts),
     push_prolog_flag(read_assertions, no), % Bug: needs better integration
     push_prolog_flag(keep_assertions, yes), % Do not clean assertions!
     error_protect(ctrlc_clean(
@@ -234,8 +235,13 @@ needs_processing(I,_Verb,Base) :-
     % format("*** needs_proc: Will process fully (later) ~w.asr~n",[Base]),
     !.
 %% Aux file, valid .asr file, valid version: read .asr data
-needs_processing(_I,Verb,Base) :- 
+needs_processing(_I,Verb,Base) :-
     \+ old_file_extension(Base, '.asr'),
+    ( doc_decls_wanted ->
+        \+ old_file_extension(Base, '.docdecl'),
+        read_doc_file_(Base,Verb)
+    ; true
+    ),
     read_asr_file_(Base,Verb), % Fails if wrong version!
     !,
     fail.
@@ -312,7 +318,8 @@ process_file_assertions(_I,Verb,_Opts,Base) :-
     % Other files
     defines_module(Base,M),
     normalize_assertions(M,Base,[]),
-    generate_asr_file(Base,Verb,related).
+    generate_asr_file(Base,Verb,related),
+    ( doc_decls_wanted -> generate_doc_file(Base,Verb) ; true ).
 
 process_file_assertions_(Base,Opts):-
     c_itf:comp_defines(Base), %% force generation of defines/5 data
@@ -403,6 +410,94 @@ write_asr_data_of(Base,Component) :-
     print_exported_assertions_as_facts(Base,M,Component),
     set_prolog_flag(write_strings, Old).
 
+% ---------------------------------------------------------------------------
+% The documentation declarations of a module (":- doc(Pred, ...)"), for
+% the ones it exports.
+%
+% They are kept apart from the .asr, in a .doc file, because they are
+% long -- the whole text of the documentation -- and only LPdoc reads
+% them: CiaoPP, which reads a module's .asr every time a program is
+% analysed, would otherwise pay for text it never looks at. A run asks
+% for them with the 'doc_decls' option (see
+% get_code_and_related_assertions_opts/6); without it nothing is
+% written, read, or checked for being up to date.
+%
+% Each is stored as clause_read(Base, 0, doc(P, Body), ...). The 0 is
+% what tells a declaration read from another module from one of the
+% file being processed, which c_itf records with 1.
+
+:- data doc_decls_wanted/0.
+
+want_doc_decls(Opts) :-
+    retractall_fact(doc_decls_wanted),
+    ( member(doc_decls, Opts) -> assertz_fact(doc_decls_wanted) ; true ).
+
+generate_doc_file(Base,Verb) :-
+    doc_filename(Base, DocName),
+    verb_message(Verb,['{Generating ',DocName]),
+    file_data(Base, PlName, _Dir),
+    fmode(PlName, Mode),
+    file_buffer_begin(DocName, Buffer, Stream),
+    current_output(CO),
+    set_output(Stream),
+    asr_version(V),
+    term_write(v(V)),
+    write_doc_data_of(Base),
+    set_output(CO),
+    ( file_buffer_commit(Buffer) ->
+        chmod(DocName, Mode)
+    ; message(error0, ['{In ',PlName]),
+      message(warning, ['cannot create ',DocName]),
+      message(error0, '}')
+    ),
+    verb_message(Verb,'}').
+
+write_doc_data_of(Base) :-
+    defines_module(Base,M),
+    prolog_flag(write_strings, Old, on),
+    write_doc_decls(Base,M),
+    set_prolog_flag(write_strings, Old).
+
+%% user files: all documented predicates
+write_doc_decls(Base,user(_)) :- !,
+    ( clause_of(Base,1,doc(P,CBody),VNs,S,L0,L1),
+      ( P = Fu/A ; functor(P,Fu,A) ),
+      defines_pred(Base,Fu,A),
+      write_doc_decl(Base,P,CBody,VNs,S,L0,L1),
+      fail
+    ; true ).
+%% else, module: only the exported ones
+write_doc_decls(Base,_M) :-
+    ( clause_of(Base,1,doc(P,CBody),VNs,S,L0,L1),
+      ( P = Fu/A ; functor(P,Fu,A) ),
+      exports(Base,Fu,A,_DefType,_Meta),
+      write_doc_decl(Base,P,CBody,VNs,S,L0,L1),
+      fail
+    ; true ).
+
+write_doc_decl(Base,P,CBody,VNs,S,L0,L1) :-
+    fast_write(clause_read(Base,0,doc(P,CBody),VNs,S,L0,L1)),
+    assertz_fact(clause_read(Base,0,doc(P,CBody),VNs,S,L0,L1)).
+
+read_doc_file_(Base,Verb) :-
+    doc_filename(Base, DocName),
+    open(DocName, read, Stream),
+    current_input(CI),
+    set_input(Stream),
+    ( asr_version(V),
+      read(v(V)),
+      !
+    ; verb_message(Verb,['{Old version in ',DocName,'}']),
+      set_input(CI),
+      close(Stream),
+      fail
+    ),
+    verb_message(Verb,['{Reading ',DocName]),
+    read_asr_data_loop(Verb),
+    set_input(CI),
+    close(Stream),
+    verb_message(Verb,'}').
+
 %% Extra data for interfacing modules:
 :- data rel_data/1.
 
@@ -413,21 +508,12 @@ write_rel_data:-
 write_rel_data.
 
 %% user files: all assertions exported
-print_exported_assertions_as_facts(Base,user(F),_Component) :-
+print_exported_assertions_as_facts(_Base,user(F),_Component) :-
     !,
     ( assertion_read(PD,user(F),Status,Type,Body,Dict,S,LB,LE),
 %%        writeq(assertion_read(PD,user(F),Status,Type,Body,Dict,S,LB,LE)),
 %%        write(' .'), nl,
       fast_write(assertion_read(PD,user(F),Status,Type,Body,Dict,S,LB,LE)),
-      fail
-    ; true ),
-    ( clause_of(Base,0,doc(P,CBody),VNs,S,L0,L1),
-      ( P = Fu/A ; functor(P,Fu,A) ),
-      defines_pred(Base,Fu,A),
-      fast_write(
-                 clause_read(Base,0,doc(P,CBody),VNs,S,L0,L1)),
-      assertz_fact(
-                 clause_read(Base,0,doc(P,CBody),VNs,S,L0,L1)),
       fail
     ; true ).
 %% else, module: check for exports
@@ -442,15 +528,6 @@ print_exported_assertions_as_facts(Base,M,Component) :-
        ; delete_assertion_if_not_main_file(Component,
                      assertion_read(PD,M,Status,Type,Body,Dict,S,LB,LE))
       ),
-      fail
-    ; true ),
-    ( clause_of(Base,0,doc(P,CBody),VNs,S,L0,L1),
-      ( P = Fu/A ; functor(P,Fu,A) ),
-      exports(Base,Fu,A,_DefType,_Meta),
-      fast_write(
-                 clause_read(Base,0,doc(P,CBody),VNs,S,L0,L1)),
-      assertz_fact(
-                 clause_read(Base,0,doc(P,CBody),VNs,S,L0,L1)),
       fail
     ; true ),
     print_reexported_assertions_as_facts(Base,M).

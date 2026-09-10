@@ -319,6 +319,7 @@ is_excluded(File, noa) :-
     ; Ext = '.itf'
     ; Ext = '.asr'
     ; Ext = '.ast'
+    ; Ext = '.docdecl'
     ),
     a_filename(FileBase, FileA),
     file_exists(FileA).
