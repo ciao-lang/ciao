@@ -21,7 +21,7 @@
 %     - atoms with ' are not quoted properly
 
 :- use_module(library(lists)).
-:- use_module(library(write), [printable_char/1, printable_unit/3]).
+:- use_module(library(write), [printable_char/1]).
 
 :- use_module(engine(runtime_control), [current_prolog_flag/2]).
 :- use_module(engine(internals), ['$atom_mode'/2]).
@@ -317,11 +317,11 @@ str_write_out({Term}, Options, _, _, Depth, _, _, 2'100) --> !,
     { Depth1 is Depth+1 },
     str_write_out(Term, Options, 1200, 0, Depth1, '(', 2'100, _),
     [0'}].
-str_write_out(Str, Options, _, _, Depth, _, _, Co) -->
+str_write_out([Char|Tail], Options, _, _, Depth, _, _, Co) -->
     { current_prolog_flag(write_strings, on) },
-    { printable_unit(Str, Unit, Tail) }, !,
+    { printable_char(Char) }, !,
     [0'"],  % print characters after '"'
-    str_put_string_codes(Unit),
+    str_put_string_code(Char),
     { Depth1 is Depth+1 },
     str_write_string_tail(Tail, Options, Depth1, Co).
 str_write_out([Head|Tail], Options, _, _, Depth, _, _, 2'100) --> !,
@@ -447,9 +447,9 @@ str_write_string_tail(_, Options, Depth, 2'010) -->
     [0'|],
     [0'|],
     "...".
-str_write_string_tail(Str, Options, Depth, Co) -->
-    { printable_unit(Str, Unit, Tail) }, !,
-    str_put_string_codes(Unit),
+str_write_string_tail([Char|Tail], Options, Depth, Co) -->
+    { printable_char(Char) }, !,
+    str_put_string_code(Char),
     { Depth1 is Depth+1 },
     str_write_string_tail(Tail, Options, Depth1, Co).
 str_write_string_tail(Other, Options, Depth, Co) -->
@@ -475,9 +475,6 @@ str_display(X) --> { number(X) }, !, { number_codes(X, Codes) }, emit(Codes).
 
 emit([]) --> [].
 emit([X|Xs]) --> [X], emit(Xs).
-
-str_put_string_codes([]) --> [].
-str_put_string_codes([C|Cs]) --> str_put_string_code(C), str_put_string_codes(Cs).
 
 str_put_string_code(0'") --> !, [0'", 0'"].
 str_put_string_code(0'\\) --> !, [0'\\, 0'\\].

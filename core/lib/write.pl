@@ -7,7 +7,7 @@
     print/2, print/1, printq/2, printq/1,
     portray_clause/2, portray_clause/1,
     numbervars/3, prettyvars/1,
-    printable_char/1, printable_unit/3
+    printable_char/1
 ], [assertions, nortchecks, nativeprops, isomodes, define_flag]).
 
 :- use_module(library(operators)).
@@ -323,43 +323,6 @@ printable_char(32). % SPACE
 printable_char(B) :-
     integer(B), B > 32, B < 256, code_class(B, C), C > 0. % Not layout
 
-%   printable_unit(Codes, Unit, Rest)
-%
-%   Unit is the prefix of Codes making up one character that can be
-%   written literally between double quotes, and Rest is what follows.
-%
-%   Codes are bytes, but a stream is read back as UTF-8: a byte >= 0x80
-%   only survives the round trip as part of a well-formed sequence,
-%   since rune_decode/3 (see engine(io_basic)) turns anything else into
-%   U+FFFD. Such bytes must therefore be written outside the string,
-%   using the "..."||[...] form, even when printable_char/1 accepts
-%   them individually.
-
-printable_unit([C|Cs], Unit, Rest) :-
-    integer(C),
-    ( C =< 0x7F ->
-        printable_char(C), Unit = [C], Rest = Cs
-    ; utf8_seq(C, Cs, Unit, Rest)
-    ).
-
-%   One well-formed UTF-8 sequence. Mirrors rune_decode_/4 in
-%   engine(io_basic), overlong-encoding checks included, so that the
-%   writer only emits raw what the reader will decode back unchanged.
-
-utf8_seq(B1, _, _, _) :- B1 =< 0xBF, !, fail. % continuation byte, no lead
-utf8_seq(B1, Bs, [B1,B2], Bs0) :- B1 =< 0xDF, !, % 2 bytes
-    Bs = [B2|Bs0], B2/\0xC0 =:= 0x80,
-    R is ((B1/\0x1F)<<6)\/(B2/\0x3F),
-    R >= 0x80.
-utf8_seq(B1, Bs, [B1,B2,B3], Bs0) :- B1 =< 0xEF, !, % 3 bytes
-    Bs = [B2,B3|Bs0], B2/\0xC0 =:= 0x80, B3/\0xC0 =:= 0x80,
-    R is ((B1/\0xF)<<12)\/((B2/\0x3F)<<6)\/(B3/\0x3F),
-    R >= 0x800.
-utf8_seq(B1, Bs, [B1,B2,B3,B4], Bs0) :- B1 =< 0xF7, !, % 4 bytes
-    Bs = [B2,B3,B4|Bs0], B2/\0xC0 =:= 0x80, B3/\0xC0 =:= 0x80, B4/\0xC0 =:= 0x80,
-    R is ((B1/\0x7)<<18)\/((B2/\0x3F)<<12)\/((B3/\0x3F)<<6)\/(B4/\0x3F),
-    R >= 0x10000.
-
 %   write_out(Term, Options, Prio, PrePrio, Depth, Lpar, Ci, Co)
 %   writes out a Term given Options
 %   at nesting depth Depth
@@ -451,11 +414,11 @@ write_out({Term}, Options, _, _, Depth, _, _, 2'100) :- !,
     Depth1 is Depth+1,
     write_out(Term, Options, 1200, 0, Depth1, '(', 2'100, _),
     put_code(0'}).
-write_out(Str, Options, _, _, Depth, _, _, Co) :-
+write_out([Char|Tail], Options, _, _, Depth, _, _, Co) :-
     current_prolog_flag(write_strings, on),
-    printable_unit(Str, Unit, Tail), !,
+    printable_char(Char), !,
     put_code(0'"),  % print characters after '"'
-    put_string_codes(Unit),
+    put_string_code(Char),
     Depth1 is Depth+1,
     write_string_tail(Tail, Options, Depth1, Co).
 write_out([Head|Tail], Options, _, _, Depth, _, _, 2'100) :- !,
@@ -615,9 +578,9 @@ write_string_tail(_, Options, Depth, 2'010) :-
     put_code(0'|),
     put_code(0'|),
     display(...).
-write_string_tail(Str, Options, Depth, Co) :-
-    printable_unit(Str, Unit, Tail), !,
-    put_string_codes(Unit),
+write_string_tail([Char|Tail], Options, Depth, Co) :-
+    printable_char(Char), !,
+    put_string_code(Char),
     Depth1 is Depth+1,
     write_string_tail(Tail, Options, Depth1, Co).
 write_string_tail(Other, Options, Depth, Co) :-
@@ -625,9 +588,6 @@ write_string_tail(Other, Options, Depth, Co) :-
     put_code(0'|),
     put_code(0'|),
     write_out(Other, Options, 999, 0, Depth, '(', 2'100, Co).
-
-put_string_codes([]).
-put_string_codes([C|Cs]) :- put_string_code(C), put_string_codes(Cs).
 
 put_string_code(0'") :- !, display('""').
 put_string_code(0'\\) :- !, display('\\\\').
