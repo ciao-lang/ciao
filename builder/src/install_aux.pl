@@ -507,15 +507,16 @@ install_doc(Bundle, ManualBase, DocFormat) :-
             path_split(Target, TargetDir, _),
             mkpath(TargetDir, ~perms),
             copy_file_or_dir(From, TargetDir), % Assumes that filename is the same!
+            install_doc_images(DocFormat, From, Target),
             ( link_docformat(DocFormat) ->
                 ActTarget = ~rootprefixed(~act_manual_path(Bundle, ManualBase, DocFormat)),
                 % Create activation symlink
                 path_split(ActTarget, ActTargetDir, _),
                 mkpath(ActTargetDir, ~perms),
                 ignore_nosuccess(create_rel_link(Target, ActTarget)),
+                link_doc_images(DocFormat, Target, ActTarget),
                 % Register
-                register_doc(DocFormat, ActTarget),
-                install_doc_images(DocFormat, From, Target, ActTarget)
+                register_doc(DocFormat, ActTarget)
             ; true
             ),
             % Register Target (it has a different Info 'dir' file)
@@ -526,26 +527,30 @@ install_doc(Bundle, ManualBase, DocFormat) :-
     ; true % message(warning, ['File ', From, ' not generated yet. Skipping copy'])
     ).
 
-% An info file refers to its images by a path relative to itself, since
-% Emacs resolves them against the directory where it found the info
-% file. That is the activation link, in the shared infodir, so the
-% directory of images is installed next to the info file and linked next
-% to its activation link, just as the info file itself is. A manual
-% without images has no such directory and there is nothing to do.
-install_doc_images(info, From, Target, ActTarget) :- !,
+% An info file refers to its images by a path relative to itself, and
+% Emacs resolves that against the directory where it found the file. So
+% the directory of images is installed next to the info file, and linked
+% next to its activation link in the shared infodir, just as the info
+% file itself is. A manual without images has no such directory.
+install_doc_images(info, From, Target) :- !,
     ImgFrom = ~manual_img_dir(From),
     ( file_exists(ImgFrom) ->
         path_split(Target, TargetDir, _),
-        copy_file_or_dir(ImgFrom, TargetDir),
-        ignore_nosuccess(create_rel_link(~manual_img_dir(Target),
-                                         ~manual_img_dir(ActTarget)))
+        copy_file_or_dir(ImgFrom, TargetDir)
     ; true
     ).
-install_doc_images(_, _, _, _).
+install_doc_images(_, _, _).
+
+link_doc_images(info, Target, ActTarget) :- !,
+    ImgTarget = ~manual_img_dir(Target),
+    ( file_exists(ImgTarget) ->
+        ignore_nosuccess(create_rel_link(ImgTarget, ~manual_img_dir(ActTarget)))
+    ; true
+    ).
+link_doc_images(_, _, _).
 
 % Directory of the images of a manual, named after the manual itself.
-% This has to agree with info_img_dir/1 in lpdoc, which is why it is
-% derived from the name of the manual rather than composed here.
+% Has to agree with info_img_dir/1 in lpdoc.
 manual_img_dir(ManualPath) := ImgDir :-
     path_splitext(ManualPath, Base, _),
     ImgDir = ~atom_concat(Base, '-figs').
