@@ -706,10 +706,11 @@ match_front_cmd(Cmd) --> sc_col(Col), { layout_new(Col, Layout) },
     { Cmd = 'tablerow'(Cells) }.
 
 % ---------------------------------------------------------------------------
-% Tables, written as in GFM: a row is a line beginning with '|', whose
-% cells are separated by '|' (a trailing '|' is optional). A row of the
-% shape |---|:---:|---:| is a separator row, giving the column
-% alignments and marking the row above it as the header.
+% Tables, written as in GFM (github flavoured markdown): a row is a
+% line beginning with '|', whose cells are separated by '|' (a
+% trailing '|' is optional). A row of the shape |---|:---:|---:| is a
+% separator row, giving the column alignments and marking the row
+% above it as the header.
 %
 % Unlike GFM, a run of rows with no separator row is still a table (of
 % body rows only), rather than being left as text: a line that begins
@@ -1040,26 +1041,7 @@ doubled_end_is_decorator(End) :-
 
 % Like match_multiline/2, but for an End that is a single delimiter
 % character which doubled would open a different, longer decorator
-% (see doubled_end_is_decorator/1 above): only an ISOLATED occurrence
-% of that character -- neither immediately followed nor (by
-% construction below) immediately preceded by another copy of it --
-% closes. A run of two or more (e.g., the "**" that opens or closes a
-% *nested* bf inside this em) is instead consumed whole, as ordinary
-% content, to be recognized as its own nested decorator once the
-% captured text is recursively re-parsed (see fix_env/2,
-% parse_substring_arg/4). Without this, scanning
-%     Aristotle **likes** cookies, and* done.
-% for the "*" that closes an em stops at the first star of
-% "**likes**", and the whole em is abandoned (its captured text ends
-% in a blank, which valid_decorated_text/1 rejects) -- so the outer
-% *...* is left as literal text even though the inner **...** renders
-% correctly.
-% Consuming a whole run in one step (rather than tracking "was the
-% previous character the same") is what keeps a later, isolated
-% occurrence from ever being mistaken for the tail of an earlier run:
-% by the time this predicate is called again, the entire run is
-% already behind it.
-
+% (see doubled_end_is_decorator/1 above).
 match_multiline_lone(Str, [EndChar]) -->
     match_multiline_lone_(Str, EndChar).
 
