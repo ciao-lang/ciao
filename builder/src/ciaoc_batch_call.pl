@@ -130,6 +130,7 @@ clean_mods([Base|Bases]) :- clean_mod(Base), clean_mods(Bases).
 % TODO: complete, replace sh version
 %      "$1.asr"
 %      "$1.ast"
+%      "$1.docdecl"
 %      "$1.itf"
 %      "$1.po"
 %      "$1.testout"

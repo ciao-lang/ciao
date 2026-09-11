@@ -32,6 +32,7 @@ clean_tree() {
     find "$1"/. -name '.svn' -prune -o \( \
         -name '*.po' -o -name '*.itf' -o -name '*.wam' \
         -o -name '*.asr' -o -name '*.ast' \
+        -o -name '*.docdecl' \
         -o -name '*.testout' \
         \
         -o -name '*_glue.c' -o -name '*_inline.c' \
@@ -61,6 +62,7 @@ clean_cachedir() { # Dir Prefix
     find "$1"/. -name "$2"'.*' -a \( \
         -name '*.po' -o -name '*.itf' -o -name '*.wam' \
         -o -name '*.asr' -o -name '*.ast' \
+        -o -name '*.docdecl' \
         -o -name '*.testout' \
         \
         -o -name '*_glue.c' -o -name '*_inline.c' \
