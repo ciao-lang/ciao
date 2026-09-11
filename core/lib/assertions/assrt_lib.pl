@@ -60,7 +60,7 @@ library @lib{compiler/c_itf}.
 :- use_module(engine(stream_basic)).
 :- use_module(library(terms_io), [term_write/1]).
 :- use_module(engine(messages_basic), [message/2]).
-:- use_module(engine(internals), [asr_filename/2, doc_filename/2]).
+:- use_module(engine(internals), [asr_filename/2, docdecl_filename/2]).
 :- use_module(library(fastrw)).
 :- use_module(library(assertions/assrt_write), [write_assertion/6]).
 :- use_module(library(compiler/c_itf), [
@@ -239,7 +239,7 @@ needs_processing(_I,Verb,Base) :-
     \+ old_file_extension(Base, '.asr'),
     ( doc_decls_wanted ->
         \+ old_file_extension(Base, '.docdecl'),
-        read_doc_file_(Base,Verb)
+        read_docdecl_file_(Base,Verb)
     ; true
     ),
     read_asr_file_(Base,Verb), % Fails if wrong version!
@@ -319,7 +319,7 @@ process_file_assertions(_I,Verb,_Opts,Base) :-
     defines_module(Base,M),
     normalize_assertions(M,Base,[]),
     generate_asr_file(Base,Verb,related),
-    ( doc_decls_wanted -> generate_doc_file(Base,Verb) ; true ).
+    ( doc_decls_wanted -> generate_docdecl_file(Base,Verb) ; true ).
 
 process_file_assertions_(Base,Opts):-
     c_itf:comp_defines(Base), %% force generation of defines/5 data
@@ -411,20 +411,14 @@ write_asr_data_of(Base,Component) :-
     set_prolog_flag(write_strings, Old).
 
 % ---------------------------------------------------------------------------
-% The documentation declarations of a module (":- doc(Pred, ...)"), for
-% the ones it exports.
-%
-% They are kept apart from the .asr, in a .doc file, because they are
-% long -- the whole text of the documentation -- and only LPdoc reads
-% them: CiaoPP, which reads a module's .asr every time a program is
-% analysed, would otherwise pay for text it never looks at. A run asks
-% for them with the 'doc_decls' option (see
-% get_code_and_related_assertions_opts/6); without it nothing is
-% written, read, or checked for being up to date.
-%
-% Each is stored as clause_read(Base, 0, doc(P, Body), ...). The 0 is
-% what tells a declaration read from another module from one of the
-% file being processed, which c_itf records with 1.
+% Saving documentation declarations of a module (":- doc(Pred, ...)"),
+% for exports. Kept apart from the .asr, in a .docdecl file, because
+% they are long and only LPdoc needs them. Each stored as
+% clause_read(Base, 0, doc(P, Body), ...). The 0 differentiates a
+% declaration read from another module from one of the file being
+% processed, which c_itf records with 1.
+% TODO: check other uses of the 0 identifier by ciaoc and optimcomp.
+% (no clashes currently because these decls have arity 2)
 
 :- data doc_decls_wanted/0.
 
@@ -432,8 +426,8 @@ want_doc_decls(Opts) :-
     retractall_fact(doc_decls_wanted),
     ( member(doc_decls, Opts) -> assertz_fact(doc_decls_wanted) ; true ).
 
-generate_doc_file(Base,Verb) :-
-    doc_filename(Base, DocName),
+generate_docdecl_file(Base,Verb) :-
+    docdecl_filename(Base, DocName),
     verb_message(Verb,['{Generating ',DocName]),
     file_data(Base, PlName, _Dir),
     fmode(PlName, Mode),
@@ -479,8 +473,8 @@ write_doc_decl(Base,P,CBody,VNs,S,L0,L1) :-
     fast_write(clause_read(Base,0,doc(P,CBody),VNs,S,L0,L1)),
     assertz_fact(clause_read(Base,0,doc(P,CBody),VNs,S,L0,L1)).
 
-read_doc_file_(Base,Verb) :-
-    doc_filename(Base, DocName),
+read_docdecl_file_(Base,Verb) :-
+    docdecl_filename(Base, DocName),
     open(DocName, read, Stream),
     current_input(CI),
     set_input(Stream),

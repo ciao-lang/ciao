@@ -1212,8 +1212,8 @@ itf_filename(Base, Name) :- product_filename(prolog_itf, Base, Name).
 asr_filename(Base, Name) :- product_filename(prolog_assertion, Base, Name).
 :- export(ast_filename/2). % (like .asr, for CiaoPP)
 ast_filename(Base, Name) :- product_filename(prolog_assertion2, Base, Name).
-:- export(doc_filename/2). % (like .asr, for LPdoc)
-doc_filename(Base, Name) :- product_filename(prolog_doc, Base, Name).
+:- export(docdecl_filename/2). % (like .asr, for LPdoc)
+docdecl_filename(Base, Name) :- product_filename(prolog_doc, Base, Name).
 :- export(a_filename/2).
 a_filename(Base, Name) :- product_filename(gluecode_a, Base, Name).
 :- export(so_filename/2).
