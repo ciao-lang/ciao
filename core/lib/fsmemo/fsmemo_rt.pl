@@ -99,33 +99,68 @@ eval_task(Task, Changed) :-
       set_status(Key, Changed)
     ).
 
-% Run the task and find out whether its target really changed. When it
-% did not, the previous file is put back, so that its modification time
-% goes on telling when the contents last changed (and not merely when
-% the task was last run). This is what keeps the tasks that depend on
-% it from being recomputed for nothing. Note that the time at which
-% the task itself last ran is not lost, it is just kept elsewhere,
-% which is what touch_run_stamp/1 below is for (see
-% run_stamp_filename/3).
+% Run the task and find out whether its result really changed. If not,
+% the previous files are put back, so that their modification times
+% continue telling when the contents last changed (and not just when
+% the task was last run). This keeps the tasks the dependent tasks
+% from being recomputed unnecessarily. Note that the time at which the
+% task itself last ran is not lost, it is just kept elsewhere, which
+% is what touch_run_stamp/2 below is for (see run_stamp_filename/3).
 run_and_check(Task, Key, Changed) :-
     key_to_file(Key, File),
-    ( comparable_target(File) ->
-        prev_filename(File, Prev),
-        copy_file(File, Prev, [overwrite, timestamp]),
+    task_targets(Task, File, Files),
+    ( comparable_targets(Files) ->
+        save_targets(Files),
         once_port_reify(run_task(Task), Port),
-        ( Port = success, same_file_contents(Prev, File) ->
-            copy_file(Prev, File, [overwrite, timestamp]),
+        ( Port = success, unchanged_targets(Files) ->
+            restore_targets(Files),
             touch_run_stamp(Task, File),
             Changed = unchanged
         ; del_run_stamp(Task, File),
           Changed = changed
         ),
-        del_file_nofail(Prev),
+        del_saved_targets(Files),
         port_call(Port)
     ; run_task(Task),
       del_run_stamp(Task, File),
       Changed = changed
     ).
+
+% The files that make up the result of a task: its target and, if the
+% task declares them, any other files it writes (see
+% 'fsmemo.extra_targets'/2). All of them are compared, since a change
+% in any one of them is a change of the result.
+task_targets(Task, File, [File|Extra]) :-
+    ( 'fsmemo.extra_targets'(Task, Extra0) -> Extra = Extra0 ; Extra = [] ).
+
+comparable_targets([]).
+comparable_targets([File|Files]) :-
+    comparable_target(File),
+    comparable_targets(Files).
+
+save_targets([]).
+save_targets([File|Files]) :-
+    prev_filename(File, Prev),
+    copy_file(File, Prev, [overwrite, timestamp]),
+    save_targets(Files).
+
+unchanged_targets([]).
+unchanged_targets([File|Files]) :-
+    prev_filename(File, Prev),
+    same_file_contents(Prev, File),
+    unchanged_targets(Files).
+
+restore_targets([]).
+restore_targets([File|Files]) :-
+    prev_filename(File, Prev),
+    copy_file(Prev, File, [overwrite, timestamp]),
+    restore_targets(Files).
+
+del_saved_targets([]).
+del_saved_targets([File|Files]) :-
+    prev_filename(File, Prev),
+    del_file_nofail(Prev),
+    del_saved_targets(Files).
 
 run_task(Task) :-
     ( Task = true -> true
@@ -137,10 +172,18 @@ run_task(Task) :-
 
 :- doc(section, "Detecting that a target did not really change").
 
-% Targets bigger than this are not compared, and thus assumed to have
-% changed. This keeps big results (e.g., a PDF) from being loaded in
-% memory; they are final results and nothing depends on them, so
-% treating them as changed costs nothing (and never misses a change).
+% Targets larger than this size are not compared, and thus assumed to
+% have changed. This keeps large results (e.g., a PDF) from being
+% loaded in memory; they are final results and nothing depends on
+% them, so treating them as changed costs nothing (and never misses a
+% change).
+%
+% TODO: that last part does not hold for any extra targets of a task
+%   (see 'fsmemo.extra_targets'/2) which other tasks do depend on: if
+%   one of them is above this size that makes its task appear changed
+%   on every run, and everything downstream with it. We may want to
+%   use a digest, computing it as the file is written, to be able to
+%   compare any size file without having to load it.
 max_compared_size(1048576). % 1MB
 
 % The target exists and is small enough to be compared

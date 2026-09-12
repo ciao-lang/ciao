@@ -18,6 +18,7 @@ Definition of a task:
    'fsmemo.deps'(Task, Deps): Obtain the dependent tasks of Task
    'fsmemo.key'(Task, Key): Obtain the Key associated to the Task
    'fsmemo.run'(Task): Run the Task
+   'fsmemo.extra_targets'(Task, Files): Other files written by Task (optional)
 @end{verbatim}
 
 We assume that:
@@ -34,6 +35,10 @@ preserving the dependency order.
 :- doc(bug, "Use nested syntax? E.g., task(A,B).deps(Deps) :- ...").
 :- doc(bug, "Document predicates, exceptions").
 :- doc(bug, "Do not use find_file/2").
+
+:- doc(bug, "If a file is bigger than max_compared_size/1 it is always
+   taken as changed; with 'fsmemo.extra_targets'/2 this also
+   recomputes whatever depends on its task").
 :- doc(bug, "Improve documentation").
 :- doc(bug, "Add locks and parallel execution, etc. (reuse existing
    parallelism and memoization/tabling features in Ciao)").
