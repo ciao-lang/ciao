@@ -989,8 +989,8 @@ comp_to_lit(CompCompL, ChkComp-Goal) :-
 % ----------------------------------------------------------------------
 
 :- doc(bug, "There is currently no way to preserve the non-default
-    values of such flags as @tt{rtchecks_predloc} and
-    @tt{rtchecks_asrloc} while expanding unit tests in the module
+    values of such flags as @flag{rtchecks_predloc} and
+    @flag{rtchecks_asrloc} while expanding unit tests in the module
     wrapper. Can be fixed by passing the flag manipulation
     directives to the wrapper module.").
 

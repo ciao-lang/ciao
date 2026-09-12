@@ -3,7 +3,7 @@
 :- doc(title, "Tests for term output").
 
 :- doc(module, "Regression tests for the @pred{writeq/2} @rightarrow
-   @pred{read/2} round trip when the @tt{write_strings} flag is on.
+   @pred{read/2} round trip when the @flag{write_strings} flag is on.
 
    Code lists hold bytes, but a stream is read back as UTF-8. A byte
    above @tt{0x7F} therefore survives the round trip only if it is

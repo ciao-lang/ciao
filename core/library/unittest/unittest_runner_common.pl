@@ -34,7 +34,7 @@
     @item @tt{saved_vers}: Use saved (regression) version in show summary
 
     @item @tt{rtc_entry}: Force run-time checking of at least exported
-      assertions even if the @tt{runtime_checks} flag has not been
+      assertions even if the @flag{runtime_checks} flag has not been
       activated in the tested module. This is useful for testing
       modules without runtime checks enabled.
 
