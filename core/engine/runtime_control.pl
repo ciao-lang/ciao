@@ -47,54 +47,54 @@
 
 @begin{description}
 
-@item{@tt{version_data}} The Ciao version, as a term
+@item{@flag{version_data}} The Ciao version, as a term
       @tt{ciao}(@var{Version},@var{Patch},@var{CommitInfo}).
       @var{Version} and @var{Patch} are atoms.  @var{CommitInfo} is a
       structure describing the commit information (branch, id, date,
       description).  Unchangeable.
 
-@item{@tt{dialect}} Value set to @tt{ciao}.  Used for compatibility
+@item{@flag{dialect}} Value set to @tt{ciao}.  Used for compatibility
       with other systems when in Prolog mode.  Unchangeable.
 
-@item{@tt{argv}} Its value is a list of atoms representing the program
+@item{@flag{argv}} Its value is a list of atoms representing the program
       arguments supplied when the current executable was invoked.
       This is the value to which the argument of the @pred{main/1}
       predicate is instantiated at executable startup (which is the
       usual way to access the list of arguments).  Unchangeable.
 
-@item{@tt{bounded}} It is @tt{false}, to denote that the range of
+@item{@flag{bounded}} It is @tt{false}, to denote that the range of
       integers can be considered infinite (but see @pred{int/1}).
       Unchangeable.  @iso
 
-@item{@tt{fileerrors}} If @tt{on}, predicates handling files produce
+@item{@flag{fileerrors}} If @tt{on}, predicates handling files produce
       errors (throw exceptions) when a file is non-existent or an
       operation is not allowed.  If @tt{off}, a failure will occur
       instead for those conditions.  Initially @tt{on}.
 
-@item{@tt{gc}} Controls whether garbage collection is performed.  May
+@item{@flag{gc}} Controls whether garbage collection is performed.  May
       be @tt{on} (default) or @tt{off}.
 
-@item{@tt{gc_margin}} @var{Margin} is an integer so that, if less than
+@item{@flag{gc_margin}} @var{Margin} is an integer so that, if less than
       @var{Margin} kilobytes are reclaimed in a garbage collection, 
       then the size of the garbage-collected area should be increased.
       Also, no garbage collection is attempted unless the
       garbage-collected area has at least @var{Margin} kilobytes.
       Initially set to @tt{500}.
 
-@item{@tt{gc_trace}} Governs garbage collection trace messages.  An
+@item{@flag{gc_trace}} Governs garbage collection trace messages.  An
       element of @tt{[on,off,terse,verbose]}. Initially @tt{off}.
 
-@item{@tt{integer_rounding_function}} It is @tt{toward_zero}, so that
+@item{@flag{integer_rounding_function}} It is @tt{toward_zero}, so that
       @tt{-1 =:= -3//2} succeeds.  Unchangeable.  @iso
 
-@item{@tt{max_arity}} Currently, it is 255 in 32-bits or 134217727 in
+@item{@flag{max_arity}} Currently, it is 255 in 32-bits or 134217727 in
       64-bits, so that no compound term can have more than this number
       of arguments.  Unchangeable.  @iso
 
-@item{@tt{max_procedure_arity}} It is 255, so that no predicate
+@item{@flag{max_procedure_arity}} It is 255, so that no predicate
       can have more than this number of arguments.  Unchangeable.
 
-@item{@tt{quiet}} Controls which messages issued using the
+@item{@flag{quiet}} Controls which messages issued using the
       @lib{messages_basic} library are actually written.  As the
       system uses that library to emit its messages, this flag
       controls the @em{verbosity} of the system.  Possible states of
@@ -116,7 +116,7 @@
 
   @end{description}
 
-@item{@tt{unknown}} Controls the action to be taken when an
+@item{@flag{unknown}} Controls the action to be taken when an
       @concept{undefined predicate} is called.  The possible states of
       the flag are:
 

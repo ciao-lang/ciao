@@ -100,7 +100,7 @@ all done without any need for @tt{Makefile}s, and considerably
 accelerates the development process for large applications. This
 process can be observed by selecting the @tt{-v} option when invoking
 @tt{ciaoc} (which is equivalent to setting the
-@tt{verbose_compilation} Prolog flag to @tt{on} in the top-level
+@flag{verbose_compilation} Prolog flag to @tt{on} in the top-level
 interpreter).
 
 If @pred{main/1} is defined instead of @pred{main/0} then when the

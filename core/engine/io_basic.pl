@@ -425,7 +425,7 @@ is_ascii([C|Cs]) :- integer(C), C>=0, C<0x80, is_ascii(Cs).
    compound terms are output in functional notation.  Similar to
    @tt{write_term(Stream, Term, [ignore_ops(ops)])}, except that 
    curly bracketed notation is not used with @tt{@{@}/1}, and
-   the @tt{write_strings} flag is not honored.").
+   the @flag{write_strings} flag is not honored.").
 :- trust pred display(+stream,@term) + native.
 :- if(defined(optim_comp)).
 :- '$props'(display/2, [impnat=cbool(prolog_display2)]).

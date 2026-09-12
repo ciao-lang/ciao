@@ -161,7 +161,7 @@ set_cookie(Name,Value) :-
 
 :- doc(get_cookies(Cookies), "Unifies @var{Cookies} with a
    dictionary of @em{attribute}=@em{value} pairs of the active cookies
-   for this URL.  If the flag @tt{raw_form_values} is @tt{on},
+   for this URL.  If the flag @flag{raw_form_values} is @tt{on},
    @em{value}s are always atoms even if they could be interpreted as
    numbers.").
 

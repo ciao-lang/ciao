@@ -148,7 +148,7 @@ atm(X) :- atom(X).
 
 :- doc(struct/1, "The type of compound terms, or terms with
 non-zeroary functors. The maximum arity of a compound term is
-given by the @tt{max_arity} Prolog flag: 255 on 32-bit builds
+given by the @flag{max_arity} Prolog flag: 255 on 32-bit builds
 and 134217727 on 64-bit builds.").
 
 % TODO: struct/1 does not seem to be a regtype

@@ -27,7 +27,7 @@
    argument is instantiated to a list containing the command line
    options, in the usual way).  Note that the Prolog script cannot
    have a @tt{module} declaration for this to work.  While loading the
-   file, @tt{ciao-shell} changes the @concept{prolog flag} @tt{quiet}
+   file, @tt{ciao-shell} changes the @concept{prolog flag} @flag{quiet}
    so that no informational or warning messages are printed (error
    messages will be reported to @tt{user_error}, however).  The
    operation of @tt{ciao-shell} in Unix-like systems is based in a

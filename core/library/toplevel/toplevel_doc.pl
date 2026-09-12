@@ -114,7 +114,7 @@ query, are:
 @item If the execution was successful, but no @concept{answer variable}
       was bound or constrained, the answer is simply @tt{yes}.  This
       behavior can be changed by setting the @concept{prolog flag}
-      @tt{prompt_alternatives_no_bindings} to @tt{on}, so that if there
+      @flag{prompt_alternatives_no_bindings} to @tt{on}, so that if there
       are more solutions the user will be consulted as explained in the
       previous point (useful if the solutions produce side effects).
 

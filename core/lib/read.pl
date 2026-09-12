@@ -60,7 +60,7 @@
 
     @begin{description} 
 
-    @item{@tt{read_hiord}}
+    @item{@flag{read_hiord}}
 
     If flag is @tt{on} (it is @tt{off} by default), a variable
     followed by a parenthesized list of arguments is read as a
@@ -69,24 +69,24 @@
     head. For example, @tt{P(X)} is read as @tt{call(P,X)} and
     @tt{_(X,Y)} as @tt{''(X,Y)}.
 
-    @item{@tt{read_curly_blocks}} When enabled, read terms of the form
+    @item{@flag{read_curly_blocks}} When enabled, read terms of the form
     '@tt{@{} @em{<list of sentences>} @tt{@}}'.
 
-    @item{@tt{read_postfix_blocks}} When enabled, allow '@em{<term>
+    @item{@flag{read_postfix_blocks}} When enabled, allow '@em{<term>
     <term>}' as valid terms.
 
-    @item{@tt{double_quotes}} (ISO) Controls how a double-quoted
+    @item{@flag{double_quotes}} (ISO) Controls how a double-quoted
     @tt{\"...\"} string token is read: @tt{codes} (the default) reads it
     as a list of character codes, @tt{chars} as a list of one-char atoms,
     @tt{atom} as an atom, and @tt{string} as a Ciao string term
     '@tt{\\\\6\\\\string}'.
 
-    @item{@tt{read_string_data_type}} (Deprecated; prefer
+    @item{@flag{read_string_data_type}} (Deprecated; prefer
     @tt{double_quotes=string}.) When enabled, strings are read
     as '@tt{\\\\6\\\\string}' terms (not as lists). Equivalent to setting
-    @tt{double_quotes} to @tt{string}.
+    @flag{double_quotes} to @tt{string}.
 
-    @item{@tt{read_infix_dot}} When enabled, infix dot '@tt{.}' is read as
+    @item{@flag{read_infix_dot}} When enabled, infix dot '@tt{.}' is read as
     '@tt{\\\\6\\\\dot}' terms (not as a list).
 
     @end{description}

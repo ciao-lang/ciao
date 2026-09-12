@@ -60,7 +60,7 @@ special terms. The @lib{doccomments} package extracts them from the
 program to generate the documentation.
 
 Note that reading comments symbolically requires cooperation with the
-internal parsing routines. For more details, see the @tt{doccomments}
+internal parsing routines. For more details, see the @flag{doccomments}
 Prolog flag and its use in the @lib{read} and @lib{tokenize} modules.
 
 @begin{note} 

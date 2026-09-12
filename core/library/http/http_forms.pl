@@ -167,7 +167,7 @@ form_default(Val,Default,NewVal) :-
    of parameter values and @var{URLArgs} is the URL-encoded string of
    those assignments, which may appear after an URL pointing to a CGI
    script preceded by a '?'.  @var{Dict} is computed according to the
-   @tt{raw_form_values} flag.  The use of this predicate is
+   @flag{raw_form_values} flag.  The use of this predicate is
    reversible.").
 
 :- pred url_query_values(-string, +value_dict).

@@ -511,7 +511,7 @@ L = [\"hello\",\"bye\"],   X = \".\" ? ;
 L = [\"hello.\",\"bye.\"], X = [] ?
 @end{verbatim}
 
-@noindent (remember to set the flag @tt{write_strings} to on in these
+@noindent (remember to set the flag @flag{write_strings} to on in these
 examples so that the top level prints strings as strings of characters
 instead of lists of ASCII codes).
 

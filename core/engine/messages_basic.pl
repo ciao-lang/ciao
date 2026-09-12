@@ -105,7 +105,7 @@ display_list(M) :-
 
 :- pred message(Type, Message) : ( message_type(Type),
         lformat_text(Message) ) # "Output to standard error @var{Message},
-   which is of type @var{Type}. The @tt{quiet} @index{prolog flag}
+   which is of type @var{Type}. The @flag{quiet} @index{prolog flag}
    (see @ref{Runtime system control and flags}) controls
    which messages are actually output, depending on its type. Also,
    for @tt{error}, @tt{warning}, and @tt{note} messages, a prefix is
@@ -154,7 +154,7 @@ message_(Type, MessL) :-
 
 :- pred message_type_visible(Type) : message_type(Type) # "Succeeds if
   message type @var{Type} is visible according to the current value of
-  the @tt{quiet} @index{prolog flag}".
+  the @flag{quiet} @index{prolog flag}".
 
 message_type_visible(Type) :-
     '$quiet_flag'(Q, Q),

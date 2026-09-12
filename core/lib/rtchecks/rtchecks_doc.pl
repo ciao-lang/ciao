@@ -265,7 +265,7 @@ explanation of the meaning:
 
 @begin{itemize}
 
-@item @code{rtchecks_level}
+@item @flag{rtchecks_level}
   @begin{itemize}
    @item @code{exports}: Only use rtchecks for external calls of the
                      exported predicates.
@@ -276,7 +276,7 @@ explanation of the meaning:
 @comment{% TODO: T232}
 
 @comment{NS: TODO: wrong default for rtchecks_trust?}
-@item @code{rtchecks_trust}: By definition @pred{trust/1} assertions
+@item @flag{rtchecks_trust}: By definition @pred{trust/1} assertions
   are @em{trusted} by the compiler and analyzer and their information
   is taken to be true. Enable to detect cases where these assertions
   may be erroneous).
@@ -287,14 +287,14 @@ explanation of the meaning:
   @end{itemize}
 
 @comment{JF, NS: deprecate with rtchecks_opt this flag might make no sense anymore}
-@item @code{rtchecks_entry} (deprecated in @lib{rtchecks_opt})
+@item @flag{rtchecks_entry} (deprecated in @lib{rtchecks_opt})
   @begin{itemize}
    @item @code{no}     : Disable rtchecks for entry assertions.
    @item @code{yes}    : Enable  rtchecks for entry assertions. Default.
   @end{itemize}
 
 @comment{JF, NS: deprecate with rtchecks_opt this flag might make no sense anymore}
-@item @code{rtchecks_exit} (deprecated in @lib{rtchecks_opt})
+@item @flag{rtchecks_exit} (deprecated in @lib{rtchecks_opt})
   @begin{itemize}
    @item @code{no}     : Disable rtchecks for exit assertions.
    @item @code{yes}    : Enable  rtchecks for exit assertions. Default.
@@ -352,13 +352,13 @@ For an example of a system library that uses this feature see the
 @comment{% TODO: T232}
 @comment{NS: TODO: wrong default for rtchecks_test?}
 
-@item @code{rtchecks_test} (internal flag, used in test case generation)
+@item @flag{rtchecks_test} (internal flag, used in test case generation)
   @begin{itemize}
    @item @code{no}     : Disable rtchecks for test assertions. Default.
    @item @code{yes}    : Enable  rtchecks for test assertions.
   @end{itemize}
 
-@item @code{rtchecks_asrloc}
+@item @flag{rtchecks_asrloc}
   Controls the usage of locators for the assertions in the error messages.
   The locator says the file and lines that contains the assertion that had
     failed. Valid values are:
@@ -367,7 +367,7 @@ For an example of a system library that uses this feature see the
    @item @code{yes}    : Enabled. Default.
   @end{itemize}
 
-@item @code{rtchecks_predloc}
+@item @flag{rtchecks_predloc}
     Controls the usage of locators for the predicate that caused the run-time
     check error.  The locator says the first clause of the predicate that
     the violated assertion refers to.
@@ -376,7 +376,7 @@ For an example of a system library that uses this feature see the
    @item @code{yes}    : Enabled, Default.
   @end{itemize}
 
-@item @code{rtchecks_callloc}
+@item @flag{rtchecks_callloc}
   @begin{itemize}
    @item @code{no}       : Do not show the stack of predicates that caused
                        the failure
@@ -389,7 +389,7 @@ For an example of a system library that uses this feature see the
   @end{itemize}
 
 @comment{JF: short of long by default? NS version had short but impl is not consistent}
-@item @code{rtchecks_namefmt}
+@item @flag{rtchecks_namefmt}
   @begin{itemize}
    @item @code{long}   : Show the name of predicates, properties and the
                      values of the variables. Default.

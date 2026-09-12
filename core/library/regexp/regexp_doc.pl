@@ -30,7 +30,7 @@
 
    @begin{itemize}
 
-   @item The flag @tt{case_insensitive} controls whether to
+   @item The flag @flag{case_insensitive} controls whether to
    perform case-insensitive (@tt{on}) or case-sensitive (@tt{off})
    match. The default value is @tt{off}.
 

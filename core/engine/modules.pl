@@ -332,7 +332,7 @@ main(X) :-
       order.  Otherwise, a warning is signaled by the compiler when
       clauses of a predicate are not consecutive (this behavior is
       controllable by the @concept{prolog flag}
-      @em{discontiguous_warnings}).  The directive should
+      @flag{discontiguous_warnings}).  The directive should
       precede all clauses of the affected predicates.  This
       directive is defined as a prefix operator in the compiler.".
 :- impl_defined(discontiguous/1).

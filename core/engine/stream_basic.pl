@@ -385,7 +385,7 @@ atm_or_int(X) :- int(X).
    cases: if a matching file with suffix @tt{.pl} exists, then
    @var{AbsFileSpec} will be unified with this file.  Failure to open
    a file normally causes an exception.  The behaviour can be
-   controlled by the @tt{fileerrors} @concept{prolog flag}.").
+   controlled by the @flag{fileerrors} @concept{prolog flag}.").
 
 :- pred absolute_file_name(+RelFileSpec, -AbsFileSpec) 
    :: sourcename * atm + native
