@@ -93,6 +93,7 @@ eval_task(Task, Changed) :-
       eval_tasks(Deps, DepChanged),
       ( DepChanged = unchanged,
         newer_data(Deps, Task, Key) ->
+          reuse_task(Task),
           Changed = unchanged % no need to recompute
       ; run_and_check(Task, Key, Changed)
       ),
@@ -167,6 +168,9 @@ run_task(Task) :-
     ; 'fsmemo.run'(Task) -> true
     ; throw(error(failed(Task), fsmemo_call/1))
     ).
+
+reuse_task(Task) :-
+    ( 'fsmemo.reuse'(Task) -> true ; true ).
 
 % ---------------------------------------------------------------------------
 

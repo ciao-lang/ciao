@@ -20,3 +20,9 @@
 % writes a section to a file of its own and only names it in the target.
 :- multifile 'fsmemo.extra_targets'/2.
 :- discontiguous 'fsmemo.extra_targets'/2.
+
+% Optional: called when the result of a task is up to date and thus
+% reused instead of being computed again (e.g., to report again what
+% was reported when it was computed).
+:- multifile 'fsmemo.reuse'/1.
+:- discontiguous 'fsmemo.reuse'/1.

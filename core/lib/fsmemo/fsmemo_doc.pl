@@ -21,6 +21,12 @@ Definition of a task:
    'fsmemo.extra_targets'(Task, Files): Other files written by Task (optional)
 @end{verbatim}
 
+Optionally:
+@begin{verbatim}
+   'fsmemo.stamp'(Task, Stamp): Where to record when Task last ran
+   'fsmemo.reuse'(Task): Called when the result of Task is reused
+@end{verbatim}
+
 We assume that:
 @begin{itemize}
 @item The @var{Key} is an absolute file name with the result of the
