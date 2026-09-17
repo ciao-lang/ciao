@@ -170,6 +170,11 @@ env_to_docstring_(env(Cmd, Arg), _A0, A) -->
     arg_to_docstring_(Arg, nonl, _),
     "}", "\n\n",
     { A = nl }.
+env_to_docstring_(env(author, Arg), _A0, A) --> !,
+    % A "\author" line declares an author of the document, while
+    % @author{...} in the text is a mention of one.
+    "@docauthor{", arg_to_docstring_(Arg, nonl, _), "}",
+    { A = nonl }.
 env_to_docstring_(env(Cmd, Arg), _A0, A) -->
     % @h{Arg}
     { atom_codes(Cmd, CmdS) },
