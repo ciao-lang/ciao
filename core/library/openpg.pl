@@ -4,7 +4,8 @@
 :- doc(author, "The Ciao Development Team").
 
 :- doc(module, "This module provides predicates to open documents
-   using the Ciao Playground. It relies on @lib{opendoc} to open
+   using the Ciao Playground, and to build URLs that open the
+   playground with some given code. It relies on @lib{opendoc} to open
    arbritrary URLs.
 
    This is just a small client library. The playground code is
@@ -13,6 +14,8 @@
 
 :- use_module(library(opendoc)).
 :- use_module(library(streams), [fixed_absolute_file_name/3]).
+:- use_module(library(lists), [append/3]).
+:- use_module(engine(io_basic), [string_bytes/2]).
 
 :- export(pgloc/1).
 :- regtype pgloc/1 # "Ciao Playground location:
@@ -51,6 +54,58 @@ openpg(PGLoc, Path) :-
         opendoc(URL2)
     ; throw(error(unsupported_path, openpg/2))
     ).
+
+:- export(pg_code_url/4).
+:- pred pg_code_url(PGLoc, Code, Ext, URL)
+   : (pgloc(PGLoc), string(Code), atm(Ext)) => string(URL)
+   # "@var{URL} opens the playground at @var{PGLoc} with @var{Code}
+   in its editor, in the mode given by the file extension @var{Ext}
+   (e.g., @tt{'.pl'} for a program, @tt{'.md'} for an active logic
+   document).
+
+   @var{Code} is a string of UTF-8 bytes, as read from a source file or
+   a stream; a code above 255 is taken as a Unicode code point. Every
+   byte outside the unreserved characters of RFC 3986 (letters, digits,
+   and @tt{-._~}) is percent-encoded, so that the URL can also be
+   pasted as it is into, e.g., a Markdown link.".
+
+pg_code_url(PGLoc, Code, Ext, URL) :-
+    ( pg_url(PGLoc, Base) -> true
+    ; throw(error(bad_pgloc, pg_code_url/4))
+    ),
+    atom_codes(Base, BaseS),
+    atom_codes(Ext, ExtS),
+    append(BaseS, "/?code="||Query, URL),
+    percent_encode(Code, Query, "&ext="||ExtQuery),
+    percent_encode(ExtS, ExtQuery, "").
+
+percent_encode([], S, S).
+percent_encode([C|Cs], S, S0) :-
+    C > 255,
+    !,
+    string_bytes([C], Bs),
+    percent_encode(Bs, S, S1),
+    percent_encode(Cs, S1, S0).
+percent_encode([B|Bs], S, S0) :-
+    ( unreserved(B) ->
+        S = [B|S1]
+    ; S = [0'%, H, L|S1],
+      hex_digit(B >> 4, H),
+      hex_digit(B /\ 15, L)
+    ),
+    percent_encode(Bs, S1, S0).
+
+unreserved(C) :- C >= 0'a, C =< 0'z, !.
+unreserved(C) :- C >= 0'A, C =< 0'Z, !.
+unreserved(C) :- C >= 0'0, C =< 0'9, !.
+unreserved(0'-).
+unreserved(0'.).
+unreserved(0'_).
+unreserved(0'~).
+
+hex_digit(E, C) :-
+    N is E,
+    ( N < 10 -> C is 0'0 + N ; C is 0'A + N - 10 ).
 
 % ---------------------------------------------------------------------------
 % TODO: implement a better way; use FileSystem API?
