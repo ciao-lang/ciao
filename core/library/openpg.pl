@@ -14,7 +14,7 @@
 
 :- use_module(library(opendoc)).
 :- use_module(library(streams), [fixed_absolute_file_name/3]).
-:- use_module(library(lists), [append/3]).
+:- use_module(library(lists), [member/2, append/3]).
 :- use_module(engine(io_basic), [string_bytes/2]).
 
 :- export(pgloc/1).
@@ -56,28 +56,46 @@ openpg(PGLoc, Path) :-
     ).
 
 :- export(pg_code_url/4).
-:- pred pg_code_url(PGLoc, Code, Ext, URL)
-   : (pgloc(PGLoc), string(Code), atm(Ext)) => string(URL)
+:- pred pg_code_url(PGLoc, Code, Opts, URL)
+   : (pgloc(PGLoc), string(Code), list(Opts)) => string(URL)
    # "@var{URL} opens the playground at @var{PGLoc} with @var{Code}
-   in its editor, in the mode given by the file extension @var{Ext}
-   (e.g., @tt{'.pl'} for a program, @tt{'.md'} for an active logic
-   document).
+   in its editor. The options in @var{Opts} are:
 
-   @var{Code} is a string of UTF-8 bytes, as read from a source file or
-   a stream; a code above 255 is taken as a Unicode code point. Every
-   byte outside the unreserved characters of RFC 3986 (letters, digits,
-   and @tt{-._~}) is percent-encoded, so that the URL can also be
-   pasted as it is into, e.g., a Markdown link.".
+   @begin{description}
 
-pg_code_url(PGLoc, Code, Ext, URL) :-
+   @item{@tt{ext(}@em{Ext}@tt{)}} the file extension that sets the mode
+   of the playground: @tt{'.pl'} (the default) for a program, @tt{'.md'}
+   for an active logic document.
+
+   @item{@tt{filename(}@em{Name}@tt{)}} the name of the file the code
+   comes from. 
+
+   @end{description}
+
+   The extension and the name can be given as atoms or strings.
+   @var{Code} (and the name) are strings of UTF-8 bytes, as read from a
+   source file or a stream; a code above 255 is taken as a Unicode code
+   point. Every byte outside the unreserved characters of RFC 3986
+   (letters, digits, and @tt{-._~}) is percent-encoded, so that the URL
+   can also be pasted as it is into, e.g., a Markdown link.".
+
+pg_code_url(PGLoc, Code, Opts, URL) :-
     ( pg_url(PGLoc, Base) -> true
     ; throw(error(bad_pgloc, pg_code_url/4))
     ),
+    ( member(ext(Ext), Opts) -> true ; Ext = '.pl' ),
     atom_codes(Base, BaseS),
-    atom_codes(Ext, ExtS),
     append(BaseS, "/?code="||Query, URL),
     percent_encode(Code, Query, "&ext="||ExtQuery),
-    percent_encode(ExtS, ExtQuery, "").
+    percent_encode(~text_codes(Ext), ExtQuery, NameQuery),
+    ( member(filename(Name), Opts) ->
+        NameQuery = "&filename="||NameQuery1,
+        percent_encode(~text_codes(Name), NameQuery1, "")
+    ; NameQuery = ""
+    ).
+
+text_codes(T, Cs) :- atom(T), !, atom_codes(T, Cs).
+text_codes(Cs, Cs).
 
 percent_encode([], S, S).
 percent_encode([C|Cs], S, S0) :-
