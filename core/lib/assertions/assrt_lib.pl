@@ -114,6 +114,7 @@ check_code_and_assrt_syntax(I):-
 
 cleanup_code_and_related_assertions :-
     cleanup_c_itf_data,
+    retractall_fact(docdecls_read(_)),
     retractall_fact(use_pkg(_,_)),
     retractall_fact(clause_read(_,_,_,_,_,_,_)),
     retractall_fact(assertion_read(_,_,_,_,_,_,_,_,_)).
@@ -238,8 +239,7 @@ needs_processing(I,_Verb,Base) :-
 needs_processing(_I,Verb,Base) :-
     \+ old_file_extension(Base, '.asr'),
     ( doc_decls_wanted ->
-        \+ old_file_extension(Base, '.docdecl'),
-        read_docdecl_file_(Base,Verb)
+        \+ old_file_extension(Base, '.docdecl')
     ; true
     ),
     read_asr_file_(Base,Verb), % Fails if wrong version!
@@ -472,6 +472,27 @@ write_doc_decls(Base,_M) :-
 write_doc_decl(Base,P,CBody,VNs,S,L0,L1) :-
     fast_write(clause_read(Base,0,doc(P,CBody),VNs,S,L0,L1)),
     assertz_fact(clause_read(Base,0,doc(P,CBody),VNs,S,L0,L1)).
+
+:- export(ensure_docdecls/1).
+:- pred ensure_docdecls(Base) # "Reads the doc declarations of the module
+   in @var{Base}, if they are not in memory already. Only the modules
+   that a file reexports predicates from need them, so they are not read
+   together with the rest of the data of the modules it uses.".
+
+:- data docdecls_read/1. % modules whose .docdecl has been read (or tried)
+
+ensure_docdecls(Base) :-
+    ( docdecls_read(Base) ->
+        true
+    ; assertz_fact(docdecls_read(Base)),
+      ( old_file_extension(Base, '.docdecl') -> % (none, or out of date)
+          true
+      ; ( prolog_flag(verbose_compilation,on,on) -> Verb = verbose
+        ; Verb = quiet
+        ),
+        read_docdecl_file_(Base,Verb)
+      )
+    ).
 
 read_docdecl_file_(Base,Verb) :-
     docdecl_filename(Base, DocName),
