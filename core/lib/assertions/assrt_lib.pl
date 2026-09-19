@@ -80,7 +80,7 @@ library @lib{compiler/c_itf}.
 % :- use_module(library(miscprops)).
 %% :- use_module(library(formulae),[list_to_conj/2]).
 :- use_module(library(lists), [member/2]).
-:- use_module(library(system), [fmode/2,chmod/2,delete_file/1]).
+:- use_module(library(system), [fmode/2,chmod/2,delete_file/1,file_exists/1]).
 :- use_module(library(compiler/translation), 
     [expand_clause/7,del_goal_trans/1,del_clause_trans/1]).
 
@@ -485,7 +485,9 @@ ensure_docdecls(Base) :-
     ( docdecls_read(Base) ->
         true
     ; assertz_fact(docdecls_read(Base)),
-      ( old_file_extension(Base, '.docdecl') -> % (none, or out of date)
+      docdecl_filename(Base, DocName),
+      % (none, e.g., its compilation was aborted, or out of date)
+      ( ( \+ file_exists(DocName) ; old_file_extension(Base, '.docdecl') ) ->
           true
       ; ( prolog_flag(verbose_compilation,on,on) -> Verb = verbose
         ; Verb = quiet
