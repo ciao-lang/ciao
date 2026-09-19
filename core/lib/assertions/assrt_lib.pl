@@ -80,7 +80,7 @@ library @lib{compiler/c_itf}.
 % :- use_module(library(miscprops)).
 %% :- use_module(library(formulae),[list_to_conj/2]).
 :- use_module(library(lists), [member/2]).
-:- use_module(library(system), [fmode/2,chmod/2,delete_file/1,file_exists/1]).
+:- use_module(library(system), [fmode/2,chmod/2,delete_file/1]).
 :- use_module(library(compiler/translation), 
     [expand_clause/7,del_goal_trans/1,del_clause_trans/1]).
 
@@ -478,6 +478,8 @@ write_doc_decl(Base,P,CBody,VNs,S,L0,L1) :-
    in @var{Base}, if they are not in memory already. Only the modules
    that a file reexports predicates from need them, so they are not read
    together with the rest of the data of the modules it uses.".
+
+:- use_module(library(system), [file_exists/1]).
 
 :- data docdecls_read/1. % modules whose .docdecl has been read (or tried)
 
