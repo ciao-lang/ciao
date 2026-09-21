@@ -729,7 +729,7 @@ process_file_(Base, PlName, Dir, Mode, Type, TreatP, StopP, SkipP, RedoP) :-
     ; new_file_status(1, Base, PlName, Dir, Type, Status)
     ),
     get_treat_action(Base, Status, Mode, StopP, SkipP, RedoP, Action),
-    do_treat_action(Action, Base, PlName, Dir, Type, TreatP, NewStatus),
+    do_treat_action(Action, Base, PlName, Dir, Type, Mode, TreatP, NewStatus),
     asserta_fact(status(Base, NewStatus)),
     asserta_fact(processed(Base, Mode)).
 
@@ -903,8 +903,8 @@ get_file_itf(ItfLevel, Base, Type) :-
     new_file_status(ItfLevel, Base, PlName, Dir, Type, Status),
     asserta_fact(status(Base, Status)).
 
-:- meta_predicate do_treat_action(+, +, +, +, +, pred(1), ?).
-do_treat_action(Action, Base, PlName, Dir, Type, TreatP, NewStatus) :-
+:- meta_predicate do_treat_action(+, +, +, +, +, +, pred(1), ?).
+do_treat_action(Action, Base, PlName, Dir, Type, Mode, TreatP, NewStatus) :-
     ( Action = old_status(Status) ->
         NewStatus = Status
     ; Action = none ->
@@ -914,12 +914,18 @@ do_treat_action(Action, Base, PlName, Dir, Type, TreatP, NewStatus) :-
         delete_file_data(Base),
         NewStatus = file_noclauses(ItfName)
     ; Action = action_treat_file(ReadRecord, GenerateItf, ItfName) ->
-        itf_handle_related_files(Base),
         ( ReadRecord = noread -> % read_record_file/4 was already done
             true
         ; read_record_file(PlName, Base, Dir, Type), % TODO: Type was 'any'
-          assertz_fact(already_have_itf(Base,1))
+          assertz_fact(already_have_itf(Base,1)),
+          % get_treat_action/7 queued the related files of the .itf read
+          % before; when only an included file changed, that .itf lacks any
+          % module the include now imports (e.g., one chosen by an :- if on a
+          % compilation fact), so queue those of the record just read too
+          handle_related_files(Base, Mode)
         ),
+        % (and load their interfaces only now, for the same reason)
+        itf_handle_related_files(Base),
         ( check_itf_data(Base, PlName), % fails if incorrect imports/exports
           gen_itf(GenerateItf, Base, PlName, ItfName) ->
             treat_file(Base, TreatP)
