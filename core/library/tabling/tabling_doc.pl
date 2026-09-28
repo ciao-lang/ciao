@@ -42,22 +42,98 @@
    previously inserted by the producer.
 
    Predicates not marked as tabled are executed following standard SLD
-   resolution, hopefully with (minimal or no) overhead due to the
-   availability of tabling in the system.
+   resolution.  They are not entirely unaffected: the engine support this
+   library needs has a cost even for code that never tables (see
+   @em{Selecting a tabling approach} below).
 
-   Our current version of tabling only supports @em{local} evaluation
-   and @em{variant tabling} @cite{Rao96athread-short}. Local
-   evaluation computes all the answers of a tabled predicate before
-   returning any of them. Note that a call to a tabled predicate will
-   never return if this call has infinite answers. Variant tabling
-   considers two calls/answers to be the same only when they are
-   identical under variable renaming.
+   Both tabling approaches (see below) use @em{local scheduling}
+   @cite{freire98:scheduling}: the tabled calls that depend on each
+   other (a strongly connected component of the calls) are evaluated
+   together, and none of their answers is returned to a caller outside
+   the component before the component completes.  A caller therefore
+   sees only complete tables, so pruning its search (@pred{once/1}, the
+   condition of an if-then-else) leaves no table incomplete; its first
+   answer costs the evaluation of the whole component; and a call with
+   infinitely many answers never returns (the copying approach's
+   @tt{lazy} tables return answers on demand instead).
+
+   Tabling is @em{variant} tabling @cite{Rao96athread-short}: two calls
+   or two answers are the same only when they are identical up to
+   variable renaming.
 
    By declaring a predicate as tabled, a program translation is
    performed to abstract the use of internal tabling primitives for
-   the user. Our tabling implementation technique follows the
-   @math{\Theta}-CHAT approach @cite{demoen99:chat_complexity} which
-   does not require major changes in the compiler or run-time system.
+   the user. A consumer is suspended by @em{freezing}: its frames stay
+   in place behind frozen segments of the stacks, protected by freeze
+   registers as in the SLG-WAM, while the bindings that backtracking
+   undoes are saved out of place, as in CHAT
+   @cite{demoen99:chat_complexity}, to be replayed when it resumes.
+   Suspension is therefore O(1) in the depth of the suspended stack,
+   resumption is one pass over the saved bindings, and the frozen stack
+   stays pinned until its SCC completes.
+
+   @section{Selecting a tabling approach}
+
+   Ciao provides two tabling approaches; the engine is built with at
+   most one, selected with the @tt{core:tabled_execution} configuration
+   flag, and this package is that approach's -- a program says
+   @tt{:- use_package(tabling)} under either:
+
+   @begin{itemize}
+   @item @tt{freezing} (the default) -- this library.  Suspension is
+     O(1) in the depth of the suspended stack and resumption replays
+     the undone bindings.  The engine needs @em{frozen segments}
+     (@tt{core:frozen_segments}, implied): a frozen-choicepoint test on
+     every choicepoint operation and every untrail, which costs 6-7%
+     on backtracking-heavy code whether it tables or not.
+   @item @tt{copying} -- copying based (experimental, not in the
+     distribution): suspension captures a delimited continuation.
+   @item @tt{no} -- neither.
+   @end{itemize}
+
+   Both read the same declarations and give the same answers; what only
+   one of them has is refused by the other, with the reason, at compile
+   time or when called:
+
+   @begin{itemize}
+   @item copying only: @tt{:- table p/n as lazy}, well-founded negation
+     (@tt{tnot/1}, @tt{wfs/2}).
+   @item freezing only: per-table abolish (@pred{abolish_table/1},
+     @pred{abolish_table_pred/1}, @pred{abolish_module_tables/1}),
+     @pred{tabling_stats/0} and the tabling flags.
+   @item both: variant tabling (also declared @tt{:- table p/n as
+     variant}), moded tables (see below), TCLP (@tt{:- active_tclp}, with
+     the same solver hooks), @pred{abolish_all_tables/0}.
+   @item neither: a moded declaration in a module with
+     @tt{:- active_tclp}, where the constraint solver decides which
+     answer subsumes which (the predicate is tabled without the modes);
+     an aggregate over constraints is a solver's, such as
+     @tt{tclp_aggregates}'s.  Nor several aggregated positions when one is
+     @tt{sum}, @tt{count} or @tt{po(Leq)}, which aggregate a single
+     position (tabled without the aggregates).  Nor any other table
+     attribute, which both report as unknown.
+   @end{itemize}
+
+   In a build with neither approach, loading this library works and its
+   first tabled call raises an existence error.
+
+   @section{Moded tables}
+
+   A @em{moded} declaration writes an aggregate in some argument
+   positions, and the answers that agree on the other positions (an
+   @em{index}) are folded into one: answer subsumption
+   @cite{swift10:answer-subsumption}, or mode-directed tabling
+   @cite{guo08:mode-directed}.  For example, @tt{:- table sp(_,_,min)}
+   keeps, for each value of the first two arguments, the least third one.
+   The aggregates are @tt{min}, @tt{max}, @tt{lattice(Join)} (the join of
+   a user lattice, e.g. set union) and @tt{po(Leq)} (the maximal answers
+   under a partial order, e.g. a Pareto frontier), which fold as answers
+   are stored, and @tt{sum} and @tt{count}, which fold the stored answers
+   when the table is read.  Several positions may be aggregated when each
+   is @tt{min}, @tt{max} or @tt{lattice(Join)}: they fold independently,
+   per index.  Answers agree on an index when they are variants there, and
+   an answer finds its index with one lookup, so its cost does not grow
+   with the number of indexes.  @lib{tabling/lattice_ops} has the details.
 
    @section{Tabled Constraint Logic Programming}
 
@@ -159,10 +235,10 @@ apply_answer/2
   
 ").
 
-:- doc(usage, "The @tt{TABLED_EXECUTION} flag must be set to @tt{yes}
-   during system configuration in order to compile the engine with
-   support for the execution of goals with tabling. It is set to
-   @tt{yes} by default.").
+:- doc(usage, "The engine must be built with a tabling approach, selected
+   with the @tt{core:tabled_execution} configuration flag: @tt{freezing}
+   (the default) or @tt{copying}.  See @em{Selecting a tabling approach}
+   for what each one costs and provides.").
 
 :- doc(appendix, "
    @subsection{Some examples using Tabling} 

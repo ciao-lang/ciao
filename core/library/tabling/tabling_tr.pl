@@ -1,20 +1,25 @@
 :- module(tabling_tr, [do_term_expansion/3], [dynamic]).
 
+:- op(700, xfx, as).           % :- table Spec as Attr (see expand_command/2)
+
 :- use_module(engine(internals), [module_concat/3]).
 :- use_module(engine(io_basic)).
 :- use_module(engine(basic_props)).
-:- use_module(library(lists), [reverse/2, append/3, length/2]).
+:- use_module(library(lists), [reverse/2, append/3, length/2, member/2]).
+:- use_module(library(messages), [error_message/2]).
+:- use_module(library(tabling/tabling_names), [producer_name/2, producer_qname/3]).
 
 :- dynamic 'trans$tabled'/2, 'trans$default'/1.
 
 :- dynamic 'trans$prolog'/1, 'trans$tab'/2.
+:- dynamic 'trans$slavedecl'/2.
+:- dynamic agg_modes/2.        % agg_modes(Name/Arity, Specs): answer subsumption
+                               % without TCLP (Specs as lattice_ops takes them)
 :- dynamic trans_conexpanding/0.
 
 :- dynamic module/1, module_name/1.
 %:- dynamic const_table_mod/1.
 :- dynamic tclp_actived/0.
-:- dynamic tclp_aggregates/1.
-:- dynamic tclp_subsumption/0.
 
 :- dynamic counter/1.
 
@@ -32,6 +37,8 @@ add_hook(M, T):-
 do_term_expansion(0, _, Module) :-
     reset(_),
     assert('trans$tabled'(0, 0)), retractall('trans$tabled'(_, _)),
+    retractall('trans$slavedecl'(_, _)),
+    retractall(agg_modes(_, _)),
     assert('trans$default'((prolog))),
     (
         Module = user(_) ->
@@ -48,15 +55,15 @@ do_term_expansion(end_of_file, Tail0, _) :- !,
     assert('trans$default'((prolog))),
     retractall('trans$prolog'(_)),
     retractall('trans$tab'(_, _)),
+    retractall('trans$slavedecl'(_, _)),
+    retractall(agg_modes(_, _)),
     retractall(module_name(_)),
     ( tclp_actived ->
         write_multifile_info(Tail0)
     ;
         Tail0 = _
     ),
-    retractall(tclp_actived),
-    retractall(tclp_aggregates(_)),
-    retractall(tclp_subsumption).
+    retractall(tclp_actived).
 
 do_term_expansion(':-'(Com), Clauses, _) :- !,
     expand_command(Com, Clauses).
@@ -71,6 +78,7 @@ do_term_expansion(Clause, Clauses, _) :-
         Head = Clause,
         Body = true
     ),
+    ( calls_copying_only(Body, PI) -> refuse_copying_only(Head, PI) ; true ),
     functor(Head, P, A),
     Pred = P/A,
     (
@@ -100,22 +108,7 @@ do_term_expansion(Clause, Clauses, _) :-
 %%      display(Clauses), nl.
 
 write_multifile_info(Tail0) :-
-    (
-        tclp_aggregates(_) ->
-        Tail0 = [
-                    ( :- use_package(library(tabling/tab_aggregates)) ),
-                      ( :- use_package(attr) ) | Tail1
-                ]
-    ;
-        tclp_subsumption ->
-        Tail0 = [
-                    ( :- use_package(library(tabling/tab_subsumption)) ),
-                      ( :- use_package(attr) ) | Tail1
-                ]
-    ;
-        Tail0 = Tail1
-    ),
-    Tail1 = [
+    Tail0 = [
                 ( :- multifile
                 'tabling_rt:call_domain_projection'/2,
                 'tabling_rt:answer_domain_projection'/2,
@@ -176,13 +169,27 @@ write_multifile_info(Tail0) :-
     ).
 
 
+% `:- table Spec as Attr' (or a list of attributes) takes the copying
+% backend's attributes (tablingcc), so that the two packages read the same
+% programs: `variant' is this backend's own mode, the default; `lazy'
+% (demand-driven tabling) has no counterpart under freezing, and is refused
+% with the reason; any other attribute is unknown, as there.  A refused
+% attribute is reported at compile time, and the predicate is tabled without
+% it.
+expand_command(table(Spec as Attrs), Clauses) :- !,
+    ( Attrs == [] -> AList = [] ; Attrs = [_|_] -> AList = Attrs ; AList = [Attrs] ),
+    ( member(Attr, AList), Attr \== variant,
+      refuse_table_attr(Attr, Spec), fail
+    ; true
+    ),
+    expand_command_table(Spec, Clauses, []).
 expand_command(table(Preds), Clauses) :- !,
     expand_command_table(Preds, Clauses, []).
 
-
+% Call subsumption is not available (the TCLP-based package it relied on is
+% not built): say so, and table the predicates by variant.
 expand_command(table_subsumption(Preds), Clauses) :- !,
-    assert(tclp_actived),
-    assert(tclp_subsumption),
+    error_message("~w: call subsumption (`:- table_subsumption') is not available; tabled by variant", [Preds]),
     expand_command_table(Preds, Clauses, []).
 
 
@@ -197,17 +204,18 @@ expand_command(active_tclp, _) :-
     ).
 
 
-expand_command(discontiguous(Preds), [( :- discontiguous NewPreds)]) :- !,
-    new_preds(Preds, NewPreds).
-new_preds((Name/A,Preds),(NewName/A, NewPreds)) :- !,
-    name(Name, N),
-    append("$", N, NN),
-    name(NewName, NN),
-    new_preds(Preds, NewPreds).
-new_preds(Name/A, NewName/A) :-
-    name(Name, N),
-    append("$", N, NN),
-    name(NewName, NN).
+% A discontiguous declaration applies to the predicates it names, as tablingcc
+% reads it.  A tabled predicate's slave declares its own with its first clause
+% (convert_tabled_clause/3), so renaming the user's declaration to the slave
+% would only take it away from the predicate named -- tabled or not.
+expand_command(discontiguous(Preds), [(:- discontiguous Preds)]) :- !.
+
+refuse_table_attr(lazy, Spec) :- !,
+    error_message("~w: `:- table ... as lazy' needs the copying backend (core:tabled_execution=copying); tabled without it",
+                  [Spec]).
+refuse_table_attr(Attr, Spec) :-
+    error_message("~w: unknown table attribute `~w'; tabled without it",
+                  [Spec, Attr]).
     
 
 expand_command_table((Pred/A, Preds), Clauses0, Clauses) :- !,
@@ -217,18 +225,105 @@ expand_command_table(Pred/A, Clauses0, Clauses) :- !,
     expand_command_table_one(Pred/A, Clauses0, Clauses).
 expand_command_table((Pred, Preds), Clauses0, Clauses) :-
     struct(Pred), !,
-    Pred =.. [Name| Arg], 
-    length(Arg, Arity),
-    assert(tclp_aggregates(Name/Arity:Arg)),
-    expand_command_table_one(Name/Arity, Clauses0, Clauses1),
+    expand_command_moded(Pred, Clauses0, Clauses1),
     expand_command_table(Preds, Clauses1, Clauses).
 expand_command_table(Pred, Clauses0, Clauses) :- 
     struct(Pred), !,
-    assert(tclp_actived),
+    expand_command_moded(Pred, Clauses0, Clauses).
+
+% A moded spec -- :- table p(_, max) -- is MODE-DIRECTED TABLING (Guo and
+% Gupta, SPE 2008), or answer subsumption (Swift and Warren, JELIA 2010): the
+% aggregate positions subsume this predicate's answers, as in tablingcc, by
+% agg_decl/5 below.
+%
+% Not in a module with `:- active_tclp': its tables hold answers with their
+% constraint stores, and which answer subsumes which is the TCLP solver's
+% entailment, which knows nothing of the modes.  An aggregate over constraints
+% is a solver's (tclp_aggregates declares its own, and never reaches here).
+expand_command_moded(Pred, Clauses0, Clauses) :-
     Pred =.. [Name| Arg],
     length(Arg, Arity),
-    assert(tclp_aggregates(Name/Arity:Arg)),
-    expand_command_table_one(Name/Arity, Clauses0, Clauses).
+    (
+        tclp_actived ->
+        error_message("~w: a moded `:- table' is not available with `:- active_tclp' (the constraint solver decides answer subsumption); tabled without the modes",
+                      [Name/Arity]),
+        Clauses0 = Clauses1
+    ;
+        agg_specs(Arg, 1, Specs),
+        agg_decl(Name/Arity, Specs, Arg, Clauses0, Clauses1)
+    ),
+    expand_command_table_one(Name/Arity, Clauses1, Clauses).
+
+% Without TCLP the aggregate is answer subsumption over the answer store:
+% '$agg_store'/2 keeps the frontier and lets only an improvement through to
+% new_answer, and the DRIVER reads the table through '$agg_call'/2, which drops
+% an answer the frontier has improved on since.  Only the driver: a tabled call
+% inside a producer must see an answer that was current when it was derived --
+% dropping it there kills the derivations that depend on it (p(3) :- p(0) with
+% max), where the relaxation to the fixpoint re-feeds what improves.
+%
+% Several positions are folded independently, per index, as the copying backend
+% does, so the kept tuple need not be any one derivation's (max score AND min
+% cost per team).  The producer's head then carries fresh variables at those
+% positions, and '$agg_fold'/3 binds them to the folded values: the answer the
+% generator records is the folded tuple (convert_tabled_clause_/3).  Only joins
+% fold that way; sum/count fold at read time and po keeps an antichain, each
+% over ONE position.  lattice(Join)/po(Leq) are bridged into the module, a
+% join per position.
+agg_decl(_, [], _, Clauses, Clauses) :- !.   % :- table p(_, _): plain tabling
+agg_decl(FA, Specs, _, Clauses, Clauses) :-
+    Specs = [_,_|_], \+ join_specs(Specs), !,
+    error_message("~w: several aggregated positions need min, max or lattice(Join) at each (sum, count and po aggregate a single position); tabled without the aggregates",
+                  [FA]).
+agg_decl(Name/Arity, Specs, _, Clauses0, Clauses) :-
+    assert(agg_modes(Name/Arity, Specs)),
+    functor(H, Name, Arity), get_pred_init(H, Slave),   % 'M:p$tab'(..), as the
+    functor(Slave, SName, _),                           % runtime sees it
+    agg_bridges(Specs, SName/Arity, Clauses0, Clauses).
+
+join_specs([]).
+join_specs([_-Op|Specs]) :- join_op(Op), join_specs(Specs).
+
+% One min or max position: '$agg_store_c'/3 keeps the table's live answers
+% in C, and an improvement deletes the answer it supersedes, so a call reads
+% the table as a plain one (Code: 0 min, 1 max).
+agg_c_spec([Pos-Op], Pos, Code) :- agg_c_op(Op, Code).
+
+agg_c_op(min, 0).
+agg_c_op(max, 1).
+
+join_op(min).
+join_op(max).
+join_op(lattice(_)).
+
+agg_bridges([], _, Cs, Cs).
+agg_bridges([Pos-Op|Specs], FA, Cs0, Cs) :-
+    agg_bridge(FA, Pos, Op, Cs0, Cs1),
+    agg_bridges(Specs, FA, Cs1, Cs).
+
+agg_bridge(FA, Pos, lattice(J), [(:- multifile 'tabling_rt:$agg_join'/4),
+                                 ('tabling_rt:$agg_join'(FA-Pos, Old, New, Res) :- JoinGoal)
+                                | Cs], Cs) :- !,
+    JoinGoal =.. [J, Old, New, Res].
+agg_bridge(FA, _, po(L), [(:- multifile 'tabling_rt:$agg_leq'/3),
+                          ('tabling_rt:$agg_leq'(FA, X, Y) :- LeqGoal)
+                         | Cs], Cs) :- !,
+    LeqGoal =.. [L, X, Y].
+agg_bridge(_, _, _, Cs, Cs).
+
+% The aggregated positions of a moded spec, as lattice_ops takes them.
+agg_specs([], _, []).
+agg_specs([Mode|Ms], Pos, Specs) :-
+    ( nonvar(Mode), agg_op(Mode, Op) -> Specs = [Pos-Op|Specs0] ; Specs = Specs0 ),
+    Pos1 is Pos + 1,
+    agg_specs(Ms, Pos1, Specs0).
+
+agg_op(min, min).
+agg_op(max, max).
+agg_op(sum, sum).
+agg_op(count, count).
+agg_op(lattice(J), lattice(J)).
+agg_op(po(L), po(L)).
 
 expand_command_table_one(Pspec, Clauses0, Clauses) :-
     (
@@ -247,28 +342,6 @@ expand_command_table_one(Pspec, Clauses0, Clauses) :-
         assert('trans$tabled'(P, A)),
         get_pred_init(H, PredInit),
         (
-            tclp_subsumption ->
-            Clauses0 = [( H :- 
-                        make_attr(PredInit,PredInitAttr),
-                        lookup_trie(PredInitAttr, Root, SF),
-                        lookup_attr_call(Root, SF, PGen, CallSpace, LPrune),
-                        execute_call(PredInit, SF, PGen, LPrune),
-                        consume_answer(SF, PGen, AnsSpace, AttrVars),
-                        reinstall_gen_space(SF, CallSpace),
-                        consume_attr_answer(AnsSpace, AttrVars),
-                        undo_attr(PredInitAttr, PredInit) )|Clauses]
-        ;
-            tclp_aggregates(P/A:Aggregates) ->
-            Clauses0 = [( H :- 
-                        make_attr(PredInit,PredInitAttr,Aggregates),
-                        lookup_trie(PredInitAttr, Root, SF),
-                        lookup_attr_call(Root, SF, PGen, CallSpace, LPrune),
-                        execute_call(PredInit, SF, PGen, LPrune),
-                        consume_answer(SF, PGen, AnsSpace, AttrVars),
-                        reinstall_gen_space(SF, CallSpace),
-                        consume_attr_answer(AnsSpace, AttrVars),
-                        undo_attr(PredInitAttr, PredInit) )|Clauses]
-        ;
             tclp_actived ->
             Clauses0 = [( H :- 
 %                           tabled_call_attr(PredInit)
@@ -280,27 +353,92 @@ expand_command_table_one(Pspec, Clauses0, Clauses) :-
                         consume_attr_answer(AnsSpace, AttrVars)
                         )|Clauses]
         ;
+            agg_modes(P/A, Specs), \+ agg_c_spec(Specs, _, _) ->
+            Clauses0 = [(H :- '$agg_call'(PredInit, Specs))|Clauses]
+        ;
             Clauses0 = [(H :- tabled_call(PredInit))|Clauses]
         )
     ).
 
-convert_tabled_clause(Head, Body, (NewHead :- NBody)) :-
-    new_trans_head(Head, NewHead), %Gets new head of the tabled clause
+% A slave's clauses go where the tabled predicate's own are, so they are as
+% discontiguous as those were -- and 'p$tab' is not a name the user wrote, so the
+% warning would name a predicate they have never seen.  Declared with the
+% predicate's first clause, so one with none declares nothing.
+convert_tabled_clause(Head, Body, Clauses) :-
+    functor(Head, P, A),
+    (
+        'trans$slavedecl'(P, A) ->
+        Clauses = [Clause]
+    ;
+        assert('trans$slavedecl'(P, A)),
+        new_trans_head(Head, SHead), functor(SHead, SP, _),
+        Clauses = [(:- discontiguous SP/A), Clause]
+    ),
+    convert_tabled_clause_(Head, Body, Clause).
+
+convert_tabled_clause_(Head, Body, (NewHead :- NBody)) :-
+    new_trans_head(Head, NewHead0), %Gets new head of the tabled clause
     conj_to_list(Body, Blist), %it tranforms the body into a list
     (
         tclp_actived ->
-        convert_tabled_body_const(Blist, NBlist),
-        list_to_conj(NBlist, NBody) %GConj is Guard as a set
+        NewHead = NewHead0,
+        convert_tabled_body_const(Blist, NBlist)
     ;
-        convert_tabled_body(Blist, NBlist),
-        list_to_conj(NBlist, NBody) %GConj is Guard as a set
-    ).
+        convert_tabled_body(Blist, NBlist0),
+        functor(Head, P, A),
+        (
+            agg_modes(P/A, Specs), agg_c_spec(Specs, Pos, Code) ->
+            NewHead = NewHead0,
+            get_pred_init(Head, SlaveGoal),
+            append(NBlist0, ['$agg_store_c'(SlaveGoal, Pos, Code)], NBlist)
+        ;
+            agg_modes(P/A, [Spec]) ->
+            NewHead = NewHead0,
+            get_pred_init(Head, SlaveGoal),
+            append(NBlist0, ['$agg_store'(SlaveGoal, [Spec])], NBlist)
+        ;
+            agg_modes(P/A, Specs) ->        % several positions: see agg_decl/5
+            fold_head(Specs, NewHead0, NewHead, Vals),
+            get_pred_init(Head, SlaveGoal),
+            append(NBlist0, ['$agg_fold'(SlaveGoal, Specs, Vals)], NBlist)
+        ;
+            NewHead = NewHead0,
+            NBlist = NBlist0
+        )
+    ),
+    list_to_conj(NBlist, NBody).
+
+% The producer head with a fresh variable at each aggregated position, and
+% those variables in the order of the specs.
+fold_head([], Head, Head, []).
+fold_head([Pos-_|Specs], Head0, Head, [V|Vs]) :-
+    Head0 =.. [F|Args0],
+    replace_nth_arg(Pos, Args0, V, Args1),
+    Head1 =.. [F|Args1],
+    fold_head(Specs, Head1, Head, Vs).
+
+replace_nth_arg(1, [_|Xs], V, [V|Xs]) :- !.
+replace_nth_arg(N, [X|Xs], V, [X|Ys]) :- N1 is N - 1, replace_nth_arg(N1, Xs, V, Ys).
+
+% Well-founded negation -- tnot/1, and wfs/2 for the three-valued answer -- is
+% the copying backend's.  The compiler reports them undefined too; this says
+% why.  Called for every clause of a module using the package, tabled or not:
+% the call may be anywhere.
+calls_copying_only(B, _) :- var(B), !, fail.
+calls_copying_only(tnot(_), tnot/1) :- !.
+calls_copying_only(wfs(_, _), wfs/2) :- !.
+calls_copying_only((A, B), PI) :- !, ( calls_copying_only(A, PI) -> true ; calls_copying_only(B, PI) ).
+calls_copying_only((A ; B), PI) :- !, ( calls_copying_only(A, PI) -> true ; calls_copying_only(B, PI) ).
+calls_copying_only((A -> B), PI) :- !, ( calls_copying_only(A, PI) -> true ; calls_copying_only(B, PI) ).
+calls_copying_only(\+ A, PI) :- !, calls_copying_only(A, PI).
+
+refuse_copying_only(Head, PI) :-
+    functor(Head, F, A),
+    error_message("~w: ~w (well-founded negation) needs the copying backend (core:tabled_execution=copying)", [F/A, PI]).
 
 new_trans_head(Head, NewHead) :-
     functor(Head, P, Arity),
-    name(P, Pl),
-    append("$", Pl, MName),
-    name(Npred, MName),
+    producer_name(P, Npred),
     functor(NewHead, Npred, Arity),
     put_args(NewHead, Head, Arity).
 
@@ -336,28 +474,6 @@ convert_tabled_term_const(T, NT) :-
         counter(N), N1 is N + 1, retractall(counter(_)), assert(counter(N1)), 
         get_pred_init(T, PredInit),
         (
-            tclp_subsumption ->
-            NT = [
-                     make_attr(PredInit,PredInitAttr),
-                     lookup_trie(PredInitAttr, Root, SF),
-                     lookup_attr_call(Root, SF, PGen, CallSpace, LPrune),
-                     execute_call(PredInit, SF, PGen, LPrune),
-                     consume_answer(SF, PGen, AnsSpace, AttrVars),
-                     reinstall_gen_space(SF, CallSpace),
-                     consume_attr_answer(AnsSpace, AttrVars),
-                     undo_attr(PredInitAttr, PredInit)]
-        ;
-            tclp_aggregates(NameT/ArityT:Aggregates) ->
-            NT = [           
-                     make_attr(PredInit,PredInitAttr,Aggregates),
-                     lookup_trie(PredInitAttr, Root, SF),
-                     lookup_attr_call(Root, SF, PGen, CallSpace, LPrune),
-                     execute_call(PredInit, SF, PGen, LPrune),
-                     consume_answer(SF, PGen, AnsSpace, AttrVars),
-                     reinstall_gen_space(SF, CallSpace),
-                     consume_attr_answer(AnsSpace, AttrVars),
-                     undo_attr(PredInitAttr, PredInit)]
-        ;
             %           const_table_mod(_M),
             % NT = [tabled_call_attr(PredInit)]
             NT = [  
@@ -387,7 +503,13 @@ convert_tabled_term_const(T, NT) :-
         NT = [T]
     ).
 
-convert_tabled_body([], [new_answer]) :- !.
+% No new_answer at the end of the clause: tabled_call/1 runs the slave under a
+% frame whose continuation records the answer (eng_tabling.c,
+% tabling_gen_start), as tabling over delimited control records it when the
+% worker returns (Desouter et al., TPLP 2015).  The slave's own last goal is
+% then a true last call.  (TCLP keeps new_answer_attr per clause: its
+% generators start through execute_call/4.)
+convert_tabled_body([], []) :- !.
 
 convert_tabled_body([HBody|RBody], [NHBody|NRBody]) :-
     convert_tabled_term(HBody, NHBody),
@@ -398,29 +520,21 @@ convert_tabled_term(T, NT) :-
     (
         'trans$tab'(NameT, ArityT) ->
         get_pred_init(T, AuxT),
-        NT = tabled_call(AuxT)
+        ( agg_modes(NameT/ArityT, Specs), \+ agg_c_spec(Specs, _, _) ->
+            NT = '$agg_inner'(AuxT, Specs)   % the folded view once complete
+        ; NT = tabled_call(AuxT)
+        )
     ;
         NT = T
     ).
 
 get_pred_init(Call, ContPred) :-
     functor(Call, F, Arity),
-    name(F,  FName),
     module_name(Module),
-    append(Module,   ":$",   MAux),
-    append(MAux,     FName, FullName),
-    name(ContPredName, FullName),
+    atom_codes(M, Module),
+    producer_qname(M, F, ContPredName),
     functor(ContPred, ContPredName, Arity),
     put_args(ContPred, Call, Arity).
-
-%% TODO: change name/2 + append/3 by atom_concat/3
-% get_pred_init(Call,ContPred) :-
-%       functor(Call,F,Arity),
-%       atom_concat(F,'0',F0),
-%       module_name(Module),
-%       module_concat(Module,F0,ContPredName),
-%       functor(ContPred,ContPredName,Arity),
-%       put_args(ContPred,Call,Arity).
 
 
 
