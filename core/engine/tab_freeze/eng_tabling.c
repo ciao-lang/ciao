@@ -1,9 +1,23 @@
+/*
+ *  eng_tabling.c
+ *
+ *  Native (freezing) tabling: local scheduling over frozen segments, the
+ *  subgoal-frame layer over the engine's tries, and the tabled-execution
+ *  builtins.
+ *
+ *  Copyright (C) 1996-2002 UPM-CLIP
+ *  Copyright (C) 2020 The Ciao Development Team
+ */
+
+#include <ciao/eng.h>
+
+#if defined(USE_ENG_TABLING)
+
 /* -------------------------- */
 /*          Includes          */
 /* -------------------------- */
 
 #include <stdio.h>
-#include <stdlib.h>
 #include <string.h>
 
 #include <ciao_prolog.h>
@@ -20,22 +34,18 @@
 #include <ciao/eng_registry.h>
 #include <ciao/io_basic.h>
 
+#include <ciao/eng_frozen.h> /* freeze_segment, for freeze_stacks */
 
-#include <ciao/tabling.h>
+#include <ciao/eng_tabling.h>
 
-#include "engine.h"
-#include "debug.h"
-#include "tabling_terms.h"
-#include "tries.h"
-#include "chat_tabling.h"
-
-//#include "call_prolog_functions.h"
+double trail_time;
+arena_t global_table_arena;   /* both declared in eng_tabling.h */
 
 /* ----------- */
 /* Global Vars */
 /* ----------- */
 
-#if defined(TABLING)
+#if defined(FROZEN_SEGMENTS)
 //parent tabled call stack
 struct gen **ptcp_stk;     
 intmach_t iptcp_stk;
@@ -51,7 +61,6 @@ void ptcp_stk_grow(void) {
 }
 tagged_t args[2];
 tagged_t tmp_term;
-FTYPE_ctype(f_o) dummy_frame_op = LASTCALL; /* TODO: (JFMC) */
 
 //first trie node
 TrNode trie_node_top;
@@ -67,6 +76,22 @@ struct gen *last_gen_list; /* (only the active scheduling list) */
 */
 struct gen *gen_freelist = NULL;
 struct l_ans *l_ans_freelist = NULL;
+/* An index of a moded table is the answer with its aggregated position
+   blanked: a path in the generator's agg_index trie, whose leaf points at its
+   entry (the child, with bit 0 set).  The entry holds the index's live answer
+   and its aggregated value: in val when it is a small integer, else as a leaf
+   of agg_values, a trie shared by every moded table (values are few, and
+   interned). */
+struct agg_entry {
+  struct l_ans *ans;            /* the live answer, NULL until new_answer */
+  tagged_t val;
+  TrNode vleaf;                 /* or NULL: then val holds the value */
+  struct agg_entry *gnext;      /* the generator's entries, freed with it */
+  struct agg_entry *next;       /* free list */
+};
+static TrNode agg_values = NULL;
+
+struct agg_entry *agg_entry_freelist = NULL;
 intmach_t n_zombies = 0; /* # tables abolished-while-in-use, awaiting reclaim_zombies */
 /* Registry of every live table (see struct gen):
     - keeps completed tables too, for abolish_table_pred/module + zombie reclaim
@@ -76,20 +101,28 @@ struct gen *all_tables = NULL;
 
 node_tr_t *initial_node_tr;             //NodeTR to check nested consumers.
 
+static bool_t tabling_ready = FALSE;    /* ensure_tabling_init has run */
+
+/* Is native tabling's Prolog runtime loaded?  Then this process uses it, and
+   the tabling stack is its own from the start, even before the first tabled
+   call initialises it.  The test is on a predicate the runtime defines when
+   it loads: the engine may register its C ones at startup. */
+bool_t native_tabling_loaded(void) {
+  definition_t *d =
+    insert_definition(predicates_location,
+                      GET_ATOM("tabling_rt:abolish_all_tables"), 0, FALSE);
+  return d != NULL && d->predtyp != ENTER_UNDEFINED;
+}
+
 //address for non determinist predicates
 try_node_t *address_nd_consume_answer_c;
 try_node_t *address_nd_consume_answer_attr_c;
 try_node_t *address_nd_resume_cons_c;
-try_node_t *address_nd_back_answer_c;
-
-
-//int total_memory;
 
 tagged_t functor_comma;
-tagged_t functor_copy_term;
 tagged_t functor_push_ptcp;
-/* $-prefixed projection/entailment functors, cached once in
-   initial_tabling_c; used only by exec_prolog_functions.c. */
+/* $-prefixed projection/entailment functors, cached in ensure_tabling_init
+   for the exec_* helpers below */
 static tagged_t functor_call_domain_projection;
 static tagged_t functor_answer_domain_projection;
 static tagged_t functor_call_store_projection;
@@ -100,29 +133,526 @@ static tagged_t functor_apply_answer;
 static tagged_t functor_current_store;
 static tagged_t functor_reinstall_store;
 tagged_t atom_pop_ptcp;
-tagged_t atom_gen_tree_backtracking;
-
 
 /* -------------------------- */
 /*            Code            */
 /* -------------------------- */
 
-#include "memo_management.c"
-#include "print_st.c"
-#include "tries.c"
-#include "exec_prolog_functions.c"
-#include "chat_tabling_tab.c"
+/* --------------------------------------------------------------------------- */
+/* Consumer and generator memory: freeze_stacks, the trail cactus stack */
+#if defined(FROZEN_SEGMENTS)
 
+CVOID__PROTO(freeze_stacks, node_tr_t *orig_node_tr, node_tr_t *last_node_tr) {
+  /* Freeze the consumer's segment down to the generator choicepoint
+     (freeze_segment), then thread the node_tr chain. */
+  freeze_segment(Arg, PTCP->choice, (frame_t *)orig_node_tr);
 
-//#include <time.h>
-//
-//double sch_time;
-//double timeval_diff(struct timeval *finishtime, struct timeval *starttime)
-//{
-//  double msec;
-//  msec=(((double)finishtime->tv_sec-starttime->tv_sec)*1000)/CLOCKS_PER_SEC;
-//  return msec;
-//}
+  //Updating node_tr list
+  LastNodeTR->chain = last_node_tr;
+  LastNodeTR = last_node_tr;
+}
+
+#endif
+
+/* --------------------------------------------------------------------------- */
+/* Scheduler-state printing (debug) */
+#if defined(FROZEN_SEGMENTS)
+void print_sf(struct sf *sf)
+{
+  intmach_t i;
+  printf("\nSUB_FACT has %ld variables\n",(long)sf->size);
+  for (i = 0; i < sf->size; i++)
+    printf("\tVAR %ld = %p\n",(long)i,(void*)sf->vars[i]);
+}
+#endif
+
+/* --------------------------------------------------------------------------- */
+/* The substitution-factor layer over the engine's tries */
+#if defined(FROZEN_SEGMENTS)
+
+/* The insert walk that captures the call's variables on the way out, and
+   the answer loader that binds them back: they take the scheduler's struct
+   sf, l_ans and attrs, over the engine's walks (eng_tries.c). */
+static trie_store_t tab_store;
+
+/* like trie_put, with cheap cases for ATM and NUM first (put_trie_answer
+   walks its own argument vector) */
+#define PUT_TRIE_SUB(NODE, TERM) do { \
+  tagged_t a__; \
+  DEREF(a__, (TERM)); \
+  if (TagOf(a__) == ATM || TagOf(a__) == NUM) { \
+    (NODE) = trie_node_check_insert(&tab_store, (NODE), a__); \
+  } else { \
+    (NODE) = trie_put(&tab_store, ts, (NODE), a__); \
+  } \
+} while(0)
+
+/* This module's store over the engine's shared walks */
+void init_tries_module(void) {
+  trie_store_init(&tab_store, &global_table_arena);
+}
+
+TrNode open_trie(void) {
+  return trie_open(&tab_store);
+}
+
+void free_trie_children(TrNode root) {
+  trie_free_children(&tab_store, root);
+}
+
+CFUN__PROTO(put_trie_term, TrNode, TrNode node, tagged_t term) {
+  return trie_put_term(Arg, &tab_store, node, term);
+}
+CFUN__PROTO(get_trie_term, tagged_t, TrNode node) {
+  return trie_get_term(Arg, node);
+}
+
+/* Substitution factors live in their own arena, which abolish_all_tables
+   wipes (sf_wipe); until then a freed one is recycled through a free list
+   by cell count.  Not the table arena: a consume choicepoint owns the frame
+   it iterates, which outlives the tables. */
+static arena_t sf_arena;
+static bool_t sf_arena_ready = FALSE;
+/* indexed by cell count, linked through the frames' first word */
+static struct sf **sf_free_lists = NULL;
+static intmach_t sf_free_n = 0;
+#define SfBytes(Cells) (sizeof(struct sf) + (Cells) * sizeof(tagged_t))
+
+static struct sf *sf_alloc(intmach_t cells) {
+  struct sf *sf;
+  if (cells < sf_free_n && (sf = sf_free_lists[cells]) != NULL) {
+    sf_free_lists[cells] = *(struct sf **)sf;
+    return sf;
+  }
+  if (!sf_arena_ready) { arena_init(&sf_arena); sf_arena_ready = TRUE; }
+  ARENA_ALLOC(&sf_arena, sf, struct sf *, SfBytes(cells));
+  return sf;
+}
+
+void sf_free(struct sf *sf) {
+  intmach_t cells = sf->size + sf->attr_size;
+  if (cells >= sf_free_n) {
+    intmach_t n = sf_free_n ? sf_free_n : 16;
+    while (n <= cells) n *= 2;
+    struct sf **v = checkalloc_ARRAY(struct sf *, n);
+    for (intmach_t i = 0; i < n; i++)
+      v[i] = (i < sf_free_n) ? sf_free_lists[i] : NULL;
+    if (sf_free_lists != NULL)
+      checkdealloc_ARRAY(struct sf *, sf_free_n, sf_free_lists);
+    sf_free_lists = v; sf_free_n = n;
+  }
+  *(struct sf **)sf = sf_free_lists[cells];
+  sf_free_lists[cells] = sf;
+}
+
+CFUN__PROTO(put_trie_entry, TrNode,
+            TrNode node, tagged_t entry, struct sf **sfp)
+{
+  struct trie_scratch *ts = trie_ts(w);
+  GAPEND_LO(ts->args, ts->term);
+  GAPEND_HI(ts->vars, ts->term);
+  GAPEND_HI(ts->attrs, ts->attr);
+
+  node = trie_put(&tab_store, ts, node, entry);
+
+  //I cannot use stacks here because a consumer can read
+  //all its answers (from a complete generator) and this not
+  //chronological
+  intmach_t size = (ts->vars.base - ts->vars.cur) / 2;
+  intmach_t attr_size = (ts->attrs.base - ts->attrs.cur) / 2;
+  struct sf *sf = sf_alloc(size + attr_size);
+  sf->size = size;
+  sf->attr_size = attr_size;
+  sf->vars = (tagged_t *)(sf + 1);
+  sf->attrs = sf->vars + size;
+  *sfp = sf;
+ 
+  intmach_t index = sf->size - 1;
+  while (STACK_NOT_EMPTY(ts->vars.cur++, ts->vars.base)) 
+    {
+      POP_DOWN(ts->vars.cur);
+      *TaggedToPointer(*ts->vars.cur) = *ts->vars.cur;
+      sf->vars[index--] = *ts->vars.cur;
+    }
+
+  index = sf->attr_size - 1;
+  while (STACK_NOT_EMPTY(ts->attrs.cur++, ts->attrs.base)) 
+    {
+      POP_DOWN(ts->attrs.cur);
+      *TaggedToPointer(*ts->attrs.cur) = *ts->attrs.cur;
+#if defined(DEBUG_ALL)
+      tagged_t term;
+      DEREF(term,*ts->attrs.cur);
+      printf("\nTRIES %p %p\n",(void*)term,(void*)*ts->attrs.cur);
+#endif
+      sf->attrs[index--] = *ts->attrs.cur;
+    }
+
+  return node;
+}
+
+CFUN__PROTO(put_trie_answer, TrNode, TrNode node, struct sf* ans, struct attrs* new_attrs)
+{
+  struct trie_scratch *ts = trie_ts(w);
+  GAPEND_HI(ts->attrs, ts->attr);   /* args/vars are set up by trie_put_sf */
+
+  intmach_t index;
+  tagged_t t;
+  for (index = 0; index < ans->attr_size; index++)
+    {
+      t = ans->attrs[index];
+      DEREF(t,t);
+      if (TagOf(t) == CVA)
+        *TaggedToPointer(t) = AttrTrie | ((ts->attrs.base - ts->attrs.cur) << 2);
+      PUSH_UP(ts->attrs.cur, t, ts->attr.buf);
+      PUSH_UP(ts->attrs.cur, ts->attrs.cur, ts->attr.buf);
+    }
+
+  /* the value loop and its var cleanup are the engine's (eng_tries) */
+  node = trie_put_sf(Arg, &tab_store, node, ans->size, ans->vars);
+
+  if (new_attrs != NULL)
+    {
+      new_attrs->size = (ts->attrs.base - ts->attrs.cur) / 2;
+      ALLOC_TABLING_STK(new_attrs->attrs, tagged_t*, 
+                        new_attrs->size * sizeof(tagged_t));
+      index = new_attrs->size - 1;
+    }
+
+  while (STACK_NOT_EMPTY(ts->attrs.cur++, ts->attrs.base)) 
+    {
+      POP_DOWN(ts->attrs.cur);
+      if (IsVar(*ts->attrs.cur) && IsTrieAttr(*TaggedToPointer(*ts->attrs.cur)))
+        {
+          *TaggedToPointer(*ts->attrs.cur) = *ts->attrs.cur;
+        }
+      new_attrs->attrs[index--] = *ts->attrs.cur;
+    }
+
+  return node;
+}
+
+#if defined(TABLING_FLAT_LOAD)
+/* One pass over the answer path (leaf->root): *plen is its length n, which
+   gives the heap-cell bound 4n+64 (trie_path_len), and *pflat whether the
+   answer is a flat tuple of atoms and numbers, which rebuilds in one
+   direct-bind pass (get_trie_answer's fast path).  The walk is the engine's
+   (trie_answer_meta_); this keeps the int/short out-params of struct
+   l_ans. */
+void trie_answer_meta(TrNode leaf, int *plen, short *pflat) {
+  intmach_t n; bool_t flat;
+  trie_answer_meta_(leaf, &n, &flat);
+  *plen = (int)n;
+  *pflat = flat ? 1 : 0;
+}
+#endif
+
+/* Rebuild the answer LA into a destination given as a cell vector (size,
+   vars, attr_size, attrs), not a struct sf; GET_TRIE_ANSWER_SF
+   (eng_tabling.h) keeps the sf form.  The general decode is the engine's
+   (eng_tries); this unpacks struct l_ans.  The flat test is made here as
+   well as in trie_get_sf, so the common case makes no call to another
+   file. */
+CBOOL__PROTO(get_trie_answer, struct l_ans *la,
+             intmach_t sf_size, tagged_t *sf_vars,
+             intmach_t sf_attr_size, tagged_t *sf_attrs)
+{
+#if defined(TABLING_FLAT_LOAD)
+  if (la->flat && la->plen == sf_size && sf_attr_size == 0)
+    TRIE_BIND_FLAT_RETURN(la->node, sf_size, sf_vars);
+#endif
+  CBOOL__LASTCALL(trie_get_sf, &tab_store, la->node, la->plen, la->flat,
+                  sf_size, sf_vars, sf_attr_size, sf_attrs);
+}
+
+#endif
+
+/* --------------------------------------------------------------------------- */
+/* Calling back into Prolog: the TCLP projection and entailment hooks */
+#if defined(DEBUG_EXEC)
+#define TRACE_EXEC 1
+#else
+#define TRACE_EXEC 0
+#endif
+
+/* Each exec_* builds its call structure on the heap with the engine's
+   grab-heap-pointer idiom (cf. make_integer / make_structure, internals.c):
+   cache heap_top in a local h, HeapPush the functor and input args, LoadHVA
+   each fresh OUTPUT arg in place -- a self-referential HVA living in the
+   structure's own slot, captured into a local to read back after the call --
+   then write h back to heap_top and tag the term as Tagp(STR, h - ncells)
+   (functor + args).  DO_COMMIT_CALL_R runs it via ciao_commit_call_term.
+   load_term (which allocates heap) is called before h is cached, so the
+   structure stays contiguous. */
+
+CBOOL__PROTO(exec_call_domain_projection, tagged_t list_of_attrs, tagged_t *attributes)
+{
+  int result;
+  tagged_t exec_functor, out;
+
+  tagged_t *h = Arg->heap_top;
+  HeapPush(h, functor_call_domain_projection);
+  HeapPush(h, list_of_attrs);
+  LoadHVA(out, h);
+  Arg->heap_top = h;
+  exec_functor = Tagp(STR, h-3);
+
+  if (TRACE_EXEC) PRINT_TERM(Arg, "\t\t exec_call_domain_projection = ", exec_functor);
+
+  SAVE_REG; DO_COMMIT_CALL_R(Arg, exec_functor, result); RESTORE_REG;
+
+  if (result) {
+    *attributes = out;
+    if (TRACE_EXEC) PRINT_TERM(Arg, "\t\t EXIT - exec_call_domain_projection = ", exec_functor);
+  } else {
+    printf("ERROR in exec_call_domain_projection[ \n");
+  }
+  return result;
+}
+
+CBOOL__PROTO(exec_answer_domain_projection, tagged_t list_of_attrs, tagged_t *attributes)
+{
+  int result;
+  tagged_t exec_functor, out;
+
+  tagged_t *h = Arg->heap_top;
+  HeapPush(h, functor_answer_domain_projection);
+  HeapPush(h, list_of_attrs);
+  LoadHVA(out, h);
+  Arg->heap_top = h;
+  exec_functor = Tagp(STR, h-3);
+
+  if (TRACE_EXEC) PRINT_TERM(Arg, "\t\t exec_answer_domain_projection = ", exec_functor);
+
+  SAVE_REG; DO_COMMIT_CALL_R(Arg, exec_functor, result); RESTORE_REG;
+
+  if (result) {
+    *attributes = out;
+    if (TRACE_EXEC) PRINT_TERM(Arg, "\t\t EXIT - exec_answer_domain_projection = ", exec_functor);
+  } else {
+    printf("ERROR in exec_answer_domain_projection[ \n");
+  }
+  return out;
+}
+
+CBOOL__PROTO(exec_call_store_projection, tagged_t list_of_attrs, tagged_t attributes, TrNode *project)
+{
+  int result;
+  tagged_t exec_functor, out;
+
+  tagged_t *h = Arg->heap_top;
+  HeapPush(h, functor_call_store_projection);
+  HeapPush(h, list_of_attrs);
+  HeapPush(h, attributes);
+  LoadHVA(out, h);
+  Arg->heap_top = h;
+  exec_functor = Tagp(STR, h-4);
+
+  if (TRACE_EXEC) PRINT_TERM(Arg, "\t\t exec_call_store_projection = ", exec_functor);
+
+  SAVE_REG; DO_COMMIT_CALL_R(Arg, exec_functor, result); RESTORE_REG;
+
+  if (result) {
+    if (TRACE_EXEC || tabling_trace == atom_on) PRINT_TERM(Arg, "\t\t ", exec_functor);
+    *project = save_term(Arg, out);
+  } else {
+    printf("ERROR in exec_call_store_projection \n");
+  }
+
+  return TRUE;
+}
+
+CBOOL__PROTO(exec_answer_store_projection, tagged_t list_of_attrs, tagged_t attributes, TrNode* ans_store)
+{
+  int result;
+  tagged_t exec_functor, out;
+
+  tagged_t *h = Arg->heap_top;
+  HeapPush(h, functor_answer_store_projection);
+  HeapPush(h, list_of_attrs);
+  HeapPush(h, attributes);
+  LoadHVA(out, h);
+  Arg->heap_top = h;
+  exec_functor = Tagp(STR, h-4);
+
+  if (TRACE_EXEC) PRINT_TERM(Arg, "\t\t exec_answer_store_projection = ", exec_functor);
+
+  SAVE_REG; DO_COMMIT_CALL_R(Arg, exec_functor, result); RESTORE_REG;
+
+  if (result) {
+    if (TRACE_EXEC || tabling_trace == atom_on) PRINT_TERM(Arg, "\t\t ", exec_functor);
+    *ans_store = save_term(Arg, out);
+  } else {
+    printf("ERROR in exec_answer_store_projection\n");
+  }
+
+  return TRUE;
+}
+
+CBOOL__PROTO(exec_call_entail, tagged_t list_of_attrs, tagged_t attributesA, TrNode attributesB, TrNode storeB)
+{
+  int result;
+  tagged_t exec_functor;
+
+  /* load_term allocates: call it before caching h (as before) */
+  tagged_t attrB = load_term(Arg, attributesB);
+  tagged_t strB  = load_term(Arg, storeB);
+
+  tagged_t *h = Arg->heap_top;
+  HeapPush(h, functor_call_entail);
+  HeapPush(h, list_of_attrs);
+  HeapPush(h, attributesA);
+  HeapPush(h, attrB);
+  HeapPush(h, strB);
+  Arg->heap_top = h;
+  exec_functor = Tagp(STR, h-5);
+
+  if (TRACE_EXEC) PRINT_TERM(Arg, "\t\t exec_call_entail = ", exec_functor);
+
+  SAVE_REG; DO_COMMIT_CALL_R(Arg, exec_functor, result); RESTORE_REG;
+
+  return result;
+}
+
+CBOOL__PROTO(exec_answer_check_entail, tagged_t list_of_attrs, tagged_t attributesA, TrNode attributesB, TrNode storeB, tagged_t *newattributes)
+{
+  int result;
+  tagged_t exec_functor, out_result, out_attrs;
+
+  tagged_t attrB = load_term(Arg, attributesB);
+  tagged_t strB  = load_term(Arg, storeB);
+
+  tagged_t *h = Arg->heap_top;
+  HeapPush(h, functor_answer_check_entail);
+  HeapPush(h, list_of_attrs);
+  HeapPush(h, attributesA);
+  HeapPush(h, attrB);
+  HeapPush(h, strB);
+  LoadHVA(out_result, h);
+  LoadHVA(out_attrs, h);
+  Arg->heap_top = h;
+  exec_functor = Tagp(STR, h-7);
+
+  if (TRACE_EXEC) PRINT_TERM(Arg, "\t\t exec_answer_check_entail = ", exec_functor) ;
+
+  SAVE_REG; DO_COMMIT_CALL_R(Arg, exec_functor, result); RESTORE_REG;
+
+  if (result != 0) {
+    DEREF(out_result, out_result);
+    result = IntOfTerm(out_result);
+    if (result == 2)
+      *newattributes = out_attrs;
+  }
+
+  return result;
+}
+
+CBOOL__PROTO(exec_apply_answer, tagged_t list_of_attrs, TrNode ans_attrs, TrNode ans_store)
+{
+  int result;
+  tagged_t exec_functor;
+
+  tagged_t ansA = load_term(Arg, ans_attrs);
+  tagged_t ansS = load_term(Arg, ans_store);
+
+  tagged_t *h = Arg->heap_top;
+  HeapPush(h, functor_apply_answer);
+  HeapPush(h, list_of_attrs);
+  HeapPush(h, ansA);
+  HeapPush(h, ansS);
+  Arg->heap_top = h;
+  exec_functor = Tagp(STR, h-4);
+
+  if (TRACE_EXEC) PRINT_TERM(Arg, "\t\t exec_apply_answer = ", exec_functor);
+
+  SAVE_REG; DO_COMMIT_CALL_R(Arg, exec_functor, result); RESTORE_REG;
+
+  if (TRACE_EXEC) printf("\t\t result = %d\n", result);
+
+  return result;
+}
+
+CBOOL__PROTO(exec_current_store, TrNode *orig)
+{
+  int result;
+  tagged_t exec_functor, out;
+
+  tagged_t *h = Arg->heap_top;
+  HeapPush(h, functor_current_store);
+  LoadHVA(out, h);
+  Arg->heap_top = h;
+  exec_functor = Tagp(STR, h-2);
+
+  if (TRACE_EXEC) PRINT_TERM(Arg, "\t\t exec_current_store = ", exec_functor);
+
+  SAVE_REG; DO_COMMIT_CALL_R(Arg, exec_functor, result); RESTORE_REG;
+
+  if (result) {
+    *orig = save_term(Arg, out);
+  } else {
+    printf("ERROR in exec_current_store \n");
+  }
+
+  return TRUE;
+}
+
+CBOOL__PROTO(exec_reinstall_store, tagged_t list_of_attrs, TrNode attributes, TrNode store)
+{
+  int result;
+  tagged_t exec_functor;
+
+  tagged_t attrs = load_term(Arg, attributes);
+  tagged_t str   = load_term(Arg, store);
+
+  tagged_t *h = Arg->heap_top;
+  HeapPush(h, functor_reinstall_store);
+  HeapPush(h, list_of_attrs);
+  HeapPush(h, attrs);
+  HeapPush(h, str);
+  Arg->heap_top = h;
+  exec_functor = Tagp(STR, h-4);
+
+  if (TRACE_EXEC) PRINT_TERM(Arg, "\t\t exec_reinstall_store = ", exec_functor);
+
+  SAVE_REG; DO_COMMIT_CALL_R(Arg, exec_functor, result); RESTORE_REG;
+
+  if (!result) {
+    printf("ERROR in exec_reinstall_store \n");
+  }
+
+  return TRUE;
+}
+
+/* --------------------------------------------------------------------------- */
+/* Small term helpers */
+CBOOL__PROTO(array_to_list, intmach_t size, tagged_t *array, tagged_t*list)
+{
+  *list = atom_nil;
+  for ( ; size > 0; size--)
+    {
+      MakeLST(*list, array[size - 1], *list);
+    }
+  return TRUE;
+}
+
+CFUN__PROTO(save_term, TrNode, tagged_t term)
+{
+  TrNode copy;
+
+  if (auxiliar_trie == NULL) auxiliar_trie = open_trie();
+  copy = put_trie_term(w, auxiliar_trie, term);
+
+  return copy;
+}
+
+CFUN__PROTO(load_term, tagged_t, TrNode copy)
+{
+  tagged_t term;
+
+  term = get_trie_term(Arg, copy);
+
+  return term;
+}
 
 struct gen *get_leader(struct gen *gen)
 {
@@ -181,7 +711,6 @@ static CVOID__PROTO(tgc_walk_nodetrs, gc_heap_root_visitor f, void *ctx) {
   ForEachGen(g) {
     tgc_nt_chain(w, g->last_node_tr, f, ctx);
     tgc_nt_chain(w, g->cons_node_tr, f, ctx);
-    tgc_nt_chain(w, g->answer_node_tr, f, ctx);
     ForEachLiveCons(cl, g) tgc_nt_chain(w, cl->cons->node_tr, f, ctx);
   }
   tgc_nt_chain(w, LastNodeTR, f, ctx);
@@ -189,7 +718,6 @@ static CVOID__PROTO(tgc_walk_nodetrs, gc_heap_root_visitor f, void *ctx) {
   ForEachGen(g) { /* clear marks */
     tgc_nt_clear(g->last_node_tr);
     tgc_nt_clear(g->cons_node_tr);
-    tgc_nt_clear(g->answer_node_tr);
     ForEachLiveCons(cl, g) tgc_nt_clear(cl->cons->node_tr);
   }
   tgc_nt_clear(LastNodeTR);
@@ -213,8 +741,6 @@ static CVOID__PROTO(tgc_walk_gen, struct gen *g, gc_heap_root_visitor f, void *d
   f(w, &g->on_exec, data); /* generator's free "on execution" var (heap) */
   f(w, &g->realcall, data); /* trace term (set only under tabling_trace) */
   tgc_walk_sf(w, g->sf, f, data);
-  tgc_walk_sf(w, g->sf_priv, f, data); /* SWAPPING private SF */
-  tgc_walk_sf(w, g->swap_sf, f, data); /* SWAPPING swap SF */
   ForEachLiveCons(cl, g) {
     tgc_walk_sf(w, cl->cons->sf, f, data);
     f(w, &cl->cons->ans_space, data);
@@ -225,8 +751,6 @@ static CVOID__PROTO(tgc_walk_gen, struct gen *g, gc_heap_root_visitor f, void *d
 static void tgc_clear_gen(struct gen *g) {
   struct cons_list *cl;
   tgc_clear_sf(g->sf);
-  tgc_clear_sf(g->sf_priv);
-  tgc_clear_sf(g->swap_sf);
   ForEachLiveCons(cl, g) tgc_clear_sf(cl->cons->sf);
 }
 /* choicepoints that keep an sf in x[0] */
@@ -269,7 +793,10 @@ static CVOID__PROTO(tgc_walk_heap_roots, gc_heap_root_visitor f, void *data) {
 /* reloc_stack_ptrs hook: raw local-stack pointers tabling caches */
 static CVOID__PROTO(tgc_stack_reloc, intmach_t rf) {
   struct gen *g; struct cons_list *cl;
-  AssignRelocPtrOnArea(StackFReg, rf, OnStack); /* global stack freeze register */
+  /* (StackFReg/HeapFReg are relocated by the engine itself -- see eng_gc.c
+     stack_overflow -- because they are read by NodeLocalTop for every frozen
+     choicepoint, whoever froze it.  Visiting them here too would relocate
+     twice.) */
   ForEachGen(g) {
     AssignRelocPtrOnArea(g->local_top,  rf, OnStack);
     AssignRelocPtrOnArea(g->stack_freg, rf, OnStack);
@@ -280,8 +807,6 @@ static CVOID__PROTO(tgc_choice_reloc, intmach_t crf, intmach_t trf) {
   struct gen *g;
   ForEachGen(g) {
     AssignRelocPtrOnArea(g->choice,    crf, OnChoice);
-    AssignRelocPtrOnArea(g->answer_cp, crf, OnChoice);
-    AssignRelocPtrOnArea(g->answer_tr, trf, OnTrail);
   }
 }
 /* walk_frame_roots hook (needed since frozen suspended consumers'
@@ -301,12 +826,11 @@ static CVOID__PROTO(tgc_walk_frame_roots, gc_frame_root_visitor visit, void *dat
       }
 }
 
-/* walk_heap_frontiers hook: the raw saved heap frontiers (HeapFReg,
-   each gen's heap_top/heap_freg).  Note that they are boundary
-   pointers, not tagged terms. */
+/* walk_heap_frontiers hook: the raw saved heap frontiers (each gen's
+   heap_top/heap_freg).  Note that they are boundary pointers, not tagged
+   terms.  The global HeapFReg is the engine's own; see eng_gc.c. */
 static CVOID__PROTO(tgc_walk_heap_frontiers, gc_frontier_visitor visit, void *data) {
   struct gen *g;
-  CVOID__CALL(visit, &HeapFReg, data); /* global freeze register (heap frontier) */
   ForEachGen(g) {
     CVOID__CALL(visit, &g->heap_top, data);
     CVOID__CALL(visit, &g->heap_freg, data);
@@ -317,7 +841,7 @@ static CVOID__PROTO(tgc_walk_heap_frontiers, gc_frontier_visitor visit, void *da
 
 /* Last call of the generator's goal without re-entering the engine.
 
-   See EXECUTE_LASTCALL (chat_tabling.h).  The choicepoint pushed there needs an
+   See EXECUTE_LASTCALL (eng_tabling.h).  The choicepoint pushed there needs an
    alternative that is BYTECODE, not a C predicate: a C alternative would face
    the same TRUE/FALSE ABI limit that made this necessary in the first place.
    def_retry_c (bc_aux.h) shows a try_node_t carries its own minted code -- it
@@ -350,11 +874,124 @@ static try_node_t *def_execute_alt(definition_t *target, int arity) {
   return item;
 }
 
+/* A generator of tabled_call/1 runs its slave under a frame of no slots whose
+   continuation records the answer:
+
+       CALLQ call/1 ; LASTCALL new_answer
+
+   so each derivation of the slave returns here and ends in new_answer, as
+   tabling over delimited control records an answer when the worker returns
+   (Desouter et al., TPLP 2015).  The slave's clauses therefore do not end in
+   new_answer (tabling_tr), and their own last goal is a true last call.
+   TCLP's execute_call/4 keeps plain EXECUTE_LASTCALL: its slave clauses still
+   end in new_answer_attr. */
+static bcp_t tabling_gen_code = NULL;
+static definition_t *new_answer_def = NULL;
+
+/* The same code per slave predicate, calling it by definition (CALLQ
+   <slave> ; LASTCALL new_answer): call/1 would look it up by functor, under
+   the predicate table's lock, on every generator.  Kept for the life of the
+   engine: a predicate's definition does not move.  (tablingcc's
+   tdc_producer_code is the same cache for its producer frames.) */
+typedef struct slave_code {
+  tagged_t f;
+  bcp_t code;
+  struct slave_code *next;
+} slave_code_t;
+static slave_code_t *slave_code_list = NULL;
+#define SLAVE_CODE_CACHE 256
+static slave_code_t *slave_code_cache[SLAVE_CODE_CACHE];
+
+static bcp_t tabling_slave_code(tagged_t f) {
+  intmach_t slot = (intmach_t)((f >> 3) ^ (f >> 11)) & (SLAVE_CODE_CACHE - 1);
+  slave_code_t *c = slave_code_cache[slot];
+  if (c != NULL && c->f == f) return c->code;
+  for (c = slave_code_list; c != NULL; c = c->next)
+    if (c->f == f) { slave_code_cache[slot] = c; return c->code; }
+  /* an atom is arity 0 */
+  definition_t *def = insert_definition(predicates_location, SetArity(f, 0),
+                                        (int)Arity(f), TRUE);
+  bcp_t P = (bcp_t)checkalloc_ARRAY(char,
+              FTYPE_size(f_o) + FTYPE_size(f_Q) + FTYPE_size(f_E)
+              + FTYPE_size(f_e) + FTYPE_size(f_o) + FTYPE_size(f_E));
+  bcp_t code = P;
+  EMIT_o(CALLQ); EMIT_Q(0); EMIT_E(def);
+  EMIT_e(EToY0 * sizeof(tagged_t));
+  /* e+o is one word: E lands aligned */
+  EMIT_o(LASTCALL); EMIT_E(new_answer_def);
+  c = checkalloc_TYPE(slave_code_t);
+  c->f = f; c->code = code; c->next = slave_code_list;
+  slave_code_list = c;
+  slave_code_cache[slot] = c;
+  return code;
+}
+
+/* tabled_call_c's refusal of an attributed call, EXECUTE_LASTCALL's way. */
+static try_node_t *address_tabling_refuse_alt = NULL;
+
+/* Push the frame a generator runs its slave under and load the slave's
+   arguments: tabled_call_c then returns TRUE, and the emulator proceeds into
+   the slave.  The slave is called by definition; a goal of no predicate shape
+   is left to call/1 (tabling_gen_code). */
+static CVOID__PROTO(tabling_gen_start, tagged_t g) {
+  DEREF(g, g);
+  bcp_t code = TaggedIsSTR(g) ? tabling_slave_code(TaggedToHeadfunctor(g))
+             : TaggedIsATM(g) ? tabling_slave_code(g)
+             : tabling_gen_code;
+  frame_t *F;
+  CODE_ALLOC(F);
+  CODE_CFRAME_SIZED(F, code, EToY0 * sizeof(tagged_t)); /* no slots */
+  if (TaggedIsSTR(g)) {         /* the slave's arguments */
+    intmach_t n = (intmach_t)Arity(TaggedToHeadfunctor(g));
+    for (intmach_t i = 0; i < n; i++) X(i) = *TaggedToArg(g, i + 1);
+  }
+}
+
 void ensure_tabling_code_init(void) {
   if (address_tabling_lastcall_alt != NULL) return;
   /* meta(primitive(goal)) on tabled_call/1 hands us a directly-callable goal
      (no '$:' wrapper), so plain address_call suffices here */
   address_tabling_lastcall_alt = def_execute_alt(address_call, 1);
+  new_answer_def =
+    insert_definition(predicates_location,
+                      GET_ATOM("tabling_rt:new_answer"), 0, TRUE);
+  bcp_t P = (bcp_t)checkalloc_ARRAY(char,
+              FTYPE_size(f_o) + FTYPE_size(f_Q) + FTYPE_size(f_E)
+              + FTYPE_size(f_e) + FTYPE_size(f_o) + FTYPE_size(f_E));
+  tabling_gen_code = P;
+  EMIT_o(CALLQ); EMIT_Q(0); EMIT_E(address_call);
+  EMIT_e(EToY0 * sizeof(tagged_t));
+  /* e+o is one word: E lands aligned */
+  EMIT_o(LASTCALL); EMIT_E(new_answer_def);
+  address_tabling_refuse_alt = def_execute_alt(
+      insert_definition(predicates_location,
+                        GET_ATOM("tabling_rt:$attr_call_refuse"), 1, TRUE), 1);
+}
+
+/* '$forward_trail'(+Forw, +Back): what the engine's untrail calls for a
+   forward-trail entry it does not undo in place (ON_UNDO_GOAL, eng.h): a TCLP
+   solver's, or MAKE_UNDO_PUSH_PTCP's in a build without that: run Back.
+   Native tabling's own Back is from the closed set RUN_TRAIL_GOAL runs during
+   replay, run here directly, where a Prolog clause would meta-call it (a
+   second predicate lookup); any other is called, EXECUTE_LASTCALL's way.
+   Forw is the replay's. */
+CBOOL__PROTO(forward_trail_c) {
+  tagged_t b;
+  DEREF(b, X(1));
+  if (b == atom_pop_ptcp) {
+    POP_PTCP;
+    CBOOL__PROCEED;
+  }
+  if (TaggedIsSTR(b) && TaggedToHeadfunctor(b) == functor_push_ptcp) {
+    tagged_t a = ArgOfTerm(1, b);
+    DEREF(a, a);
+    PUSH_PTCP(TermToPointerOrNull(struct gen, a));
+    CBOOL__PROCEED;
+  }
+  ensure_tabling_code_init();
+  X(0) = b;
+  push_choicept(Arg, address_tabling_lastcall_alt);
+  return FALSE;
 }
 
 /* The hook table tabling registers with the engine (gc_ext_hooks; see eng_gc.h). */
@@ -366,6 +1003,23 @@ static const gc_ext_hooks_t tgc_hooks = {
   .walk_heap_frontiers = tgc_walk_heap_frontiers,
 };
 
+/* Consumer suspension: the consumer's frames stay alive in place (freeze), and
+   a resume points the machine back at them.
+     tab_cont_capture(w, cons)    -- at suspension (MAKE_CONSUMER)
+     tab_cont_reinstate(w, cons)  -- at resume, after get_trie_answer */
+static CVOID__PROTO(tab_cont_capture, struct cons *cons) {
+  cons->frame     = w->frame;
+  cons->next_insn = w->next_insn;
+  freeze_stacks(w, LastNodeTR, cons->node_tr);
+}
+
+/* Resume `cons` once. PRE: get_trie_answer already bound its cells. */
+static CVOID__PROTO(tab_cont_reinstate, struct cons *cons) {
+  w->next_insn = cons->next_insn;
+  w->frame     = cons->frame;
+  UpdateLocalTop(w->choice, w->frame);
+}
+
 CFUN__PROTO(get_cons,
             struct cons_list*,
             struct sf *sf, struct gen *gen, struct gen *last_gen) {
@@ -374,6 +1028,11 @@ CFUN__PROTO(get_cons,
   ALLOC_TABLING_STK(res->cons,struct cons*,sizeof(struct cons));
 
   res->cons->sf = sf;
+  /* The vector view every downstream use reads; it aliases the sf. */
+  res->cons->cells       = sf ? sf->vars  : NULL;
+  res->cons->ncells      = sf ? sf->size  : 0;
+  res->cons->cell_attrs  = sf ? sf->attrs : NULL;
+  res->cons->ncell_attrs = sf ? sf->attr_size : 0;
 
 #if defined(DEBUG_ALL)
   printf("\nFreezing state\n");
@@ -392,8 +1051,6 @@ CFUN__PROTO(get_cons,
   printf("\nConsumer %p con node_tr %p\n",res,res->cons->node_tr);
 #endif
 
-  res->cons->frame = Arg->frame;
-  res->cons->next_insn = Arg->next_insn; //continuation
   res->cons->last_ans = NULL;
   res->cons->ptcp = PTCP;
   res->cons->gen = gen;
@@ -402,7 +1059,11 @@ CFUN__PROTO(get_cons,
   res->cons->attr_vars = atom_nil;
   res->next = NULL;
 
-  freeze_stacks(Arg,LastNodeTR,res->cons->node_tr);
+  /* NB: suspension (tab_cont_capture) is NOT done here. A consumer is
+     reachable from the GC root walk only through its generator's consumer
+     list, which the caller links AFTER we return (MAKE_CONSUMER), so a
+     collection triggered here would not relocate cons->sf->vars and would
+     leave them dangling. */
 #if defined(DEBUG_ALL)
   printf("\nEnd freezing - get_consumer\n");
 #endif
@@ -410,337 +1071,51 @@ CFUN__PROTO(get_cons,
   return res;
 }
 
-#if defined(SWAPPING)
-CVOID__PROTO(swapping, struct gen *oldGen) {
-  //index variables for looping
-  choice_t *inode;
-  tagged_t *itrail;
-  struct gen *igen;
-  //pointers for auxiliary memory
-  tagged_t *aux_stack;
-  int aux_stack_tam;
-  //memory segment sizes
-  int oldgen_cp_tam, younger_cp_tam, oldgen_tr_tam, younger_tr_tam;
-  //frontier pointers (last of choice/trail moved down)
-  tagged_t *frontier_tr;
-  choice_t *frontier_cp;
-  //temporary information
-  struct sf *newGenSF;
-  
-#if defined(DEBUG_SWAPPING)
-  printf("\nSWAPPING OPERATION\n");
-  printf("\nGENERATOR %p: choice %p trail %p\n",
-         oldGen, oldGen->choice, oldGen->choice->trail_top);
-  printf("\nANSWER: choice %p trail %p\n", oldGen->answer_cp, oldGen->answer_tr);
-#endif
-  
-  newGenSF = TermToPointer(struct sf, Arg->choice->x[0]);
-  //Remove choice_pt of consumer (I will generate a generator cp on stack top
-  Arg->choice = PREV_CP(Arg->choice);
 
-  //Computing local_top
-  GetFrameTop(Arg->local_top,Arg->choice,G->frame);
-  
-  //Check if last execution path has to be swapped.
-  if (oldGen->answer_cp != NULL) 
-    {
-#if defined(DEBUG_SWAPPING)
-      printf("\nSWAPPING OPERATION\n");
-      printf("\nGENERATOR %p: choice %p trail %p\n",
-             oldGen, oldGen->choice, oldGen->choice->trail_top);
-      printf("\nANSWER: choice %p trail %p\n", 
-             oldGen->answer_cp, oldGen->answer_tr);
-
-      for(inode = Arg->choice; !ChoiceYounger(oldGen->choice,inode); 
-          inode = PREV_CP(inode))
-        {
-          printf("\nNode %p=%p trail value %p=%p\n",
-                 inode,inode->next_alt,inode->trail_top,
-                 (void*)*TrailTopUnmark(inode->trail_top));
-        }
-      for (itrail = Arg->trail_top; 
-           !TrailYounger(oldGen->choice->trail_top,itrail); itrail--)
-        printf("\nitrail %p=%x\n",itrail,*TaggedToPointer(itrail));
-#endif
-
-      // STEP ZERO: Calculate sizes of auxiliary data structures.
-      // Stack and trail grow in different directions
-      oldgen_cp_tam = ChoiceCharDifference(oldGen, oldGen->answer_cp);
-      younger_cp_tam = ChoiceCharDifference(oldGen->answer_cp,Arg->choice);
-      oldgen_tr_tam = TrailCharDifference(oldGen->choice->trail_top,
-                                          oldGen->answer_tr);
-      younger_tr_tam = TrailCharDifference(oldGen->answer_tr,Arg->trail_top);
-          
-      // STEP ONE: save memory for auxiliary data structures
-      // Behavior of memcpy when overlapping is undetermined.
-      // Therefore, we need to move younger section of stack to another
-      // auxiliary place in memory before moving it down on the stack
-
-      //Getting the biggest memory section
-      if (oldgen_tr_tam > younger_tr_tam) aux_stack_tam = oldgen_tr_tam;
-      else aux_stack_tam = younger_tr_tam;
-      if (oldgen_cp_tam > aux_stack_tam) aux_stack_tam = oldgen_cp_tam;
-      if (younger_cp_tam > aux_stack_tam) aux_stack_tam = younger_cp_tam;
-
-      ALLOC_TABLING_STK(aux_stack, tagged_t*, aux_stack_tam);
-
-      frontier_tr = TrailCharOffset(Arg->trail_top, -oldgen_tr_tam);
-      if (oldgen_tr_tam > younger_tr_tam)
-        {
-          // STEP ONE: Copy trail cells of oldgen execution to
-          // auxiliary data structures
-          memcpy(aux_stack, oldGen->choice->trail_top, oldgen_tr_tam);
-          // STEP TWO: Move younger trail cells down
-          memcpy(oldGen->choice->trail_top, oldGen->answer_tr, younger_tr_tam);
-          // STEP THREE: Move oldgen trail cells to top of stack
-          memcpy(frontier_tr, aux_stack, oldgen_tr_tam);
-        }
-      else
-        {
-          memcpy(aux_stack, oldGen->answer_tr, younger_tr_tam);
-          memcpy(frontier_tr, oldGen->choice->trail_top, oldgen_tr_tam);
-          memcpy(oldGen->choice->trail_top, aux_stack, younger_tr_tam);
-        }
-
-      frontier_cp = ChoiceCharOffset(Arg->choice, -oldgen_cp_tam);
-      if (oldgen_cp_tam > younger_cp_tam)
-        {
-          // STEP ONE: Copy choice points of goal execution to
-          // auxiliary data structures
-          memcpy(aux_stack, oldGen->answer_cp, oldgen_cp_tam);
-          // STEP TWO: Move younger choice points down
-          memcpy(frontier_cp, Arg->choice, younger_cp_tam);
-          // STEP THREE: Move pargoal_node to top of stack
-          memcpy(Arg->choice, aux_stack, oldgen_cp_tam);
-        }
-      else
-        {
-          memcpy(aux_stack, Arg->choice, younger_cp_tam);
-          memcpy(Arg->choice, oldGen->answer_cp, oldgen_cp_tam);
-          memcpy(frontier_cp, aux_stack, younger_cp_tam);
-        }
-      DEALLOC_TABLING_STK(aux_stack);
-
-      // STEP SIX: Update trail pointers of choice points that are
-      // moved down the stack
-      for (inode = frontier_cp; ChoiceYounger(inode,oldGen->choice);
-           inode = PREV_CP(inode))
-        inode->trail_top = TrailCharOffset(inode->trail_top, -oldgen_tr_tam);
-
-      // STEP SEVEN: Update trail pointers of choice points that are
-      // moved on top of the stack (and nullify fake trails)
-      itrail = Arg->trail_top;
-      for (inode = Arg->choice; ChoiceYounger(inode, frontier_cp); 
-           inode = PREV_CP(inode))
-        {
-          //nullifying fake trail cells
-          if (inode->heap_top != (tagged_t*)(&(HeapFReg)))
-            {
-              for (; !TrailYounger(inode->trail_top,itrail); itrail--)
-                {
-                  if (TaggedIsHVA(*TaggedToPointer(itrail)))
-                    {
-                      if (!HeapYounger(inode->heap_top,*TaggedToPointer(itrail)))
-                        NullifyTrailEntry(itrail);
-                    }
-                  else if (TaggedIsSVA(*TaggedToPointer(itrail)))
-                    {
-                      if (!StackYounger(inode->local_top,*TaggedToPointer(itrail)))
-                        NullifyTrailEntry(itrail);
-                    }
-                }       
-              //Protect current memory if node is not frozen
-              inode->heap_top = Arg->heap_top;
-              inode->local_top = Arg->local_top;
-            }
-          //Update trail pointer
-          inode->trail_top = TrailCharOffset(inode->trail_top, younger_tr_tam);
-        }
-          
-      // STEP EIGHT: answer_cp and answer_tr pointers of generators
-      for (igen = last_gen_list; igen != NULL; igen = igen->prev)
-        {
-          if (ChoiceYounger(igen->choice,oldGen->choice))
-            {
-              if (ChoiceYounger(igen->answer_cp,oldGen->answer_cp))
-                igen->answer_cp = 
-                  ChoiceCharOffset(igen->answer_cp,-oldgen_cp_tam);
-              else
-                igen->answer_cp = 
-                  ChoiceCharOffset(igen->answer_cp, younger_cp_tam);
-            }
-
-          if (igen->answer_cp == NULL) continue;
-
-          if (ChoiceYounger(igen->answer_cp,oldGen->choice))
-            {
-              if (ChoiceYounger(igen->answer_cp,oldGen->answer_cp))
-                igen->answer_cp = 
-                  ChoiceCharOffset(igen->answer_cp,-oldgen_cp_tam);
-              else
-                igen->answer_cp = 
-                  ChoiceCharOffset(igen->answer_cp, younger_cp_tam);
-            }
-
-          if (TrailYounger(igen->answer_tr,oldGen->choice->trail_top))
-            {
-              if (TrailYounger(igen->answer_tr,oldGen->answer_tr))
-                igen->answer_tr = 
-                  TrailCharOffset(igen->answer_tr,-oldgen_tr_tam);
-              else
-                igen->answer_tr = 
-                  TrailCharOffset(igen->answer_tr, younger_tr_tam);
-            }
-        }
-
-      //Reordering generator list executions
-      if (oldGen != last_gen_list)
-        {
-          igen = oldGen->post;
-          oldGen->post = NULL;
-          while ((igen->ptcp->post == NULL) && (igen->post != NULL))
-            {
-              igen = igen->post;
-              igen->prev->post = NULL;
-            }
-          //Not need to reorder - just reinstall post fields.
-          if (igen->post != NULL) 
-            {
-              //Moving subchain
-              struct gen *aux = igen->prev;
-              aux->post = NULL;
-              last_gen_list->post = oldGen;
-              igen->prev = oldGen->prev;
-              oldGen->prev = last_gen_list;
-              int last_id = last_gen_list->id + 1;
-              last_gen_list = aux;
-              igen = aux;
-              //Reinstall post fields
-              for ( ; aux != oldGen; aux = aux->prev)
-                aux->prev->post = aux;
-              for ( ; aux != NULL; aux = aux->post)
-                aux->id = last_id++;
-            }
-          for ( ; igen != oldGen; igen = igen->prev)
-            {
-              igen->leader = igen;
-              igen->prev->post = igen;
-            }
-          igen->leader = igen;
-        }
-      
-#if defined(DEBUG_SWAPPING)
-      printf("\nPOST SWAPPING\n");
-      for(inode = Arg->choice; !ChoiceYounger(oldGen->choice,inode); 
-          inode = PREV_CP(inode))
-        {
-          printf("\nNode %p=%p trail value %p=%p\n",
-                 inode,inode->next_alt,inode->trail_top,
-                 (void*)*TrailTopUnmark(inode->trail_top));
-        }
-      for (itrail = Arg->trail_top; 
-           !TrailYounger(oldGen->choice->trail_top,itrail); itrail--)
-        printf("\nitrail %p=%p\n",itrail,(void*)*TaggedToPointer(itrail));
-#endif
-    }
-
-  //Exhausted old generator
-  if (oldGen->cons != NULL)
-    {
-      oldGen->cons->type = CONSUMER;
-      oldGen->cons->cons->last_ans = oldGen->last_ans;
-    }
-  //Old generator still has a choice point (it is not exhausted)
-  else
-    {
-      //do I have to freeze oldGen->newCons - check if previous cp is frozen
-      //next cp is back_answer -> arity = 1
-      inode = ChoiceNext0(oldGen->choice,1);
-      if (inode->heap_top == (tagged_t*)(&(HeapFReg)))
-        {
-          oldGen->choice->heap_top = (tagged_t*)(&(HeapFReg));
-          oldGen->choice->local_top = inode->local_top;
-        }
-    }
-
-  SetChoice(w->choice);
-  //Push new gen!
-  push_choicept(Arg, address_nd_resume_cons_c);
-  inode = Arg->choice;
-  //take arguments from oldGen
-  if (oldGen->answer_cp != NULL) 
-    {
-      inode->x[0] = oldGen->choice->x[0];
-      inode->x[1] = oldGen->choice->x[1];
-    }
-  else
-    {
-      inode->x[0] = PointerToTermOrZero(NULL);
-      inode->x[1] = oldGen->choice->x[1];
-    }
-  //update arguments of oldGen
-  if (oldGen->cons == NULL)
-    {
-      //SF for consuming answers
-      oldGen->choice->x[0] = PointerToTerm(oldGen->sf);
-      //last consumed answer
-      oldGen->choice->x[1] = PointerToTermOrZero(oldGen->last_ans);
-      //generator of the consumer
-      oldGen->choice->x[2] = PointerToTerm(oldGen);
-      //update next_alt of oldGen -> it is now a consumer
-      oldGen->choice->next_alt = address_nd_consume_answer_c;
-      //TODO - update FReg of first not moved generator with the ones of oldGen
-    }
-  //New initial FRegs
-  oldGen->heap_freg = HeapFReg;
-  oldGen->stack_freg = StackFReg;
-  //Protect memory (there could be frozen choice_pts)
-  HeapFReg = Arg->heap_top;
-  StackFReg = Arg->local_top;
-  //Update tricky frame
-  oldGen->first_frame->frame = inode->frame;
-  //Update oldGen->sf
-  oldGen->sf = newGenSF;
-  oldGen->leader = oldGen;
-  oldGen->ptcp = PTCP;
-  oldGen->last_node_tr = LastNodeTR;
-  oldGen->tabl_stk_top = TABLING_STK_TOP;
-  //Update leader using consumers
-  struct cons_list *icons;
-  struct gen *aux_gen;
-  for (igen = last_gen_list; igen != oldGen->prev; igen = igen->prev)
-    {
-      for (icons = igen->first_cons; icons != NULL; icons = icons->next)
-        {
-          if ((icons->type == CONSUMER) && is_executing(icons->cons->gen))
-            {        
-              for  (aux_gen = icons->cons->ptcp;
-                    aux_gen->leader->id > icons->cons->gen->id;
-                    aux_gen = aux_gen->ptcp)
-                aux_gen->leader = icons->cons->gen;
-            }       
-        }
-    }
+/* Free the frames of the consumers an SCC completion discards.  A consumer's
+   frame (cons->sf) outlives the scheduling, and only its cons record, on the
+   tabling stack the completion pops, points at it; once the SCC completes those
+   consumers are dead.  A frame one of the SCC's generators still owns (a
+   generator registered as a consumer of itself) is left to it, and a frame
+   reachable twice is freed once, both by the collector's visited mark
+   (sf->size = ~size). */
+static void scc_mark_sf(struct sf *sf) {
+  if (sf != NULL && sf->size >= 0) sf->size = ~sf->size;
 }
-#endif
-
-CBOOL__PROTO(nd_back_answer_c) {
-#if defined(TABLING)
-
-  pop_choicept(Arg);
-  return FALSE;
-
-#else
-  printf("\nTABLING Flag must be activated\n");
-  return FALSE;
-#endif
+static CVOID__PROTO(free_scc_consumer_frames, struct gen *leader) {
+  struct gen *g;
+  struct cons_list *cl;
+  struct sf *sbuf[64], **v = sbuf;
+  intmach_t n = 0, cap = 64;
+  for (g = last_gen_list; g != leader->prev; g = g->prev) scc_mark_sf(g->sf);
+  for (g = last_gen_list; g != leader->prev; g = g->prev) {
+    ForEachLiveCons(cl, g) {
+      struct sf *sf = cl->cons->sf;
+      if (sf == NULL || sf->size < 0) continue; /* none, owned, or taken */
+      scc_mark_sf(sf);
+      if (n == cap) {
+        struct sf **nv = checkalloc_ARRAY(struct sf *, 2 * cap);
+        for (intmach_t i = 0; i < n; i++) nv[i] = v[i];
+        if (v != sbuf) checkdealloc_ARRAY(struct sf *, cap, v);
+        v = nv; cap *= 2;
+      }
+      v[n++] = sf;
+    }
+  }
+  for (g = last_gen_list; g != leader->prev; g = g->prev) tgc_clear_sf(g->sf);
+  for (intmach_t i = 0; i < n; i++) {
+    tgc_clear_sf(v[i]);
+    checkdealloc_sf(v[i]);
+  }
+  if (v != sbuf) checkdealloc_ARRAY(struct sf *, cap, v);
 }
-
 
 CFUN__PROTO(complete, int,
             struct gen *call, struct gen *parentcall) {
   if (call == call->leader) 
     {
+      /* before the pop frees their records */
+      CVOID__CALL(free_scc_consumer_frames, call);
       HeapFReg = call->heap_freg;
       StackFReg = call->stack_freg;
       Arg->heap_top = call->heap_top;
@@ -748,33 +1123,6 @@ CFUN__PROTO(complete, int,
       DEALLOC_TABLING_STK(call->tabl_stk_top);
       LastNodeTR = call->last_node_tr;
 
-#if defined(SWAPPING)
-      struct gen *igen = last_gen_list;
-      while (igen != NULL)
-        {
-          if (igen->leader == call)
-            {
-              igen->state = COMPLETE;
-              igen->on_exec = NOEXECUTING;
-              if (igen == last_gen_list)
-                {
-                  last_gen_list = igen->prev;
-                  last_gen_list->post = NULL;
-                }
-            }
-          igen = igen->prev;
-        } 
-      igen = last_gen_list;
-      while (igen != NULL)
-        {
-          if ((igen->prev != NULL) && (igen->prev->state == COMPLETE))
-            {
-              igen->prev = igen->prev->prev;
-              igen->prev->post = igen;
-            }
-          else igen = igen->prev;
-        } 
-#else
       while (last_gen_list != call->prev)
         {
           last_gen_list->state = COMPLETE;
@@ -782,12 +1130,10 @@ CFUN__PROTO(complete, int,
           last_gen_list = last_gen_list->prev;
         } 
       if (last_gen_list != NULL) last_gen_list->post = NULL;
-#endif
     }
   return TRUE;
 }
 #endif
-
 
 /* -------------------------- */
 /*            API             */
@@ -802,9 +1148,11 @@ CFUN__PROTO(complete, int,
    trie_node_freelist (reused by future answer tries).
 
    Native answer-trie leaves flag a stored answer with
-   child==(TrNode)1 -- must NOT descend into that marker. Plain
+   child==(TrNode)1, and a moded table's index leaves point at their entry
+   with bit 0 set (agg_store_c): neither is a level to descend into. Plain
    tabling only; attributed (TCLP) tables are refused by
    abolish_table_c. */
+#define TRIE_CHILD_IS_LEVEL(C) ((C) != NULL && !((uintptr_t)(C) & 1))
 static void free_answer_trie_level(TrNode x) {
   if (IS_TRIE_HASH(x)) {
     TrHash h = (TrHash)x;
@@ -814,33 +1162,33 @@ static void free_answer_trie_level(TrNode x) {
       TrNode n = bkt[i];
       while (n != NULL) {
         TrNode next = TrNode_next(n), c = TrNode_child(n);
-        if (c != NULL && c != (TrNode)1) free_answer_trie_level(c);
-        free_trie_node(n);
+        if (TRIE_CHILD_IS_LEVEL(c)) free_answer_trie_level(c);
+        free_trie_node(&tab_store, n);
         n = next;
       }
     }
-    free_hash_buckets((void **)bkt, nb); /* recycle the (variable-size) bucket array + header */
-    free_trie_hash(h);
+    trie_free_hash_buckets(&tab_store, (void **)bkt, nb); /* recycle the (variable-size) bucket array + header */
+    trie_free_hash(&tab_store, h);
   } else {
     TrNode n = x;
     while (n != NULL) {
       TrNode next = TrNode_next(n), c = TrNode_child(n);
-      if (c != NULL && c != (TrNode)1) free_answer_trie_level(c);
-      free_trie_node(n);
+      if (TRIE_CHILD_IS_LEVEL(c)) free_answer_trie_level(c);
+      free_trie_node(&tab_store, n);
       n = next;
     }
   }
 }
 static void free_answer_trie(TrNode root) {   /* also reclaim the root: no residue */
   TrNode c = TrNode_child(root);
-  if (c != NULL && c != (TrNode)1) free_answer_trie_level(c);
+  if (TRIE_CHILD_IS_LEVEL(c)) free_answer_trie_level(c);
   /* unlink the root from the global tries list (open_trie linked it
      at the head), then recycle it too */
-  if (TRIES == root) TRIES = TrNode_next(root);
-  else { TrNode p = TRIES;
+  if (tab_store.TRIES == root) tab_store.TRIES = TrNode_next(root);
+  else { TrNode p = tab_store.TRIES;
          while (p != NULL && TrNode_next(p) != root) p = TrNode_next(p);
          if (p != NULL) TrNode_next(p) = TrNode_next(root); }
-  free_trie_node(root);
+  free_trie_node(&tab_store, root);
 }
 
 /* Reclaim a complete table's memory now: answer-trie nodes (+root),
@@ -861,7 +1209,18 @@ static void free_gen_now(struct gen *g) {
     struct l_ans *a = g->first_ans, *nx; /* recycle answer-list nodes */
     while (a != NULL) { nx = a->next; TAB_POOL_FREE(a, l_ans_freelist, next); a = nx; }
   }
-  free_answer_trie(g->trie_ans); /* recycle answer-trie nodes + root */
+  if (g->trie_ans != NULL)       /* recycle answer-trie nodes + root */
+    free_answer_trie(g->trie_ans);
+  if (g->agg_index != NULL) {    /* a moded table's index and its entries */
+    struct agg_entry *e = g->agg_entries, *en;
+    while (e != NULL) {
+      en = e->gnext;
+      TAB_POOL_FREE(e, agg_entry_freelist, next);
+      e = en;
+    }
+    free_answer_trie(g->agg_index);
+    g->agg_index = NULL; g->agg_entries = NULL;
+  }
   /* Free the subgoal frame iff the consume CP has not already freed it.
 
      The generator's sf (isGen) aliases that CP's x[0]; on exhaustion
@@ -935,15 +1294,32 @@ static CFUN__PROTO(abolish_one_gen, int, struct gen *g, TrNode leaf) {
    success if no such table; fails (FALSE) for an incomplete or
    attributed table. */
 CBOOL__PROTO(abolish_table_c) {
-#if defined(TABLING)
+#if defined(FROZEN_SEGMENTS)
+  if (!tabling_ready) return TRUE;
   DEREF(X(0), X(0));
   reclaim_zombies(w); /* sweep deferred-abolish zombies */
   if (trie_node_top == NULL) return TRUE; /* no tables at all */
-  TrNode leaf = find_trie_term(w, trie_node_top, X(0)); /* non-mutating call lookup */
+  TrNode leaf = trie_find_term(w, trie_node_top, X(0)); /* non-mutating call lookup */
   if (leaf == NULL) return TRUE; /* no such table */
   struct gen *g = (struct gen *) TrNode_child(leaf);
   if (g == NULL || g == (struct gen *)1) return TRUE;
   return abolish_one_gen(w, g, leaf) ? TRUE : FALSE;
+#else
+  return FALSE;
+#endif
+}
+
+/* '$table_complete'(+Call): Call's table exists and is complete.  Looked up
+   without creating it, as abolish_table does. */
+CBOOL__PROTO(table_complete_c) {
+#if defined(FROZEN_SEGMENTS)
+  if (!tabling_ready || trie_node_top == NULL) return FALSE;
+  DEREF(X(0), X(0));
+  TrNode leaf = trie_find_term(w, trie_node_top, X(0));
+  if (leaf == NULL) return FALSE;
+  struct gen *g = (struct gen *) TrNode_child(leaf);
+  if (g == NULL || g == (struct gen *)1 || g->is_zombie) return FALSE;
+  return g->state == COMPLETE;
 #else
   return FALSE;
 #endif
@@ -955,7 +1331,8 @@ CBOOL__PROTO(abolish_table_c) {
    call functor matches -- all variant tables of one tabled predicate
    (functor is '<Module>:$F'/N). */
 CBOOL__PROTO(abolish_table_pred_c) {
-#if defined(TABLING)
+#if defined(FROZEN_SEGMENTS)
+  if (!tabling_ready) return TRUE;
   DEREF(X(0), X(0));
   reclaim_zombies(w);
   tagged_t target = IsApplTerm(X(0)) ? TaggedToHeadfunctor(X(0)) : X(0);
@@ -974,10 +1351,11 @@ CBOOL__PROTO(abolish_table_pred_c) {
 // TODO: weak... better integration with module system?
 
 /* abolish_module_tables(+PrefixAtom): abolish every table whose call
-   functor name starts with the '<Module>:$' prefix (all tabled
+   functor name starts with the '<Module>:' prefix (all tabled
    predicates of a module) */
 CBOOL__PROTO(abolish_module_tables_c) {
-#if defined(TABLING)
+#if defined(FROZEN_SEGMENTS)
+  if (!tabling_ready) return TRUE;
   DEREF(X(0), X(0));
   reclaim_zombies(w);
   char *prefix = GetString(X(0));
@@ -999,7 +1377,7 @@ CBOOL__PROTO(abolish_module_tables_c) {
 
 /* Reset all tabling state that lives in the global-table arena.
 
-   Called at startup (initial_tabling_c) and by abolish_all_tables
+   Called by ensure_tabling_init and by abolish_all_tables
    after the arena is wiped (DEALLOC_GLOBAL_TABLE): every pointer
    reset here is into that arena and dangles once it is freed, so both
    callers must reset the same set. */
@@ -1010,38 +1388,72 @@ static void reset_tabling_tables(void) {
   all_tables = NULL;       /* persistent registry (traversed by abolish_table_pred/module) */
   gen_freelist = NULL;     /* gen / answer-list reuse lists (their nodes lived in the arena) */
   l_ans_freelist = NULL;
+  agg_entry_freelist = NULL;
+  agg_values = NULL;       /* moded tables' non-small values */
   n_zombies = 0;           /* deferred-abolish zombies are wiped with the arena */
   init_tries_module();     /* trie node/hash reuse lists + TRIES/HASHES */
 }
 
+/* Wipe the frame arena with the tables.  As in free_gen_now, a frame that a
+   live consume choicepoint still iterates belongs to that choicepoint, which
+   frees it on exhaustion: it moves into the fresh arena (x[0] follows), and
+   its cells with it, so nothing may hold them (only the choicepoint does). */
+static CVOID__PROTO(sf_wipe) {
+  if (!sf_arena_ready) return;
+  struct sf *buf[16], **kept = buf;
+  choice_t *cbuf[16], **cps = cbuf;
+  intmach_t n = 0, cap = 16;
+  for (choice_t *b = w->choice; OffChoicetop(b, Choice_Start);
+       b = ChoiceCont(b)) {
+    if (!tgc_is_consume_cp(b->next_alt)) continue;
+    struct sf *sf = TermToPointer(struct sf, b->x[0]);
+    intmach_t bytes = SfBytes(sf->size + sf->attr_size);
+    if (n == cap) {
+      struct sf **nk = checkalloc_ARRAY(struct sf *, 2 * cap);
+      choice_t **nc = checkalloc_ARRAY(choice_t *, 2 * cap);
+      for (intmach_t i = 0; i < n; i++) { nk[i] = kept[i]; nc[i] = cps[i]; }
+      if (kept != buf) {
+        checkdealloc_ARRAY(struct sf *, cap, kept);
+        checkdealloc_ARRAY(choice_t *, cap, cps);
+      }
+      kept = nk; cps = nc; cap *= 2;
+    }
+    kept[n] = (struct sf *)checkalloc(bytes);   /* out of the arena first */
+    memcpy(kept[n], sf, bytes);
+    cps[n++] = b;
+  }
+  arena_reset(&sf_arena);
+  for (intmach_t i = 0; i < sf_free_n; i++) sf_free_lists[i] = NULL;
+  for (intmach_t i = 0; i < n; i++) {
+    intmach_t cells = kept[i]->size + kept[i]->attr_size;
+    struct sf *sf = sf_alloc(cells);
+    memcpy(sf, kept[i], SfBytes(cells));
+    sf->vars = (tagged_t *)(sf + 1);
+    sf->attrs = sf->vars + sf->size;
+    cps[i]->x[0] = PointerToTerm(sf);
+    checkdealloc((char *)kept[i], SfBytes(cells));
+  }
+  if (kept != buf) {
+    checkdealloc_ARRAY(struct sf *, cap, kept);
+    checkdealloc_ARRAY(choice_t *, cap, cps);
+  }
+}
+
 CBOOL__PROTO(abolish_all_tables_c) {
-#if defined(TABLING)
+#if defined(FROZEN_SEGMENTS)
+  if (!tabling_ready) return TRUE;
 #if defined(DEBUG_ALL)
   printf("\nabolish START\n"); fflush(stdout);
 #endif
 
-//  printf("\nTOTAL trail time %g\n",trail_time);
-//  printf("\nTOTAL sch time %g\n",sch_time);
-//  trail_time = 0;
-//  sch_time = 0;
-
+  CVOID__CALL(sf_wipe);
   DEALLOC_GLOBAL_TABLE;
   /* NOTE: the tabling stack is deliberately not reset here:
      abolish_all_tables can run while the ongoing computation still
      references live tabling-stack content. Segments grow to the
      high-water mark and are retained for the process lifetime. */
 
-//  printf("\nTOTAL MEMORY %g\n",(total_memory-24816)/(double)1024);
-//  GetFrameTop(Arg->local_top,Arg->choice,G->frame);
-//  printf("\nINIT %d %d %d %d %d\n",
-//       HeapCharDifference(Arg->heap_start,Arg->heap_top),
-//       StackCharDifference(Arg->stack_start,Arg->local_top),
-//       TrailCharDifference(Arg->trail_start,Arg->trail_top),
-//       ChoiceCharDifference(Arg->choice_start,Arg->choice),
-//       (tabling_stack_free - tabling_stack) * sizeof(tagged_t));
-//  total_memory = 0;
   reset_tabling_tables();   /* all_tables/last_gen_list/free lists lived in the wiped arena */
-
 
 #if defined(ANS_COUNTER)
   ans_no_saved=0;
@@ -1049,7 +1461,6 @@ CBOOL__PROTO(abolish_all_tables_c) {
   ans_saved=0;
   ans_aggregated=0;
 #endif
-
 
 #if defined(DEBUG_ALL)
   printf("\nabolish END\n"); fflush(stdout);
@@ -1065,18 +1476,20 @@ CBOOL__PROTO(abolish_all_tables_c) {
 /* -------------------------- */
 /*            tabled_call     */     
 /* -------------------------- */
+/* Local scheduling: no answer leaves an SCC before it completes.  A generator
+   records each answer (new_answer) and fails; a call to an incomplete table is
+   a consumer, frozen after the answers so far.  The generator's bottom
+   choicepoint (nd_resume_cons) resumes the consumers to a fixpoint, and at the
+   leader complete() releases the SCC's frozen segments. */
 //tabled_call version for non constraint mode
 CBOOL__PROTO(tabled_call_c) {
   ENSURE_HEAP_CELLS(16); /* LoadHVA/MkApplTerm below */
-#if defined(TABLING)
+#if defined(FROZEN_SEGMENTS)
 #if defined(DEBUG_ALL)
   printf("\ntabled_call START\n"); fflush(stdout);
 #endif
 
-  //I cannot use stacks here because a consumer can read
-  //all its answers (from a complete generator) and this not
-  //chronological
-  struct sf *sf = (struct sf*) checkalloc(sizeof(struct sf));
+  struct sf *sf;
   struct gen *callid;
   TrNode node;
   TABLED_CALL(Arg, X(0), node, sf);
@@ -1084,32 +1497,20 @@ CBOOL__PROTO(tabled_call_c) {
 
   if (callid == NULL) //it is a generator
     {
+      /* An attributed call: TCLP's go through lookup_attr_call, so this one
+         comes from a module compiled without `:- active_tclp', and nothing on
+         this path handles one.  Its trie path numbers the attributed
+         positions, so it is never a variant of an unattributed call, and a
+         refused one gets no generator: testing here, once per table, refuses
+         every such call.  tabling_rt:'$attr_call_refuse'/1 throws the error. */
+      if (sf->attr_size != 0) {
+        checkdealloc_sf(sf);
+        push_choicept(Arg, address_tabling_refuse_alt); /* X(0) is the call */
+        return FALSE;
+      }
       tagged_t on_exec;
       LoadHVA(on_exec, Arg->heap_top);
       //TODO - replicate for constraints
-      struct sf *sf_priv = NULL; /* NULL when SWAPPING off, else INIT_CALLID stores garbage */
-#if defined(SWAPPING)
-      sf_priv = (struct sf*) checkalloc(sizeof(struct sf));
-      //copy_term X(0) -> private_term
-      tagged_t private_term;
-      LoadHVA(private_term, Arg->heap_top);
-      args[0] = X(0);
-      args[1] = private_term;
-      tagged_t copy_term_call;
-      {
-        tagged_t *h = Arg->heap_top;
-        HeapPush(h, functor_copy_term);
-        HeapPush(h, args[0]);
-        HeapPush(h, args[1]);
-        Arg->heap_top = h;
-        copy_term_call = Tagp(STR, h - 3);
-      }
-      ciao_frame_re_begin(Arg->misc->goal_desc_ptr);
-      ciao_commit_call_term(ciao_refer(copy_term_call));
-      ciao_frame_re_end();
-      //end copy
-      TABLED_CALL(Arg, private_term, node, sf_priv);
-#endif
 
       push_choicept(Arg, address_nd_resume_cons_c);
       //TODO: store this information in subgoal frame!! 
@@ -1118,24 +1519,14 @@ CBOOL__PROTO(tabled_call_c) {
       Arg->choice->x[2] = MakeSmall(0);              /* unused (arity 3) -> neutralise for GC */
 
       //TODO - replicate for constraints
-#if defined(SWAPPING)
-      //tricky frame for swapping
-      GetFrameTop(Arg->local_top,Arg->choice,G->frame);
-      Arg->local_top->next_insn = &dummy_frame_op;
-      Arg->local_top->frame = Arg->frame;
-      Arg->frame = Arg->local_top;
-      Arg->local_top = (frame_t *)Offset(Arg->local_top,EToY0);
-#endif
 
-      INIT_CALLID(Arg, &callid, sf, on_exec, sf_priv);
+      INIT_CALLID(Arg, &callid, sf, on_exec);
 
-      //#if defined(DEBUG_ALL)
       if (tabling_trace == atom_on) {
         callid->realcall = X(0);
         printf("Call no constraints id = %ld \t\t ", (long)callid->id);
         PRINT_TERM(Arg, " ", X(0));
       }
-      //#endif
 
       node->child = (TrNode) callid;
       callid->leaf = node;                 /* for by-functor / by-module abolish */
@@ -1147,11 +1538,12 @@ CBOOL__PROTO(tabled_call_c) {
 #endif
       MAKE_UNDO_PUSH_PTCP(Arg,callid);
 
-      EXECUTE_LASTCALL(Arg, X(0), callid);
+      callid->state = EVALUATING;
+      CVOID__CALL(tabling_gen_start, X(0));
+      return TRUE;
     }
 
   //it is a consumer
-  //  if (callid->state != COMPLETE)
   struct gen *leader = get_leader(callid);
   set_leader(callid,leader);
   if (is_executing(leader))
@@ -1183,14 +1575,9 @@ CBOOL__PROTO(tabled_call_c) {
 #endif
 }
 
-
-
-
-
-
 CBOOL__PROTO(nd_consume_answer_c)
 {
-#if defined (TABLING)
+#if defined(FROZEN_SEGMENTS)
 #if defined(DEBUG_ALL)
   printf("\nnd_consume_answer START\n"); fflush(stdout);
 #endif
@@ -1198,38 +1585,22 @@ CBOOL__PROTO(nd_consume_answer_c)
   //TODO: take this info from data structures
   struct sf *sf = TermToPointer(struct sf, X(0));
   struct l_ans *l_ans = TermToPointerOrNull(struct l_ans, X(1));
+  struct l_ans *nx = live_ans(l_ans->next);
   
-  if(l_ans->next == NULL)
+  if (nx == NULL)
     {
       { struct gen *g2 = TermToPointer(struct gen, X(2)); /* if x[0] IS this gen's own sf, null   */
         if (g2 != NULL && g2->sf == sf) g2->sf = NULL; }  /* g->sf so abolish won't double-free it */
       checkdealloc_sf(sf);
-      //check for swapping
-#if defined(SWAPPING)
-      struct gen *callid = TermToPointer(struct gen, X(2));
-      if (callid->state != COMPLETE)
-        {
-          struct gen *leader = get_leader(callid);
-          set_leader(callid,leader);
-          if (!is_executing(leader)) swapping(Arg,callid);
-          else
-            {
-              pop_choicept(Arg);
-              struct cons_list* cons;
-              MAKE_CONSUMER(Arg, cons, callid, sf, CONSUMER);
-            }
-        }
-      else
-#endif
-        pop_choicept(Arg);
+      pop_choicept(Arg);
       return FALSE;
     }
 
-  l_ans = l_ans->next;
+  l_ans = nx;
   //TODO: storing this info in data structures
   Arg->choice->x[1] = PointerToTerm(l_ans); /* l_ans ptr -> GC-safe tagged */
 
-  get_trie_answer(Arg, l_ans, sf);
+  if (!GET_TRIE_ANSWER_SF(Arg, l_ans, sf)) return FALSE;
 
 #if defined(DEBUG_ALL)
   printf("\nnd_consume_answer END\n"); fflush(stdout);
@@ -1245,18 +1616,108 @@ CBOOL__PROTO(nd_consume_answer_c)
 
 /**                                 **/
 
+/* '$gen_table'(-Table): the identity of the TABLE the running generator is
+   producing into -- its call-trie leaf, which is the table and lives as long
+   as it does.  (The generator's own `id' is handed out again to a later
+   generator, so it cannot name a table.)
+
+   Answer subsumption without TCLP keeps one frontier per table (tabling_rt's
+   '$agg_store'/2), as the copying backend keeps one answer set per table: a
+   frontier shared by a predicate's tables would reject the answers of a call
+   whose arguments are bound (p(1), when another table's best is 2), leaving
+   that table empty. */
+CBOOL__PROTO(gen_table_c) {
+#if defined(FROZEN_SEGMENTS)
+  if (EMPTY_PTCP || PTCP == NULL || PTCP->leaf == NULL) CBOOL__FAIL;
+  CBOOL__LASTUNIFY(X(0), PointerToTermOrZero(PTCP->leaf));
+#else
+  CBOOL__FAIL;
+#endif
+}
+
+/* --------------------------------------------------------------------------- */
+/* Moded tables: one live answer per index */
+
+#define AGG_KEY_INLINE 16
+CBOOL__PROTO(bu2_numlt, tagged_t x0, tagged_t x1); /* arithmetic.c */
+
+/* '$agg_store_c'(+Goal, +Pos, +Op): Goal, a derivation of the table being
+   produced, holds the aggregated value at Pos (Op: 0 min, 1 max).  Succeed
+   iff it improves on its index's live answer (or the index is new); the
+   new_answer that follows records it and marks that answer deleted, so that
+   no consumer is fed it again.  A value that is not a small integer is
+   compared, and kept, as a term. */
+CBOOL__PROTO(agg_store_c) {
+#if defined(FROZEN_SEGMENTS)
+  if (EMPTY_PTCP || PTCP == NULL) CBOOL__FAIL;
+  struct gen *g = PTCP;
+  tagged_t goal, t;
+  DEREF(goal, X(0));
+  DEREF(t, X(1)); intmach_t pos = GetSmall(t);
+  DEREF(t, X(2)); intmach_t op = GetSmall(t);
+  if (!TaggedIsSTR(goal)) CBOOL__FAIL;
+  intmach_t n = Arity(TaggedToHeadfunctor(goal));
+  if (pos < 1 || pos > n) CBOOL__FAIL;
+
+  /* the index: the arguments but the aggregated one */
+  tagged_t kbuf[AGG_KEY_INLINE], *key = kbuf;
+  if (n - 1 > AGG_KEY_INLINE) key = checkalloc_ARRAY(tagged_t, n - 1);
+  for (intmach_t i = 1, j = 0; i <= n; i++)
+    if (i != pos) key[j++] = *TaggedToArg(goal, i);
+  if (g->agg_index == NULL) g->agg_index = open_trie();
+  TrNode leaf = trie_put_sf(Arg, &tab_store, g->agg_index, n - 1, key);
+  if (key != kbuf) checkdealloc_ARRAY(tagged_t, n - 1, key);
+
+  struct agg_entry *e = (struct agg_entry *)
+    ((uintptr_t)TrNode_child(leaf) & ~(uintptr_t)1);
+  tagged_t v; DEREF(v, *TaggedToArg(goal, pos));
+  if (e == NULL) {                                 /* a new index */
+    TAB_POOL_ALLOC(e, struct agg_entry*, agg_entry_freelist, next,
+                   sizeof(struct agg_entry));
+    e->ans = NULL; e->vleaf = NULL; e->val = (tagged_t)0;
+    e->gnext = g->agg_entries; g->agg_entries = e;
+    TrNode_child(leaf) = (TrNode)((uintptr_t)e | 1);
+  } else { /* better than the live one? */
+    tagged_t old = e->val;
+    bool_t better;
+    if (e->vleaf == NULL && TaggedIsSmall(v)) {
+      /* small ints order as tagged */
+      better = (op == 0) ? (v < old) : (old < v);
+    } else {
+      /* rebuild the kept value: reserve first, so that no collection moves
+         Goal's value under the compare */
+      intmach_t need = (e->vleaf == NULL) ? 0 : trie_ncells(e->vleaf);
+      TEST_HEAP_OVERFLOW(w->heap_top,
+                         (need + 64) * (intmach_t)sizeof(tagged_t), 3);
+      DEREF(goal, X(0)); DEREF(v, *TaggedToArg(goal, pos));
+      if (e->vleaf != NULL) old = trie_get_term(Arg, e->vleaf);
+      better = (op == 0) ? CBOOL__SUCCEED(bu2_numlt, v, old)
+                         : CBOOL__SUCCEED(bu2_numlt, old, v);
+    }
+    if (!better) CBOOL__FAIL;
+  }
+  if (TaggedIsSmall(v)) { e->val = v; e->vleaf = NULL; }
+  else {
+    if (agg_values == NULL) agg_values = open_trie();
+    e->vleaf = trie_put_term(Arg, &tab_store, agg_values, v);
+  }
+  g->agg_pend = e;
+  g->agg_pend_old = e->ans;
+  CBOOL__PROCEED;
+#else
+  CBOOL__FAIL;
+#endif
+}
+
 //tabled_call version for TCLP mode 
 // + execute_call + consume_answer
 CBOOL__PROTO(lookup_trie_c) {
-#if defined(TABLING)
+#if defined(FROZEN_SEGMENTS)
 #if defined(DEBUG_ALL)
   printf("\nlookup_trie START\n"); fflush(stdout);
 #endif
 
-  //I cannot use stacks here because a consumer can read
-  //all its answers (from a complete generator) and this not
-  //chronological
-  struct sf *sf = (struct sf*) checkalloc(sizeof(struct sf));
+  struct sf *sf;
   TrNode node;
   TABLED_CALL(Arg, X(0), node, sf);
 
@@ -1273,247 +1734,10 @@ CBOOL__PROTO(lookup_trie_c) {
 #endif
 }
 
-/* ===== library(tries): safe general term-set / key->value map =====
-
-  A variant-keyed trie based on the native term trie (open_trie /
-  put_trie_term / get_trie_term).
- 
-  Handle is '$trie'(<address>,<label>) (similar to '$stream'):
-   - <address> boxes a trie_handle_t*
-   - <label> a unique small int also kept in the struct.
-   - trie_from_term validates like stream_to_ptr (functor, both args
-     small, label match), so a wrong-type, unbound or stale handle
-     fails cleanly.
-   - destroy sets label=ERRORTAG and KEEPS the struct, so
-     use-after-destroy reads a live struct and fails rather than
-     touching freed memory. As with streams, a forged
-     '$trie'(int,label) can still deref a wild pointer (accepted
-     norm).
- 
-  For KEY->VALUE: two native tries `keys' and `vals': a key leaf's
-  `child' holds the value's leaf in `vals' (a trie node --
-  GC-independent; get_trie_term rebuilds on demand).
-
-  Key present iff its leaf child != NULL; set entries store `true'. 
-
-  lookup/contains use find_trie_term: a non-mutating walk that never
-  creates nodes, so an absent-key lookup does not grow the trie.
-*/
-#if defined(TABLING)
-typedef struct {
-  TrNode keys;
-  TrNode vals;
-  tagged_t label;
-  /* entries[] lists every key-leaf (in insertion order) so
-     enumeration ($trie_count/$trie_nth) can reconstruct each Key +
-     Value without a trie walk (which the key-leaf-child value
-     overload would otherwise make ambiguous) */
-  TrNode *entries; /* (reserved with checkalloc, freed on destroy) */
-  intmach_t n_entries, cap_entries;
-} trie_handle_t;
-static tagged_t functor_trie_2 = (tagged_t)0;
-static intmach_t trie_label_ctr = 0;
-
-static void trie_entries_append(trie_handle_t *h, TrNode kleaf) {
-  /* NOTE: checkrealloc cannot be called with a NULL pointer, use
-     checkalloc for the first allocation. */
-  if (h->entries == NULL) {
-    h->cap_entries = 8;
-    h->entries = checkalloc_ARRAY(TrNode, h->cap_entries);
-  } else if (h->n_entries == h->cap_entries) {
-    intmach_t nc = h->cap_entries * 2;
-    h->entries = checkrealloc_ARRAY(TrNode, h->cap_entries, nc, h->entries);
-    h->cap_entries = nc;
-  }
-  h->entries[h->n_entries++] = kleaf;
-}
-
-/* '$trie'(<address>,<label>) --> trie_handle_t*, or NULL if invalid.
-   Mirrors stream_to_ptr's STR branch. */
-static trie_handle_t *trie_from_term(tagged_t t) {
-  DEREF(t, t);
-  if (!(TaggedIsSTR(t) && TaggedToHeadfunctor(t) == functor_trie_2)) return NULL;
-  tagged_t x1, x2;
-  DerefArg(x1, t, 1);
-  DerefArg(x2, t, 2);
-  if (!TaggedIsSmall(x1) || !TaggedIsSmall(x2)) return NULL;
-  trie_handle_t *h = TermToPointer(trie_handle_t, x1);
-  if (h->label != x2) return NULL; /* stale/destroyed -> label mismatch */
-  return h;
-}
-
-/* value `true' for set entries. */
-static tagged_t trie_true_val(void) {
-  static tagged_t v = (tagged_t)0;
-  if (v == (tagged_t)0) v = GET_ATOM("true");
-  return v;
-}
-#endif
-
-/* '$trie_new'(-Trie) */
-CBOOL__PROTO(tcc_trie_new_c) {
-#if defined(TABLING)
-  if (functor_trie_2 == (tagged_t)0) functor_trie_2 = deffunctor("$trie", 2);
-  trie_handle_t *h = checkalloc_TYPE(trie_handle_t);
-  h->keys  = open_trie();
-  h->vals  = open_trie();
-  h->label = MakeSmall(++trie_label_ctr);
-  h->entries = NULL; h->n_entries = 0; h->cap_entries = 0;
-  /* build '$trie'(PointerToTerm(h), h->label) -- mirrors ptr_to_stream_noalias */
-  ENSURE_HEAP_CELLS(3);
-  tagged_t *pt = Arg->heap_top;
-  HeapPush(pt, functor_trie_2);
-  HeapPush(pt, PointerToTerm(h));
-  HeapPush(pt, h->label);
-  Arg->heap_top = pt;
-  CBOOL__LASTUNIFY(X(0), Tagp(STR, HeapCharOffset(pt, -3*sizeof(tagged_t))));
-#else
-  return FALSE;
-#endif
-}
-
-/* '$trie_is'(+Trie) semidet */
-CBOOL__PROTO(tcc_trie_is_c) {
-#if defined(TABLING)
-  return (trie_from_term(X(0)) != NULL);
-#else
-  return FALSE;
-#endif
-}
-
-/* '$trie_destroy'(+Trie) */
-CBOOL__PROTO(tcc_trie_destroy_c) {
-#if defined(TABLING)
-  trie_handle_t *h = trie_from_term(X(0));
-  if (h == NULL) return FALSE;
-  /* Reclaim the trie's structure to the free lists (reused by
-     new_trie_node etc.):
-
-     - First sever every key-leaf -> value-leaf cross-pointer (all
-       key-leaves are in entries[], so freeing the `keys' trie does
-       not descend into `vals')
-
-     - Then free each structurally: everything under the two roots
-       (nodes + hash structures) is recycled, the roots themselves
-       left for abolish_all_tables (see library(tries) doc(bug)).
-
-     - Then invalidate the handle and free the engine-malloc entries[]
-       index.
-  */
-  intmach_t i;
-  for (i = 0; i < h->n_entries; i++) TrNode_child(h->entries[i]) = NULL;
-  free_trie_children(h->keys);
-  free_trie_children(h->vals);
-  if (h->entries != NULL) {
-    checkdealloc_ARRAY(TrNode, h->cap_entries, h->entries);
-    h->entries = NULL; h->n_entries = 0; h->cap_entries = 0;
-  }
-  h->label = ERRORTAG;
-  return TRUE;
-#else
-  return FALSE;
-#endif
-}
-
-/* '$trie_add'(+Trie,+Key,-IsNew): set add, no clobber */
-CBOOL__PROTO(tcc_trie_add_c) {
-#if defined(TABLING)
-  trie_handle_t *h = trie_from_term(X(0));
-  if (h == NULL) return FALSE;
-  DEREF(X(1), X(1));
-  TrNode kleaf = put_trie_term(w, h->keys, X(1));
-  intmach_t isnew;
-  if (TrNode_child(kleaf) == NULL) {
-    TrNode_child(kleaf) = put_trie_term(w, h->vals, trie_true_val());
-    trie_entries_append(h, kleaf);
-    isnew = 1;
-  } else isnew = 0;
-  CBOOL__LASTUNIFY(X(2), MakeSmall(isnew));
-#else
-  return FALSE;
-#endif
-}
-
-/* '$trie_put'(+Trie,+Key,+Value,-IsNew): map, overwrite */
-CBOOL__PROTO(tcc_trie_put_c) {
-#if defined(TABLING)
-  trie_handle_t *h = trie_from_term(X(0));
-  if (h == NULL) return FALSE;
-  DEREF(X(1), X(1));
-  TrNode kleaf = put_trie_term(w, h->keys, X(1));
-  intmach_t isnew = (TrNode_child(kleaf) == NULL) ? 1 : 0;
-  DEREF(X(2), X(2));
-  TrNode_child(kleaf) = put_trie_term(w, h->vals, X(2));
-  if (isnew) trie_entries_append(h, kleaf);
-  CBOOL__LASTUNIFY(X(3), MakeSmall(isnew));
-#else
-  return FALSE;
-#endif
-}
-
-/* '$trie_lookup'(+Trie,+Key,-Value) semidet */
-CBOOL__PROTO(tcc_trie_lookup_c) {
-#if defined(TABLING)
-  trie_handle_t *h = trie_from_term(X(0));
-  if (h == NULL) return FALSE;
-  DEREF(X(1), X(1));
-  TrNode kleaf = find_trie_term(w, h->keys, X(1));  /* non-mutating */
-  if (kleaf == NULL) return FALSE; /* absent */
-  TrNode vleaf = TrNode_child(kleaf);
-  if (vleaf == NULL) return FALSE; /* defensive */
-  CBOOL__LASTUNIFY(X(2), get_trie_term(Arg, vleaf));
-#else
-  return FALSE;
-#endif
-}
-
-/* '$trie_contains'(+Trie,+Key) semidet */
-CBOOL__PROTO(tcc_trie_contains_c) {
-#if defined(TABLING)
-  trie_handle_t *h = trie_from_term(X(0));
-  if (h == NULL) return FALSE;
-  DEREF(X(1), X(1));
-  TrNode kleaf = find_trie_term(w, h->keys, X(1)); /* non-mutating */
-  return (kleaf != NULL && TrNode_child(kleaf) != NULL);
-#else
-  return FALSE;
-#endif
-}
-
-/* '$trie_count'(+Trie,-N) */
-CBOOL__PROTO(tcc_trie_count_c) {
-#if defined(TABLING)
-  trie_handle_t *h = trie_from_term(X(0));
-  if (h == NULL) return FALSE;
-  CBOOL__LASTUNIFY(X(1), MakeSmall(h->n_entries));
-#else
-  return FALSE;
-#endif
-}
-
-/* '$trie_nth'(+Trie,+I,-Key,-Value) semidet */
-CBOOL__PROTO(tcc_trie_nth_c) {
-#if defined(TABLING)
-  trie_handle_t *h = trie_from_term(X(0));
-  if (h == NULL) return FALSE;
-  DEREF(X(1), X(1));
-  if (!TaggedIsSmall(X(1))) return FALSE;
-  intmach_t i = GetSmall(X(1));
-  if (i < 0 || i >= h->n_entries) return FALSE;
-  TrNode kleaf = h->entries[i];
-  /* Bind Key into X(2) before reconstructing Value, so a GC during the second
-     get_trie_term keeps Key alive (X(2) is a root). */
-  CBOOL__UNIFY(X(2), get_trie_term(Arg, kleaf));
-  CBOOL__LASTUNIFY(X(3), get_trie_term(Arg, TrNode_child(kleaf)));
-#else
-  return FALSE;
-#endif
-}
-
 CBOOL__PROTO(lookup_attr_call_c)
 {
   ENSURE_HEAP_CELLS(16);
-#if defined(TABLING)
+#if defined(FROZEN_SEGMENTS)
 #if defined(DEBUG_ALL)
   printf("\nlookup_attr_call START\n"); fflush(stdout);
 #endif
@@ -1581,7 +1805,6 @@ CBOOL__PROTO(lookup_attr_call_c)
 
   tagged_t l_prune = (tagged_t)NULL;
 
-  //  PRINT_TERM(Arg, "CallSpace in lookup_trie ", MkIntTerm((int)l_gen));
   
   CBOOL__UNIFY(X(2),PointerToTermOrZero((&(l_gen->node))));
   CBOOL__UNIFY(X(3),PointerToTermOrZero(l_gen));
@@ -1593,10 +1816,9 @@ CBOOL__PROTO(lookup_attr_call_c)
 #endif
 }
 
-
 CBOOL__PROTO(execute_call_c)
 {
-#if defined(TABLING)
+#if defined(FROZEN_SEGMENTS)
 #if defined(DEBUG_ALL)
   printf("\nexecute_call START\n"); fflush(stdout);
 #endif
@@ -1616,7 +1838,6 @@ CBOOL__PROTO(execute_call_c)
       tagged_t on_exec;
 
       LoadHVA(on_exec, Arg->heap_top);
-      struct sf *sf_priv = NULL; /* NULL when SWAPPING off, else INIT_CALLID stores garbage */
 
       push_choicept(Arg, address_nd_resume_cons_c);
       //TODO: storing this info in subgoal frame!
@@ -1624,24 +1845,14 @@ CBOOL__PROTO(execute_call_c)
       Arg->choice->x[1] = MakeSmall(ATTR);           /* is_attr flag -> GC-safe tagged */
       Arg->choice->x[2] = MakeSmall(0);              /* unused (arity 3) -> neutralise for GC */
 
-#if defined(SWAPPING)
-      //tricky frame for swapping
-      GetFrameTop(Arg->local_top,Arg->choice,G->frame);
-      Arg->local_top->next_insn = &dummy_frame_op;
-      Arg->local_top->frame = Arg->frame;
-      Arg->frame = Arg->local_top;
-      Arg->local_top = (frame_t *)Offset(Arg->local_top,EToY0);
-#endif
 
-      INIT_CALLID(Arg, callid, sf, on_exec, sf_priv);
+      INIT_CALLID(Arg, callid, sf, on_exec);
 
-      //#if defined(DEBUG_ALL)
       if (tabling_trace == atom_on) {
         (*callid)->realcall = X(0);
         printf("Call id = %ld \t\t ", (long)(*callid)->id);
         PRINT_TERM(Arg, " ", X(0)); 
       }
-      //#endif
 
       PUSH_PTCP(*callid);
 #if defined(DEBUG_ALL)
@@ -1654,7 +1865,6 @@ CBOOL__PROTO(execute_call_c)
   else
     sf->isGen = 0;
 
-  //  if ((*callid)->state != COMPLETE)         
   struct gen *leader = get_leader(*callid);
   set_leader(*callid,leader);
   if (is_executing(leader))             
@@ -1680,7 +1890,7 @@ CBOOL__PROTO(execute_call_c)
 }
 
 CBOOL__PROTO(consume_answer_c) {
-#if defined (TABLING)
+#if defined(FROZEN_SEGMENTS)
 #if defined(DEBUG_ALL)
   printf("\nconsume_answer START\n"); fflush(stdout);
 #endif
@@ -1720,10 +1930,9 @@ CBOOL__PROTO(consume_answer_c) {
 #endif
 }
 
-
 CBOOL__PROTO(reinstall_gen_space_c)
 {
-#if defined(TABLING)
+#if defined(FROZEN_SEGMENTS)
 #if defined(DEBUG_ALL)
   printf("\nreinstall_gen_space START\n"); fflush(stdout);
 #endif
@@ -1735,7 +1944,6 @@ CBOOL__PROTO(reinstall_gen_space_c)
 
   /* printf("reinstall enter size %d Is gen? %d\n", sf->attr_size, sf->isGen); */
   /* PRINT_TERM(Arg, "CallSpace in reisntall_gen_space ", X(1)); */
-
 
   if (sf->isGen)
     {
@@ -1759,10 +1967,9 @@ CBOOL__PROTO(reinstall_gen_space_c)
 #endif
 }
 
-
 CBOOL__PROTO(consume_attr_answer_c)
 {
-#if defined(TABLING)
+#if defined(FROZEN_SEGMENTS)
 #if defined(DEBUG_ALL)
   printf("\nconsume_attr_answer START\n"); fflush(stdout);
 #endif
@@ -1770,8 +1977,6 @@ CBOOL__PROTO(consume_attr_answer_c)
   PRINT_DEREF(Arg, "consume_attr_answer ", X(0));
   DEREF(X(0),X(0));
   DEREF(X(1),X(1));
-
-  //  PRINT_TERM(Arg, "Attrs in consume_attr_answer ", X(1));
 
   struct attrs *attrs = TermToPointerOrNull(struct attrs, X(1));
   int result;
@@ -1796,7 +2001,6 @@ CBOOL__PROTO(consume_attr_answer_c)
       result = TRUE;
     }
 
-  //  printf("Dealloc attrs %d\n", (int)attrs);
   checkdealloc_TYPE(struct attrs, attrs);
 
   return result;
@@ -1807,10 +2011,8 @@ CBOOL__PROTO(consume_attr_answer_c)
 #endif
 }
 
-
-
 CBOOL__PROTO(nd_consume_answer_attr_c) {
-#if defined(TABLING)
+#if defined(FROZEN_SEGMENTS)
 #if defined(DEBUG_ALL)
   printf("\nnd_consume_answer_attr START\n"); fflush(stdout);
 #endif
@@ -1818,8 +2020,9 @@ CBOOL__PROTO(nd_consume_answer_attr_c) {
   //TODO: take this info from data structures
   struct sf *sf = TermToPointer(struct sf, X(0));
   struct l_ans *l_ans = TermToPointerOrNull(struct l_ans, X(1));
+  struct l_ans *nx = live_ans(l_ans->next);
 
-  if(l_ans->next == NULL)
+  if (nx == NULL)
     {
       {
         /* mark the gen's own sf freed so abolish won't double-free it */
@@ -1832,13 +2035,12 @@ CBOOL__PROTO(nd_consume_answer_attr_c) {
       return FALSE;
     }
 
-  l_ans = l_ans->next;
+  l_ans = nx;
   // there is always an active answer at the end.
-  //  while (!l_ans->answer->active) l_ans = l_ans->sig; 
   //TODO: storing this info in data structures
   Arg->choice->x[1] = PointerToTerm(l_ans); /* l_ans ptr -> GC-safe tagged */
 
-  get_trie_answer(Arg, l_ans, sf);
+  if (!GET_TRIE_ANSWER_SF(Arg, l_ans, sf)) return FALSE;
 
   struct attrs *attrs;
   GET_ATTRS_ANSW(X(3),l_ans->attr,attrs,X(4));
@@ -1848,10 +2050,6 @@ CBOOL__PROTO(nd_consume_answer_attr_c) {
 #endif
 
   return TRUE;
-  //  return separation_add_answer_constraint_c
-  //(l_ans->answer->space, l_ans->answer->size, 
-  //                      sf->attrs, l_ans->answer->attrs, 
-  //                      l_ans->answer->not_new_size);
 
 #else
   printf("\nTABLING Flag must be activated\n");
@@ -1859,19 +2057,13 @@ CBOOL__PROTO(nd_consume_answer_attr_c) {
 #endif
 }
 
-
-
-
 //TODO: separate constraint and standard versions
 //TODO: optimize switch between consumers!
 CBOOL__PROTO(nd_resume_cons_c) {
-#if defined(TABLING)
+#if defined(FROZEN_SEGMENTS)
 #if defined(DEBUG_ALL)
   printf("\nnd_resume_icons START\n"); fflush(stdout);
 #endif
-
-//  clock_t ts_ini, ts_fin;
-//
 
   struct cons_list *icons_l_init = TermToPointerOrNull(struct cons_list, X(0));
   struct cons_list *icons_l = icons_l_init;
@@ -1886,7 +2078,6 @@ CBOOL__PROTO(nd_resume_cons_c) {
   printf("\nCONS %p is attr = %ld\n", icons_l, (long)is_attr); fflush(stdout);
 #endif
 
-//  ts_ini = clock();
   //check if nd_resume_cons has already been executed before
   if (icons_l != NULL)
     {
@@ -1898,24 +2089,11 @@ CBOOL__PROTO(nd_resume_cons_c) {
           icons_l->cons->node_tr->chain = NULL; 
         }
       CHECK_NEXT_ANSWER;  // goto consume_answer
-#if defined(SWAPPING)
-      struct gen *leader = get_leader(icons_l->cons->gen);
-      set_leader(icons_l->cons->gen,leader);
-      if (!is_executing(leader))
-        {
-          swapping(Arg,icons_l->cons->gen);
-          return FALSE;
-        }
-#endif
       //Untrailing of previous consumer
-//      clock_t t_ini, t_fin;
-//      t_ini = clock();
 #if defined(DEBUG_ALL)
       printf("\nUntrailing\n");
 #endif
       UNTRAILING(Arg,inode_tr,icons_l->cons->node_tr);
-//      t_fin = clock();
-//      trail_time += (((double) (t_fin - t_ini))*1000) / CLOCKS_PER_SEC;
 
       struct cons_list *prev_gen = icons_l->cons->ptcp->cons;
       //check icons_l - it could be a generator! (better before untrailing)
@@ -1924,12 +2102,6 @@ CBOOL__PROTO(nd_resume_cons_c) {
   else
     {
       LAST_PTCP->cons_node_tr = LastNodeTR;
-#if defined(SWAPPING)
-      //Updating gen->choice pointers
-      struct gen *gen = last_gen_list;
-      while (gen != LAST_PTCP)
-        gen->choice = Arg->choice;
-#endif
     }
   
   struct cons_list *prev_gen = NULL;
@@ -1953,9 +2125,6 @@ CBOOL__PROTO(nd_resume_cons_c) {
 
       //To force freezing with the original LastNodeTR
       MAKE_CONSUMER(Arg, cons, LAST_PTCP, LAST_PTCP->sf, LAST_PTCP);
-#if defined(SWAPPING)
-      LAST_PTCP->choice = PTCP->choice;
-#endif
       LAST_PTCP->cons = cons;
 
 #if defined(DEBUG_ALL)
@@ -1975,7 +2144,6 @@ CBOOL__PROTO(nd_resume_cons_c) {
   return TRUE;
 
  consume_answer:
-  // while (!l_ans->answer->active) l_ans = l_ans->sig;
   // there is always an active answer at the end.
 #if defined(DEBUG_ALL)
   printf("\nConsuming from consumer %p\n", icons_l);
@@ -1988,21 +2156,18 @@ CBOOL__PROTO(nd_resume_cons_c) {
 #endif
       Arg->choice->x[0] = PointerToTerm(icons_l); /* cons_list ptr -> GC-safe tagged */
       //Reinstalling the trail
-//      struct timeval t_ini, t_fin;
-//      gettimeofday(&t_ini,NULL);
       FORWARD_TRAIL(Arg,icons_l->cons,inode_tr,iTrail,
                     inode_tr_cons,inode_tr_prev);      // XA check here
-//      gettimeofday(&t_fin,NULL);
-//      trail_time = trail_time + timeval_diff(&t_fin, &t_ini);
     }
 
   LastNodeTR = icons_l->cons->node_tr;
   //Reinstalling subtitution factor from answer
-  get_trie_answer(Arg, l_ans, icons_l->cons->sf);
-  
-  Arg->next_insn = icons_l->cons->next_insn;
-  Arg->frame = icons_l->cons->frame;
-  UpdateLocalTop(Arg->choice, Arg->frame); /* local_top must track the reinstated frame, else NewShadowregs/local_uncond compute a bogus top */
+  /* do NOT resume on a failed unification: the state is mid-failure */
+  { struct cons *c__ = icons_l->cons;
+    if (!get_trie_answer(Arg, l_ans, c__->ncells, c__->cells,
+                         c__->ncell_attrs, c__->cell_attrs)) return FALSE; }
+
+  tab_cont_reinstate(Arg, icons_l->cons);
   
   //TODO - it should be a consumer ATTR, right?
   if (is_attr)
@@ -2016,8 +2181,6 @@ CBOOL__PROTO(nd_resume_cons_c) {
 #if defined(DEBUG_ALL)
   printf("\nnd_resume_cons CONSUMING END \n"); fflush(stdout);
 #endif
-//  ts_fin = clock();
-//  sch_time = sch_time + (((double) (ts_fin - ts_ini))*1000) / CLOCKS_PER_SEC;
   return TRUE;
 
 #else
@@ -2026,58 +2189,33 @@ CBOOL__PROTO(nd_resume_cons_c) {
 #endif
 }
 
-#if defined(TABLING)
+#if defined(FROZEN_SEGMENTS)
 CFUN__PROTO(set_diff_answer_trie, TrNode, struct attrs *attrs)
 {
   struct gen *call = PTCP;
 
-#if defined(SWAPPING)
-  return put_trie_answer(w, call->trie_ans, call->sf_priv, attrs);
-#else
+  if (call->trie_ans == NULL) call->trie_ans = open_trie();
   return put_trie_answer(w, call->trie_ans, call->sf, attrs);
-#endif
 }
 #endif
-
-
 
 /* -------------------------- */
 /*            new_answer      */     
 /* -------------------------- */
 //new_answer version for non constraint mode
 CBOOL__PROTO(new_answer_c) {
-#if defined(TABLING)
+#if defined(FROZEN_SEGMENTS)
 #if defined(DEBUG_ALL)
   printf("\nnew_answer START\n"); fflush(stdout);
 #endif
-
-//  GetFrameTop(Arg->local_top,Arg->choice,G->frame);
-//  int current_memory = HeapCharDifference(Arg->heap_start,Arg->heap_top);
-//  current_memory += StackCharDifference(Arg->stack_start,Arg->local_top);
-//  current_memory += TrailCharDifference(Arg->trail_start,Arg->trail_top);
-//  current_memory += ChoiceCharDifference(Arg->choice_start,Arg->choice);
-//  current_memory += (tabling_stack_free - tabling_stack) * sizeof(tagged_t);
-//  
-//  if (current_memory > total_memory)
-//    {
-////      printf("\nNew TOTAL %d %d %d %d %d\n",
-////         HeapCharDifference(Arg->heap_start,Arg->heap_top),
-////         StackCharDifference(Arg->stack_start,Arg->local_top),
-////         TrailCharDifference(Arg->trail_start,Arg->trail_top),
-////         ChoiceCharDifference(Arg->choice_start,Arg->choice),
-////         (tabling_stack_free - tabling_stack) * sizeof(tagged_t));
-//      total_memory = current_memory;
-//    }
 
   TrNode node = set_diff_answer_trie(w, NULL);
 
   if (node->child == NULL)
     { 
-      //#if defined(DEBUG_ALL)
       if (tabling_trace == atom_on) {
         printf("New no constraints answer id = %ld \t ", (long)PTCP->id);
         PRINT_TERM(Arg, " ", PTCP->realcall); }
-      //#endif
 
       struct l_ans *answ;
       TAB_POOL_ALLOC(answ, struct l_ans*, l_ans_freelist, next, sizeof(struct l_ans));
@@ -2085,37 +2223,26 @@ CBOOL__PROTO(new_answer_c) {
 #if defined(TABLING_FLAT_LOAD)
       trie_answer_meta(node, &answ->plen, &answ->flat); /* one walk: path length + flat */
 #else
-      answ->plen = trie_answer_plen(node);
+      answ->plen = trie_path_len(node);
       answ->flat = 0;
 #endif
       answ->attr = NULL;
       answ->next = NULL;
+      answ->deleted = 0;
 
       if (PTCP->first_ans == NULL) PTCP->first_ans = answ;      
       if (PTCP->last_ans != NULL) PTCP->last_ans->next = answ;
       PTCP->last_ans = answ;
       node->child = (TrNode)1;
+      /* a moded table's improvement ('$agg_store_c'): this answer replaces
+         its index's live one */
+      if (PTCP->agg_pend != NULL) {
+        if (PTCP->agg_pend_old != NULL) PTCP->agg_pend_old->deleted = 1;
+        PTCP->agg_pend->ans = answ;
+        PTCP->agg_pend = NULL;
+      }
 
       //TODO - replicate for constraints
-#if defined(SWAPPING)
-      cunify(Arg,PTCP->on_exec,NOEXECUTING);
-      //MAKE_UNDO has to be before answer_tr updating
-      MAKE_UNDO_GEN_TREE_BACKTRACKING(Arg); 
-      //insert UNDO POP_PTCP (undo before POP -> PTCP is the right value)
-      MAKE_UNDO_POP_PTCP(Arg,PTCP);
-      PTCP->answer_cp = Arg->choice;
-      PTCP->answer_tr = Arg->trail_top;
-      PTCP->answer_node_tr = LastNodeTR;
-      push_choicept(Arg, address_nd_back_answer_c);
-      Arg->choice->x[0] = PointerToTerm(PTCP); /* gen ptr -> GC-safe tagged */
-      //TODO - Consume current answer
-      get_trie_answer(Arg, answ, PTCP->sf);
-      POP_PTCP;
-#if defined(DEBUG_ALL)
-  printf("\nNEW new_answer END\n"); fflush(stdout);
-#endif
-      return TRUE;
-#endif
     }
 
 #if defined(DEBUG_ALL)
@@ -2130,11 +2257,10 @@ CBOOL__PROTO(new_answer_c) {
 #endif
 }
 
-
 //new_answer version for TCLP mode
 CBOOL__PROTO(new_answer_attr_c)
 {
-#if defined(TABLING)
+#if defined(FROZEN_SEGMENTS)
 #if defined(DEBUG_ALL)
   printf("\nnew_answer_attr START\n"); fflush(stdout);
   printf("\nlookup_answer START\n"); fflush(stdout);
@@ -2142,13 +2268,11 @@ CBOOL__PROTO(new_answer_attr_c)
 
   struct attrs *attrs;
   ALLOC_TABLING_STK(attrs, struct attrs*, sizeof(struct attrs));
-//  attrs = (struct attrs*) checkalloc(sizeof(struct attrs));
   TrNode node = set_diff_answer_trie(w, attrs);
 
 #if defined(DEBUG_ALL)
   printf("\nlookup_answer END\n"); fflush(stdout);
 #endif
-
 
 #if defined(DEBUG_ALL)
   printf("\nlookup_attr_answer START\n"); fflush(stdout);
@@ -2177,7 +2301,6 @@ CBOOL__PROTO(new_answer_attr_c)
 
       exec_answer_domain_projection(Arg, list_of_attrs, &attributes);
 
-      //    look_more_general:
       for ( ; l_ans != NULL; l_ans = l_ans->next)
         {
           if (l_ans->valid) {
@@ -2254,27 +2377,23 @@ CBOOL__PROTO(new_answer_attr_c)
   printf("\nnew_attr_answer START\n"); fflush(stdout);
 #endif
 
-
-  //#if defined(DEBUG_ALL)
   if (tabling_trace == atom_on) {
     printf("New answer id = %ld \t ", (long)PTCP->id);
     PRINT_TERM(Arg, " ", PTCP->realcall); }
-  //#endif
 
   struct l_ans *answ;
   TAB_POOL_ALLOC(answ, struct l_ans*, l_ans_freelist, next, sizeof(struct l_ans));
   answ->node = node;                   //TermToPointerOrNull(trie_node_t, X(0));
-  answ->plen = trie_answer_plen(node);
+  answ->plen = trie_path_len(node);
   answ->flat = 0;                      /* attributed answers are never flat */
   answ->attr = l_ans;                // -> this answer's l_ans_attr entry
   answ->next = NULL;
+  answ->deleted = 0;
 
   struct gen *call = PTCP;
   if (call->first_ans == NULL) call->first_ans = answ;      
   if (call->last_ans != NULL) call->last_ans->next = answ;
   call->last_ans = answ;
-
-
 
 #if defined(DEBUG_ALL)
   printf("\nnew_attr_answer END\n"); fflush(stdout);
@@ -2288,11 +2407,9 @@ CBOOL__PROTO(new_answer_attr_c)
 #endif
 }
 
-
-
 CBOOL__PROTO(push_ptcp_c)
 {
-#if defined (TABLING)
+#if defined(FROZEN_SEGMENTS)
 
   DEREF(X(0),X(0));
   struct gen *gen = TermToPointerOrNull(struct gen, X(0));
@@ -2309,7 +2426,7 @@ CBOOL__PROTO(push_ptcp_c)
 }
 
 CBOOL__PROTO(pop_ptcp_c) {
-#if defined (TABLING)
+#if defined(FROZEN_SEGMENTS)
 
 #if defined(DEBUG_ALL)
   printf("\nPOP_PTCP %p\n",PTCP);
@@ -2323,44 +2440,24 @@ CBOOL__PROTO(pop_ptcp_c) {
 #endif
 }
 
-CBOOL__PROTO(gen_tree_backtracking_c) {
-#if defined (TABLING)
-
-#if defined(DEBUG_ALL)
-  printf("\nGEN_TREE_BACTRACKING %p\n",PTCP);
-#endif
-
-  PTCP->answer_cp = NULL;
-  PTCP->answer_tr = NULL;
-
-  if (LastNodeTR != PTCP->answer_node_tr)
-    {
-      PTCP->heap_freg = HeapFReg;
-      PTCP->stack_freg = StackFReg;
-      PTCP->tabl_stk_top = TABLING_STK_TOP;
-      LastNodeTR = PTCP->answer_node_tr;
-    }
-
-  PTCP->answer_node_tr = NULL; 
-
-  return TRUE;
-
-#else
-  printf("\nTABLING Flag must be activated\n");
-  return FALSE;
-#endif
-}
-
-CBOOL__PROTO(initial_tabling_c) {
-#if defined(TABLING)
-#if defined(DEBUG_ALL)
-  printf("\nInitial Tabling\n"); fflush(stdout);
-#endif
-
+#if defined(FROZEN_SEGMENTS)
+/* The tabling state is set up on first use, not by a Prolog
+   `:- initialization', which the loader skips for a module whose compilation
+   aborted though its code is loaded.  TABLED_CALL runs it from its first-table
+   branch, which every tabling entry passes through; the abolish primitives
+   have nothing to do before it.  The tabling stack is shared with the
+   frozen-continuation probe (conts/), which leaves it alone once native
+   tabling is loaded (native_tabling_loaded); if a capture took it first,
+   tabling stops rather than take it over. */
+CVOID__PROTO(ensure_tabling_init) {
+  if (tabling_ready) return;
+  if (tabling_stack.head != NULL)
+    SERIOUS_FAULT("tabling: a frozen continuation capture owns the tabling "
+                  "stack; native tabling cannot start after it");
+  tabling_ready = TRUE;
   functor_comma = SetArity(GET_ATOM(","), 2);
-  functor_copy_term = SetArity(GET_ATOM("term_basic:copy_term"), 2);
   functor_forward_trail =
-    SetArity(GET_ATOM("forward_trail:$forward_trail"), 2);
+    SetArity(GET_ATOM("tabling_rt:$forward_trail"), 2);
   functor_push_ptcp =
     SetArity(GET_ATOM("tabling_rt:$push_ptcp"), 1);
   functor_call_domain_projection = SetArity(GET_ATOM("tabling_rt:$call_domain_projection"), 2);
@@ -2373,30 +2470,26 @@ CBOOL__PROTO(initial_tabling_c) {
   functor_current_store = SetArity(GET_ATOM("tabling_rt:$current_store"), 1);
   functor_reinstall_store = SetArity(GET_ATOM("tabling_rt:$reinstall_store"), 3);
   atom_pop_ptcp = GET_ATOM("tabling_rt:$pop_ptcp");
-  atom_gen_tree_backtracking = GET_ATOM("tabling_rt:$gen_tree_backtracking");
 
   INIT_GLOBAL_TABLE;
   INIT_TABLING_STACK;
 
-//  trail_time = 0;
-//  sch_time = 0;
   iptcp_stk = 0;
   ptcp_stk_cap = PTCP_STKSIZE;
   ptcp_stk = checkalloc_ARRAY(struct gen *, PTCP_STKSIZE);
   PUSH_PTCP(NULL);
-
-//  total_memory = 0;
 
   reset_tabling_tables();
   address_nd_consume_answer_c = def_retry_c(nd_consume_answer_c,3);
   address_nd_consume_answer_attr_c = def_retry_c(nd_consume_answer_attr_c,5);
   //arity 3 for compatibility with consume answer
   address_nd_resume_cons_c = def_retry_c(nd_resume_cons_c,3);
-  address_nd_back_answer_c = def_retry_c(nd_back_answer_c,1);
 
   //Initialize LastNodeTR
   INIT_NODE_TR(initial_node_tr);
   INIT_NODE_TR(LastNodeTR);
+
+  ensure_tabling_code_init();
 
   /* from here on, GC and area moves see the tabling roots via the hooks above */
   gc_ext_hooks = &tgc_hooks;
@@ -2408,12 +2501,61 @@ CBOOL__PROTO(initial_tabling_c) {
   ans_aggregated=0;
 #endif
 
+}
 
-  /* printf("Heap (%p-%p) stack (%p-%p)\n\n", */
-  /*     Heap_Start, Heap_End, */
-  /*     Stack_Start, Stack_End); */
-  /* printf("GLOBAL_TABLE (%p-%p)\n\n", */
-  /*     global_table, global_table_end); */
+#endif
+
+/* --------------------------------------------------------------------------- */
+/* Debug and trace flags */
+tagged_t tabling_debug;
+tagged_t tabling_debug_tries;
+tagged_t tabling_trace;
+tagged_t tabling_print;
+tagged_t tabling_bypass;
+
+#if defined(ANS_COUNTER)
+intmach_t ans_no_saved, ans_removed, ans_saved, ans_aggregated;
+
+CBOOL__PROTO(print_counters_c) 
+{
+  printf("answers saved      = %10ld \n", (long)ans_saved);
+  printf("answers discarded  = %10ld \n", (long)ans_no_saved);
+  printf("answers removed    = %10ld \n", (long)ans_removed);
+  printf("answers aggregated = %10ld \n", (long)ans_aggregated);
+  return TRUE;
+}
+#endif
+
+CBOOL__PROTO(set_tabling_flag_c) {
+#if defined(FROZEN_SEGMENTS)
+#if defined(DEBUG_ALL)
+  if (tabling_debug == atom_on)
+    printf("Set_tabling_flag\n"); //XS
+#endif
+
+  char * flag, * value;
+  tagged_t newvalue;
+
+  /* check value is on or off */
+
+  DEREF(X(1),X(1));
+  value = (char *)TaggedToAtom(X(1))->name;
+  
+  if (strcmp(value, "off")==0) newvalue = atom_off;
+  else if (strcmp(value, "on")==0) newvalue = atom_on;
+  else  return FALSE;
+
+  /* check flag is correct */
+
+  DEREF(X(0),X(0));
+  flag = (char *)TaggedToAtom(X(0))->name;
+
+  if (strcmp(flag, "debug")==0) tabling_debug = newvalue;
+  else if (strcmp(flag, "debug_tries")==0) tabling_debug_tries = newvalue;
+  else if (strcmp(flag, "trace")==0) tabling_trace = newvalue;
+  else if (strcmp(flag, "print")==0) tabling_print = newvalue;
+  else if (strcmp(flag, "bypass")==0) tabling_bypass = newvalue;
+  else return FALSE; 
 
   return TRUE;
 
@@ -2422,3 +2564,54 @@ CBOOL__PROTO(initial_tabling_c) {
   return FALSE;
 #endif
 }
+
+// TODO XS: current_tabling_flag can NOT be used to request flags as current_prolog_flag(X,Y).
+CBOOL__PROTO(current_tabling_flag_c) {
+#if defined(FROZEN_SEGMENTS)
+#if defined(DEBUG_ALL)
+  if (tabling_debug == atom_on)
+    printf("Set_tabling_flag\n"); //XS
+#endif
+
+  char * flag;
+
+  /* check flag is correct */
+
+  DEREF(X(0),X(0));
+  if (TaggedIsATM(X(0))) {
+    flag = (char *)TaggedToAtom(X(0))->name;
+  } else {
+    printf("First argument it is not instanciated\n"); 
+    return FALSE;
+  }
+
+  if (strcmp(flag, "debug")==0) CBOOL__LASTUNIFY(X(1),tabling_debug);
+  else if (strcmp(flag, "debug_tries")==0) CBOOL__LASTUNIFY(X(1),tabling_debug_tries);
+  else if (strcmp(flag, "trace")==0) CBOOL__LASTUNIFY(X(1),tabling_trace);
+  else if (strcmp(flag, "print")==0) CBOOL__LASTUNIFY(X(1),tabling_print);
+  else if (strcmp(flag, "bypass")==0) CBOOL__LASTUNIFY(X(1),tabling_bypass);
+
+  printf("The flag '%s' does not exists\n", flag);
+  return FALSE;
+
+#else
+  printf("\nTABLING Flag must be activated\n");
+  return FALSE;
+#endif
+}
+
+CBOOL__PROTO(tabling_stats_c){
+  CVOID__CALL(ensure_tabling_init);
+
+  printf("TABLING_GLOBAL_TABLE (%p-%p) size = %lu\n\n",   /* global_table_arena instance */
+         global_table_arena.base, global_table_arena.end,
+         (global_table_arena.free - global_table_arena.base));
+
+  printf("TABLING_STACK_TABLE  (%p-%p) size = %lu\n\n",   /* current segstk segment */
+         tabling_stack.base, tabling_stack.end, (tabling_stack.free - tabling_stack.base));
+
+  return TRUE;
+
+}
+
+#endif /* USE_ENG_TABLING */
