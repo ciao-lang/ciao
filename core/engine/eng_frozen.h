@@ -1,39 +1,43 @@
 /*
- *  tabling.h
+ *  eng_frozen.h
  *
- *  Support for tabling.
+ *  Frozen segments: stack and heap segments that backtracking must not
+ *  reclaim, so that a suspended computation's frames survive in place
+ *  (unrelated to freeze/2).  The freeze registers, FrozenChpt and FROZEN_MARK
+ *  are in eng.h, since the emulator and the collector read them.
  *
  *  Copyright (C) 1996-2002 UPM-CLIP
  *  Copyright (C) 2020 The Ciao Development Team
  */
 
-#ifndef _CIAO_TABLING_H
-#define _CIAO_TABLING_H
+#ifndef _CIAO_ENG_FROZEN_H
+#define _CIAO_ENG_FROZEN_H
 
-#if defined(TABLING)
+#include <ciao/eng.h>
 
-#include <ciao/mem_arena.h>
+#if defined(FROZEN_SEGMENTS)
+
 #include <ciao/mem_segstk.h>
 
-#define CONSUMER    0         
-#define GENERATOR   1
+/* Freeze the stack and heap segment between the current tops and
+   boundary_cp: advance the freeze registers and stamp boundary_cp and every
+   choicepoint above it frozen (heap_top := FROZEN_MARK), with frozen_local_top
+   in their local_top.  The caller decides what that means (native tabling
+   passes its node_tr chain head). */
+CVOID__PROTO(freeze_segment, choice_t *boundary_cp, frame_t *frozen_local_top);
 
 extern tagged_t functor_forward_trail;
-
-extern double trail_time;
-
-extern arena_t global_table_arena;
 extern segstk_t tabling_stack;
 
 #define TABLING_STK_TOP SEGSTK_TOP(&tabling_stack)
 
-#define INIT_GLOBAL_TABLE    arena_init(&global_table_arena)
-#define DEALLOC_GLOBAL_TABLE  arena_reset(&global_table_arena)
-#define ALLOC_GLOBAL_TABLE(PTR,PTR_TYPE,SIZE)      ARENA_ALLOC(&global_table_arena,PTR,PTR_TYPE,SIZE)
-#define TAB_POOL_ALLOC(PTR,PTR_TYPE,FL,LINK,SIZE)  POOL_ALLOC(&global_table_arena,PTR,PTR_TYPE,FL,LINK,SIZE)
-#define TAB_POOL_FREE(PTR,FL,LINK)                 POOL_FREE(PTR,FL,LINK)
-
-#define INIT_TABLING_STACK  segstk_init(&tabling_stack)
+/* Idempotent: whoever needs the stack first initialises it, and nobody
+   re-initialises it under the other.  Only one client may own it in a process
+   (native tabling or the continuation engine): tabling pops it back to saved
+   watermarks (DEALLOC_TABLING_STK) and would free the other's nodes.  The
+   continuation engine freezes only if it did this initialisation itself. */
+#define INIT_TABLING_STACK \
+  do { if (tabling_stack.head == NULL) segstk_init(&tabling_stack); } while (0)
 #define ALLOC_TABLING_STK(PTR,PTR_TYPE,SIZE)  SEGSTK_PUSH(&tabling_stack,PTR,PTR_TYPE,SIZE)
 #define DEALLOC_TABLING_STK(PTR)  SEGSTK_POP(&tabling_stack,PTR)
 
@@ -82,8 +86,14 @@ extern segstk_t tabling_stack;
                   }                                                     \
                 else                                                    \
                   {                                                     \
-                    if (*TaggedToPointer(t3) == functor_forward_trail)     \
-                      {                                                 \
+                    if (*TaggedToPointer(t3) == functor_forward_trail ||   \
+                        (TaggedIsSTR(t3) &&                             \
+                         TaggedToHeadfunctor(t3) == functor_Dsetarg))   \
+                      { /* a setarg's undo is kept: its younger         \
+                           "smashed location" entry replays the new     \
+                           value like a binding, but resetting that one \
+                           leaves the slot UNBOUND, so the undo must    \
+                           run after it (see FORWARD_TRAIL, UNTRAILING) */ \
                         *pt3 = t3; pt3++;                               \
                         *pt3 = t3; pt3++;                               \
                       }                                                 \
@@ -116,16 +126,16 @@ extern segstk_t tabling_stack;
 
 #endif
 
-//TRAIL CACTUS STACK IMPLEMENTATION
-//=================================
-//
-//A - On consumer suspension, all the choices are marked as frozen 
-//    (using heap_top - HeapFReg) and the Last_Node_tr is saved 
-//    (using local_top).
-//
-//B - On backtracking, from initial node_tr (local_top) until
-//    Last_Node_tr point to the save father.
-//
-//C - On consumer resumption, its node_tr is used as Last_Node_tr.
+/* TRAIL CACTUS STACK IMPLEMENTATION
+   =================================
 
-#endif /* _CIAO_TABLING_H */
+   A - On consumer suspension, all the choices are marked as frozen
+       (heap_top := FROZEN_MARK, eng.h) and the Last_Node_tr is saved
+       (using local_top).
+
+   B - On backtracking, from initial node_tr (local_top) until
+       Last_Node_tr point to the save father.
+
+   C - On consumer resumption, its node_tr is used as Last_Node_tr. */
+
+#endif /* _CIAO_ENG_FROZEN_H */
