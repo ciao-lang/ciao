@@ -33,8 +33,8 @@
 #include <ciao/eng_gc.h>
 #include <ciao/rt_exp.h>
 #include <ciao/runtime_control.h>
-#if defined(TABLING)
-#include <ciao/tabling.h>
+#if defined(FROZEN_SEGMENTS)
+#include <ciao/eng_frozen.h>
 #endif
 #include <ciao/qread.h>
 #include <ciao/modload.h>
@@ -271,12 +271,11 @@ try_node_t *address_nd_predicate_property;
 try_node_t *address_nd_current_stream;
 try_node_t *address_nd_atom_concat;
 
-#if defined(TABLING)
+#if defined(FROZEN_SEGMENTS)
 try_node_t *address_nd_fake_choicept;
 tagged_t functor_forward_trail;
-double trail_time;
-/* TODO: embed in misc_t for multithread safe tabling */
-arena_t global_table_arena; /* global table: trie nodes / gen / l_ans */
+/* address only: the frozen-choicepoint stamp (eng.h) */
+tagged_t frozen_cp_mark_cell;
 segstk_t tabling_stack; /* trail-cactus + consumers */
 #endif
 
@@ -952,7 +951,7 @@ CBOOL__PROTO(metachoice);
 CBOOL__PROTO(metacut);
 CBOOL__PROTO(prolog_repeat);
 CBOOL__PROTO(nd_repeat);
-#if defined(TABLING)
+#if defined(FROZEN_SEGMENTS)
 CBOOL__PROTO(nd_fake_choicept);
 #endif
 CBOOL__PROTO(prolog_yield);
@@ -1247,6 +1246,71 @@ CBOOL__PROTO(prolog_dynlink);
 CBOOL__PROTO(prolog_dynunlink);
 
 /* --------------------------------------------------------------------------- */
+#if defined(USE_ENG_TABLING)
+/* defined in eng_tabling.c */
+CBOOL__PROTO(abolish_all_tables_c);
+CBOOL__PROTO(abolish_module_tables_c);
+CBOOL__PROTO(abolish_table_c);
+CBOOL__PROTO(table_complete_c);
+CBOOL__PROTO(abolish_table_pred_c);
+CBOOL__PROTO(consume_answer_c);
+CBOOL__PROTO(consume_attr_answer_c);
+CBOOL__PROTO(current_tabling_flag_c);
+CBOOL__PROTO(execute_call_c);
+CBOOL__PROTO(lookup_attr_call_c);
+CBOOL__PROTO(lookup_trie_c);
+CBOOL__PROTO(new_answer_attr_c);
+CBOOL__PROTO(new_answer_c);
+CBOOL__PROTO(gen_table_c);
+CBOOL__PROTO(agg_store_c);
+CBOOL__PROTO(pop_ptcp_c);
+CBOOL__PROTO(forward_trail_c);
+CBOOL__PROTO(push_ptcp_c);
+CBOOL__PROTO(reinstall_gen_space_c);
+CBOOL__PROTO(set_tabling_flag_c);
+CBOOL__PROTO(tabled_call_c);
+CBOOL__PROTO(tabling_stats_c);
+#endif
+/* --------------------------------------------------------------------------- */
+#if defined(USE_ENG_WKL_RT)
+#include <ciao/eng_wkl_builtins.h>  /* tab_copy/ */
+#endif
+#if defined(USE_ENG_CONT_RT)
+#include <ciao/eng_cont_builtins.h>  /* conts/ */
+#endif
+#if defined(USE_ENG_TRIE_STORE)
+/* defined in eng_trie_store.c */
+CBOOL__PROTO(trie_new_c);
+CBOOL__PROTO(trie_is_c);
+CBOOL__PROTO(trie_destroy_c);
+CBOOL__PROTO(trie_id_c);
+CBOOL__PROTO(trie_gen_unify_nd_c);
+CBOOL__PROTO(trie_key_gen_unify_nd_c);
+CBOOL__PROTO(trie_key_lookup_c);
+CBOOL__PROTO(trie_key_insert_c);
+CBOOL__PROTO(trie_key_count_c);
+CBOOL__PROTO(trie_key_destroy_all_c);
+CBOOL__PROTO(trie_key_put_c);
+CBOOL__PROTO(trie_key_new_c);
+CBOOL__PROTO(trie_key_clear_c);
+CBOOL__PROTO(trie_add_id_c);
+CBOOL__PROTO(trie_add_c);
+CBOOL__PROTO(trie_put_c);
+CBOOL__PROTO(trie_lookup_c);
+CBOOL__PROTO(trie_contains_c);
+CBOOL__PROTO(trie_count_c);
+CBOOL__PROTO(trie_gen_nd_c);
+CBOOL__PROTO(trie_gen_keys_nd_c);
+CBOOL__PROTO(trie_nth_c);
+CBOOL__PROTO(trie_key_add_c);
+CBOOL__PROTO(trie_key_sf_c);
+CBOOL__PROTO(trie_key_skel_lookup_c);
+CBOOL__PROTO(trie_key_skel_insert_c);
+CBOOL__PROTO(trie_key_skel_enter_c);
+#endif
+#if defined(USE_ENG_TABLEDCC)
+#include <ciao/eng_tabledcc_builtins.h>  /* tab_copy/ */
+#endif
 
 static void define_functions(void)
 {
@@ -1509,6 +1573,70 @@ void init_once(void) {
   define_c_mod_predicate("internals","ciao_root",1,prolog_ciao_root);
   define_c_mod_predicate("system_info","ciao_c_headers_dir",1,prolog_ciao_c_headers_dir);
   define_c_mod_predicate("sort","$keysort_c",2,prolog_keysort_c); /* C sort prototype */
+#if defined(USE_ENG_TRIE_STORE)
+  /* library(tries): the handle layer (eng_trie_store.c) */
+  define_c_mod_predicate("tries","$trie_new",1,trie_new_c);
+  define_c_mod_predicate("tries","$trie_is",1,trie_is_c);
+  define_c_mod_predicate("tries","$trie_destroy",1,trie_destroy_c);
+  define_c_mod_predicate("tries","$trie_id",2,trie_id_c);
+  define_c_mod_predicate("tries","$trie_gen_unify_nd",2,trie_gen_unify_nd_c);
+  define_c_mod_predicate("tries","trie_key_gen_unify",2,trie_key_gen_unify_nd_c);
+  define_c_mod_predicate("tries","$trie_key_lookup",3,trie_key_lookup_c);
+  define_c_mod_predicate("tries","$trie_key_insert",3,trie_key_insert_c);
+  define_c_mod_predicate("tries","$trie_key_count",2,trie_key_count_c);
+  define_c_mod_predicate("tries","$trie_key_destroy_all",0,trie_key_destroy_all_c);
+  define_c_mod_predicate("tries","$trie_key_put",2,trie_key_put_c);
+  define_c_mod_predicate("tries","$trie_key_new",2,trie_key_new_c);
+  define_c_mod_predicate("tries","$trie_key_clear",0,trie_key_clear_c);
+  define_c_mod_predicate("tries","$trie_add_id",3,trie_add_id_c);
+  define_c_mod_predicate("tries","$trie_add",3,trie_add_c);
+  define_c_mod_predicate("tries","$trie_put",4,trie_put_c);
+  define_c_mod_predicate("tries","$trie_lookup",3,trie_lookup_c);
+  define_c_mod_predicate("tries","$trie_contains",2,trie_contains_c);
+  define_c_mod_predicate("tries","$trie_count",2,trie_count_c);
+  define_c_mod_predicate("tries","$trie_gen_nd",3,trie_gen_nd_c);
+  define_c_mod_predicate("tries","$trie_gen_keys_nd",2,trie_gen_keys_nd_c);
+  define_c_mod_predicate("tries","$trie_nth",4,trie_nth_c);
+  define_c_mod_predicate("tries","trie_key_add",3,trie_key_add_c);
+  define_c_mod_predicate("tries","trie_key_sf",2,trie_key_sf_c);
+  define_c_mod_predicate("tries","trie_key_skel_lookup",5,trie_key_skel_lookup_c);
+  define_c_mod_predicate("tries","trie_key_skel_insert",5,trie_key_skel_insert_c);
+  define_c_mod_predicate("tries","trie_key_skel_enter",6,trie_key_skel_enter_c);
+#if defined(USE_ENG_TABLING)
+  /* native tabling (tab_freeze/eng_tabling.c) */
+  define_c_mod_predicate("tabling_rt","$abolish_table",1,abolish_table_c);
+  define_c_mod_predicate("tabling_rt","$table_complete",1,table_complete_c);
+  define_c_mod_predicate("tabling_rt","$abolish_table_pred",1,abolish_table_pred_c);
+  define_c_mod_predicate("tabling_rt","$abolish_module_tables",1,abolish_module_tables_c);
+  define_c_mod_predicate("tabling_rt","$abolish_all_tables",0,abolish_all_tables_c);
+  define_c_mod_predicate("tabling_rt","tabled_call",1,tabled_call_c);
+  define_c_mod_predicate("tabling_rt","new_answer",0,new_answer_c);
+  define_c_mod_predicate("tabling_rt","$gen_table",1,gen_table_c);
+  define_c_mod_predicate("tabling_rt","$agg_store_c",3,agg_store_c);
+  define_c_mod_predicate("tabling_rt","lookup_trie",3,lookup_trie_c);
+  define_c_mod_predicate("tabling_rt","execute_call",4,execute_call_c);
+  define_c_mod_predicate("tabling_rt","consume_answer",4,consume_answer_c);
+  define_c_mod_predicate("tabling_rt","new_answer_attr",0,new_answer_attr_c);
+  define_c_mod_predicate("tabling_rt","$pop_ptcp",0,pop_ptcp_c);
+  define_c_mod_predicate("tabling_rt","$forward_trail",2,forward_trail_c);
+  define_c_mod_predicate("tabling_rt","$push_ptcp",1,push_ptcp_c);
+  define_c_mod_predicate("tabling_rt","lookup_attr_call",5,lookup_attr_call_c);
+  define_c_mod_predicate("tabling_rt","reinstall_gen_space",2,reinstall_gen_space_c);
+  define_c_mod_predicate("tabling_rt","consume_attr_answer",2,consume_attr_answer_c);
+  define_c_mod_predicate("tabling_rt","set_tabling_flag",2,set_tabling_flag_c);
+  define_c_mod_predicate("tabling_rt","current_tabling_flag",2,current_tabling_flag_c);
+  define_c_mod_predicate("tabling_rt","tabling_stats",0,tabling_stats_c);
+#endif
+#if defined(USE_ENG_TABLEDCC)
+  eng_tabledcc_register_builtins();
+#endif
+#if defined(USE_ENG_WKL_RT)
+  eng_wkl_register_builtins();
+#endif
+#endif /* USE_ENG_TRIE_STORE */
+#if defined(USE_ENG_CONT_RT)
+  eng_cont_register_builtins();
+#endif
   define_c_mod_predicate("sort","$sort_c",2,prolog_sort_c);
 
   /* stream_basic.c */
@@ -1841,7 +1969,7 @@ void init_once(void) {
   address_nd_current_predicate = def_retry_c(nd_current_predicate,4);
   address_nd_predicate_property = def_retry_c(nd_predicate_property,5);
   address_nd_atom_concat = def_retry_c(nd_atom_concat,4);
-#if defined(TABLING)
+#if defined(FROZEN_SEGMENTS)
   address_nd_fake_choicept = def_retry_c(nd_fake_choicept,0);
 #endif
 #if defined(PARBACK)
@@ -2101,17 +2229,43 @@ void add_wam(worker_t *worker)
 /* TODO: a global variable here is wrong if a clause is asserted in one worker and consulted in other */
 int reg_bank_size = XREGBANKSIZE; /* Shared? Strange use in compile_term_aux */
 
+/* Claim a misc->ext[] slot for the foreign library whose index lives at
+   *slotp (see worker_ext()).  Racing first claims settle on one winner; a
+   loser's index goes unused. */
+static intmach_t worker_ext_next = 0;
+intmach_t worker_ext_claim(intmach_t *slotp) {
+  intmach_t k = __atomic_load_n(slotp, __ATOMIC_ACQUIRE);
+  if (k >= 0) return k;
+  k = __atomic_fetch_add(&worker_ext_next, 1, __ATOMIC_RELAXED);
+  if (k >= WORKER_EXT_SLOTS)
+    SERIOUS_FAULT("worker_ext_claim: no free misc->ext slot");
+  intmach_t expected = -1;
+  if (__atomic_compare_exchange_n(slotp, &expected, k, 0,
+                                  __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE))
+    return k;
+  return expected;
+}
+
 worker_t *create_wam_storage(void) {
   worker_t *w;
 
   w = checkalloc_FLEXIBLE(worker_t, tagged_t, reg_bank_size);
   w->misc = checkalloc_TYPE(misc_info_t);
-#if defined(TABLING)
+#if defined(FROZEN_SEGMENTS)
   /* GC heap-frontier relocation scratch: lazily allocated/grown on first use (see eng_gc.c) */
   GcFrontiersInit(w->misc->gc_frontiers);
-  /* Per-worker trie term/attr scratch: lazily allocated on first use (trie_ts, tries.c) */
-  w->misc->trie_scratch = NULL;
+  /* Freeze registers.  freeze_segment only advances StackFReg (if
+     (!StackYounger(StackFReg, ...)) ...), so it reads it before the first
+     write: start at NULL, the floor of an upward-growing stack.  HeapFReg is
+     cleared too, so that neither is read unwritten. */
+  w->misc->stack_freg = NULL;
+  w->misc->heap_freg = NULL;
 #endif
+  /* Per-worker scratch and library state (see misc_info_t): allocated on first
+     use. */
+  w->misc->trie_scratch = NULL;
+  w->misc->conts_scratch = NULL;
+  for (intmach_t k = 0; k < WORKER_EXT_SLOTS; k++) w->misc->ext[k] = NULL;
   w->streams = checkalloc_TYPE(io_streams_t);
   w->debugger_info = checkalloc_TYPE(debugger_state_t);
 

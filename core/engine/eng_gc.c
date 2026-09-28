@@ -185,9 +185,9 @@ bool_t is_remote_HeapTerm(tagged_t term, worker_t *w, worker_t *remote_w) {
 #endif
 
 /* Set a choicepoint's heap_top / local_top to Val */
-#if defined(TABLING)
-/* Noop for frozen choicepoints (TABLING) (heap_top == &HeapFReg
-   sentinel and local_top holds node_tr). */
+#if defined(FROZEN_SEGMENTS)
+/* No-op for frozen choicepoints (heap_top == FROZEN_MARK, and local_top
+   holds a node_tr). */
 #define SetChptHeapTop(N,Val)  do { if (!FrozenChpt(N)) (N)->heap_top  = (Val); } while(0)
 #define SetChptLocalTop(N,Val) do { if (!FrozenChpt(N)) (N)->local_top = (Val); } while(0)
 #else
@@ -687,6 +687,13 @@ CVOID__PROTO(stack_overflow) {
   /* Final adjustments */
   Stack_Start = newh; /* new low bound */
   Stack_End = (tagged_t *)StackCharOffset(newh, count); /* new high bound */
+#if defined(FROZEN_SEGMENTS)
+  /* The freeze watermarks are engine state, not the freezing client's:
+     NodeLocalTop/NodeGlobalTop read them as the tops of every frozen
+     choicepoint (eng.h), so the engine relocates them itself, whether or not
+     the client registered gc_ext_hooks. */
+  AssignRelocPtrOnArea(StackFReg, reloc_factor, OnStack);
+#endif
   if (reloc_factor != 0 && gc_ext_hooks != NULL) {
     CVOID__CALL((*gc_ext_hooks->reloc_stack_ptrs), reloc_factor);
   }
@@ -711,7 +718,7 @@ CVOID__PROTO(stack_overflow) {
 #define ForEachChoiceCont(CP, CP2, TOP) \
   for ((CP) = (TOP); (CP) != InitialChoice; (CP) = (CP2))
 
-#if defined(TABLING)
+#if defined(FROZEN_SEGMENTS)
 /* Frame relocation under frozen cactus stacks.
 
    Stack or heap moves must relocate pointers in every live
@@ -868,7 +875,7 @@ CVOID__PROTO(stack_overflow_adjust_wam, intmach_t reloc_factor) {
     }
   }
 
-#if defined(TABLING)
+#if defined(FROZEN_SEGMENTS)
   /* Frame walk parameters for stack relocation.
      Bottom is relocated Stack_Start+EToY0 (stops just above the root frame). */
   fr_walk_t frc = { .rf = reloc_factor,
@@ -886,7 +893,7 @@ CVOID__PROTO(stack_overflow_adjust_wam, intmach_t reloc_factor) {
     SetChptLocalTop(n2, RelocPtr(n2->local_top, reloc_factor)); /* skipped if frozen (holds node_tr) */
     AssignRelocPtr(n2->frame, reloc_factor); /* frame is a real ptr, relocated even if frozen */
 
-#if !defined(TABLING)
+#if !defined(FROZEN_SEGMENTS)
     /* Per-CP frame walk, tiled by the GCNodeLocalTop(n2) boundary */
     ForEachFrameChain(n->frame, n->next_insn, GCNodeLocalTop(n2), pt1, {
       TG_Fetch(pt1);
@@ -902,13 +909,13 @@ CVOID__PROTO(stack_overflow_adjust_wam, intmach_t reloc_factor) {
     fr_reloc_chain(n->frame, n->next_insn, &frc);
 #endif
   }
-#if defined(TABLING)
+#if defined(FROZEN_SEGMENTS)
   /* relocate the off-chain frames too, with the CP chains' relocate marks (shared dedup) */
   if (gc_ext_hooks != NULL) {
     CVOID__CALL((*gc_ext_hooks->walk_frame_roots), fr_reloc_hook, &frc);
   }
 #endif
-#if defined(TABLING)
+#if defined(FROZEN_SEGMENTS)
   /* clear all marks in one final pass */
   CVOID__CALL(fr_clear_roots, aux_choice, &frc);
 #endif
@@ -1016,6 +1023,10 @@ CVOID__PROTO(heap_overflow, intmach_t pad) {
 
     Heap_Start = newh; /* new low bound */
     Heap_End = HeapCharOffset(newh, newcount); /* new high bound */
+#if defined(FROZEN_SEGMENTS)
+    /* engine-owned frontier; see stack_overflow */
+    CVOID__CALL(gc_reloc_frontier, &HeapFReg, &reloc_factor);
+#endif
     if (reloc_factor != 0 && gc_ext_hooks != NULL) {
       CVOID__CALL((*gc_ext_hooks->walk_heap_frontiers), gc_reloc_frontier, &reloc_factor);
     }
@@ -1170,12 +1181,12 @@ CVOID__PROTO(heap_overflow_adjust_wam,
 
 #if defined(ANDPARALLEL)
 #warning "Superfluous checks introduced in 821b021450194cd45897964b27416b524204b0f2 and e295deb5cf06f7cf4a55ef9d7c17ec291c93b1b1 were removed (please check)"
-#if defined(TABLING)
-#warning "TABLING GC fixes have been not tested with ANDPARALLEL (OnHeap checks at chat_tabling.c may need to be aware of remote_reloc like IsHeapPtrAndNeedsReloc)"
+#if defined(FROZEN_SEGMENTS)
+#warning "TABLING GC fixes have been not tested with ANDPARALLEL (OnHeap checks at tab_freeze/eng_tabling.c may need to be aware of remote_reloc like IsHeapPtrAndNeedsReloc)"
 #endif
 #endif
 
-#if defined(TABLING) && !defined(ANDPARALLEL)
+#if defined(FROZEN_SEGMENTS) && !defined(ANDPARALLEL)
   /* Frame walk parameters for stack relocation.
      Bottom is relocated Stack_Start+EToY0 (stops just above the root frame). */
   fr_walk_t frc = { .rf = reloc_factor,
@@ -1190,7 +1201,7 @@ CVOID__PROTO(heap_overflow_adjust_wam,
     });
 
     n2 = ChoiceCont(n);
-#if !defined(TABLING) || defined(ANDPARALLEL)
+#if !defined(FROZEN_SEGMENTS) || defined(ANDPARALLEL)
     /* Per-CP frame walk, tiled by the GCNodeLocalTop(n2) boundary */
     ForEachFrameChain(n->frame, n->next_insn, GCNodeLocalTop(n2), pt1, {
       TG_Fetch(pt1);
@@ -1205,13 +1216,13 @@ CVOID__PROTO(heap_overflow_adjust_wam,
 #endif
     OnNotRemote(SetChptHeapTop(n, RelocPtr(n->heap_top, reloc_factor)));
   }
-#if defined(TABLING) && !defined(ANDPARALLEL)
+#if defined(FROZEN_SEGMENTS) && !defined(ANDPARALLEL)
   /* relocate the off-chain frames too, with the CP chains' relocate marks (shared dedup) */
   if (gc_ext_hooks != NULL) {
     CVOID__CALL((*gc_ext_hooks->walk_frame_roots), fr_reloc_hook, &frc);
   }
 #endif
-#if defined(TABLING) && !defined(ANDPARALLEL)
+#if defined(FROZEN_SEGMENTS) && !defined(ANDPARALLEL)
   /* clear all marks in one final pass */
   CVOID__CALL(fr_clear_roots, aux_choice, &frc);
 #endif
@@ -2205,7 +2216,7 @@ static CVOID__PROTO(sweep_choicepoints) {
   }
 }
 
-#if defined(TABLING)
+#if defined(FROZEN_SEGMENTS)
 /* Relocate externally-registered raw heap-frontier fields
    (walk_heap_frontiers) across heap compaction in O(#frontiers).
 
@@ -2252,6 +2263,10 @@ static CVOID__PROTO(gc_frontier_collect, tagged_t **field, void *data) {
    pass; must run after the mark phase (so unmarked==dead) and before compress_heap moves the carriers */
 static CVOID__PROTO(gc_frontiers_setup) {
   GcFrontiersReset(Gc_Frontiers);
+#if defined(FROZEN_SEGMENTS)
+  /* engine-owned frontier; see stack_overflow */
+  CVOID__CALL(gc_frontier_collect, &HeapFReg, NULL);
+#endif
   if (gc_ext_hooks != NULL) {
     CVOID__CALL((*gc_ext_hooks->walk_heap_frontiers), gc_frontier_collect, NULL);
   }
@@ -2533,7 +2548,7 @@ CVOID__PROTO(gc__heap_collect) {
   }
   CVOID__CALL(mark_choicepoints);
   CVOID__CALL(trail__compress, TRUE); /* remove holes put by trail__remove_uncond and early reset in mark_choicepoints */
-#if defined(TABLING)
+#if defined(FROZEN_SEGMENTS)
   CVOID__CALL(gc_frontiers_setup); /* snapshot and anchor external frontiers */
 #endif
 
@@ -2555,11 +2570,11 @@ CVOID__PROTO(gc__heap_collect) {
     CVOID__CALL((*gc_ext_hooks->walk_heap_roots), gc_sweep_root, NULL);
     CVOID__CALL((*gc_ext_hooks->walk_frame_roots), sweep_frames_root, NULL);
   }
-#if defined(TABLING)
+#if defined(FROZEN_SEGMENTS)
   CVOID__CALL(gc_frontiers_sweep); /* sweep external frontiers */
 #endif
   CVOID__CALL(compress_heap);
-#if defined(TABLING)
+#if defined(FROZEN_SEGMENTS)
   CVOID__CALL(gc_frontiers_readback); /* recover external relocated frontiers */
 #endif
 #if defined(PARANOID_GC_DEBUG)

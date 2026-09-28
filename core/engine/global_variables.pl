@@ -16,6 +16,8 @@
 %   8 - exceptions.pl (intercept/send_signal)
 %   10 - CHR package (chr/hprolog.pl)
 %   11 - global_vars module
+%   12 - coinduction package (corec/corec_rt.pl)
+%   13 - copying tabling (experimental): a backtrackable register
 % ---------------------------------------------------------------------------
 
 % NOTE: It is possible to replace '$setarg'/4 by attributed varibles.

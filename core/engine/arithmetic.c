@@ -804,6 +804,11 @@ CFUN__PROTO(fu2_idivide, tagged_t, tagged_t x0, tagged_t x1) {
  small:
   {
 #if tagged__num_size == 32 /* Only needed for this case */
+    /* TODO: never fires (GetSmall(u) is untagged, MakeSmall(-1) tagged), so
+       dividing INT_MIN by -1 is not routed to nonsmall.  Intended:
+       GetSmall(u) == -1, with INT_MIN checked against the small-integer range
+       and the shifted operands divided below.  32-bit builds only (m32,
+       wasm32): untested. */
     if (GetSmall(u) == MakeSmall(-1) && GetSmall(t) == INT_MIN) goto nonsmall;
 #endif
     if (u == TaggedZero) BUILTIN_ERROR(ERR_evaluation_error(zero_divisor), u, 1);

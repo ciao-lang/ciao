@@ -15,13 +15,84 @@
 #include <ciao/eng_terms.h>
 
 /* --------------------------------------------------------------------------- */
-/* (default options) */
+/* Optional engine subsystems */
 
-#if defined(TABLING)
-/* Additional memory primitives used in tabling */
-#define USE_MEM_ARENA
+/* Each is compiled only when its build flag is set (core/Manifest/
+   engine.hooks.pl, emitted by config-sysdep.sh):
+     cdef              config flag                      default
+     CONTINUATIONS     core:continuations=yes|no        yes
+     TERM_TRIES        core:tries=yes|no                yes
+     FROZEN_SEGMENTS   core:frozen_segments=yes|no      as tabled_execution
+     FREEZING_TABLING  core:tabled_execution=freezing   the default
+     COPYING_TABLING   core:tabled_execution=copying
+   A library whose engine support is compiled out still loads: its builtins
+   are not registered, so its first call raises an existence error (which is
+   how a tabling implementation is selected).  The compiler and the toplevel
+   use none of these, so every combination builds a working system. */
+
+/* FROZEN SEGMENTS: stack and heap segments backtracking must not reclaim
+   (the SLG-WAM's freeze registers; unrelated to freeze/2).  The freeze
+   registers, the frozen-choicepoint reading of a choicepoint's tops
+   (NodeLocalTop/NodeGlobalTop), freeze_segment, the trail cactus stack that
+   lets a resumption replay what backtracking undid, the fake choicepoint that
+   keeps a frozen choicepoint from sharing a trail, and the collector's
+   handling of all that.  Not free when unused: the frozen-choicepoint test
+   sits on three hot paths (UpdateUncond at every choicepoint push and pop,
+   the untrail hook, deep backtracking with no alternative). */
+#if defined(FROZEN_SEGMENTS)
+/* The tabling stack (mem_segstk.c) has one user: the cactus trail. */
 #define USE_MEM_SEGSTK
+#endif
+
+/* Delimited continuations; the engine support is in conts/. */
+#if defined(CONTINUATIONS)
+#include <ciao/eng_cont_features.h>
+#endif
+
+#if defined(TERM_TRIES)
+/* Term tries (eng_tries): nodes, hashed levels, insert/find/rebuild.  Not
+   under a tabling flag: library(tries) works without tabled execution. */
+#define USE_ENG_TRIES
+
+/* library(tries)' handle layer ('$trie_*', trie_key_*) over USE_ENG_TRIES */
+#define USE_ENG_TRIE_STORE
+
+/* The memory primitives the tries are built on (native tabling, which needs
+   the tries, uses them too).  They are their only clients so far: enable them
+   on their own for any other. */
+#define USE_MEM_ARENA
 #define USE_MEM_GAPBUF
+#endif
+
+/* FREEZING tabling: a consumer is suspended by leaving its frames in place
+   behind frozen segments.  O(1) in the depth of the suspended stack;
+   resumption replays the bindings backtracking undid, O(trail). */
+#if defined(FREEZING_TABLING)
+#if !defined(FROZEN_SEGMENTS)
+#error "FREEZING_TABLING requires FROZEN_SEGMENTS (it suspends by freezing)"
+#endif
+#if !defined(TERM_TRIES)
+#error "FREEZING_TABLING requires TERM_TRIES (its subgoal frames live in tries)"
+#endif
+/* Native tabling (tab_freeze/eng_tabling.c): SLG-WAM-style frozen stacks
+   with CHAT-style trail saving, and local scheduling: no answer leaves an SCC
+   of tabled calls before the SCC completes.  Its builtins are registered only
+   when this is defined, so a build without it raises an existence error on a
+   call to one. */
+#define USE_ENG_TABLING
+
+/* Native tabling build options.  Without TABLING_PTCP_FASTPATH, native
+   tabling's own trail goals ('$push_ptcp'/1, '$pop_ptcp'/0) run as calls,
+   as any other forward-trail goal does: when a consumer's trail is replayed
+   and undone, and through '$forward_trail'/2 on backtracking.  Slower, and
+   the behaviour the fast paths must keep: for debugging. */
+#define TABLING_PTCP_FASTPATH  /* run the closed set of trail goals natively */
+#define TABLING_FLAT_LOAD      /* one-pass direct-bind load of flat answers */
+#endif
+
+/* COPYING tabling (experimental); the engine support is in tab_copy/. */
+#if defined(COPYING_TABLING)
+#include <ciao/eng_tab_copy_features.h>
 #endif
 
 /* (for some reason this makes the engine around 6% faster) */
@@ -103,13 +174,18 @@
 
 /* Private areas for a thread, related to the overall wam status */
 
-#if defined(TABLING)
+#if defined(FROZEN_SEGMENTS)
 #define StackFReg                       (w->misc->stack_freg)
 #define HeapFReg                        (w->misc->heap_freg)
 #define FirstNodeTR(Node)               ((node_tr_t*)(Node)->local_top)
 #define SetFirstNodeTR(Node,Value)      ((Node)->local_top = (frame_t*)(Value))
 #define LastNodeTR                      (w->misc->last_node_tr)
-#define FrozenChpt(Node)   ((Node)->heap_top == (tagged_t*)&(HeapFReg))
+/* The frozen stamp: an address no real heap_top can equal.  A global, so it
+   is a link-time constant the compiler can hoist (a per-worker field would
+   need a load of w->misc at every test). */
+extern tagged_t frozen_cp_mark_cell;
+#define FROZEN_MARK ((tagged_t *)&frozen_cp_mark_cell)
+#define FrozenChpt(Node)   ((Node)->heap_top == FROZEN_MARK)
 #define NODE_TR_SIZE(NodeTR)            (((node_tr_t*)(NodeTR))->size)
 #define NODE_TR_TRAIL_SG(NodeTR)        (((node_tr_t*)(NodeTR))->trail_sg)
 #define NODE_TR_NEXT(NodeTR)            (((node_tr_t*)(NodeTR))->next)
@@ -306,7 +382,7 @@
 #define Gc_Choice_Start  (w->misc->gc_choice_start)
 #define Gc_Heap_Start    (w->misc->gc_heap_start)
 #define Gc_Stack_Start   (w->misc->gc_stack_start)
-#if defined(TABLING)
+#if defined(FROZEN_SEGMENTS)
 #define Gc_Frontiers     (w->misc->gc_frontiers)
 #endif
 
@@ -315,12 +391,12 @@
 #define GlobReg(Which) w->misc->globalreg[Which]
 
 /* TODO:[ec-merge] try another way and measure performance impact */
-#if defined(TABLING)
+#if defined(FROZEN_SEGMENTS)
 #define NodeLocalTop(Node)                                      \
-  (((Node)->heap_top != (tagged_t*)(&(HeapFReg))) ?           \
+  (((Node)->heap_top != FROZEN_MARK) ?                          \
    (Node)->local_top : StackFReg)
 #define NodeGlobalTop(Node)                                     \
-  (((Node)->heap_top != (tagged_t*)(&(HeapFReg))) ?           \
+  (((Node)->heap_top != FROZEN_MARK) ?                          \
    (Node)->heap_top : HeapFReg)
 #else
 #define NodeLocalTop(Node)  (Node)->local_top
@@ -409,10 +485,34 @@
 #define DEBUG_NODE 1
 #endif
 
-#if defined(TABLING)
-#define ON_TABLING(X) X
+/* Emulator hooks that exist only in a frozen-segments build. */
+#if defined(FROZEN_SEGMENTS)
+#define ON_FROZEN_SEG(X) X
 #else
-#define ON_TABLING(X)
+#define ON_FROZEN_SEG(X)
+#endif
+/* TODO: drop ON_TABLING once core/bootstrap/ciaoc.car/wamloop.c is promoted
+   again: the bootstrap emulator still calls the old name. */
+#define ON_TABLING(X) ON_FROZEN_SEG(X)
+
+/* The untrail calls the goal of a goal entry (CALL, code_undo).  Native
+   tabling's own entry, '$forward_trail'(push_ptcp(G), pop_ptcp), one per
+   generator, it undoes in place instead, as a replay does (RUN_TRAIL_GOAL):
+   popping the ptcp stack is a decrement, the call a predicate lookup under
+   the predicate table's lock.  A macro, not a function: a C call in the
+   untrail loop changes how the loop's registers are allocated, and every
+   backtrack pays for it. */
+#if defined(USE_ENG_TABLING) && defined(TABLING_PTCP_FASTPATH)
+extern tagged_t functor_forward_trail, atom_pop_ptcp;
+extern intmach_t iptcp_stk;
+#define ON_UNDO_GOAL(T, CALL) do { \
+  if (TaggedIsSTR(T) && TaggedToHeadfunctor(T) == functor_forward_trail && \
+      *TaggedToArg(T, 2) == atom_pop_ptcp) \
+    iptcp_stk--; /* POP_PTCP (eng_tabling.h) */ \
+  else CALL \
+} while (0)
+#else
+#define ON_UNDO_GOAL(T, CALL) CALL
 #endif
 
 #if defined(ANDPARALLEL)
@@ -696,7 +796,7 @@ typedef struct hashtab_ hashtab_t;
 
 /* --------------------------------------------------------------------------- */
 
-#if defined(TABLING)
+#if defined(FROZEN_SEGMENTS)
 typedef struct node_tr_ node_tr_t;
 struct node_tr_ {
   intmach_t size;
@@ -928,7 +1028,7 @@ struct debugger_state_ {
   tagged_t current_debugger_mode;
 };
 
-#if defined(TABLING)
+#if defined(FROZEN_SEGMENTS)
 /* GC heap-frontier relocation scratch (see eng_gc.c) */
 typedef struct {
   tagged_t carrier; /* Tagp(HVA,V-1) anchor (or MakeSmall(0) sentinel for V==heap_top) */
@@ -963,6 +1063,9 @@ typedef struct {
 #if defined(USE_GLOBAL_VARS)
 #define GLOBAL_VARS_ROOT (w->misc->global_vars_root)
 #endif
+
+/* misc->ext[] slots a foreign library can claim for its per-worker state */
+#define WORKER_EXT_SLOTS 8
 
 typedef struct misc_info_ misc_info_t;
 struct misc_info_ {
@@ -1015,15 +1118,13 @@ struct misc_info_ {
   /* This goal should stop right now! */
   bool_t stop_this_goal;
 
-#if defined(TABLING)
+#if defined(FROZEN_SEGMENTS)
   //tagged_t *tabled_top = NULL;
   frame_t *stack_freg;
   tagged_t *heap_freg;
   node_tr_t *last_node_tr;
   /* TODO: generalize, not only for tabling */
   gc_frontiers_t gc_frontiers;
-  /* Per-worker trie term/attr scratch (struct trie_scratch, library/tabling/tries.c) */
-  void *trie_scratch;
 #endif
 
 #if defined(ANDPARALLEL)
@@ -1112,6 +1213,12 @@ struct misc_info_ {
 
   worker_t *next_wam;
 #endif
+
+  /* Per-worker state, allocated on first use (rather than __thread, which
+     on Darwin is a call to tlv_get_addr per access) */
+  void *trie_scratch;           /* struct trie_scratch (trie_scratch.h) */
+  void *conts_scratch;          /* the continuation engine's pools (conts/) */
+  void *ext[WORKER_EXT_SLOTS];  /* foreign libraries' state: worker_ext() */
 };
 
 /* States a worker can be in */
@@ -1242,6 +1349,16 @@ struct worker_ {
   tagged_t x[FLEXIBLE_SIZE];         /* temporary variables */
 };
 
+
+/* A foreign library's per-worker state: the misc->ext[] slot whose index it
+   keeps at *slotp, which starts at -1 and is claimed on first use.  The slot
+   holds NULL until the library stores its state there. */
+intmach_t worker_ext_claim(intmach_t *slotp);
+static inline CFUN__PROTO(worker_ext, void **, intmach_t *slotp) {
+  intmach_t k = __atomic_load_n(slotp, __ATOMIC_ACQUIRE);
+  if (k < 0) k = worker_ext_claim(slotp);
+  return &w->misc->ext[k];
+}
 
 struct frame_ {                 /* a.k.a. environment */
   frame_t *frame;               /* continuation frame pointer */
@@ -2129,7 +2246,7 @@ extern try_node_t *address_nd_current_atom;
 extern try_node_t *address_nd_current_predicate;
 extern try_node_t *address_nd_predicate_property;
 extern try_node_t *address_nd_current_stream;
-#if defined(TABLING)
+#if defined(FROZEN_SEGMENTS)
 extern try_node_t *address_nd_fake_choicept;
 #endif
 #if defined(PARBACK)
@@ -2176,7 +2293,7 @@ CBOOL__PROTO(nd_current_clauses);
 CBOOL__PROTO(nd_current_predicate);
 CBOOL__PROTO(nd_predicate_property);
 CBOOL__PROTO(nd_current_stream);
-#if defined(TABLING)
+#if defined(FROZEN_SEGMENTS)
 CBOOL__PROTO(nd_fake_choicept);
 #endif
 #if defined(PARBACK)

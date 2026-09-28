@@ -1265,7 +1265,7 @@ CBOOL__PROTO(nd_suspension_point) {
 }
 #endif
 
-#if defined(TABLING)
+#if defined(FROZEN_SEGMENTS)
 CBOOL__PROTO(nd_fake_choicept) {
   pop_choicept(Arg);
   return FALSE;

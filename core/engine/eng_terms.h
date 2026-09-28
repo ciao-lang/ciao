@@ -389,12 +389,15 @@
 #define TaggedZero (TaggedLow+ZMask)
 #define TaggedIntMax MakeSmall(SmiValMax)
 
-/* A small integer */
-#define MakeSmall(X) (((tagged_t)((intmach_t)(X)<<tagged__num_offset))+TaggedZero)
+/* A small integer.  The shift is done on the tagged_t (unsigned) value: a left
+   shift of a negative signed value is undefined, and every negative small
+   integer goes through here.  Same bits either way. */
+#define MakeSmall(X) ((((tagged_t)(intmach_t)(X))<<tagged__num_offset)+TaggedZero)
 /* Get integer from small integer */
 #define GetSmall(X) ((intmach_t)(((X)>>tagged__num_offset)-(TaggedZero>>tagged__num_offset)))
-/* Difference between integer and TaggedZero */  
-#define MakeSmallDiff(X) ((intmach_t)(X)<<tagged__num_offset)
+/* Difference between integer and TaggedZero (shifted unsigned, as MakeSmall) */
+#define MakeSmallDiff(X) \
+  ((intmach_t)(((tagged_t)(intmach_t)(X))<<tagged__num_offset))
 
 #define SmallAdd(U,I) ((U)+MakeSmallDiff((I)))
 #define SmallSub(U,I) ((U)-MakeSmallDiff((I)))

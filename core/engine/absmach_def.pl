@@ -1959,7 +1959,7 @@ altcont0 =>
 
 % (continues at backtrack_ or undo_goal)
 untrail =>
-    callstmt('ON_TABLING', [blk(tk('MAKE_TRAIL_CACTUS_STACK;'))]),
+    callstmt('ON_FROZEN_SEG', [blk(tk('MAKE_TRAIL_CACTUS_STACK;'))]),
     %
     '{',
     localv(tagged, T0),
@@ -1971,8 +1971,10 @@ untrail =>
         do_while((
             [[ mode(M) ]],
             callstmt('PlainUntrail', [Pt2, T0, blk((
-                (~w)^.trail_top <- Pt2,
-                code_undo(T0)
+                callstmt('ON_UNDO_GOAL', [T0, blk((
+                    (~w)^.trail_top <- Pt2,
+                    code_undo(T0)
+                ))])
             ))]),
             [[ update(mode(M)) ]]
         ), ~trail_younger(Pt2,T1)),
@@ -2004,7 +2006,7 @@ jump_fail_cont(no_alt, _Alt) =>
     set_deep,
     (~b) <- (~w)^.previous_choice,
     set_choice(~b),
-    callstmt('ON_TABLING', [blk((
+    callstmt('ON_FROZEN_SEG', [blk((
         % To avoid sharing wrong trail - it might be associated to the
         % previous frozen choice point
         if(~frozen_chpt(~b),

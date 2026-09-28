@@ -27,7 +27,9 @@
 #include <ciao/eng_gc.h>
 #include <ciao/timing.h>
 #include <ciao/eng_profile.h>
-#include <ciao/tabling.h>
+#if defined(FROZEN_SEGMENTS)
+#include <ciao/eng_frozen.h> /* MAKE_TRAIL_CACTUS_STACK, for the emulator */
+#endif
 
 #include <ciao/bc_aux.h>
 #include "wamloop.c"
