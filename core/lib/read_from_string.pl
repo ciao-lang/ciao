@@ -23,10 +23,39 @@
 :- doc(module, "This module implements predicates for reading
    (parsing) terms from strings or atom codes.").
 
-:- doc(bug, "All predicates except @pred{read_from_atom/2} implement
-   an incomplete grammar (e.g., operator priority is ignored). The
-   good implementation should: a) create a read stream from a string,
-   and b) call the standard reader.").
+:- doc(bug, "All predicates except @pred{read_from_atom/2} parse with
+   an ad-hoc, incomplete grammar rather than with the standard reader,
+   and for input they cannot handle they do not fail or complain: they
+   return a different term. Compared with @pred{read_term/3} reading
+   the same text (input shown unquoted, one per row):
+
+@begin{verbatim}
+   input             this module        read_term/3
+   ---------------   ----------------   ----------------
+   a-b-c             a-(b-c)            a-b-c
+   2*3+4             2*(3+4)            2*3+4
+   nrev(A)*3+2       nrev('A')*(3+2)    nrev(_)*3+2
+   a double-quoted   an atom            a code list
+@end{verbatim}
+
+   @noindent
+   That is: infix operators associate to the right whatever their
+   declared priority and associativity say, and a double-quoted string
+   comes back as an atom. (Reading a variable as an atom is intended
+   in the @tt{atmvars} predicates, not a bug.)
+
+   Running the standard reader over a memory stream, as
+   @pred{read_from_atom/2} does (see @pred{open_buf_read/2}), would
+   fix the parsing, but not without changing the interface: these
+   predicates accept input with no terminating @tt{.} and stop at the
+   end of the first term, ignoring whatever follows, whereas
+   @pred{read_term/3} wants a whole term ended by @tt{.} and raises a
+   syntax error otherwise. Converting them turns input that is quietly
+   half-parsed into an exception, which is a decision for the callers
+   -- see the TODO on @pred{read_from_string_atmvars/2} below. Note
+   also that @pred{read_from_string/3} returns @var{Rest} as a shared
+   suffix of the input list, which no stream-based implementation can
+   give in constant time.").
 
 :- use_module(library(dict)).
 :- use_module(engine(io_basic)).
