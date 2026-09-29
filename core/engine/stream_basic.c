@@ -848,6 +848,8 @@ CBOOL__PROTO(prolog_clearerr) {
    -----------------------------------------------------------------------*/
 
 static CBOOL__PROTO(current_stream_data, stream_node_t *streamptr) {
+  /* skip streams that have no name (system streams, pipes) */
+  CBOOL__TEST(streamptr->streamname != ERRORTAG);
   CBOOL__UnifyCons(streamptr->streamname,X(0));
   switch (streamptr->streammode)
     {
