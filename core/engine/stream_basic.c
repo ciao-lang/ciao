@@ -834,6 +834,10 @@ CBOOL__PROTO(prolog_clearerr) {
   
   if (s->streammode != 's') { /* not a socket */
     clearerr(s->streamfile);
+  } else {
+    /* A socket has no FILE * and so no feof() of its own: readrune()
+       records end of stream in socket_eof instead. */
+    s->socket_eof = FALSE;
   }
 
   CBOOL__PROCEED;
