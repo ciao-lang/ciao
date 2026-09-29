@@ -47,7 +47,7 @@ tagged_t atom_unbuff;
 
 void update_socket_stream(stream_node_t *s, int socket) {
   s->label = MakeSmall(socket);
-  s->streamfile = NULL;
+  StreamFile(s) = NULL;
   s->isatty = FALSE;
   /* s->socket_is_unbuffered = 0; */
   s->last_nl_pos = 0;
@@ -469,7 +469,7 @@ CBOOL__PROTO(prolog_socket_send_stream) {
   if (!from_stream) BUILTIN_ERROR(errcode, X(1), 2);
   if (from_stream->streammode == 's')
     USAGE_FAULT("socket_send_stream/2: second argument cannot be a socket stream");
-  FILE *from_file = from_stream->streamfile;
+  FILE *from_file = StreamFile(from_stream);
 
   while(1) {
     msglen = fread(buffer, sizeof(unsigned char), BUFFSIZE, from_file);

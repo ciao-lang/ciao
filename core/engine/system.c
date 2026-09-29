@@ -2784,7 +2784,7 @@ CVOID__PROTO(get_fd_pair,
   s = stream_to_ptr(std, (mode == Read ? 'r' : 'w'));
   if (s) {
     /* Set only the corresponding file descriptor */
-    pair_fd[mode] = fileno(s->streamfile);
+    pair_fd[mode] = fileno(StreamFile(s));
   } else if (std == atom_nil) {
     /* Use default fd */
   } else {

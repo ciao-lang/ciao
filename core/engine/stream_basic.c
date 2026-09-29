@@ -73,7 +73,7 @@ void init_streams(void) {
   /* The root is only a list sentinel and a counter sink for ttys; it
      is never read from or written to, but keep its fields defined. */
   root_stream_ptr->ops=NULL;
-  root_stream_ptr->streamfile=NULL;
+  StreamFile(root_stream_ptr)=NULL;
   root_stream_ptr->forward=root_stream_ptr;
   root_stream_ptr->backward=root_stream_ptr;
   root_stream_ptr->last_nl_pos = 0;               /* used for tty streams */
@@ -150,42 +150,42 @@ bool_t membuf_append(membuf_t *b, const char *p, size_t n) {
 /* Stream kind: stdio files */
 
 static CFUN__PROTO(file_getbyte, int, stream_node_t *s) {
-  CFUN__LASTCALL(file_getbyte_, s->streamfile);
+  CFUN__LASTCALL(file_getbyte_, StreamFile(s));
 }
 
 static CVOID__PROTO(file_putbyte, stream_node_t *s, int ch) {
-  CVOID__CALL(file_putbyte_, s->streamfile, ch);
+  CVOID__CALL(file_putbyte_, StreamFile(s), ch);
 }
 
 static CVOID__PROTO(file_putbytes, stream_node_t *s, const char *p, size_t n) {
-  if (n > 0 && fwrite(p, n, 1, s->streamfile) != 1) {
+  if (n > 0 && fwrite(p, n, 1, StreamFile(s)) != 1) {
     IO_ERROR("fwrite() in file_putbytes()");
   }
 }
 
 static bool_t file_at_eof(stream_node_t *s) {
-  return feof(s->streamfile);
+  return feof(StreamFile(s));
 }
 
 static void file_clear_err(stream_node_t *s) {
-  clearerr(s->streamfile);
+  clearerr(StreamFile(s));
 }
 
 static int file_flush(stream_node_t *s) {
-  return fflush(s->streamfile);
+  return fflush(StreamFile(s));
 }
 
 static void file_close(stream_node_t *s) {
-  fclose(s->streamfile); /* releases file locks automatically */
-  s->streamfile = NULL;
+  fclose(StreamFile(s)); /* releases file locks automatically */
+  StreamFile(s) = NULL;
 }
 
 static long file_tell(stream_node_t *s) {
-  return ftell(s->streamfile);
+  return ftell(StreamFile(s));
 }
 
 static int file_seek(stream_node_t *s, long off, int whence) {
-  return fseek(s->streamfile, off, whence);
+  return fseek(StreamFile(s), off, whence);
 }
 
 const stream_ops_t file_stream_ops = {
@@ -294,7 +294,7 @@ static int file_is_tty(FILE *file) {
 
 void update_stream(stream_node_t *s, FILE *file) {
   s->label = MakeSmall(fileno(file));
-  s->streamfile = file;
+  StreamFile(s) = file;
   if ((s->isatty = file_is_tty(file)))
     s = root_stream_ptr;
   s->last_nl_pos = 0;
@@ -820,7 +820,7 @@ CBOOL__PROTO(prolog_stream_code) {
     if (!s) BUILTIN_ERROR(errcode,X(0),1);
 
     if (StreamIsFile(s)) {
-      CBOOL__UnifyCons(MakeSmall(fileno(s->streamfile)),X(1));
+      CBOOL__UnifyCons(MakeSmall(fileno(StreamFile(s))),X(1));
     } else {              /* sockets (DCG, MCL) carry the fd in label */
       CBOOL__UnifyCons(s->label,X(1));
     }
@@ -1075,9 +1075,9 @@ CBOOL__PROTO(nd_current_stream) {
 CBOOL__PROTO(prolog_force_interactive) {
   interactive_flag_bool = TRUE;
   /* Update streams so that isatty is enabled */
-  update_stream(stream_user_input,stream_user_input->streamfile);
-  update_stream(stream_user_output,stream_user_output->streamfile);
-  update_stream(stream_user_error,stream_user_error->streamfile);
+  update_stream(stream_user_input,StreamFile(stream_user_input));
+  update_stream(stream_user_output,StreamFile(stream_user_output));
+  update_stream(stream_user_error,StreamFile(stream_user_error));
   /* This will (re)install SIGINT handler (since it is ignored for non interactive) */
   CVOID__CALL(control_c_normal);
   CBOOL__PROCEED;

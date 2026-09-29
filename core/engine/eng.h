@@ -882,8 +882,13 @@ struct stream_node_ {
      stream_basic.h).  Every operation that depends on the kind
      dispatches through here. */
   const stream_ops_t *ops;
-  FILE *streamfile;                               /* Not used for sockets */
+  FILE *streamfile; /* file streams only */
 };
+
+/* Payload accessor.  Only meaningful for a file stream, so check with
+   StreamIsFile (stream_basic.h) first unless the context already
+   establishes it. */
+#define StreamFile(S) ((S)->streamfile)
 
 /* WAM registers */
 

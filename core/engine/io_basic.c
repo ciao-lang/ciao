@@ -374,7 +374,7 @@ static inline void inc_counts(int ch, stream_node_t * stream) {
 }
 
 static CVOID__PROTO(writerune, int ch, stream_node_t *s) {
-  FILE *f = s->streamfile;
+  FILE *f = StreamFile(s);
   if (s->isatty) {
     s = root_stream_ptr;
     /* ignore errors on tty */
@@ -389,7 +389,7 @@ static CVOID__PROTO(writerune, int ch, stream_node_t *s) {
    out of the loop and inline the file case, as readrune does. */
 static CVOID__PROTO(writerunen, int ch, int i, stream_node_t *s) {
   if (!s->isatty && StreamIsFile(s)) {
-    FILE *f = s->streamfile;
+    FILE *f = StreamFile(s);
     while (--i >= 0) {
       CVOID__CALL(file_putbyte_, f, ch);
       inc_counts(ch,s);
@@ -402,7 +402,7 @@ static CVOID__PROTO(writerunen, int ch, int i, stream_node_t *s) {
 }
 
 static CVOID__PROTO(writebyte, int ch, stream_node_t *s) {
-  FILE *f = s->streamfile;
+  FILE *f = StreamFile(s);
   if (s->isatty) {
     s = root_stream_ptr;
     /* ignore errors on tty */
@@ -437,7 +437,7 @@ static inline int read_give_back_cond(int op_type, c_rune_t r) {
    op_type: DELRET, PEEK, GET, GET1, SKIPLN, or >= 0 for SKIP
  */
 static CFUN__PROTO(readrune, c_rune_t, stream_node_t *s, int op_type, definition_t *pred_address) {
-  FILE *f = s->streamfile;
+  FILE *f = StreamFile(s);
   c_rune_t r;
 
   if (s->isatty) {
@@ -502,7 +502,7 @@ static CFUN__PROTO(readrune, c_rune_t, stream_node_t *s, int op_type, definition
 
 static CFUN__PROTO(readbyte, int, stream_node_t *s, int op_type,
                    definition_t *pred_address) {
-  FILE *f = s->streamfile;
+  FILE *f = StreamFile(s);
   int i;
 
   if (s->isatty) {
@@ -1033,8 +1033,8 @@ static CFUN__PROTO(stream_end_of_stream, int, stream_node_t *s, bool_t dopeek) {
   /* TODO: "pending_rune" should be a small byte buffer */
   if (dopeek) { /* peek a byte */
     if (s->isatty) { /* ignore errors in tty */ /* TODO: sure? */
-      i = c_getc(s->streamfile);
-      if (i < 0) clearerr(s->streamfile);
+      i = c_getc(StreamFile(s));
+      if (i < 0) clearerr(StreamFile(s));
     } else {
       i = CFUN__EVAL(s->ops->getbyte, s);
     }
@@ -1072,7 +1072,7 @@ CBOOL__PROTO(at_end_of_stream1) {
    fputs() starts paying off at string lengths above 50 or so.
  */
 CVOID__PROTO(print_string, stream_node_t *stream, char *p) {
-  FILE *fileptr = stream->streamfile;
+  FILE *fileptr = StreamFile(stream);
   c_rune_t r;
 
   if (stream->isatty) {
@@ -1597,8 +1597,8 @@ CBOOL__PROTO(raw_copy_stdout) {
     IO_ERROR("only file streams are supported in '$raw_copy_stdout'/1");
   }
 
-  FILE *f = s->streamfile;
-  FILE *out_f = Output_Stream_Ptr->streamfile;
+  FILE *f = StreamFile(s);
+  FILE *out_f = StreamFile(Output_Stream_Ptr);
 
   for(;;) {
     int r = fread(buffer, 1, COPYBUFSIZE, f);
@@ -1629,7 +1629,7 @@ CBOOL__PROTO(prolog_set_unbuf) {
     BUILTIN_ERROR(errcode,X(0),1);
   }
   /* Only file streams have stdio buffering to turn off. */
-  if (StreamIsFile(s)) setbuf(s->streamfile, NULL);
+  if (StreamIsFile(s)) setbuf(StreamFile(s), NULL);
   CBOOL__PROCEED;
 }
 
@@ -1647,7 +1647,7 @@ CBOOL__PROTO(prolog_input_wait) {
 
   /* A socket has no FILE *; its descriptor is in label. */
   int fd = StreamIsSocket(s) ? TaggedToIntmach(s->label)
-                             : fileno(s->streamfile);
+                             : fileno(StreamFile(s));
 
   if (s->pending_rune != RUNE_VOID) { /* RUNE_EOF or valid rune */
     CBOOL__PROCEED;

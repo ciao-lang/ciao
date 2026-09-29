@@ -1221,7 +1221,7 @@ CBOOL__PROTO(prolog_qread) {
   tagged_t goal;
 
   if ((s = stream_to_ptr(X(0), 'r')) != NULL) {
-    if (qread1(Arg,s->streamfile, &goal)) {
+    if (qread1(Arg,StreamFile(s), &goal)) {
       CBOOL__LASTUNIFY(goal,X(1));
     }
   }

@@ -31,7 +31,7 @@
 #if defined(USE_TRACE_OUTPUT)
 // #include <ciao/io_basic.h> /* StreamPrintf */
 extern stream_node_t *stream_trace; /* Shared */
-#define TraceFile stream_trace->streamfile
+#define TraceFile StreamFile(stream_trace)
 // TODO: StreamPrintf requires 'w' (in order to throw IO exceptions)
 //   which is not always available, use fprintf instead of:
 //     StreamPrintf(stream_trace, __VA_ARGS__);

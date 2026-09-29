@@ -638,7 +638,7 @@ CBOOL__PROTO(prolog_eng_status) {
    side.  O.K., promise to improve it. */
 
 CVOID__PROTO(print_task_status) {
-  FILE *u_o = Output_Stream_Ptr->streamfile;
+  FILE *u_o = StreamFile(Output_Stream_Ptr);
 
   goal_descriptor_t *current_goal = goal_desc_list;
 
