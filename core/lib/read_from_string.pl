@@ -35,25 +35,30 @@
 :- use_module(library(port_reify)).
 
 % ---------------------------------------------------------------------------
-% The safe but slow version
+% The complete version (the standard reader over a memory stream)
 
-:- doc(bug, "@pred{read_from_atom/2} is implemented using
-   @pred{pipe/2}, which has deadlock problems (IO is synchronous and
-   pipe buffer size is limited)").
-
-:- use_module(engine(stream_basic), [pipe/2, close/1]).
+:- use_module(engine(stream_basic),
+    [open_buf_write/1, open_buf_read/2, buf_stream_contents/2, close/1]).
 
 :- pred read_from_atom(+Atom,-Term) # "Read the term @var{Term} from the
    codes in the name of @var{Atom}.".
 
 read_from_atom(Atom, Term) :-
-    pipe(ReadFrom, WriteTo),
-    display(WriteTo, Atom),
-    display(WriteTo, '.'),
-    close(WriteTo),
+    atom_to_buf_stream(Atom, ReadFrom),
     once_port_reify(read_term(ReadFrom, Term, []), ReadR),
     close(ReadFrom),
     port_call(ReadR).
+
+% An input stream over the text of Atom followed by the end token.
+% open_buf_read/2 takes bytes, not codes: writing the text through a
+% stream encodes it exactly as a file stream would.
+atom_to_buf_stream(Atom, ReadFrom) :-
+    open_buf_write(WriteTo),
+    display(WriteTo, Atom),
+    display(WriteTo, '.'),
+    buf_stream_contents(WriteTo, Bytes),
+    close(WriteTo),
+    open_buf_read(Bytes, ReadFrom).
 
 % ---------------------------------------------------------------------------
 % The quick but incomplete versions
