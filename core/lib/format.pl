@@ -4,7 +4,7 @@
     sformat/3,
     format_to_string/3,
     format_control/1
-], [dcg,assertions,isomodes,datafacts]).
+], [dcg,assertions,isomodes]).
 
 :- doc(title,"Formatted output").
 
@@ -338,7 +338,7 @@ position movement to @var{N}, where @var{N} defaults to @key{SPC}.
 
 :- use_module(library(streams)).
 :- use_module(library(write)).
-:- use_module(library(system)).
+:- use_module(library(port_reify), [once_port_reify/2, port_call/1]).
 :- use_module(engine(io_basic), ['$format_print_float'/3, '$format_print_integer'/3]).
 
 %% FOR TEMPORARILY PARTIALLY DOCUMENTING:
@@ -594,32 +594,13 @@ putn_list(N, [C|Chars]) :-
       to format @var{Format}. This predicate is similar to the format/2,
       but the result is stored in a string.".
 
-:- doc(bug, "@pred{format_to_string/3} is extremelly slow in its
-   current implementation. If possible, it writes the output to an
-   intermediate file, reads the string, and removes the file. This is
-   not very fast. In case there are no permissions, writing is
-   attempted through an internal pipe, which may hang if the string is
-   too long (this is O.S. dependant).
-
-   Until @em{strings as streams} are implemented in Ciao, please
-   consider (the incomplete) @lib{format_to_string}.").
-
 format_to_string(Format, Args, String) :-
-    ensure_sformat_temp_filename(FileName),
-    ( FileName = pipe ->
-        pipe(Out, In),
-        format(In, Format, Args),
-        close(In),
-        get_codes(Out, String),
-        close(Out)
-    ; open(FileName, write, WriteStream),
-      format(WriteStream, Format, Args),
-      close(WriteStream),
-      open(FileName, read, ReadStream),
-      get_codes(ReadStream, String),
-      close(ReadStream),
-      delete_file(FileName)
-    ).
+    open_buf_write(S),
+    once_port_reify(format(S, Format, Args), P),
+    buf_stream_contents(S, String0),
+    close(S),
+    port_call(P),
+    String = String0.
 
 :- pred sformat(String, Format, Arguments) 
     :   format_control(Format) => string(String)
@@ -627,45 +608,5 @@ format_to_string(Format, Args, String) :-
        @var{String})} (note the different argument order).".
 
 sformat(String, Format, Args) :- format_to_string(Format, Args, String).
-
-%% Read a string from a stream.
-get_codes(Stream, Cs) :-
-    get_code(Stream, C),
-    ( C = -1 ->
-        Cs = []
-    ; Cs = [C|Cs0],
-      get_codes(Stream, Cs0)
-    ).
-
-% ---------------------------------------------------------------------------
-
-% (file name for temporary files)
-
-:- data sformat_temp_filename/1.
-
-:- initialization(clean_sformat_temp_filename).
-
-%% Initialization: create a file name in some suitable place (check
-%% several), otherwise put a note that a pipe has to be used.
-clean_sformat_temp_filename :-
-    retractall_fact(sformat_temp_filename(_)).
-
-% Obtain the name for the temporary file
-ensure_sformat_temp_filename(FileName) :-
-    current_fact(sformat_temp_filename(FileName0)),
-    !,
-    FileName = FileName0.
-ensure_sformat_temp_filename(FileName) :-
-    ( % Check that we can write to a temporary file
-      get_sformat_temp_filename(FileName0) ->
-        % File created, remove since we do not need it now
-        delete_file(FileName0)
-    ; FileName0 = pipe
-    ),
-    asserta_fact(sformat_temp_filename(FileName0)),
-    FileName = FileName0.
-
-get_sformat_temp_filename(FileName) :-
-    mktemp_in_tmp('format_to_string_XXXXXX', FileName).
 
 % ---------------------------------------------------------------------------
