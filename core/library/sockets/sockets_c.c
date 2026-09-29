@@ -61,7 +61,9 @@ stream_node_t *new_socket_stream(tagged_t streamname, int socket) {
   s = checkalloc_TYPE(stream_node_t);
   s->streamname = streamname;
   s->streammode = 's';
+  s->ops = &socket_stream_ops;
   s->pending_rune = RUNE_VOID;
+  s->previous_rune = RUNE_VOID;
   s->socket_eof = FALSE;
   update_socket_stream(s,socket);
 
@@ -408,7 +410,7 @@ CBOOL__PROTO(prolog_socket_send) {
   int errcode;
   s = stream_to_ptr_check(X(0), 'w', &errcode);
   if (!s) BUILTIN_ERROR(errcode, X(0), 1);
-  if (s->streammode != 's')
+  if (!StreamIsSocket(s))
     USAGE_FAULT("socket_send/3: first argument must be a socket stream");
 
   msglen = CFUN__EVAL(bytelist_to_atmbuf, 1, err__name, err__arity);
@@ -432,7 +434,7 @@ CBOOL__PROTO(prolog_socket_sendall) {
   int errcode;
   s = stream_to_ptr_check(X(0), 'w', &errcode);
   if (!s) BUILTIN_ERROR(errcode, X(0), 1);
-  if (s->streammode != 's')
+  if (!StreamIsSocket(s))
     USAGE_FAULT("socket_sendall/2: first argument must be a socket stream");
 
   msglen = CFUN__EVAL(bytelist_to_atmbuf, 1, err__name, err__arity);
@@ -460,7 +462,7 @@ CBOOL__PROTO(prolog_socket_send_stream) {
   int errcode;
   s = stream_to_ptr_check(X(0), 'w', &errcode);
   if (!s) BUILTIN_ERROR(errcode, X(0), 1);
-  if (s->streammode != 's')
+  if (!StreamIsSocket(s))
     USAGE_FAULT("socket_send_stream/2: first argument must be a socket stream");
 
   from_stream = stream_to_ptr_check(X(1), 'r', &errcode);
@@ -496,7 +498,7 @@ CBOOL__PROTO(prolog_socket_receive) {
   s = stream_to_ptr_check(X(0), 'r', &errcode);
   if (!s) BUILTIN_ERROR(errcode, X(0), 1);
 
-  if (s->streammode != 's')
+  if (!StreamIsSocket(s))
     USAGE_FAULT("socket_recv/3: first argument must be a socket stream");
   
   /* recv is about to disappear (c.f. Linux' manpage), so we'll use
@@ -569,7 +571,7 @@ CBOOL__PROTO(prolog_socket_shutdown) {
   s = stream_to_ptr_check(X(0), access_required, &errcode);
   if (!s) BUILTIN_ERROR(errcode, X(0), 1);
 
-  if (s->streammode != 's')
+  if (!StreamIsSocket(s))
     USAGE_FAULT("socket_shutdown/2: first argument must be a socket stream");
     
   if ((errcode = shutdown(GetSmall(s->label), how)))
@@ -697,7 +699,7 @@ CBOOL__PROTO(prolog_socket_getpeername) {
   s = stream_to_ptr_check(X(0), 'r', &errcode);
   if (!s) BUILTIN_ERROR(errcode, X(0), 1);
 
-  if (s->streammode != 's')
+  if (!StreamIsSocket(s))
     USAGE_FAULT("socket_getpeername/2: first argument must be a socket stream");
   
   socklen_t len;

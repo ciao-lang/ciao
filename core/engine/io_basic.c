@@ -32,18 +32,6 @@
 
 /* --------------------------------------------------------------------------- */
 
-/* Own version of getc() that normalizes EOF (<0) to -1 */
-#if (EOF == -1)
-static inline int c_getc(FILE *f) {
-  return getc(f);
-}
-#else
-static inline int c_getc(FILE *f) {
-  int i = getc(f);
-  return (i < 0 ? -1 : i);
-}
-#endif
-
 #define BYTE_EOF       (-1)
 #define BYTE_PAST_EOF  (-2)
 
@@ -107,12 +95,6 @@ int writemb(int fildes, c_rune_t c);
   if ((C) < 0 || (C) > 255) {                  \
     ERROR_IN_ARG((X), (ArgNo), ERR_type_error(byte)); \
   } \
-})
-
-/* TODO: throw better exception */
-#define IO_ERROR(Message) ({ \
-  perror((Message)); \
-  UNLOCATED_EXCEPTION(ERR_resource_error(r_undefined)); \
 })
 
 /* UTF8 Support */
@@ -397,16 +379,8 @@ static CVOID__PROTO(writerune, int ch, stream_node_t *s) {
     s = root_stream_ptr;
     /* ignore errors on tty */
     putc(ch, f);
-  } else if (s->streammode != 's') { /* not a socket */
-    if (putc(ch, f) < 0) {
-      IO_ERROR("putc() in writerune()");
-    }
-  } else { /* a socket */
-    char p;
-    p = (char)ch;
-    if (write(TaggedToIntmach(s->label), &p, (size_t)1) < 0) {
-      IO_ERROR("write() in writerune()");
-    }
+  } else {
+    CVOID__CALL(s->ops->putbyte, s, ch);
   }
   inc_counts(ch,s);
 }
@@ -423,16 +397,8 @@ static CVOID__PROTO(writebyte, int ch, stream_node_t *s) {
     s = root_stream_ptr;
     /* ignore errors on tty */
     putc(ch, f);
-  } else if (s->streammode != 's') { /* not a socket */
-    if (putc(ch, f) < 0) {
-      IO_ERROR("putc() in writebyte()");
-    }
-  } else { /* a socket */
-    char p;
-    p = (char)ch;
-    if (write(TaggedToIntmach(s->label), &p, (size_t)1) < 0) {
-      IO_ERROR("write() in writebyte()");
-    }
+  } else {
+    CVOID__CALL(s->ops->putbyte, s, ch);
   }
 }
 
@@ -493,8 +459,8 @@ static CFUN__PROTO(readrune, c_rune_t, stream_node_t *s, int op_type, definition
         return r;
       }
     }
-  } else if (s->streammode != 's') { /* not a socket */
-    if (s->pending_rune == RUNE_VOID && feof(f)) {
+  } else {
+    if (s->pending_rune == RUNE_VOID && s->ops->at_eof(s)) {
       return RUNE_PAST_EOF; /* attempt to read past end of stream */
     }
     
@@ -503,48 +469,13 @@ static CFUN__PROTO(readrune, c_rune_t, stream_node_t *s, int op_type, definition
         r = s->pending_rune;
         s->pending_rune = RUNE_VOID;
       } else {
-        r = c_getc(f);
-        if (r < 0 && ferror(f)) {
-          IO_ERROR("getc() in readrune()");
-        }
+        r = CFUN__EVAL(s->ops->getbyte, s);
       }
 
       if (read_give_back_cond(op_type,r)) {
         s->pending_rune = r;
       } else {
         inc_counts(r,s);
-      }
-      
-      if (read_exit_cond(op_type,r)) return r;
-    }
-  } else { /* a socket */
-    int fildes = TaggedToIntmach(s->label);
-    
-    if (s->socket_eof) return RUNE_PAST_EOF; /* attempt to read past end of stream */
-    
-    while (TRUE) {
-      unsigned char ch;
-      if (s->pending_rune == RUNE_VOID) { /* There is a char returned by peek */
-        switch(read(fildes, (void *)&ch, 1)) {
-        case 0:
-          r = RUNE_EOF;
-          break;
-        case 1: 
-          r = (int)ch;
-          break;
-        default:
-          IO_ERROR("read() in readrune()");
-        }
-      } else {
-        r = s->pending_rune;
-        s->pending_rune = RUNE_VOID;
-      }
-      
-      if (read_give_back_cond(op_type,r)) {
-        s->pending_rune = r;
-      } else {
-        inc_counts(r,s);
-        if (r==RUNE_EOF) s->socket_eof = TRUE;
       }
 
       if (read_exit_cond(op_type,r)) return r;
@@ -580,51 +511,19 @@ static CFUN__PROTO(readbyte, int, stream_node_t *s, int op_type,
     
     int_address = NULL; 
     return i;
-  } else if (s->streammode != 's') { /* not a socket */
-    if (s->pending_rune == RUNE_VOID && feof(f)) {
+  } else {
+    if (s->pending_rune == RUNE_VOID && s->ops->at_eof(s)) {
       return BYTE_PAST_EOF; /* attempt to read past end of stream */
     }
     if (s->pending_rune != RUNE_VOID) { /* There is a char returned by peek */
       i = s->pending_rune;
       s->pending_rune = RUNE_VOID;
     } else {
-      i = c_getc(f);
-      if (i < 0 && ferror(f)) {
-        IO_ERROR("getc() in readbyte()");
-      }
+      i = CFUN__EVAL(s->ops->getbyte, s);
     }
     if (op_type == PEEK) { /* read_give_back_cond */
       s->pending_rune = i;
     }
-    return i;
-  } else { /* a socket */
-    unsigned char ch;
-    int fildes = TaggedToIntmach(s->label);
-    
-    if (s->socket_eof) return BYTE_PAST_EOF; /* attempt to read past end of stream */
-    
-    if (s->pending_rune == RUNE_VOID) { /* There is a char returned by peek */
-      switch(read(fildes, (void *)&ch, 1)) {
-      case 0:
-        i = BYTE_EOF;
-        break;
-      case 1: 
-        i = (int)ch;
-        break;
-      default:
-        IO_ERROR("read() in readbyte()");
-      }
-    } else {
-      i = s->pending_rune;
-      s->pending_rune = RUNE_VOID;
-    }
-
-    if (op_type == PEEK) { /* read_give_back_cond */
-      s->pending_rune = i;
-    } else {
-      if (i==BYTE_EOF) s->socket_eof = TRUE;
-    }
-
     return i;
   }
 }
@@ -1106,63 +1005,26 @@ CBOOL__PROTO(put_byte2) {
    are 'past'-end-of-stream or 0 otherwise. If 'dopeek' then a byte
    will be peeked (if possible) to determine if the stream has data. */
 static CFUN__PROTO(stream_end_of_stream, int, stream_node_t *s, bool_t dopeek) {
-  FILE *f = s->streamfile;
   int i;
 
-  if (s->streammode != 's') { /* not a socket */
-    if (s->pending_rune == RUNE_VOID && feof(f)) {
-      return RUNE_PAST_EOF; /* attempt to read past end of stream */
-    }
-    if (s->pending_rune != RUNE_VOID) { /* There is a char returned by peek */
-      return (s->pending_rune == RUNE_EOF ? RUNE_EOF : 0);
-    } else {
-      /* TODO: "pending_rune" should be a small byte buffer */
-      if (dopeek) { /* peek a byte */
-        i = c_getc(f);
-        if (i < 0) { /* EOF */
-          if (s->isatty) { /* ignore errors in tty */ /* TODO: sure? */
-            clearerr(f);
-          } else {
-            if (ferror(f)) IO_ERROR("getc() in stream_end_of_stream()");
-          }
-          s->pending_rune = i;
-          return RUNE_EOF;
-        } else { /* not EOF */
-          s->pending_rune = i; /* TODO: pending byte */
-        }
-      }
-      return 0;
-    }
-  } else { /* a socket */
-    unsigned char ch;
-    int fildes = TaggedToIntmach(s->label);
-
-    if (s->socket_eof) return RUNE_PAST_EOF; /* attempt to read past end of stream */
-
-    if (s->pending_rune == RUNE_VOID) { /* There is a char returned by peek */
-      if (dopeek) { /* peek a byte */
-        switch(read(fildes, (void *)&ch, 1)) {
-        case 0:
-          i = BYTE_EOF;
-          break;
-        case 1: 
-          i = (int)ch;
-          break;
-        default:
-          IO_ERROR("read() in readbyte()");
-        }
-        if (i < 0) { /* EOF */
-          s->pending_rune = i;
-          return RUNE_EOF;
-        } else { /* not EOF */
-          s->pending_rune = i; /* TODO: pending byte */
-        }
-      }
-      return 0;
-    } else {
-      return (s->pending_rune == RUNE_EOF ? RUNE_EOF : 0);
-    }
+  if (s->pending_rune == RUNE_VOID && s->ops->at_eof(s)) {
+    return RUNE_PAST_EOF; /* attempt to read past end of stream */
   }
+  if (s->pending_rune != RUNE_VOID) { /* There is a char returned by peek */
+    return (s->pending_rune == RUNE_EOF ? RUNE_EOF : 0);
+  }
+  /* TODO: "pending_rune" should be a small byte buffer */
+  if (dopeek) { /* peek a byte */
+    if (s->isatty) { /* ignore errors in tty */ /* TODO: sure? */
+      i = c_getc(s->streamfile);
+      if (i < 0) clearerr(s->streamfile);
+    } else {
+      i = CFUN__EVAL(s->ops->getbyte, s);
+    }
+    s->pending_rune = i; /* TODO: pending byte */
+    if (i < 0) return RUNE_EOF;
+  }
+  return 0;
 }
 
 CBOOL__PROTO(at_end_of_stream0) {
@@ -1197,20 +1059,12 @@ CVOID__PROTO(print_string, stream_node_t *stream, char *p) {
   c_rune_t r;
 
   if (stream->isatty) {
-    stream = root_stream_ptr;
     for (r = *p++; r; r = *p++) {
       /* ignore errors on tty */
       putc(r,fileptr);
-      inc_counts(r,stream);
+      inc_counts(r,root_stream_ptr);
     }
-  } else if (stream->streammode != 's') { /* not a socket */
-    for (r = *p++; r; r = *p++) {
-      if (putc(r,fileptr) < 0) {
-        IO_ERROR("putc() in in print_string()");
-      }
-      inc_counts(r,stream);
-    }
-  } else { /* a socket */
+  } else {
     size_t size = 0;
     char *q = p;
 
@@ -1218,11 +1072,9 @@ CVOID__PROTO(print_string, stream_node_t *stream, char *p) {
       inc_counts(r,stream);
       size++;
     }
-    if (write(TaggedToIntmach(stream->label), p, size) < 0) {
-      IO_ERROR("write() in print_string()");
-    }
+    CVOID__CALL(stream->ops->putbytes, stream, p, size);
   }
-  fflush(fileptr);
+  stream->ops->flush(stream);
 }
 
 /* From HVA/SVA to NUM (for printing) */
@@ -1698,13 +1550,13 @@ CBOOL__PROTO(raw_copy_stdout) {
     BUILTIN_ERROR(i,X(0),1);
   }
 
-  if ((i = c_getc(s->streamfile)) < -1) {
+  if ((i = CFUN__EVAL(s->ops->getbyte, s)) < -1) {
     BUILTIN_ERROR(ERR_permission_error(access, past_end_of_stream),atom_nil,0);
   }
   
   while (i != EOF) {
     CVOID__CALL(writebyte, i, Output_Stream_Ptr);
-    if ((i = c_getc(s->streamfile)) < -1) {
+    if ((i = CFUN__EVAL(s->ops->getbyte, s)) < -1) {
       BUILTIN_ERROR(ERR_permission_error(access, past_end_of_stream),atom_nil,0);
     }
   }
@@ -1724,12 +1576,12 @@ CBOOL__PROTO(raw_copy_stdout) {
   if (!s) {
     BUILTIN_ERROR(i,X(0),1);
   }
-  if (Output_Stream_Ptr->streammode == 's') { /* a socket */
-    IO_ERROR("socket not supported in '$raw_copy_stdout'/1");
+  if (!StreamIsFile(s) || !StreamIsFile(Output_Stream_Ptr)) {
+    IO_ERROR("only file streams are supported in '$raw_copy_stdout'/1");
   }
 
   FILE *f = s->streamfile;
-  FILE *out_f = Output_Stream_Ptr->streamfile; /* (assume this is not a socket) */
+  FILE *out_f = Output_Stream_Ptr->streamfile;
 
   for(;;) {
     int r = fread(buffer, 1, COPYBUFSIZE, f);
@@ -1759,7 +1611,8 @@ CBOOL__PROTO(prolog_set_unbuf) {
   if (!s) {
     BUILTIN_ERROR(errcode,X(0),1);
   }
-  setbuf(s->streamfile, NULL);
+  /* Only file streams have stdio buffering to turn off. */
+  if (StreamIsFile(s)) setbuf(s->streamfile, NULL);
   CBOOL__PROCEED;
 }
 
@@ -1776,8 +1629,8 @@ CBOOL__PROTO(prolog_input_wait) {
   }
 
   /* A socket has no FILE *; its descriptor is in label. */
-  int fd = (s->streammode == 's') ? TaggedToIntmach(s->label)
-                                  : fileno(s->streamfile);
+  int fd = StreamIsSocket(s) ? TaggedToIntmach(s->label)
+                             : fileno(s->streamfile);
 
   if (s->pending_rune != RUNE_VOID) { /* RUNE_EOF or valid rune */
     CBOOL__PROCEED;
@@ -1811,7 +1664,7 @@ CBOOL__PROTO(prolog_input_wait) {
 #if defined(OPTIM_COMP)
 #define DISPLAY_STRING__BUFFER_SIZE 1024
 #define DISPLAY_STRING__FLUSH { \
-  if (fwrite(buffer, sizeof(unsigned char), buffer_n, out)) {} else {} \
+  CVOID__CALL(out->ops->putbytes, out, (char *)buffer, (size_t)buffer_n); \
   buffer_n = 0; \
 }
 #define DISPLAY_STRING__PUT(I) { \
@@ -1822,12 +1675,12 @@ CBOOL__PROTO(prolog_input_wait) {
 CBOOL__PROTO(prolog_display_string) {
   tagged_t term;
   tagged_t t0;
-  FILE *out;
+  stream_node_t *out;
   intmach_t i;
   intmach_t buffer_n;
   unsigned char buffer[DISPLAY_STRING__BUFFER_SIZE];
 
-  out = Output_Stream_Ptr->streamfile;
+  out = Output_Stream_Ptr;
   
   buffer_n = 0;
 

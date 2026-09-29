@@ -29,6 +29,44 @@ extern stream_node_t *root_stream_ptr; /* Shared & locked */
 /* (initialization) */
 void init_streams(void);
 
+/* ------------------------------------------------------------------------- */
+/* Stream kinds.
+
+   A stream_node_t is either a stdio file or a socket, and every
+   operation that differs between them dispatches through this table.
+
+   The table works at the byte level, exactly where files sit, so the
+   rune/line/column bookkeeping in io_basic.c stays shared and
+   multibyte composition (readrune_mb) keeps working over any kind of
+   stream.  The operations that can raise an exception take the worker
+   and are declared with the calling-protocol macros. */
+
+struct stream_ops_ {
+  /* Read one byte: 0..255, or -1 at end of stream. */
+  CFUN__PROTO((*getbyte), int, stream_node_t *s);
+  /* Write one byte. */
+  CVOID__PROTO((*putbyte), stream_node_t *s, int ch);
+  /* Write n bytes. */
+  CVOID__PROTO((*putbytes), stream_node_t *s, const char *p, size_t n);
+  /* TRUE when a previous read has already hit end of stream. */
+  bool_t (*at_eof)(stream_node_t *s);
+  void (*clear_err)(stream_node_t *s);
+  /* 0 on success, as fflush(). */
+  int (*flush)(stream_node_t *s);
+  void (*close)(stream_node_t *s);
+  /* Current byte offset, or -1 when the kind cannot report one. */
+  long (*tell)(stream_node_t *s);
+  /* NULL when the kind is not repositionable. */
+  int (*seek)(stream_node_t *s, long off, int whence);
+};
+
+extern const stream_ops_t file_stream_ops;
+extern const stream_ops_t socket_stream_ops;
+
+#define StreamIsFile(S)   ((S)->ops == &file_stream_ops)
+#define StreamIsSocket(S) ((S)->ops == &socket_stream_ops)
+
+/* ------------------------------------------------------------------------- */
 /* operations on streams */
 
 stream_node_t *new_stream(tagged_t name, char *mode, FILE *file);

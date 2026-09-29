@@ -69,6 +69,10 @@ void init_streams(void) {
   root_stream_ptr = checkalloc_TYPE(stream_node_t);
   root_stream_ptr->label=ERRORTAG;
   root_stream_ptr->streamname=ERRORTAG;
+  /* The root is only a list sentinel and a counter sink for ttys; it
+     is never read from or written to, but keep its fields defined. */
+  root_stream_ptr->ops=NULL;
+  root_stream_ptr->streamfile=NULL;
   root_stream_ptr->forward=root_stream_ptr;
   root_stream_ptr->backward=root_stream_ptr;
   root_stream_ptr->last_nl_pos = 0;               /* used for tty streams */
@@ -86,6 +90,118 @@ void init_streams(void) {
   atom_user_error=GET_ATOM("user_error");
 #endif
 }
+
+/* ------------------------------------------------------------------------- */
+/* Stream kind: stdio files */
+
+static CFUN__PROTO(file_getbyte, int, stream_node_t *s) {
+  int i = c_getc(s->streamfile);
+  if (i < 0 && ferror(s->streamfile)) {
+    IO_ERROR("getc() in file_getbyte()");
+  }
+  CFUN__PROCEED(i);
+}
+
+static CVOID__PROTO(file_putbyte, stream_node_t *s, int ch) {
+  if (putc(ch, s->streamfile) < 0) {
+    IO_ERROR("putc() in file_putbyte()");
+  }
+}
+
+static CVOID__PROTO(file_putbytes, stream_node_t *s, const char *p, size_t n) {
+  if (n > 0 && fwrite(p, n, 1, s->streamfile) != 1) {
+    IO_ERROR("fwrite() in file_putbytes()");
+  }
+}
+
+static bool_t file_at_eof(stream_node_t *s) {
+  return feof(s->streamfile);
+}
+
+static void file_clear_err(stream_node_t *s) {
+  clearerr(s->streamfile);
+}
+
+static int file_flush(stream_node_t *s) {
+  return fflush(s->streamfile);
+}
+
+static void file_close(stream_node_t *s) {
+  fclose(s->streamfile); /* releases file locks automatically */
+  s->streamfile = NULL;
+}
+
+static long file_tell(stream_node_t *s) {
+  return ftell(s->streamfile);
+}
+
+static int file_seek(stream_node_t *s, long off, int whence) {
+  return fseek(s->streamfile, off, whence);
+}
+
+const stream_ops_t file_stream_ops = {
+  file_getbyte, file_putbyte, file_putbytes,
+  file_at_eof, file_clear_err, file_flush, file_close,
+  file_tell, file_seek
+};
+
+/* ------------------------------------------------------------------------- */
+/* Stream kind: sockets */
+
+static CFUN__PROTO(socket_getbyte, int, stream_node_t *s) {
+  unsigned char ch;
+  switch (read(TaggedToIntmach(s->label), (void *)&ch, 1)) {
+  case 0:
+    /* Sticky, like feof() on a file stream: the next read past this
+       point is the one that reports past-end-of-stream. */
+    s->socket_eof = TRUE;
+    CFUN__PROCEED(-1);
+  case 1: CFUN__PROCEED((int)ch);
+  default: IO_ERROR("read() in socket_getbyte()");
+  }
+  CFUN__PROCEED(-1); /* not reached */
+}
+
+static CVOID__PROTO(socket_putbyte, stream_node_t *s, int ch) {
+  char p = (char)ch;
+  if (write(TaggedToIntmach(s->label), &p, (size_t)1) < 0) {
+    IO_ERROR("write() in socket_putbyte()");
+  }
+}
+
+static CVOID__PROTO(socket_putbytes, stream_node_t *s,
+                    const char *p, size_t n) {
+  if (n > 0 && write(TaggedToIntmach(s->label), p, n) < 0) {
+    IO_ERROR("write() in socket_putbytes()");
+  }
+}
+
+/* Sockets have no feof(); socket_getbyte() sets socket_eof. */
+static bool_t socket_at_eof(stream_node_t *s) {
+  return s->socket_eof;
+}
+
+static void socket_clear_err(stream_node_t *s) {
+  s->socket_eof = FALSE;
+}
+
+static int socket_flush(stream_node_t *s) {
+  return 0; /* writes go straight to the descriptor */
+}
+
+static void socket_close(stream_node_t *s) {
+  close(TaggedToIntmach(s->label)); /* needs a lock here */
+}
+
+static long socket_tell(stream_node_t *s) {
+  return -1;
+}
+
+const stream_ops_t socket_stream_ops = {
+  socket_getbyte, socket_putbyte, socket_putbytes,
+  socket_at_eof, socket_clear_err, socket_flush, socket_close,
+  socket_tell, NULL /* not repositionable */
+};
 
 /* --------------------------------------------------------------------------- */
 
@@ -110,6 +226,7 @@ stream_node_t *new_stream(tagged_t streamname,
   s = checkalloc_TYPE(stream_node_t);
   s->streamname = streamname;
   s->streammode = streammode[0];
+  s->ops = &file_stream_ops;
   s->pending_rune = RUNE_VOID;
   s->previous_rune = RUNE_VOID;
   s->socket_eof = FALSE;
@@ -450,10 +567,7 @@ CBOOL__PROTO(prolog_close) {
   if (stream==stream_user_error) CBOOL__PROCEED;
 
   /* Really close the stream */
-  if (stream->streammode != 's')        /* Not a socket -- has FILE * */
-    fclose(stream->streamfile);  /* Releases file locks automatically */
-  else
-    close(TaggedToIntmach(stream->label)); /* Needs a lock here */
+  stream->ops->close(stream);
 
   /* We are twiggling with a shared structure: lock the access to it */
   Wait_Acquire_lock(stream_list_l);
@@ -656,10 +770,10 @@ CBOOL__PROTO(prolog_stream_code) {
     s = stream_to_ptr_check(X(0), 'x', &errcode);
     if (!s) BUILTIN_ERROR(errcode,X(0),1);
 
-    if (s->streammode != 's'){                            /* Not a socket */
+    if (StreamIsFile(s)) {
       CBOOL__UnifyCons(MakeSmall(fileno(s->streamfile)),X(1));
-    } else {                                                  /* DCG, MCL */
-      CBOOL__UnifyCons(s->label,X(1)); /* Can't be this done above as well? */
+    } else {              /* sockets (DCG, MCL) carry the fd in label */
+      CBOOL__UnifyCons(s->label,X(1));
     }
     CBOOL__PROCEED;
   } else if (X(1) >= TaggedZero && X(1) < MakeSmall(ENG_NOFILES)) {
@@ -739,7 +853,7 @@ CBOOL__PROTO(stream_byte_position) {
   if (!stream) {
     BUILTIN_ERROR(errcode,X(0),1);
   }
-  byteno = (stream->streamfile != NULL) ? ftell(stream->streamfile) : -1;
+  byteno = stream->ops->tell(stream);
   if (byteno < 0) byteno = 0;
   CBOOL__LASTUNIFY(IntmachToTagged((intmach_t)byteno),X(1));
 }
@@ -761,8 +875,8 @@ CBOOL__PROTO(stream_set_position) {
   DEREF(X(2),X(2)); lineno = TaggedToIntmach(X(2));
   DEREF(X(3),X(3)); linepos = TaggedToIntmach(X(3));
   DEREF(X(4),X(4)); byteno = TaggedToIntmach(X(4));
-  if (stream->streamfile == NULL ||
-      fseek(stream->streamfile, (long)byteno, SEEK_SET) != 0) {
+  if (stream->ops->seek == NULL ||
+      stream->ops->seek(stream, (long)byteno, SEEK_SET) != 0) {
     CBOOL__FAIL;
   }
   stream->rune_count = charno;
@@ -783,10 +897,10 @@ CBOOL__PROTO(stream_is_repositionable) {
   if (!stream) {
     BUILTIN_ERROR(errcode,X(0),1);
   }
-  if (stream->isatty || stream->streamfile == NULL) {
+  if (stream->isatty || stream->ops->seek == NULL) {
     CBOOL__FAIL;
   }
-  if (fseek(stream->streamfile, 0L, SEEK_CUR) != 0) {
+  if (stream->ops->seek(stream, 0L, SEEK_CUR) != 0) {
     CBOOL__FAIL;
   }
   CBOOL__PROCEED;
@@ -795,10 +909,8 @@ CBOOL__PROTO(stream_is_repositionable) {
 /*----------------------------------------------------------------*/
 
 CBOOL__PROTO(flush_output) {
-  if (Output_Stream_Ptr->streammode != 's') { /* not a socket */
-    if (fflush(Output_Stream_Ptr->streamfile)) {
-      print_syserror("fflush in flush_output/1");
-    }
+  if (Output_Stream_Ptr->ops->flush(Output_Stream_Ptr)) {
+    print_syserror("fflush in flush_output/1");
   }
   CBOOL__PROCEED;
 }
@@ -815,10 +927,8 @@ CBOOL__PROTO(flush_output1) {
     BUILTIN_ERROR(errcode,X(0),1);
   }
 
-  if (s->streammode != 's') { /* not a socket */
-    if (fflush(s->streamfile)) {
-      print_syserror("fflush in flush_output/1");
-    }
+  if (s->ops->flush(s)) {
+    print_syserror("fflush in flush_output/1");
   }
   CBOOL__PROCEED;
 }
@@ -835,13 +945,7 @@ CBOOL__PROTO(prolog_clearerr) {
     BUILTIN_ERROR(errcode,X(0),1);
   }
   
-  if (s->streammode != 's') { /* not a socket */
-    clearerr(s->streamfile);
-  } else {
-    /* A socket has no FILE * and so no feof() of its own: readrune()
-       records end of stream in socket_eof instead. */
-    s->socket_eof = FALSE;
-  }
+  s->ops->clear_err(s);
 
   CBOOL__PROCEED;
 }

@@ -664,6 +664,7 @@ typedef intmach_t bignum_size_t; /* size of bignums */
 typedef struct frame_ frame_t;
 typedef struct choice_ choice_t;
 typedef struct stream_node_ stream_node_t;
+typedef struct stream_ops_ stream_ops_t; /* defined in stream_basic.h */
 typedef struct goal_descriptor_ goal_descriptor_t;
 typedef struct try_node_ try_node_t; /* defined in dynamic_rt.h */
 typedef struct definition_ definition_t; /* defined in dynamic_rt.h */
@@ -849,6 +850,8 @@ struct stream_node_ {
   stream_node_t *backward;
   stream_node_t *forward;
   tagged_t streamname;
+  /* The direction of the stream: 'r', 'w', 'a', or 's' for sockets
+     (which are bidirectional).  The kind of stream is given by ops. */
   char streammode;
   /* pending_rune used from peek'ing. Valid values are:
    *  - a valid rune
@@ -862,6 +865,10 @@ struct stream_node_ {
   intmach_t last_nl_pos;
   intmach_t nl_count;
   intmach_t rune_count;
+  /* The stream kind: one of file_stream_ops or socket_stream_ops (see
+     stream_basic.h).  Every operation that depends on the kind
+     dispatches through here. */
+  const stream_ops_t *ops;
   FILE *streamfile;                               /* Not used for sockets */
 };
 

@@ -73,6 +73,24 @@ int c_mblen(const char *s);
 int c_mbstrlen(const char * s);
 #endif
 
+/* Own version of getc() that normalizes EOF (<0) to -1 */
+#if (EOF == -1)
+static inline int c_getc(FILE *f) {
+  return getc(f);
+}
+#else
+static inline int c_getc(FILE *f) {
+  int i = getc(f);
+  return (i < 0 ? -1 : i);
+}
+#endif
+
+/* TODO: throw better exception */
+#define IO_ERROR(Message) ({ \
+  perror((Message)); \
+  UNLOCATED_EXCEPTION(ERR_resource_error(r_undefined)); \
+})
+
 void print_syserror(char *s); /* TODO: move somewhere else? */ 
 
 #endif /* _CIAO_IO_BASIC_H */
