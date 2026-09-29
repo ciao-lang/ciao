@@ -118,9 +118,12 @@ stream_node_t *new_stream(tagged_t streamname,
   return insert_new_stream(s);
 }
 
+/* fileno() is -1 for a FILE * with no descriptor, which is not a tty
+   (and would otherwise pass the fd < 3 test). */
 static int file_is_tty(FILE *file) {
-  return (isatty(fileno(file)) ||
-          (interactive_flag_bool && fileno(file)<3));
+  int fd = fileno(file);
+  if (fd < 0) return FALSE;
+  return (isatty(fd) || (interactive_flag_bool && fd < 3));
 }
 
 void update_stream(stream_node_t *s, FILE *file) {
