@@ -10,6 +10,7 @@
 /* TODO: distinguish stream interface from stream implementations (file, sockets, etc.) */
 
 #include <ciao/eng.h>
+#include <ciao/eng_gc.h> /* ENSURE_HEAP_LST */
 #include <ciao/io_basic.h>
 #include <ciao/stream_basic.h>
 
@@ -694,6 +695,92 @@ CBOOL__PROTO(prolog_open) {
   default:
     BUILTIN_ERROR(ERR_system_error,X(0),1); break;
   }
+}
+
+/* ------------------------------------------------------------------------- */
+/* Memory streams (see engine(stream_basic)) */
+
+/* open_buf_read(+Bytes, -Stream): an input stream over the bytes in
+   the list Bytes (each 0..255).
+
+   The list is copied into a fresh buffer, so later changes to it -- or
+   to the term it came from -- cannot be observed through the stream. */
+CBOOL__PROTO(prolog_open_buf_read) {
+  ERR__FUNCTOR("stream_basic:open_buf_read", 2);
+  tagged_t cdr;
+  tagged_t car;
+  membuf_t *b;
+  stream_node_t *n;
+  char c;
+
+  b = membuf_new();
+  DEREF(cdr, X(0));
+  while (cdr != atom_nil) {
+    if (!TaggedIsLST(cdr)) {
+      membuf_release(b);
+      if (IsVar(cdr)) BUILTIN_ERROR(ERR_instantiation_error, X(0), 1);
+      BUILTIN_ERROR(ERR_type_error(list), X(0), 1);
+    }
+    DerefCar(car, cdr);
+    DerefCdr(cdr, cdr);
+    if (!TaggedIsSmall(car)) {
+      membuf_release(b);
+      if (IsVar(car)) BUILTIN_ERROR(ERR_instantiation_error, X(0), 1);
+      BUILTIN_ERROR(ERR_type_error(integer), X(0), 1);
+    }
+    if (GetSmall(car) < 0 || GetSmall(car) > 255) {
+      membuf_release(b);
+      BUILTIN_ERROR(ERR_type_error(byte), X(0), 1);
+    }
+    c = (char)GetSmall(car);
+    if (!membuf_append(b, &c, 1)) {
+      membuf_release(b);
+      BUILTIN_ERROR(ERR_resource_error(r_undefined), X(0), 1);
+    }
+  }
+
+  n = new_membuf_stream(b, 'r'); /* takes its own reference */
+  membuf_release(b);
+  CBOOL__LASTUNIFY(CFUN__EVAL(ptr_to_stream, n), X(1));
+}
+
+/* open_buf_write(-Stream): a fresh output stream over an empty
+   in-memory buffer.  Read what was written with buf_stream_contents/2
+   before closing it: close/1 releases the buffer. */
+CBOOL__PROTO(prolog_open_buf_write) {
+  membuf_t *b = membuf_new();
+  stream_node_t *n = new_membuf_stream(b, 'w'); /* takes its own reference */
+  membuf_release(b);
+  CBOOL__LASTUNIFY(CFUN__EVAL(ptr_to_stream, n), X(0));
+}
+
+/* buf_stream_contents(+Stream, -Bytes): the bytes currently held by
+   a memory stream, as a list.  The stream stays usable. */
+CBOOL__PROTO(prolog_buf_stream_contents) {
+  ERR__FUNCTOR("stream_basic:buf_stream_contents", 2);
+  int errcode;
+  stream_node_t *s;
+  membuf_t *b;
+  tagged_t cdr;
+  intmach_t i;
+
+  s = stream_to_ptr_check(X(0), 'x', &errcode);
+  if (!s) {
+    BUILTIN_ERROR(errcode, X(0), 1);
+  }
+  if (!StreamIsMem(s)) {
+    BUILTIN_ERROR(ERR_permission_error(access, stream), X(0), 1);
+  }
+
+  b = StreamMembuf(s);
+  i = (intmach_t)b->len;
+  ENSURE_HEAP_LST(i, 2);
+  cdr = atom_nil;
+  while (i > 0) {
+    i--;
+    MakeLST(cdr, MakeSmall((unsigned char)b->data[i]), cdr);
+  }
+  CBOOL__LASTUNIFY(cdr, X(1));
 }
 
 /* ------------------------------------------------------------------------- */

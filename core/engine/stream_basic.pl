@@ -133,6 +133,54 @@ io_mode(write).
 io_mode(append).
 
 % ---------------------------------------------------------------------------
+% Memory streams
+
+:- doc(bug, "@pred{open_buf_read/2} and @pred{buf_stream_contents/2}
+   are byte oriented, exactly as a file stream is: each element is in
+   0..255 and any character encoding is applied by the layers above,
+   not here.").
+
+:- export(open_buf_read/2).
+:- doc(open_buf_read(Bytes, Stream), "Open an input stream over the
+   in-memory buffer @var{Bytes} (a list of bytes).  The list is copied,
+   so the stream is unaffected by later changes to it.  @var{Stream}
+   must be closed with @pred{close/1} as usual.
+
+   To read several terms from one buffer, open it once and call
+   @pred{read_term/3} repeatedly on the resulting stream.").
+:- trust pred open_buf_read(+list(int), ?stream) + native.
+:- if(defined(optim_comp)).
+:- '$props'(open_buf_read/2, [impnat=cbool(prolog_open_buf_read)]).
+:- else.
+:- impl_defined(open_buf_read/2).
+:- endif.
+
+:- export(open_buf_write/1).
+:- doc(open_buf_write(Stream), "Open an output stream over a fresh,
+   empty in-memory buffer.  Recover what has been written with
+   @pred{buf_stream_contents/2}; note that @pred{close/1} releases the
+   buffer, so the contents must be read out before closing.").
+:- trust pred open_buf_write(?stream) + native.
+:- if(defined(optim_comp)).
+:- '$props'(open_buf_write/1, [impnat=cbool(prolog_open_buf_write)]).
+:- else.
+:- impl_defined(open_buf_write/1).
+:- endif.
+
+:- export(buf_stream_contents/2).
+:- doc(buf_stream_contents(Stream, Bytes), "@var{Bytes} is the list of
+   bytes currently held by the memory stream @var{Stream} (opened by
+   @pred{open_buf_read/2} or @pred{open_buf_write/1}).  The stream
+   remains usable.  Throws a permission error for any other kind of
+   stream.").
+:- trust pred buf_stream_contents(+stream, ?list(int)) + native.
+:- if(defined(optim_comp)).
+:- '$props'(buf_stream_contents/2, [impnat=cbool(prolog_buf_stream_contents)]).
+:- else.
+:- impl_defined(buf_stream_contents/2).
+:- endif.
+
+% ---------------------------------------------------------------------------
 :- export(close/1).
 :- doc(close(Stream), "Close the stream @var{Stream}.").
 
