@@ -1775,7 +1775,9 @@ CBOOL__PROTO(prolog_input_wait) {
     BUILTIN_ERROR(errcode,X(0),1);
   }
 
-  int fd = fileno(s->streamfile);
+  /* A socket has no FILE *; its descriptor is in label. */
+  int fd = (s->streammode == 's') ? TaggedToIntmach(s->label)
+                                  : fileno(s->streamfile);
 
   if (s->pending_rune != RUNE_VOID) { /* RUNE_EOF or valid rune */
     CBOOL__PROCEED;
