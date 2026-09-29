@@ -95,17 +95,11 @@ void init_streams(void) {
 /* Stream kind: stdio files */
 
 static CFUN__PROTO(file_getbyte, int, stream_node_t *s) {
-  int i = c_getc(s->streamfile);
-  if (i < 0 && ferror(s->streamfile)) {
-    IO_ERROR("getc() in file_getbyte()");
-  }
-  CFUN__PROCEED(i);
+  CFUN__LASTCALL(file_getbyte_, s->streamfile);
 }
 
 static CVOID__PROTO(file_putbyte, stream_node_t *s, int ch) {
-  if (putc(ch, s->streamfile) < 0) {
-    IO_ERROR("putc() in file_putbyte()");
-  }
+  CVOID__CALL(file_putbyte_, s->streamfile, ch);
 }
 
 static CVOID__PROTO(file_putbytes, stream_node_t *s, const char *p, size_t n) {

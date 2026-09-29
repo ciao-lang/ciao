@@ -385,9 +385,19 @@ static CVOID__PROTO(writerune, int ch, stream_node_t *s) {
   inc_counts(ch,s);
 }
 
+/* Repeated writes (~Nc, tab/2) go through here, so take the kind test
+   out of the loop and inline the file case, as readrune does. */
 static CVOID__PROTO(writerunen, int ch, int i, stream_node_t *s) {
-  while (--i >= 0) {
-    CVOID__CALL(writerune, ch, s);
+  if (!s->isatty && StreamIsFile(s)) {
+    FILE *f = s->streamfile;
+    while (--i >= 0) {
+      CVOID__CALL(file_putbyte_, f, ch);
+      inc_counts(ch,s);
+    }
+  } else {
+    while (--i >= 0) {
+      CVOID__CALL(writerune, ch, s);
+    }
   }
 }
 
@@ -460,7 +470,12 @@ static CFUN__PROTO(readrune, c_rune_t, stream_node_t *s, int op_type, definition
       }
     }
   } else {
-    if (s->pending_rune == RUNE_VOID && s->ops->at_eof(s)) {
+    /* This loop can run for a whole line (SKIPLN) or token, so the
+       file case is inlined rather than dispatched per byte. */
+    bool_t isfile = StreamIsFile(s);
+
+    if (s->pending_rune == RUNE_VOID &&
+        (isfile ? feof(f) : s->ops->at_eof(s))) {
       return RUNE_PAST_EOF; /* attempt to read past end of stream */
     }
     
@@ -468,6 +483,8 @@ static CFUN__PROTO(readrune, c_rune_t, stream_node_t *s, int op_type, definition
       if (s->pending_rune != RUNE_VOID) { /* There is a char returned by peek */
         r = s->pending_rune;
         s->pending_rune = RUNE_VOID;
+      } else if (isfile) {
+        r = CFUN__EVAL(file_getbyte_, f);
       } else {
         r = CFUN__EVAL(s->ops->getbyte, s);
       }

@@ -91,6 +91,25 @@ static inline int c_getc(FILE *f) {
   UNLOCATED_EXCEPTION(ERR_resource_error(r_undefined)); \
 })
 
+/* Byte operations on a file stream.  The per-byte loops in io_basic.c
+   call these directly, saving an indirect call per byte, and the
+   file_stream_ops entries are wrappers around them, so both paths run
+   the same code. */
+
+static inline CFUN__PROTO(file_getbyte_, int, FILE *f) {
+  int i = c_getc(f);
+  if (i < 0 && ferror(f)) {
+    IO_ERROR("getc() in file_getbyte()");
+  }
+  CFUN__PROCEED(i);
+}
+
+static inline CVOID__PROTO(file_putbyte_, FILE *f, int ch) {
+  if (putc(ch, f) < 0) {
+    IO_ERROR("putc() in file_putbyte()");
+  }
+}
+
 void print_syserror(char *s); /* TODO: move somewhere else? */ 
 
 #endif /* _CIAO_IO_BASIC_H */
