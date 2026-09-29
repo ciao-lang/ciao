@@ -111,11 +111,10 @@ all_two_byte_seqs :-
          \+ roundtrip([0'A,B1,B2,0'B]) ).
 
 % ---------------------------------------------------------------------------
-:- doc(section, "The two copies of the string writer agree").
+:- doc(section, "format_to_string/3 agrees with writeq/2").
 
 :- pred same_in_format_to_string(Codes) # "@pred{format_to_string/3}
-   carries its own copy of the term writer; check that it produces
-   exactly what @pred{writeq/2} writes.".
+   produces exactly what @pred{writeq/2} writes.".
 
 same_in_format_to_string(Codes) :-
     Term = doc(Codes),
