@@ -859,7 +859,9 @@ struct stream_node_ {
    *  - RUNE_VOID (indicates no pending char) */
   c_rune_t pending_rune;
   unsigned int isatty:1;
-  unsigned int socket_eof:1;
+  /* Sticky end-of-stream, for kinds with no feof() of their own
+     (sockets).  File streams use feof(). */
+  unsigned int eof_seen:1;
   /* unsigned int socket_is_unbuffered:1; -- Not used (DCG) */
   c_rune_t previous_rune; /* To correctly count lines in Mac, Win, Unix (DCG) */
   intmach_t last_nl_pos;

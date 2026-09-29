@@ -148,7 +148,7 @@ static CFUN__PROTO(socket_getbyte, int, stream_node_t *s) {
   case 0:
     /* Sticky, like feof() on a file stream: the next read past this
        point is the one that reports past-end-of-stream. */
-    s->socket_eof = TRUE;
+    s->eof_seen = TRUE;
     CFUN__PROCEED(-1);
   case 1: CFUN__PROCEED((int)ch);
   default: IO_ERROR("read() in socket_getbyte()");
@@ -170,13 +170,13 @@ static CVOID__PROTO(socket_putbytes, stream_node_t *s,
   }
 }
 
-/* Sockets have no feof(); socket_getbyte() sets socket_eof. */
+/* Sockets have no feof(); socket_getbyte() sets eof_seen. */
 static bool_t socket_at_eof(stream_node_t *s) {
-  return s->socket_eof;
+  return s->eof_seen;
 }
 
 static void socket_clear_err(stream_node_t *s) {
-  s->socket_eof = FALSE;
+  s->eof_seen = FALSE;
 }
 
 static int socket_flush(stream_node_t *s) {
@@ -223,7 +223,7 @@ stream_node_t *new_stream(tagged_t streamname,
   s->ops = &file_stream_ops;
   s->pending_rune = RUNE_VOID;
   s->previous_rune = RUNE_VOID;
-  s->socket_eof = FALSE;
+  s->eof_seen = FALSE;
   update_stream(s,streamfile);
 
   return insert_new_stream(s);

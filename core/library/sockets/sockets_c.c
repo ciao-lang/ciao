@@ -64,7 +64,7 @@ stream_node_t *new_socket_stream(tagged_t streamname, int socket) {
   s->ops = &socket_stream_ops;
   s->pending_rune = RUNE_VOID;
   s->previous_rune = RUNE_VOID;
-  s->socket_eof = FALSE;
+  s->eof_seen = FALSE;
   update_socket_stream(s,socket);
 
   return insert_new_stream(s);
