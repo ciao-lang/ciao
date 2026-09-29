@@ -14,6 +14,7 @@
 #include <ciao/stream_basic.h>
 
 #include <stdio.h>
+#include <string.h> /* memcpy */
 #include <unistd.h>
 #include <fcntl.h>
 #include <sys/types.h>
@@ -89,6 +90,60 @@ void init_streams(void) {
   atom_user_output=GET_ATOM("user_output");
   atom_user_error=GET_ATOM("user_error");
 #endif
+}
+
+/* ------------------------------------------------------------------------- */
+/* Memory buffers */
+
+#define MEMBUF_INIT_CAP 256
+
+membuf_t *membuf_new(void) {
+  membuf_t *b = checkalloc_TYPE(membuf_t);
+  b->data = NULL;
+  b->len = 0;
+  b->cap = 0;
+  b->refs = 1;
+  return b;
+}
+
+membuf_t *membuf_use(membuf_t *b) {
+  b->refs++;
+  return b;
+}
+
+void membuf_release(membuf_t *b) {
+  if (b == NULL) return;
+  b->refs--;
+  if (b->refs > 0) return;
+  if (b->data != NULL) checkdealloc_ARRAY(char, b->cap, b->data);
+  checkdealloc_TYPE(membuf_t, b);
+}
+
+/* Make room for n more bytes past b->len. */
+static bool_t membuf_reserve(membuf_t *b, size_t n) {
+  size_t cap;
+  if (n > ((size_t)-1) - b->len) return FALSE; /* would overflow */
+  if (b->len + n <= b->cap) return TRUE;
+  cap = (b->cap == 0) ? MEMBUF_INIT_CAP : b->cap;
+  while (cap < b->len + n) {
+    if (cap > (((size_t)-1) / 2)) return FALSE; /* would overflow */
+    cap *= 2;
+  }
+  if (b->data == NULL) {
+    b->data = checkalloc_ARRAY(char, cap);
+  } else {
+    b->data = checkrealloc_ARRAY(char, b->cap, cap, b->data);
+  }
+  b->cap = cap;
+  return TRUE;
+}
+
+bool_t membuf_append(membuf_t *b, const char *p, size_t n) {
+  if (n == 0) return TRUE;
+  if (!membuf_reserve(b, n)) return FALSE;
+  memcpy(b->data + b->len, p, n);
+  b->len += n;
+  return TRUE;
 }
 
 /* ------------------------------------------------------------------------- */

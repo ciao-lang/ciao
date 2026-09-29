@@ -665,6 +665,7 @@ typedef struct frame_ frame_t;
 typedef struct choice_ choice_t;
 typedef struct stream_node_ stream_node_t;
 typedef struct stream_ops_ stream_ops_t; /* defined in stream_basic.h */
+typedef struct membuf_ membuf_t;
 typedef struct goal_descriptor_ goal_descriptor_t;
 typedef struct try_node_ try_node_t; /* defined in dynamic_rt.h */
 typedef struct definition_ definition_t; /* defined in dynamic_rt.h */
@@ -840,6 +841,16 @@ struct par_goal {
 };
 
 #endif
+
+/* Growable byte buffer, for stream kinds that keep their data in
+   memory.  It is reference counted and reached only through a
+   pointer, so that it can outlive the stream that produced it. */
+struct membuf_ {
+  char *data;
+  size_t len; /* bytes in use */
+  size_t cap; /* bytes allocated */
+  intmach_t refs; /* number of streams/handles sharing this buffer */
+};
 
 /* TODO: this is commonly known as 'intrusive map container based on
    doubly linked circular lists' of streams */

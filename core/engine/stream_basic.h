@@ -67,6 +67,14 @@ extern const stream_ops_t socket_stream_ops;
 #define StreamIsSocket(S) ((S)->ops == &socket_stream_ops)
 
 /* ------------------------------------------------------------------------- */
+/* Memory buffers (see membuf_t in eng.h) */
+
+membuf_t *membuf_new(void);
+membuf_t *membuf_use(membuf_t *b); /* take a reference */
+void membuf_release(membuf_t *b); /* drop a reference; frees at zero */
+bool_t membuf_append(membuf_t *b, const char *p, size_t n);
+
+/* ------------------------------------------------------------------------- */
 /* operations on streams */
 
 stream_node_t *new_stream(tagged_t name, char *mode, FILE *file);
