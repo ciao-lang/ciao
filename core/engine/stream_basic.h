@@ -32,8 +32,9 @@ void init_streams(void);
 /* ------------------------------------------------------------------------- */
 /* Stream kinds.
 
-   A stream_node_t is either a stdio file or a socket, and every
-   operation that differs between them dispatches through this table.
+   A stream_node_t is one of three kinds -- a stdio file, a socket, or
+   an in-memory byte buffer -- and every operation that differs between
+   them dispatches through this table.
 
    The table works at the byte level, exactly where files sit, so the
    rune/line/column bookkeeping in io_basic.c stays shared and
@@ -62,9 +63,11 @@ struct stream_ops_ {
 
 extern const stream_ops_t file_stream_ops;
 extern const stream_ops_t socket_stream_ops;
+extern const stream_ops_t mem_stream_ops;
 
 #define StreamIsFile(S)   ((S)->ops == &file_stream_ops)
 #define StreamIsSocket(S) ((S)->ops == &socket_stream_ops)
+#define StreamIsMem(S)    ((S)->ops == &mem_stream_ops)
 
 /* ------------------------------------------------------------------------- */
 /* Memory buffers (see membuf_t in eng.h) */
@@ -78,6 +81,8 @@ bool_t membuf_append(membuf_t *b, const char *p, size_t n);
 /* operations on streams */
 
 stream_node_t *new_stream(tagged_t name, char *mode, FILE *file);
+/* A stream over 'b' in mode 'r' or 'w'; takes its own reference. */
+stream_node_t *new_membuf_stream(membuf_t *b, char mode);
 stream_node_t *stream_to_ptr(tagged_t t, int mode);
 stream_node_t *stream_to_ptr_check(tagged_t t, int mode, int *errcode);
 

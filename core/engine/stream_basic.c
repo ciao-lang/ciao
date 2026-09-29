@@ -73,7 +73,7 @@ void init_streams(void) {
   /* The root is only a list sentinel and a counter sink for ttys; it
      is never read from or written to, but keep its fields defined. */
   root_stream_ptr->ops=NULL;
-  StreamFile(root_stream_ptr)=NULL;
+  memset(&root_stream_ptr->u, 0, sizeof(root_stream_ptr->u));
   root_stream_ptr->forward=root_stream_ptr;
   root_stream_ptr->backward=root_stream_ptr;
   root_stream_ptr->last_nl_pos = 0;               /* used for tty streams */
@@ -252,6 +252,81 @@ const stream_ops_t socket_stream_ops = {
   socket_tell, NULL /* not repositionable */
 };
 
+/* ------------------------------------------------------------------------- */
+/* Stream kind: in-memory byte buffers
+
+   Reads take bytes from the buffer at the cursor (StreamMempos);
+   writes append to the buffer and leave the cursor at its end.
+   Working at the byte level keeps this identical to a file as far as
+   every layer above is concerned. */
+
+static CFUN__PROTO(mem_getbyte, int, stream_node_t *s) {
+  membuf_t *b = StreamMembuf(s);
+  if (StreamMempos(s) >= b->len) {
+    s->eof_seen = TRUE;
+    CFUN__PROCEED(-1); /* EOF */
+  }
+  CFUN__PROCEED((int)(unsigned char)b->data[StreamMempos(s)++]);
+}
+
+static CVOID__PROTO(mem_putbyte, stream_node_t *s, int ch) {
+  char c = (char)ch;
+  if (!membuf_append(StreamMembuf(s), &c, 1)) {
+    IO_ERROR("out of memory in mem_putbyte()");
+  }
+  StreamMempos(s) = StreamMembuf(s)->len;
+}
+
+static CVOID__PROTO(mem_putbytes, stream_node_t *s, const char *p, size_t n) {
+  if (!membuf_append(StreamMembuf(s), p, n)) {
+    IO_ERROR("out of memory in mem_putbytes()");
+  }
+  StreamMempos(s) = StreamMembuf(s)->len;
+}
+
+/* Like feof(): true only once a read has already hit the end, so that
+   the first read at the end still yields EOF rather than PAST_EOF. */
+static bool_t mem_at_eof(stream_node_t *s) {
+  return s->eof_seen;
+}
+
+static void mem_clear_err(stream_node_t *s) {
+  s->eof_seen = FALSE;
+}
+
+static int mem_flush(stream_node_t *s) {
+  return 0; /* writes go straight into the buffer */
+}
+
+static void mem_close(stream_node_t *s) {
+  membuf_release(StreamMembuf(s));
+  StreamMembuf(s) = NULL;
+}
+
+static long mem_tell(stream_node_t *s) {
+  return (long)StreamMempos(s);
+}
+
+static int mem_seek(stream_node_t *s, long off, int whence) {
+  long base;
+  switch (whence) {
+  case SEEK_SET: base = 0; break;
+  case SEEK_CUR: base = (long)StreamMempos(s); break;
+  case SEEK_END: base = (long)StreamMembuf(s)->len; break;
+  default: return -1;
+  }
+  if (base + off < 0 || (size_t)(base + off) > StreamMembuf(s)->len) return -1;
+  StreamMempos(s) = (size_t)(base + off);
+  s->eof_seen = FALSE;
+  return 0;
+}
+
+const stream_ops_t mem_stream_ops = {
+  mem_getbyte, mem_putbyte, mem_putbytes,
+  mem_at_eof, mem_clear_err, mem_flush, mem_close,
+  mem_tell, mem_seek
+};
+
 /* --------------------------------------------------------------------------- */
 
 /* Protect the creation of streams: several threads might want to create
@@ -267,19 +342,55 @@ stream_node_t *insert_new_stream(stream_node_t *new_stream) {
   return new_stream;
 }
 
+/* Fields common to every stream kind. */
+static void init_stream_common(stream_node_t *s,
+                               tagged_t streamname,
+                               char streammode,
+                               const stream_ops_t *ops) {
+  s->streamname = streamname;
+  s->streammode = streammode;
+  s->ops = ops;
+  s->pending_rune = RUNE_VOID;
+  s->previous_rune = RUNE_VOID;
+  s->eof_seen = FALSE;
+  /* The payload members overlap; the kind's constructor fills in the
+     one it uses. */
+  memset(&s->u, 0, sizeof(s->u));
+}
+
 stream_node_t *new_stream(tagged_t streamname,
                           char *streammode,
                           FILE *streamfile) {
   stream_node_t *s;
 
   s = checkalloc_TYPE(stream_node_t);
-  s->streamname = streamname;
-  s->streammode = streammode[0];
-  s->ops = &file_stream_ops;
-  s->pending_rune = RUNE_VOID;
-  s->previous_rune = RUNE_VOID;
-  s->eof_seen = FALSE;
+  init_stream_common(s, streamname, streammode[0], &file_stream_ops);
   update_stream(s,streamfile);
+
+  return insert_new_stream(s);
+}
+
+/* A stream over the memory buffer 'b', in mode 'r' or 'w'.  The stream
+   takes its own reference to 'b', released on close.
+
+   The stream is created with ERRORTAG as its name, which is the
+   engine's marker for a stream that current_stream/3 skips and that
+   atom GC does not scan. */
+stream_node_t *new_membuf_stream(membuf_t *b, char mode) {
+  stream_node_t *s;
+
+  s = checkalloc_TYPE(stream_node_t);
+  init_stream_common(s, ERRORTAG, mode, &mem_stream_ops);
+  /* label is also the descriptor of a file or socket stream (see
+     stream_code/2); a memory stream has none */
+  s->label = MakeSmall(-1);
+  s->isatty = FALSE;
+  StreamMembuf(s) = membuf_use(b);
+  /* A 'w' stream appends past whatever the buffer already holds. */
+  StreamMempos(s) = (mode == 'r') ? 0 : b->len;
+  s->last_nl_pos = 0;
+  s->nl_count = 0;
+  s->rune_count = 0;
 
   return insert_new_stream(s);
 }
@@ -821,7 +932,7 @@ CBOOL__PROTO(prolog_stream_code) {
 
     if (StreamIsFile(s)) {
       CBOOL__UnifyCons(MakeSmall(fileno(StreamFile(s))),X(1));
-    } else {              /* sockets (DCG, MCL) carry the fd in label */
+    } else { /* the fd of a socket (DCG, MCL), -1 for a memory stream */
       CBOOL__UnifyCons(s->label,X(1));
     }
     CBOOL__PROCEED;

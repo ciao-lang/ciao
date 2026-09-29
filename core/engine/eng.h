@@ -871,24 +871,34 @@ struct stream_node_ {
   c_rune_t pending_rune;
   unsigned int isatty:1;
   /* Sticky end-of-stream, for kinds with no feof() of their own
-     (sockets).  File streams use feof(). */
+     (sockets and memory streams).  File streams use feof(). */
   unsigned int eof_seen:1;
   /* unsigned int socket_is_unbuffered:1; -- Not used (DCG) */
   c_rune_t previous_rune; /* To correctly count lines in Mac, Win, Unix (DCG) */
   intmach_t last_nl_pos;
   intmach_t nl_count;
   intmach_t rune_count;
-  /* The stream kind: one of file_stream_ops or socket_stream_ops (see
-     stream_basic.h).  Every operation that depends on the kind
-     dispatches through here. */
+  /* The stream kind: one of file_stream_ops, socket_stream_ops or
+     mem_stream_ops (see stream_basic.h).  Every operation that
+     depends on the kind dispatches through here. */
   const stream_ops_t *ops;
-  FILE *streamfile; /* file streams only */
+  /* Kind-specific payload; ops decides which member is live.  Sockets
+     keep their descriptor in label and use neither. */
+  union {
+    FILE *file; /* file streams */
+    struct { /* memory streams */
+      membuf_t *buf;
+      size_t pos; /* read/write cursor */
+    } mem;
+  } u;
 };
 
-/* Payload accessor.  Only meaningful for a file stream, so check with
-   StreamIsFile (stream_basic.h) first unless the context already
-   establishes it. */
-#define StreamFile(S) ((S)->streamfile)
+/* Payload accessors.  Each is only meaningful for its own kind, so
+   check with StreamIsFile/StreamIsMem (stream_basic.h) first unless
+   the context already establishes it. */
+#define StreamFile(S) ((S)->u.file)
+#define StreamMembuf(S) ((S)->u.mem.buf)
+#define StreamMempos(S) ((S)->u.mem.pos)
 
 /* WAM registers */
 

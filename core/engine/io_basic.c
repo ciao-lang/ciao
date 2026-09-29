@@ -1645,6 +1645,8 @@ CBOOL__PROTO(prolog_input_wait) {
     BUILTIN_ERROR(errcode,X(0),1);
   }
 
+  /* A memory stream always has its data to hand. */
+  if (StreamIsMem(s)) CBOOL__PROCEED;
   /* A socket has no FILE *; its descriptor is in label. */
   int fd = StreamIsSocket(s) ? TaggedToIntmach(s->label)
                              : fileno(StreamFile(s));
