@@ -54,8 +54,9 @@
    sees only complete tables, so pruning its search (@pred{once/1}, the
    condition of an if-then-else) leaves no table incomplete; its first
    answer costs the evaluation of the whole component; and a call with
-   infinitely many answers never returns (the copying approach's
-   @tt{lazy} tables return answers on demand instead).
+   infinitely many answers never returns (the copying approach's tables
+   @tt{as on_demand} return their answers as they are asked for,
+   without completing).
 
    Tabling is @em{variant} tabling @cite{Rao96athread-short}: two calls
    or two answers are the same only when they are identical up to
@@ -96,7 +97,7 @@
    time or when called:
 
    @begin{itemize}
-   @item copying only: @tt{:- table p/n as lazy}, well-founded negation
+   @item copying only: @tt{:- table p/n as on_demand}, well-founded negation
      (@tt{tnot/1}, @tt{wfs/2}).
    @item freezing only: per-table abolish (@pred{abolish_table/1},
      @pred{abolish_table_pred/1}, @pred{abolish_module_tables/1}),

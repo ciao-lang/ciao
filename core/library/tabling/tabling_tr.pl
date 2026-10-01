@@ -171,11 +171,11 @@ write_multifile_info(Tail0) :-
 
 % `:- table Spec as Attr' (or a list of attributes) takes the copying
 % backend's attributes (tablingcc), so that the two packages read the same
-% programs: `variant' is this backend's own mode, the default; `lazy'
-% (demand-driven tabling) has no counterpart under freezing, and is refused
-% with the reason; any other attribute is unknown, as there.  A refused
-% attribute is reported at compile time, and the predicate is tabled without
-% it.
+% programs: `variant' is this backend's own mode, the default; `on_demand'
+% (answers on demand, without completion) has no counterpart under freezing,
+% and is refused with the reason; any other attribute is unknown, as there.  A
+% refused attribute is reported at compile time, and the predicate is tabled
+% without it.
 expand_command(table(Spec as Attrs), Clauses) :- !,
     ( Attrs == [] -> AList = [] ; Attrs = [_|_] -> AList = Attrs ; AList = [Attrs] ),
     ( member(Attr, AList), Attr \== variant,
@@ -210,8 +210,8 @@ expand_command(active_tclp, _) :-
 % would only take it away from the predicate named -- tabled or not.
 expand_command(discontiguous(Preds), [(:- discontiguous Preds)]) :- !.
 
-refuse_table_attr(lazy, Spec) :- !,
-    error_message("~w: `:- table ... as lazy' needs the copying backend (core:tabled_execution=copying); tabled without it",
+refuse_table_attr(on_demand, Spec) :- !,
+    error_message("~w: `:- table ... as on_demand' needs the copying backend (core:tabled_execution=copying); tabled without it",
                   [Spec]).
 refuse_table_attr(Attr, Spec) :-
     error_message("~w: unknown table attribute `~w'; tabled without it",
