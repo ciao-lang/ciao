@@ -55,8 +55,9 @@
    condition of an if-then-else) leaves no table incomplete; its first
    answer costs the evaluation of the whole component; and a call with
    infinitely many answers never returns (the copying approach's tables
-   @tt{as on_demand} return their answers as they are asked for,
-   without completing).
+   @tt{as on_demand} return their answers as they are asked for, without
+   completing: faster when a query takes only a few answers of a large
+   table, slower per answer when it takes them all).
 
    Tabling is @em{variant} tabling @cite{Rao96athread-short}: two calls
    or two answers are the same only when they are identical up to
