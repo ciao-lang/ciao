@@ -217,7 +217,10 @@ linkhere() {
             elif [ -e "$b" ]; then
                 true
             else
-                ln -s "$i" "$b"
+                # -f: `-e' is false for a DANGLING link too (a source moved or
+                # renamed since the last build), and plain `ln -s' would then
+                # fail on the stale link that is still there
+                ln -sf "$i" "$b"
             fi
         done
     fi
