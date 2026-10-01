@@ -216,8 +216,19 @@ bundleset_configure(BundleSet, Flags) :-
     check_bundle_params(BundleSet), % (for user prefs)
     check_bundle_deps(BundleSet),
     eval_config_rules(BundleSet), % (can be interactive)
+    check_bundle_config(BundleSet),
     % Save changes on configuration
     save_modified_flags(BundleSet).
+
+% Let each bundle refuse a combination of values, before any is saved: its
+% check_config hook, if it has one, throws error_msg/2
+check_bundle_config(BundleSet) :-
+    ( % (failure-driven loop)
+      in_bundleset(BundleSet, Bundle),
+        ( manifest_call(Bundle, check_config) -> true ; true ),
+        fail
+    ; true
+    ).
 
 save_modified_flags(BundleSet) :-
     save_modified_flags_sh(BundleSet),
