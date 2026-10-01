@@ -65,6 +65,10 @@
 :- use_module(ciaobld(car_maker), [sysconf_os/1, sysconf_arch/3]).
 :- use_module(ciaobld(builder_aux), [update_file_from_clauses/3]).
 :- use_module(library(bundle/bundle_paths), [bundle_path/3]).
+:- use_module(library(bundle/bundle_flags), [get_bundle_flag/2]).
+:- use_module(library(system), [file_exists/1]).
+:- use_module(library(aggregates), [findall/3]).
+:- use_module(library(lists), [member/2]).
 
 % ---------------------------------------------------------------------------
 
@@ -134,17 +138,66 @@
 % TODO: should be: with-...?
 % (also needed by config-sysdep.sh)
 :- bundle_flag(tabled_execution, [
-    comment("Enable tabled execution"),
+    comment("Tabled execution approach"),
     details(
       % .....................................................................
-      "Set the following variable to \"yes\" if you wish to compile an engine\n"||
-      "with support for tabled execution of goals."),
-    valid_values(['yes', 'no']),
+      "How the engine suspends a tabled consumer.  The two approaches differ\n"||
+      "in resumption cost and in what they cost programs that never table:\n"||
+      "\n"||
+      "   freezing -- the consumer's frames stay in place behind frozen\n"||
+      "               segments (library(tabling)).  Suspension is O(1) in\n"||
+      "               the depth of the suspended stack; resumption replays\n"||
+      "               the bindings backtracking undid, O(trail).  The\n"||
+      "               stack stays pinned until the SCC completes.  Costs\n"||
+      "               6-7% on backtracking-heavy code that never tables\n"||
+      "               (see frozen_segments).  The default.\n"||
+      "   copying  -- copying based (experimental).\n"||
+      "   no       -- neither.\n"||
+      "\n"||
+      "One approach at a time: a library whose support is not compiled in\n"||
+      "still loads, and raises an existence error on its first tabled call."),
+    valid_values(['freezing', 'copying', 'no']),
     %
-    rule_default('yes'),
+    rule_default('freezing'),
     %
     interactive([advanced])
 ]).
+
+:- bundle_flag(frozen_segments, [
+    comment("Frozen-segment substrate"),
+    details(
+      % .....................................................................
+      "Engine support for FROZEN SEGMENTS: stack and heap segments that\n"||
+      "backtracking must not reclaim, so a suspended computation's frames\n"||
+      "survive in place.  The watermarks are the SLG-WAM's freeze\n"||
+      "registers (Sagonas and Swift, TOPLAS 1998); the protected regions\n"||
+      "are frozen segments.  It is unrelated to freeze/2, which suspends a\n"||
+      "goal on a variable.\n"||
+      "\n"||
+      "Required by tabled_execution=freezing.  Defaults to follow\n"||
+      "tabled_execution.\n"||
+      "\n"||
+      "It is not free when unused: a frozen-choicepoint test on every\n"||
+      "choicepoint operation and every untrail costs 6-7% on\n"||
+      "backtracking-heavy code that never freezes."),
+    valid_values(['yes', 'no']),
+    %
+    rule_default(Value, (
+      flag(core:tabled_execution(TabledExec)),
+      frozen_segments_default(TabledExec, Value))),
+    %
+    interactive([advanced])
+]).
+
+frozen_segments_default(freezing, yes) :- !.  % freezing tabling is built on them
+frozen_segments_default(_, no).
+
+% On when its sources are present: conts/ is NODISTRIBUTE.
+continuations_default(Value) :-
+    ( exists_bundle_path(core, 'engine/conts') -> Value = yes ; Value = no ).
+
+exists_bundle_path(Bundle, Rel) :-
+    file_exists(~bundle_path(Bundle, Rel)).
 
 % ciaoengine_config_auto.pl: the engine flags, as compilation facts for
 % ciaoengine_common.pl.  Written before any engine is built, and rewritten
@@ -156,11 +209,82 @@
     create_engine_config.
 
 create_engine_config :-
+    check_engine_config, % (the tree may have changed since configure)
     engine_config_clauses(Clauses),
     bundle_path(core, 'engine/ciaoengine_config_auto.pl', File),
     update_file_from_clauses(Clauses, File, _).
 
-engine_config_clauses([]). % (no engine flag yet)
+% cond_config_fact(Flag, Value, Bundle, Dir, Fact): an engine built with
+% Flag=Value needs the sources in Bundle's Dir and the compilation fact Fact
+cond_config_fact(core:frozen_segments, yes,
+                 core, 'engine', has_frozen_segments).
+cond_config_fact(core:tries, yes,
+                 core, 'engine', has_tries).
+cond_config_fact(core:tabled_execution, freezing,
+                 core, 'engine/tab_freeze', has_freezing_tabling).
+cond_config_fact(core:continuations, yes,
+                 core, 'engine/conts', has_continuations).
+cond_config_fact(core:tabled_execution, copying,
+                 core, 'engine/tab_copy', has_copying_tabling).
+
+engine_config_clauses(Cs) :-
+    findall((:- compilation_fact(Fact)),
+            ( cond_config_fact(Flag, Value, _, _, Fact),
+              get_bundle_flag(Flag, Value) ),
+            Cs).
+
+% eng_flag_needs(Flag, Value, Needs): an engine built with Flag=Value needs
+% each Flag2=Value2 in Needs
+eng_flag_needs(core:tabled_execution, freezing,
+               [core:frozen_segments=yes, core:tries=yes]).
+eng_flag_needs(core:tabled_execution, copying,
+               [core:continuations=yes, core:tries=yes]).
+
+% Refused by `ciao configure', before the configuration is saved
+'$builder_hook'(check_config) :-
+    check_engine_config.
+
+check_engine_config :-
+    ( eng_flag_needs(Flag, Value, Needs),
+      get_bundle_flag(Flag, Value),
+      member(Flag2=Value2, Needs),
+      \+ get_bundle_flag(Flag2, Value2) ->
+        throw(error_msg("~w=~w needs ~w=~w", [Flag, Value, Flag2, Value2]))
+    ; cond_config_fact(Flag, Value, Bundle, Dir, _),
+      get_bundle_flag(Flag, Value),
+      \+ exists_bundle_path(Bundle, Dir) ->
+        throw(error_msg("~w=~w needs ~w/~w/, which this source tree does not have",
+                        [Flag, Value, Bundle, Dir]))
+    ; true
+    ).
+
+:- bundle_flag(continuations, [
+    comment("Delimited continuations"),
+    details(
+      % .....................................................................
+      "Engine support for delimited continuations (experimental).\n"||
+      "Required by tabled_execution=copying.  Set to \"no\" for a smaller\n"||
+      "engine.  Defaults to \"yes\" when its sources are present."),
+    valid_values(['yes', 'no']),
+    %
+    rule_default(Value, continuations_default(Value)),
+    %
+    interactive([advanced])
+]).
+
+:- bundle_flag(tries, [
+    comment("Term tries"),
+    details(
+      % .....................................................................
+      "Engine support for term tries: the trie substrate and the handle\n"||
+      "layer behind library(tries).  Required by both tabling approaches,\n"||
+      "whose tables live in tries.  Set to \"no\" for a smaller engine."),
+    valid_values(['yes', 'no']),
+    %
+    rule_default('yes'),
+    %
+    interactive([advanced])
+]).
 
 % ---------------------------------------------------------------------------
 

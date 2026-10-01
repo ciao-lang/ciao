@@ -406,7 +406,13 @@ emit_cdefs() {
     esac
     #
     if test x"$core__PAR_BACK" = x"yes"; then emit_cdef "PARBACK"; fi
-    if test x"$core__TABLED_EXECUTION" = x"yes"; then emit_cdef "TABLING"; fi
+    if test x"$core__FROZEN_SEGMENTS" = x"yes"; then emit_cdef "FROZEN_SEGMENTS"; fi
+    case "$core__TABLED_EXECUTION" in
+        freezing) emit_cdef "FREEZING_TABLING" ;;
+        copying)  emit_cdef "COPYING_TABLING" ;;
+    esac
+    if test x"$core__CONTINUATIONS" = x"yes"; then emit_cdef "CONTINUATIONS"; fi
+    if test x"$core__TRIES" = x"yes"; then emit_cdef "TERM_TRIES"; fi
 }    
 CDEFS=`emit_cdefs`
 
