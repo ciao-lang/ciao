@@ -63,6 +63,8 @@
 ]).
 
 :- use_module(ciaobld(car_maker), [sysconf_os/1, sysconf_arch/3]).
+:- use_module(ciaobld(builder_aux), [update_file_from_clauses/3]).
+:- use_module(library(bundle/bundle_paths), [bundle_path/3]).
 
 % ---------------------------------------------------------------------------
 
@@ -143,6 +145,22 @@
     %
     interactive([advanced])
 ]).
+
+% ciaoengine_config_auto.pl: the engine flags, as compilation facts for
+% ciaoengine_common.pl.  Written before any engine is built, and rewritten
+% only when its contents change, so that a flag change recompiles the engine
+% and nothing else.
+'$builder_hook'(engine:prepare_build_bin) :-  % (the engine item: built first,
+    create_engine_config.                     %  as its own target core.engine)
+'$builder_hook'(static_engine:prepare_build_bin) :-
+    create_engine_config.
+
+create_engine_config :-
+    engine_config_clauses(Clauses),
+    bundle_path(core, 'engine/ciaoengine_config_auto.pl', File),
+    update_file_from_clauses(Clauses, File, _).
+
+engine_config_clauses([]). % (no engine flag yet)
 
 % ---------------------------------------------------------------------------
 

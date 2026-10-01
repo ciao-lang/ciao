@@ -724,7 +724,7 @@ docstgt(manual(_,_)).
 
 :- use_module(ciaobld(interactive_aux), [ask_yesno/1]).
 :- use_module(ciaobld(config_common), [default_eng_def/1]).
-:- use_module(ciaobld(ciaoc_aux), [promote_bootstrap/1]).
+:- use_module(ciaobld(ciaoc_aux), [promote_bootstrap/1, check_bootstrap_engine_config/0]).
 :- use_module(ciaobld(messages_aux), [normal_message/2]).
 
 % TODO: implement promotion of other engine?
@@ -746,6 +746,7 @@ docstgt(manual(_,_)).
 % bootstrapping data like documentation in the future).
 
 ask_promote_bootstrap(Eng) :-
+    check_bootstrap_engine_config, % (fail before asking, not after)
     normal_message("The current compiler, including automatically generated C code for the", []),
     normal_message("emulator will become the next bootstrap system.", []),
     %

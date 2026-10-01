@@ -80,6 +80,10 @@
 :- '$native_include_c_header'('eng_gc.h').
 :- '$native_include_c_source'('eng_gc.c').
 
+% The engine flags, as compilation facts (written by
+% core/Manifest/engine.hooks.pl before any engine is built)
+:- include(engine(ciaoengine_config_auto)).
+
 :- '$native_include_c_header'('eng_cont.h').
 :- '$native_include_c_source'('eng_cont.c').
 

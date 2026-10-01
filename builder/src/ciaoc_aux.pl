@@ -183,6 +183,7 @@ bootstrap_code_file('instrdefs.h').
 bootstrap_code_file('absmachdef.h').
 
 promote_bootstrap(Eng) :-
+    check_bootstrap_engine_config, % (before anything is backed up or copied)
     date_token(Token), % date token for backups 
     % Path for saved bootstrap
     Target = ~bundle_path(core, 'bootstrap/ciaoc.car'),
@@ -210,6 +211,33 @@ promote_bootstrap_(Eng, Target, Backup) :-
     ; true
     ).
 
+:- export(check_bootstrap_engine_config/0).
+% The promoted emugen products (eng_info_mk lists the engine's sources) are
+% what every build of the boot engine compiles, distributions included, so
+% they are generated with one known engine configuration: the compilation
+% facts in core/engine/ciaoengine_config_auto.pl must be those of the tracked
+% reference core/engine/ciaoengine_config_bootstrap.pl.  Compared as sets of
+% clauses, so the reference can list them in any order and say in a comment
+% what it is for.
+check_bootstrap_engine_config :-
+    Auto = ~bundle_path(core, 'engine/ciaoengine_config_auto.pl'),
+    Ref = ~bundle_path(core, 'engine/ciaoengine_config_bootstrap.pl'),
+    ( file_exists(Auto) -> file_to_terms(Auto, AutoCs)
+    ; throw(error_msg("Cannot promote: ~w does not exist (build the engine first).", [Auto]))
+    ),
+    file_to_terms(Ref, RefCs),
+    ( sort(AutoCs, Cs), sort(RefCs, Cs) -> true
+    ; throw(error_msg(
+        "Cannot promote: the engine was not built with the reference~n"||
+        "  configuration.~n"||
+        "    ~w: ~q~n"||
+        "    ~w: ~q~n"||
+        "  Reconfigure and rebuild the engine, or update the reference.",
+        [Auto, AutoCs, Ref, RefCs]))
+    ).
+
+:- use_module(library(terms_io), [file_to_terms/2]).
+:- use_module(library(system), [file_exists/1]).
 :- use_module(library(terms), [atom_concat/2]).
 :- use_module(library(system), [datime/9]).
 
