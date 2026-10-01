@@ -18,7 +18,7 @@
 :- use_module(library(stream_utils), [string_to_file/2]).
 :- use_module(library(lists)).
 :- use_module(library(llists), [flatten/2]).
-:- use_module(library(pathnames), [path_concat/3]).
+:- use_module(library(pathnames), [path_concat/3, path_split/3]).
 :- use_module(library(format_to_string), [format_to_string/3]).
 :- use_module(ciaobld(eng_defs), [emugen_code_dir/3]).
 
@@ -45,13 +45,13 @@ emugen_sent(end_of_file, _, M) :- !,
 
 % Use .c file source in native code
 emugen_decl('$native_include_c_source'(File), M) :- !,
-    assertz_fact(use_native(File, M, c)).
+    use_native_file(File, M, c).
 % Declare a .h header for the corresponding native code (directly in include/ without any alias)
 emugen_decl('$native_include_c_header'(File, noalias), M) :- !,
     assertz_fact(use_native(File, M, h_noalias)).
 % Declare a .h header for the corresponding native code (in include/H_ALIAS)
 emugen_decl('$native_include_c_header'(File), M) :- !,
-    assertz_fact(use_native(File, M, h)).
+    use_native_file(File, M, h).
 % Export some item to native code
 emugen_decl(native_export(Item, File), M) :- !,
     assertz_fact(native_export(Item, M, File)).
@@ -70,6 +70,17 @@ emugen_decl(engine_stubmain(Opts), M) :- !,
     assertz_fact(engine_stubmain(Opts, M)).
 emugen_decl(Decl, M) :- !,
     exec_decl(Decl, M).
+
+% A source in a subdirectory of the engine's is named with it, and keeps
+% its bare name in the file lists: the build links the files of every
+% listed subdirectory (ENG_SRCDIRS) together with the others.
+use_native_file(File, M, Kind) :-
+    path_split(File, Dir, Base),
+    assertz_fact(use_native(Base, M, Kind)),
+    ( Dir = '' -> true
+    ; use_native(Dir, M, srcdir) -> true
+    ; assertz_fact(use_native(Dir, M, srcdir))
+    ).
 
 % TODO: 
 %  - define integrity constraints AND 
@@ -283,7 +294,8 @@ emit_string([X|Xs]) --> [X], emit_string(Xs).
 % native_export(Item, M, File)
 :- data native_export/3.
 
-% use_native(File, M, Kind)
+% use_native(File, M, Kind) (Kind = c, h, h_noalias, or srcdir for a
+% subdirectory File names)
 :- data use_native/3.
 
 % ftype_def(FType, M, Id, Format)

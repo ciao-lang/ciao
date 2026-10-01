@@ -1639,8 +1639,10 @@ eng_info_mk =>
     [[ findall(F, use_native(F, c), Cs) ]],
     [[ findall(F, use_native(F, h), Hs) ]],
     [[ findall(F, use_native(F, h_noalias), HsNoAlias) ]],
+    [[ findall(D, use_native(D, srcdir), Ds) ]],
     [[ engine_stubmain(StubMain) ]],
     makefile_def('ENG_STUBMAIN', [StubMain]),
+    makefile_def('ENG_SRCDIRS', Ds),
     makefile_def('ENG_CFILES', Cs),
     makefile_def('ENG_HFILES', Hs),
     makefile_def('ENG_HFILES_NOALIAS', HsNoAlias).
@@ -1657,8 +1659,10 @@ eng_info_sh =>
     [[ findall(F, use_native(F, c), Cs) ]],
     [[ findall(F, use_native(F, h), Hs) ]],
     [[ findall(F, use_native(F, h_noalias), HsNoAlias) ]],
+    [[ findall(D, use_native(D, srcdir), Ds) ]],
     [[ engine_stubmain(StubMain) ]],
     sh_def('ENG_STUBMAIN', [StubMain]),
+    sh_def('ENG_SRCDIRS', Ds),
     sh_def('ENG_CFILES', Cs),
     sh_def('ENG_HFILES', Hs),
     sh_def('ENG_HFILES_NOALIAS', HsNoAlias).
