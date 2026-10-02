@@ -39,6 +39,16 @@
 //parent tabled call stack
 struct gen **ptcp_stk;     
 intmach_t iptcp_stk;
+intmach_t ptcp_stk_cap;
+
+/* Double the PTCP stack.  It holds generator pointers only (C memory the
+   collector does not see), and is always read through ptcp_stk, so it may
+   move. */
+void ptcp_stk_grow(void) {
+  intmach_t nc = 2 * ptcp_stk_cap;
+  ptcp_stk = checkrealloc_ARRAY(struct gen *, ptcp_stk_cap, nc, ptcp_stk);
+  ptcp_stk_cap = nc;
+}
 tagged_t args[2];
 tagged_t tmp_term;
 FTYPE_ctype(f_o) dummy_frame_op = LASTCALL; /* TODO: (JFMC) */
@@ -2371,7 +2381,8 @@ CBOOL__PROTO(initial_tabling_c) {
 //  trail_time = 0;
 //  sch_time = 0;
   iptcp_stk = 0;
-  ptcp_stk = (struct gen**) checkalloc (PTCP_STKSIZE * sizeof(struct gen*)); 
+  ptcp_stk_cap = PTCP_STKSIZE;
+  ptcp_stk = checkalloc_ARRAY(struct gen *, PTCP_STKSIZE);
   PUSH_PTCP(NULL);
 
 //  total_memory = 0;

@@ -30,16 +30,28 @@ extern tagged_t atom_gen_tree_backtracking;
 
 #define MODE_CONSUMER   NULL
 
+/* The stack of running generators (PTCP), one entry per generator nested in
+   another's evaluation: as deep as the program nests tabled calls, so it
+   grows (ptcp_stk_grow).  Its first size: */
 #define PTCP_STKSIZE          2048
 
 /* --------------------------- */
 /*           Macros            */
 /* --------------------------- */
 
+extern struct gen **ptcp_stk;
+extern intmach_t iptcp_stk, ptcp_stk_cap;
+void ptcp_stk_grow(void);
+
 #define EMPTY_PTCP (iptcp_stk == 1)
 #define PTCP (ptcp_stk[iptcp_stk - 1])
+/* the generator popped last: the slot above the top, which a push keeps in
+   the array */
 #define LAST_PTCP (ptcp_stk[iptcp_stk])
-#define PUSH_PTCP(GEN) (ptcp_stk[iptcp_stk++] = GEN)
+#define PUSH_PTCP(GEN) do { \
+    if (iptcp_stk + 1 >= ptcp_stk_cap) ptcp_stk_grow(); \
+    ptcp_stk[iptcp_stk++] = (GEN); \
+  } while (0)
 #define POP_PTCP (iptcp_stk--)
 #define PREV_CP(NODE) ChoiceCont((NODE))
 
