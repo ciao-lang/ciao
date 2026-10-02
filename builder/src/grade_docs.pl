@@ -77,7 +77,7 @@
 :- use_module(library(bundle/bundle_info), [bundle_version/2]).
 :- use_module(ciaobld(config_common), [docformat/1]).
 :- use_module(ciaobld(lpdoc_aux), [build_docs_readme/3, build_doc/2]).
-:- use_module(ciaobld(install_aux), [install_doc/3, uninstall_doc/3]).
+:- use_module(ciaobld(install_aux), [instype/1, install_doc/3, uninstall_doc/3]).
 :- use_module(ciaobld(messages_aux), [normal_message/2]).
 
 'grade.prim_kind'(docs, docs) :- !.
@@ -102,7 +102,14 @@ prim(readme(_OutName, _Props), _Bundle, uninstall_docs) :- !,
 %
 prim(manual(Base, Props), Bundle, build_docs) :- !,
     normal_message("generating ~w (manual)", [Base]),
-    build_doc(Bundle, ~main_file_relpath(Props)).
+    build_doc(Bundle, ~main_file_relpath(Props)),
+    % A local installation uses the manuals in the build directory,
+    % where installing only registers them (e.g., in the Info dir
+    % file): do it now, so that they are usable without installing
+    ( instype(local) ->
+        install_doc_all_formats(Bundle, Base)
+    ; true
+    ).
 prim(manual(_Base, _Props), _Bundle, clean_docs) :- !,
     % TODO: use Manifest, use lpdoc to clean?
     true.
