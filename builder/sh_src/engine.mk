@@ -48,7 +48,7 @@ ENG_STUBMAIN_OBJ = $(ENG_STUBMAIN:.c=.o)
 	# $(CC) -c $(CFLAGS) -Rpass=.* -Rpass-missed=.* -Rpass-analysis=.* $(INCLUDE) -o $@ $< > $*.cclog 2>&1
 	$(CC) -c $(CFLAGS) $(INCLUDE) -o $@ $<
 
--include $(addprefix $(BLD_OBJDIR), $(ENG_CFILES:.c=.P))
+-include $(addprefix $(BLD_OBJDIR)/, $(ENG_CFILES:.c=.P))
 
 # ---------------------------------------------------------------------------
 # Rules for building ENG
