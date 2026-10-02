@@ -470,14 +470,25 @@ tagged_t deffunctor(char *pname, int arity); /* eng_registry.c */
     (B)->x[i] = w->x[i]; \
   } \
 })
-// TODO: missing set event on frame overflow
-#define CODE_CFRAME(Frame, NextInsn) ({ \
+/* A frame pushed from C follows the emulator's protocol (code_cframe): one
+   past Stack_Warn raises the event, and the next predicate entry grows the
+   stack (stack_overflow).  Without it, a builtin that pushes frames with no
+   emulated allocation in between runs off the end of the local stack. */
+#define CFRAME_CHECK(Frame) do { \
+  if (OffStacktop((Frame), Stack_Warn)) SetEvent(); \
+} while (0)
+/* Push Frame, Size bytes, to continue at NextInsn, as code_cframe does.
+   CODE_CFRAME takes Size from the code at NextInsn (FrameSize). */
+#define CODE_CFRAME_SIZED(Frame, NextInsn, Size) ({ \
   (Frame)->next_insn = G->next_insn; \
   (Frame)->frame = G->frame; \
   G->frame = (Frame); \
   G->next_insn = (NextInsn); \
-  G->local_top = (frame_t *)StackCharOffset((Frame),FrameSize(G->next_insn)); \
+  G->local_top = (frame_t *)StackCharOffset((Frame), (Size)); \
+  CFRAME_CHECK(Frame); \
 })
+#define CODE_CFRAME(Frame, NextInsn) \
+  CODE_CFRAME_SIZED((Frame), (NextInsn), FrameSize(NextInsn))
 #define DEALLOCATE(Frame) ({ \
   G->next_insn = (Frame)->next_insn; \
   G->frame = (Frame)->frame; \
@@ -490,13 +501,6 @@ tagged_t deffunctor(char *pname, int arity); /* eng_registry.c */
     CODE_NECK_TRY(b); \
   } \
 } while(0)
-#define CODE_CFRAME(Frame, NextInsn) ({ \
-  (Frame)->next_insn = G->next_insn; \
-  (Frame)->frame = G->frame; \
-  G->frame = (Frame); \
-  G->next_insn = (NextInsn); \
-  G->local_top = (frame_t *)StackCharOffset((Frame),FrameSize(G->next_insn)); \
-})
 #define SetLocalTop(A) G->local_top = (A)
 
 /* ------------------------------------------------------------------------- */
