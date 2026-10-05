@@ -250,8 +250,12 @@ bool_t is_remote_HeapTerm(tagged_t term, worker_t *w, worker_t *remote_w) {
   } \
 } while(0)
 
-/* Marks for visited frames during relocation (needed for cactus
-   stacks) */
+/* Marks for frames walked through: the low bit of a frame's parent link.
+   Frame chains share their older frames (cactus stacks), and a walk that
+   finds the link marked stops there, since an earlier walk went on from
+   that frame.  A stack relocation sets and clears them, and so do the mark
+   and sweep phases of a collection: both walk the same roots, so the sweep
+   clears every mark the mark phase set. */
 #define FRAME_MARKBIT   ((tagged_t)1)
 #define FrameMarked(F)  (((tagged_t)(F)) & FRAME_MARKBIT)
 #define FrameMark(F)    ((frame_t *)(((tagged_t)(F)) | FRAME_MARKBIT))
@@ -1850,7 +1854,8 @@ static CVOID__PROTO(mark_frames, frame_t *frame, bcp_t next_insn) {
       TG_SetM(ev); /* mark everything to remember that this frame is done */
     }
   }, {
-    FrameDescend({});
+    /* finish at a frame walked through, rest of frames are marked */
+    FrameDescendMark({});
   });
 }
 
@@ -2101,7 +2106,8 @@ static CVOID__PROTO(sweep_frames, frame_t *frame, bcp_t next_insn) {
     if (!TG_IsM(ev)) return; /* finish, rest of frames are swept */
     HeapTermIntoRelocChain(ev);
   }, {
-    FrameDescend({});
+    /* finish at a frame walked through, rest of frames are swept */
+    FrameDescendClear();
   });
 }
 
@@ -2110,6 +2116,27 @@ static CVOID__PROTO(sweep_frames_root, frame_t *frame, bcp_t next_insn, void *da
   (void)data;
   CVOID__CALL(sweep_frames, frame, next_insn);
 }
+
+#if defined(PARANOID_GC_DEBUG)
+/* After the sweep, no frame link may keep its mark.  Walks every chain to
+   its end: quadratic in its depth, as a debug check may be. */
+static CVOID__PROTO(check_frames_unmarked, frame_t *frame, bcp_t next_insn,
+                    void *data) {
+  for (frame_t *f = frame; OffStacktop(f, Gc_Stack_Start); f = f->frame) {
+    if (FrameMarked(f->frame)) PANIC_FAULT("GC: a frame link kept its mark");
+  }
+}
+
+static CVOID__PROTO(check_frame_marks_cleared) {
+  choice_t *cp = Gc_Aux_Choice;
+  while (ChoiceYounger(cp, Gc_Choice_Start)) {
+    CVOID__CALL(check_frames_unmarked, cp->frame, cp->next_insn, NULL);
+    cp = ChoiceCont(cp);
+  }
+  if (gc_ext_hooks != NULL)
+    CVOID__CALL((*gc_ext_hooks->walk_frame_roots), check_frames_unmarked, NULL);
+}
+#endif
 
 /* Sweep choicepoints, corresponding chains of frames and trail */
 static CVOID__PROTO(sweep_choicepoints) {
@@ -2534,6 +2561,9 @@ CVOID__PROTO(gc__heap_collect) {
   CVOID__CALL(compress_heap);
 #if defined(TABLING)
   CVOID__CALL(gc_frontiers_readback); /* recover external relocated frontiers */
+#endif
+#if defined(PARANOID_GC_DEBUG)
+  CVOID__CALL(check_frame_marks_cleared);
 #endif
 
   /* pop special registers from the trail stack */
