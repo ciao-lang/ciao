@@ -22,8 +22,8 @@
 /* Freeze the stack and heap segment between the current tops and
    boundary_cp: advance the freeze registers and stamp boundary_cp and every
    choicepoint above it frozen (heap_top := FROZEN_MARK), with frozen_local_top
-   in their local_top.  The caller decides what that means (native tabling
-   passes its node_tr chain head). */
+   in their local_top: backtracking reads that slot as a node_tr chain head
+   to extend (FirstNodeTR, MAKE_TRAIL_CACTUS_STACK), so pass one, or NULL. */
 CVOID__PROTO(freeze_segment, choice_t *boundary_cp, frame_t *frozen_local_top);
 
 extern tagged_t functor_forward_trail;
