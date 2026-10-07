@@ -103,17 +103,6 @@ node_tr_t *initial_node_tr;             //NodeTR to check nested consumers.
 
 static bool_t tabling_ready = FALSE;    /* ensure_tabling_init has run */
 
-/* Is native tabling's Prolog runtime loaded?  Then this process uses it, and
-   the tabling stack is its own from the start, even before the first tabled
-   call initialises it.  The test is on a predicate the runtime defines when
-   it loads: the engine may register its C ones at startup. */
-bool_t native_tabling_loaded(void) {
-  definition_t *d =
-    insert_definition(predicates_location,
-                      GET_ATOM("tabling_rt:abolish_all_tables"), 0, FALSE);
-  return d != NULL && d->predtyp != ENTER_UNDEFINED;
-}
-
 //address for non determinist predicates
 try_node_t *address_nd_consume_answer_c;
 try_node_t *address_nd_consume_answer_attr_c;
@@ -2445,15 +2434,9 @@ CBOOL__PROTO(pop_ptcp_c) {
    `:- initialization', which the loader skips for a module whose compilation
    aborted though its code is loaded.  TABLED_CALL runs it from its first-table
    branch, which every tabling entry passes through; the abolish primitives
-   have nothing to do before it.  The tabling stack is shared with the
-   frozen-continuation probe (conts/), which leaves it alone once native
-   tabling is loaded (native_tabling_loaded); if a capture took it first,
-   tabling stops rather than take it over. */
+   have nothing to do before it. */
 CVOID__PROTO(ensure_tabling_init) {
   if (tabling_ready) return;
-  if (tabling_stack.head != NULL)
-    SERIOUS_FAULT("tabling: a frozen continuation capture owns the tabling "
-                  "stack; native tabling cannot start after it");
   tabling_ready = TRUE;
   functor_comma = SetArity(GET_ATOM(","), 2);
   functor_forward_trail =

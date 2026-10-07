@@ -31,11 +31,7 @@ extern segstk_t tabling_stack;
 
 #define TABLING_STK_TOP SEGSTK_TOP(&tabling_stack)
 
-/* Idempotent: whoever needs the stack first initialises it, and nobody
-   re-initialises it under the other.  Only one client may own it in a process
-   (native tabling or the continuation engine): tabling pops it back to saved
-   watermarks (DEALLOC_TABLING_STK) and would free the other's nodes.  The
-   continuation engine freezes only if it did this initialisation itself. */
+/* Native tabling sets it up at its first tabled call (ensure_tabling_init) */
 #define INIT_TABLING_STACK \
   do { if (tabling_stack.head == NULL) segstk_init(&tabling_stack); } while (0)
 #define ALLOC_TABLING_STK(PTR,PTR_TYPE,SIZE)  SEGSTK_PUSH(&tabling_stack,PTR,PTR_TYPE,SIZE)
