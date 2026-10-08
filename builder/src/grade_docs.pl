@@ -62,12 +62,14 @@
 
 'cmd.comment'(install_docs, ["installing [docs]", "installed [docs]"]).
 'cmd.grade'(install_docs, docs).
+'cmd.only_global_instype'(install_docs).
 %'cmd.needs_update_builder'(install_docs).
 'cmd.needs_rescan'(install_docs).
 'cmd.recursive'(install_docs, forward).
 
 'cmd.comment'(uninstall_docs, ["uninstalling [docs]", "uninstalled [docs]"]).
 'cmd.grade'(uninstall_docs, docs).
+'cmd.only_global_instype'(uninstall_docs).
 'cmd.recursive'(uninstall_docs, backward).
 
 % ---------------------------------------------------------------------------
@@ -77,7 +79,12 @@
 :- use_module(library(bundle/bundle_info), [bundle_version/2]).
 :- use_module(ciaobld(config_common), [docformat/1]).
 :- use_module(ciaobld(lpdoc_aux), [build_docs_readme/3, build_doc/2]).
-:- use_module(ciaobld(install_aux), [instype/1, install_doc/3, uninstall_doc/3]).
+:- use_module(ciaobld(install_aux), [
+    instype/1,
+    register_built_doc/3,
+    install_doc/3,
+    uninstall_doc/3
+]).
 :- use_module(ciaobld(messages_aux), [normal_message/2]).
 
 'grade.prim_kind'(docs, docs) :- !.
@@ -103,11 +110,10 @@ prim(readme(_OutName, _Props), _Bundle, uninstall_docs) :- !,
 prim(manual(Base, Props), Bundle, build_docs) :- !,
     normal_message("generating ~w (manual)", [Base]),
     build_doc(Bundle, ~main_file_relpath(Props)),
-    % A local installation uses the manuals in the build directory,
-    % where installing only registers them (e.g., in the Info dir
-    % file): do it now, so that they are usable without installing
+    % In a local installation build/doc is the final documentation
+    % directory. Keep its Info index usable as part of the build.
     ( instype(local) ->
-        install_doc_all_formats(Bundle, Base)
+        register_built_doc(Bundle, Base, info)
     ; true
     ).
 prim(manual(_Base, _Props), _Bundle, clean_docs) :- !,

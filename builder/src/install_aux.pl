@@ -494,36 +494,41 @@ install_bin_file(From, To) :-
 %   ; R = Base
 %   ).
 
+:- export(register_built_doc/3).
+% Register a generated manual directly from the build directory,
+% without copying or linking it into an installation prefix.
+register_built_doc(Bundle, ManualBase, DocFormat) :-
+    From = ~bld_manual_path(Bundle, ManualBase, DocFormat),
+    ( file_exists(From) ->
+        register_doc(DocFormat, From)
+    ; true
+    ).
+
 :- export(install_doc/3).
 % Install manual `ManualBase` (name and version) from given `Bundle`
 % and format `DocFormat`. Do nothing if manual is not generated.
-% NOTE: needed even if ~instype = local (see register_doc/2)
 install_doc(Bundle, ManualBase, DocFormat) :-
     From = ~bld_manual_path(Bundle, ManualBase, DocFormat),
     ( file_exists(From) ->
-        ( instype(global) ->
-            % Copy
-            Target = ~rootprefixed(~inst_manual_path(Bundle, ManualBase, DocFormat)),
-            path_split(Target, TargetDir, _),
-            mkpath(TargetDir, ~perms),
-            copy_file_or_dir(From, TargetDir), % Assumes that filename is the same!
-            install_doc_images(DocFormat, From, Target),
-            ( link_docformat(DocFormat) ->
-                ActTarget = ~rootprefixed(~act_manual_path(Bundle, ManualBase, DocFormat)),
-                % Create activation symlink
-                path_split(ActTarget, ActTargetDir, _),
-                mkpath(ActTargetDir, ~perms),
-                ignore_nosuccess(create_rel_link(Target, ActTarget)),
-                link_doc_images(DocFormat, Target, ActTarget),
-                % Register
-                register_doc(DocFormat, ActTarget)
-            ; true
-            ),
-            % Register Target (it has a different Info 'dir' file)
-            register_doc(DocFormat, Target)
-        ; % Register From (it has a different Info 'dir' file)
-          register_doc(DocFormat, From)
-        )
+        % Copy
+        Target = ~rootprefixed(~inst_manual_path(Bundle, ManualBase, DocFormat)),
+        path_split(Target, TargetDir, _),
+        mkpath(TargetDir, ~perms),
+        copy_file_or_dir(From, TargetDir), % Assumes that filename is the same!
+        install_doc_images(DocFormat, From, Target),
+        ( link_docformat(DocFormat) ->
+            ActTarget = ~rootprefixed(~act_manual_path(Bundle, ManualBase, DocFormat)),
+            % Create activation symlink
+            path_split(ActTarget, ActTargetDir, _),
+            mkpath(ActTargetDir, ~perms),
+            ignore_nosuccess(create_rel_link(Target, ActTarget)),
+            link_doc_images(DocFormat, Target, ActTarget),
+            % Register
+            register_doc(DocFormat, ActTarget)
+        ; true
+        ),
+        % Register Target (it has a different Info 'dir' file)
+        register_doc(DocFormat, Target)
     ; true % message(warning, ['File ', From, ' not generated yet. Skipping copy'])
     ).
 
@@ -561,30 +566,21 @@ link_docformat(info).
 :- export(uninstall_doc/3).
 % Uninstall manual `ManualBase` (name and version) from given `Bundle`
 % and format `DocFormat`. Do nothing if manual is not generated.
-% NOTE: needed even if ~instype = local (see unregister_doc/2)
 uninstall_doc(Bundle, ManualBase, DocFormat) :-
-    ( instype(global) ->
-        ActTarget = ~rootprefixed(~act_manual_path(Bundle, ManualBase, DocFormat)),
-        ( link_docformat(DocFormat), file_exists(ActTarget) ->
-            % Unregister
-            unregister_doc(DocFormat, ActTarget)
-        ; true
-        ),
-        %
-        Target = ~rootprefixed(~inst_manual_path(Bundle, ManualBase, DocFormat)),
-        ( file_exists(Target) ->
-            % Unregister Target (it has a different Info 'dir' file)
-            unregister_doc(DocFormat, Target),
-            % Remove if needed
-            remove_file_or_dir(Target)
-        ; true
-        )
-    ; % Unregister From (it has a different Info 'dir' file)
-      From = ~bld_manual_path(Bundle, ManualBase, DocFormat),
-      ( file_exists(From) ->
-          unregister_doc(DocFormat, From)
-      ; true
-      )
+    ActTarget = ~rootprefixed(~act_manual_path(Bundle, ManualBase, DocFormat)),
+    ( link_docformat(DocFormat), file_exists(ActTarget) ->
+        % Unregister
+        unregister_doc(DocFormat, ActTarget)
+    ; true
+    ),
+    %
+    Target = ~rootprefixed(~inst_manual_path(Bundle, ManualBase, DocFormat)),
+    ( file_exists(Target) ->
+        % Unregister Target (it has a different Info 'dir' file)
+        unregister_doc(DocFormat, Target),
+        % Remove if needed
+        remove_file_or_dir(Target)
+    ; true
     ).
 
 :- use_module(ciaobld(info_installer)).
