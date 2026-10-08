@@ -278,7 +278,7 @@ unsigned char finalcount[8];
 
 char *sha1_c(char* word) //, unsigned char digest[20])
 {
-  int i, j;
+  int i;
   SHA1_CTX context;
   unsigned char buffer[20];
   char* digest;
@@ -288,12 +288,10 @@ char *sha1_c(char* word) //, unsigned char digest[20])
     i = strlen(word);
     SHA1Update(&context, (unsigned char *)word, i);
     SHA1Final(buffer, &context);
-    size = 20*sizeof(char);
+    size = 41*sizeof(char); /* 40 hex digits + NUL */
     digest = (char *) malloc(size);
-    for (i = 0; i < 5; i++) {
-        for (j = 0; j < 4; j++) {
-            sprintf(&digest[i*4+j], "%02u", buffer[i*4+j]);
-        } 
+    for (i = 0; i < 20; i++) {
+      sprintf(&digest[2*i], "%02x", buffer[i]);
     }
     return digest;
 }
