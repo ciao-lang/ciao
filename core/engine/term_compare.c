@@ -533,7 +533,9 @@ static CBOOL__PROTO(sort_common, int keymode) {
   }
   if (n == 0) { CBOOL__LASTUNIFY(atom_nil, X(1)); }
 
-  HeapMargin_GC((2*n + 2)*sizeof(tagged_t), list); /* reserve result; keep list live */
+  /* Roots: X(0) (the list), X(1). */
+  TEST_HEAP_OVERFLOW(G->heap_top, (2*n + 2)*sizeof(tagged_t) + CONTPAD, 2); /* reserve result */
+  DEREF(list, X(0));
 
   nalloc = n;
   { tagged_t *ka, *kb, p = list;   /* elements a[], cached keys ka[] carried together */
