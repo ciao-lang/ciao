@@ -12,6 +12,7 @@
 % ---------------------------------------------------------------------------
 
 :- use_module(library(aggregates), [findall/3]).
+:- use_module(library(lists), [append/3]).
 :- use_module(ciaobld(messages_aux), [normal_message/2]).
 :- use_module(library(format), [format/3]).
 %
@@ -60,6 +61,25 @@ install_npm_deps_(Deps) :-
     ; process_call(path(npm), [init, '-f'], [stdin(string(""))]) % create if missing
     ),
     process_call(path(npm), [install, '--no-fund', '--save'|Deps], []).
+
+:- export(third_party_custom_ensure/1).
+% Like third_party_custom_install/1, but only if some npm dependency
+% is missing (so that builds do not need the network once fetched)
+third_party_custom_ensure(Bundle) :-
+    NodePath = ~third_party_custom_path(node_modules),
+    ( m_bundle_foreign_dep(Bundle, npm, Dep, _),
+      \+ file_exists(~path_concat(NodePath, ~npm_package_name(Dep))) ->
+        third_party_custom_install(Bundle)
+    ; true
+    ).
+
+% Package name without the version (e.g., 'mathjax@3', '@lezer/highlight')
+npm_package_name(Dep, Name) :-
+    atom_codes(Dep, Cs),
+    ( Cs = [0'@|Cs1] -> Scope = "@" ; Cs1 = Cs, Scope = "" ),
+    ( append(Cs2, [0'@|_], Cs1) -> true ; Cs2 = Cs1 ),
+    append(Scope, Cs2, NameCs),
+    atom_codes(Name, NameCs).
 
 :- export(third_party_custom_path/2).
 third_party_custom_path(node_modules, Path) :-
