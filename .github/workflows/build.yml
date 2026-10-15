@@ -12,10 +12,63 @@ on:
     - master
     tags:
     - 'v*'
+  # Rebuild the release of an existing tag with this (master's) workflow,
+  # e.g., after a CI environment problem; tags are never moved
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag to rebuild (e.g., v1.26.0)'
+        required: true
 
 jobs:
+  # A final tag vX.Y.Z on the commit of a vX.Y.Z-rc.N whose build succeeded
+  # gets the release files of that rc (the same sources and version: the
+  # rc suffix is only in the tag name) instead of a new build
+  promote:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: read
+    outputs:
+      promoted: ${{ steps.promote.outputs.promoted }}
+    steps:
+      - uses: actions/checkout@v2
+        if: (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && !contains(github.ref_name, '-'))
+        with:
+          fetch-depth: 0
+      - id: promote
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+          IS_FINAL_TAG: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && !contains(github.ref_name, '-') }}
+        run: |
+          promoted=false
+          if [ "$IS_FINAL_TAG" = true ]; then
+              git fetch -q --tags --force
+              RC=$(git tag --points-at "$TAG^{commit}" --list "$TAG-rc.*" | sort -V | tail -1)
+              if [ -n "$RC" ]; then
+                  RC_RUN=$(gh run list --workflow build.yml --branch "$RC" --event push --limit 1 --json conclusion --jq '.[0].conclusion')
+                  echo "Last rc on this commit: $RC (build: $RC_RUN)"
+                  if [ "$RC_RUN" = success ]; then
+                      mkdir assets
+                      gh release download "$RC" --dir assets
+                      if [ -n "$(ls assets)" ]; then
+                          gh release create "$TAG" assets/* --verify-tag --title "$TAG" \
+                              --notes "Same files as $RC (same commit)."
+                          promoted=true
+                      fi
+                  fi
+              fi
+          fi
+          echo "promoted=$promoted" >> "$GITHUB_OUTPUT"
+
   build:
+    needs: promote
+    if: (needs.promote.outputs.promoted != 'true')
     runs-on: ${{ matrix.sys.os }}
+    env:
+      # Release tag to build files for ('' for a master build)
+      RELEASE_TAG: ${{ (github.event_name == 'workflow_dispatch' && inputs.tag) || (startsWith(github.ref, 'refs/tags/v') && github.ref_name) || '' }}
     strategy:
       matrix:
         sys:
@@ -64,8 +117,10 @@ jobs:
       # Additional setup for devenv: Emscripten
       - uses: mymindstorm/setup-emsdk@v14
         if: (matrix.sys.os == 'ubuntu-latest' && matrix.sys.inskind == 'devenv')
-      # Checks-out repo under $GITHUB_WORKSPACE
+      # Checks-out repo under $GITHUB_WORKSPACE (the tag's sources when rebuilding)
       - uses: actions/checkout@v2
+        with:
+          ref: ${{ (github.event_name == 'workflow_dispatch' && inputs.tag) || github.ref }}
       # Build
       - name: Build
         run: |
@@ -92,7 +147,7 @@ jobs:
           fi
       # Release
       - name: Prepare release assets (bin)
-        if: (startsWith(github.ref, 'refs/tags/v') && matrix.sys.inskind == 'minciao')
+        if: (env.RELEASE_TAG != '' && matrix.sys.inskind == 'minciao')
         id: prepare_release_bin
         run: |
           ./ciao-boot.sh gen_pbundle --kind=bin_tgz
@@ -103,7 +158,7 @@ jobs:
           # (keep pbundle name output)
           echo "::set-output name=pbundle::$PBUNDLE"
       - name: Prepare release assets (docs and site)
-        if: (startsWith(github.ref, 'refs/tags/v') && matrix.sys.inskind == 'devenv')
+        if: (env.RELEASE_TAG != '' && matrix.sys.inskind == 'devenv')
         id: prepare_release_others
         run: |
           VERS=$(cat core/Manifest/GlobalVersion).$(cat core/Manifest/GlobalPatch)
@@ -128,17 +183,21 @@ jobs:
           echo "::set-output name=pbundlesite::$PBUNDLESITE"
       - name: Release (bin)
         uses: softprops/action-gh-release@v1
-        if: (startsWith(github.ref, 'refs/tags/v') && matrix.sys.inskind == 'minciao')
+        if: (env.RELEASE_TAG != '' && matrix.sys.inskind == 'minciao')
         with:
-          files: |         
+          tag_name: ${{ env.RELEASE_TAG }}
+          prerelease: ${{ contains(env.RELEASE_TAG, '-') }}
+          files: |
             ./build/pbundle/${{ steps.prepare_release_bin.outputs.pbundle }}
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - name: Release (docs and site)
         uses: softprops/action-gh-release@v1
-        if: (startsWith(github.ref, 'refs/tags/v') && matrix.sys.inskind == 'devenv')
+        if: (env.RELEASE_TAG != '' && matrix.sys.inskind == 'devenv')
         with:
-          files: |         
+          tag_name: ${{ env.RELEASE_TAG }}
+          prerelease: ${{ contains(env.RELEASE_TAG, '-') }}
+          files: |
             ./build/pbundle/${{ steps.prepare_release_others.outputs.pbundledocs }}
             ./build/pbundle/${{ steps.prepare_release_others.outputs.pbundlesite }}
         env:
