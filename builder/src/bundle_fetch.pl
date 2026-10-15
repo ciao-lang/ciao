@@ -27,11 +27,24 @@
    @em{user} bundle is not allowed with @pred{bundle_rm/1} (it must be
    done manually).
 
-   The location and fetch protocol is automatically recognized based
-   on @em{bundle alias}es. See @pred{bundle_src_origin/2} for
-   translation from bundle aliases to recognized origins (e.g.,
-   @tt{ciao-lang.org/foo} downloads and uncompress a @tt{git}
-   archive).
+   A bundle can be named with a @em{bundle alias} instead of just its
+   name (e.g., in @tt{ciao get} or @tt{ciao fetch}): a name that also
+   says where the bundle is and how to fetch it (see
+   @pred{bundle_src_origin/2}):
+   @begin{itemize}
+   @item @tt{github.com/ciao-lang/foo}: downloads an archive from GitHub;
+   @item @tt{gitlab.@em{host}/@em{path}/foo}: downloads an archive from
+     a (public) GitLab project;
+   @item a git repository URL ending in @tt{.git} (e.g.,
+     @tt{git@@gitlab.@em{host}:@em{path}/foo.git}): clones it with
+     @tt{git}, using the access that the user has for it (e.g., for
+     private repositories).
+   @end{itemize}
+
+   A bundle named without alias is fetched from the default origin
+   (see @pred{default_origin/2}); the dependencies of a fetched bundle
+   are fetched from next to it (e.g., the same GitHub organization, or
+   the same directory of git repositories).
 ").
 
 :- use_module(library(lists), [member/2]).
@@ -40,7 +53,7 @@
 :- use_module(library(process), [process_call/3]).
 :- use_module(library(http_get), [http_get/2]).
 :- use_module(library(system), [mktemp_in_tmp/2]).
-:- use_module(library(system), [delete_directory/1]).
+:- use_module(library(system), [delete_directory/1, file_exists/1]).
 :- use_module(library(system_extra), [mkpath/1]).
 :- use_module(library(source_tree), [remove_dir/1]).
 
@@ -50,7 +63,8 @@
 
 :- use_module(ciaobld(bundle_scan), [scan_bundles_at_path/1]).
 :- use_module(ciaobld(messages_aux), [normal_message/2]).
-:- use_module(engine(internals), [top_ciao_path/1]).
+:- use_module(engine(internals), [top_ciao_path/1, ciao_root/1]).
+:- use_module(library(vcs/vcs_git), [git_repo_at_dir/1, git_output/3]).
 
 % ---------------------------------------------------------------------------
 :- doc(section, "Bundle origins for fetching").
@@ -84,12 +98,37 @@ get_bundle_origin(Bundle, Origin) :-
 
 :- doc(doinclude, default_origin/2).
 :- pred default_origin(Bundle, Origin)
-   # "Default origin when none is specified:
-     @includedef{default_origin/2}".
+   # "Default origin when none is specified: if the Ciao system is a
+     git clone of a @tt{ciao} repository, the repository of
+     @var{Bundle} next to it, fetched with @tt{git} (so that the
+     access that the user has for that clone applies, e.g., for
+     private repositories); otherwise its repository at
+     @tt{github.com/ciao-lang}.".
 
 default_origin(Bundle, Origin) :-
-    path_concat('github.com/ciao-lang', Bundle, Path),
-    Origin = github(Path, master).
+    ( git_origin_url(~ciao_root, URL),
+      repo_url_parts(URL, _, ciao, _) -> % (not, e.g., the monorepository)
+        Origin = git_clone(~sibling_repo_url(URL, Bundle), master)
+    ; path_concat('github.com/ciao-lang', Bundle, Path),
+      Origin = github(Path, master)
+    ).
+
+% URL of the 'origin' remote of the git repository at Dir
+git_origin_url(Dir, URL) :-
+    git_repo_at_dir(Dir),
+    git_output(Dir, ['remote', 'get-url', 'origin'], URL).
+
+% Directory, name, and extension ('.git' or '') of a repository URL
+repo_url_parts(URL, Dir, Name, Ext) :-
+    path_split(URL, Dir, Base),
+    ( atom_concat(Name0, '.git', Base) -> Name = Name0, Ext = '.git'
+    ; Name = Base, Ext = ''
+    ).
+
+% URL of repository Name next to the repository at URL (with the same
+% extension)
+sibling_repo_url(URL, Name) := ~path_concat(Dir, ~atom_concat(Name, Ext)) :-
+    repo_url_parts(URL, Dir, _, Ext).
 
 :- export(bundle_fetch_cleanup/0).
 :- pred bundle_fetch_cleanup # "Cleanup the bundle fetch state".
@@ -106,7 +145,7 @@ bundle_fetch_cleanup :-
 
 check_bundle_alias(BundleAlias, Origin, Bundle) :-
     ( check_valid_alias(BundleAlias),
-      path_split(BundleAlias, _, Bundle0),
+      repo_url_parts(BundleAlias, _, Bundle0, _),
       bundle_src_origin(BundleAlias, Origin0) ->
         Bundle = Bundle0,
         Origin = Origin0
@@ -127,6 +166,13 @@ invalid_protocol('https://').
 invalid_protocol('ssh://').
 
 % (silently fail if it does not look like an URL)
+bundle_src_origin(BundleAlias, git_clone(URL, Ref)) :-
+    % A git repository URL ending in .git (e.g., git@host:path/B.git),
+    % e.g., `ciao get git@host:path/B.git`; the bundle is B
+    repo_url_parts(BundleAlias, _, _, '.git'),
+    !,
+    Ref = master, % TODO: customize Ref
+    URL = BundleAlias.
 bundle_src_origin(BundleAlias, github(Path, Ref)) :-
     % Github.com
     atom_concat('github.com/', _, BundleAlias),
@@ -136,12 +182,6 @@ bundle_src_origin(BundleAlias, github(Path, Ref)) :-
 bundle_src_origin(BundleAlias, gitlab(Path, Ref)) :-
     % Some gitlab instance (gitlab.[...]/)
     atom_concat('gitlab.', _, BundleAlias),
-    !,
-    Ref = master, % TODO: customize Ref
-    Path = BundleAlias.
-bundle_src_origin(BundleAlias, git_archive(Path, Ref)) :-
-    % Git repositories at ciao-lang.org
-    atom_concat('ciao-lang.org/', _, BundleAlias),
     !,
     Ref = master, % TODO: customize Ref
     Path = BundleAlias.
@@ -156,10 +196,8 @@ bundle_relative_origin(gitlab(Path0, _Ref), Bundle, Origin) :-
     path_split(Path0, Path1, _),
     path_concat(Path1, Bundle, Path),
     Origin = gitlab(Path, master).
-bundle_relative_origin(git_archive(Path0, _Ref), Bundle, Origin) :-
-    path_split(Path0, Path1, _),
-    path_concat(Path1, Bundle, Path),
-    Origin = git_archive(Path, master).
+bundle_relative_origin(git_clone(URL0, _Ref), Bundle, Origin) :-
+    Origin = git_clone(~sibling_repo_url(URL0, Bundle), master).
 
 % ---------------------------------------------------------------------------
 :- doc(section, "Bundle fetching").
@@ -276,14 +314,20 @@ fetch_src(gitlab(Path, Ref), Bundle, File) :-
     atom_concat(['https://', Path, '/-/archive/', Ref, '.tar.gz'], URL),
     normal_message("fetching ~w source (~w) from ~w", [Bundle, Ref, URL]),
     catch(http_get(URL, file(File)), _E, fail).
-fetch_src(git_archive(Path, Ref), Bundle, File) :-
-    atom_concat(['ssh://gitolite@', Path], URL),
+fetch_src(git_clone(URL, Ref), Bundle, File) :-
+    % (a shallow clone with the user's access, then the same archive as
+    % the other origins)
     normal_message("fetching ~w source (~w) from ~w", [Bundle, Ref, URL]),
-    process_call(path(git),
-                 ['archive', '--format', 'tgz', '--remote', URL,
-                  '--prefix', ~atom_concat(Bundle, '/'),
-                  '--output', File, Ref],
-                 [status(0)]).
+    Dir = ~atom_concat(File, '.clone'),
+    ( process_call(path(git), ['clone', '-q', '--depth', '1', '--branch', Ref, URL, Dir],
+                   [status(0)]),
+      process_call(path(git), ['-C', Dir, 'archive', '--format=tgz',
+                               ~atom_concat(['--prefix=', Bundle, '/']), '-o', File, 'HEAD'],
+                   [status(0)]) ->
+        remove_dir(Dir)
+    ; ( file_exists(Dir) -> remove_dir(Dir) ; true ),
+      fail
+    ).
 
 % ---------------------------------------------------------------------------
 :- doc(section, "Remove fetched bundle").
