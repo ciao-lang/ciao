@@ -49,6 +49,21 @@ tempsite_install() { # targets
     pop_tempsite
 }
 
+# Write a DEPLOYED file at the root of "$tempsite": what this deployment
+# is (the last one at the site), for status tools
+write_stamp() { # targets
+    local commit
+    commit=`git -C "$ciaoroot" rev-parse HEAD 2>/dev/null || echo unknown`
+    if [ -n "`git -C "$ciaoroot" status --porcelain --untracked-files=no 2>/dev/null`" ]; then
+        commit="$commit (modified)"
+    fi
+    cat > "$ciaoroot/build/$tempsite/DEPLOYED" <<EOF
+commit $commit
+targets $*
+date `date -u +%Y-%m-%dT%H:%M:%SZ`
+EOF
+}
+
 # Deploy "$tempsite" to remote and remove it
 tempsite_deploy() {
     cd "$ciaoroot"/build
@@ -109,6 +124,7 @@ remote=ciao-lang.org
 
 # Build and deploy the bundle
 tempsite_install "$@"
+write_stamp "$@"
 # TODO: add option to keep .tgz, do not send, etc.
 tempsite_deploy
 
