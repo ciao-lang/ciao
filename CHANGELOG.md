@@ -1,10 +1,15 @@
 # Changelog
 
+## [1.26.0] - (not released yet)
+
+@begin{alert}
+TODO: changes since 1.25.0.
+@end{alert}
+
 ## [1.25.0] - 2025-6-10
 
 @begin{alert}
-The release of 1.25 is in progress. The highlights in this list are in
-a draft state.
+TODO: changes since 1.24.0 (released as v1.25.0-m1).
 @end{alert}
 
 ## [1.24.0] - 2024-10-13
