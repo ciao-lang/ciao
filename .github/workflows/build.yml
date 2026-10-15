@@ -151,7 +151,7 @@ jobs:
         id: prepare_release_bin
         run: |
           ./ciao-boot.sh gen_pbundle --kind=bin_tgz
-          VERS=$(cat core/Manifest/GlobalVersion).$(cat core/Manifest/GlobalPatch)
+          VERS=$(sed -n "s/^version('\([0-9.]*\)').*/\1/p" core/Manifest/Manifest.pl)
           cd build/pbundle
           PBUNDLE=$(echo Ciao-*.tar.gz | sed 's/Ciao-.*-bin/ciao-'$VERS'/')
           mv Ciao-*.tar.gz $PBUNDLE
@@ -161,7 +161,7 @@ jobs:
         if: (env.RELEASE_TAG != '' && matrix.sys.inskind == 'devenv')
         id: prepare_release_others
         run: |
-          VERS=$(cat core/Manifest/GlobalVersion).$(cat core/Manifest/GlobalPatch)
+          VERS=$(sed -n "s/^version('\([0-9.]*\)').*/\1/p" core/Manifest/Manifest.pl)
           cd build
           mkdir -p pbundle
           # cleanup doc and pack

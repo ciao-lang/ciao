@@ -187,9 +187,7 @@ load_manifest(Bundle, BundleDir) :-
     open(ManifestFile, read, S),
     once_port_reify(read_manifest_(S, Bundle), Port),
     close(S),
-    port_call(Port),
-    % Fill version number
-    read_version(BundleDir, Bundle).
+    port_call(Port).
 
 % TODO: post process sentences here instead than in make_bundlereg/4?
 read_manifest_(S, Bundle) :-
@@ -263,34 +261,6 @@ normalize_depprop(DepProps, Dep2, Props2) :-
     ; Dep2 = Dep,
       Props2 = Props
     ).
-
-% ---------------------------------------------------------------------------
-% Load bundle version from GlobalVersion,GlobalPath files if not
-% provided in Manifest
-
-:- use_module(library(system_extra), [file_to_line/2]).
-:- use_module(library(version_strings), [version_split_patch/3]).
-
-% Make sure that version/1 is defined
-read_version(_BundleDir, Bundle) :-
-    manifest_fact(Bundle, version(_)),
-    % TODO: check that it is well formed?
-    !.
-read_version(BundleDir, Bundle) :-
-    % TODO: Deprecate
-    path_concat(BundleDir, 'Manifest/GlobalVersion', FileV),
-    path_concat(BundleDir, 'Manifest/GlobalPatch', FileP),
-    ( file_to_atom(FileV, VerNopatch),
-      file_to_atom(FileP, Patch) ->
-        Ver = ~atom_concat([VerNopatch, '.', Patch]),
-        assertz_fact(manifest_fact(Bundle, version(Ver)))
-    ; true
-    ).
-
-file_to_atom(File, X) :-
-    file_exists(File),
-    file_to_line(File, Str),
-    atom_codes(X, Str).
 
 % ===========================================================================
 :- doc(section, "Call predicates from manifests").

@@ -32,7 +32,7 @@ compopts=""
 
 # Version 
 version_dir=$ciaoroot/core/Manifest
-VERSIONTAG="`cat ${version_dir}/GlobalVersion` [optim_comp]"
+VERSIONTAG="`sed -n "s/^version('\([0-9]*\.[0-9]*\)[.'].*/\1/p" ${version_dir}/Manifest.pl` [optim_comp]"
 version_name="Ciao ${VERSIONTAG}"
 title_string="${version_name} Tool"
 

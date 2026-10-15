@@ -525,12 +525,12 @@ car_emit_version_info() {
     local minor=0
     local patch=0
     local OCVERSION=""
-    if [ -r "$ciaoroot/core/Manifest/GlobalVersion" ] &&
-           [ -r "$ciaoroot/core/Manifest/GlobalPatch" ]; then
-        version=`cat "$ciaoroot/core/Manifest/GlobalVersion"`
-        major="`echo "$version" | sed -e 's/\..*//'`" 
-        minor="`echo "$version" | sed -e 's/[^\.]*\.//'`"
-        patch=`cat "$ciaoroot/core/Manifest/GlobalPatch"`
+    # (the version/1 fact of core's Manifest.pl, e.g., version('1.25.0'))
+    version=`sed -n "s/^version('\([0-9.]*\)').*/\1/p" "$ciaoroot/core/Manifest/Manifest.pl" 2>/dev/null`
+    if [ x"$version" != x"" ]; then
+        major=`echo "$version" | sed -e 's/\..*//'`
+        minor=`echo "$version" | sed -e 's/^[^.]*\.//' -e 's/\..*//'`
+        patch=`echo "$version" | sed -e 's/^[^.]*\.[^.]*\.//'`
     fi
 
     if [ x"$oc_car" = x"yes" ]; then
