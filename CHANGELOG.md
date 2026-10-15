@@ -1,9 +1,9 @@
 # Changelog
 
-## [1.26.0] - (not released yet)
+## [Unreleased]
 
 @begin{alert}
-TODO: changes since 1.25.0.
+TODO: changes since 1.25.0 (to be released as 1.26.0).
 @end{alert}
 
 ## [1.25.0] - 2025-6-10
