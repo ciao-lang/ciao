@@ -55,7 +55,10 @@ $ ciao publish public push
    different bundle (e.g., @tt{ciao publish pull ciao_emacs}), and
    @tt{--all} performs it on all publishable bundles (see
    @tt{ciao publish help}). @tt{public push --all} compares all bundles
-   first and asks once.
+   first and asks once. With @tt{--all}, @tt{export} and @tt{status}
+   skip the bundles that no commit has changed since their last
+   export (marks in the file @tt{ciao-publish-synced} of the local
+   repository, a cache like the rest of it).
 
    @begin{itemize}
    @item @tt{pull} fetches the tips of staging and github, and moves the
@@ -260,6 +263,7 @@ and the tag commands).
 :- use_module(library(lists)).
 :- use_module(library(aggregates), [findall/3]).
 :- use_module(library(terms), [atom_concat/2]).
+:- use_module(library(sort), [sort/2]).
 
 :- use_module(engine(messages_basic)).
 :- use_module(library(streams)).
@@ -367,8 +371,14 @@ run_cmd_all(Cmd, Opts) :-
     ; message(error, ['Invalid command \'', Cmd, '\' with \'--all\', see help message']),
       halt(1)
     ),
+    ( cmd_skips_unchanged(Cmd) ->
+        unchanged_bundles(Opts, Target, Skip)
+    ; Skip = []
+    ),
     \+ (list_bundles(B),
-        \+ run_cmd_one(Cmd, B, Opts)).
+        \+ ( member(B-X, Skip) -> skip_unchanged(Cmd, B, X, Target, Opts)
+            ; run_cmd_one(Cmd, B, Opts)
+            )).
 
 % Run on a single bundle
 run_cmd_one(Cmd, SrcBundle, Opts) :-
@@ -503,19 +513,33 @@ renamed_cmd(Old, New) :-
 
 run_export(Opts) :-
     retractall_fact(did_commit),
+    TargetId = ~export_target(Opts),
+    check_target_published(TargetId),
+    ( opt(squash) ->
+        init_export_env,
+        export_squash(TargetId),
+        close_export_env
+    ; Walk = ~check_unpublished_commits(TargetId),
+      ( Walk = [] ->
+          % (no commit changes the bundle: the projection of the target
+          % is the tree of the local branch)
+          lformat(['=> ', ~srcbundle, ': no new commits\n'])
+      ; init_export_env,
+        export_commits(TargetId, Walk),
+        close_export_env
+      )
+    ),
+    ( opt(dryrun) -> true ; record_synced(TargetId) ),
+    ( did_commit -> after_export_help ; true ).
+
+% Source commit to export (--id or the latest one)
+export_target(Opts) := TargetId :-
     ( member(srcid(Id0), Opts) ->
         ( TargetId = ~git_rev_commit(~srcgit, Id0) -> true
         ; message(error, ['Not a commit: ', Id0]), halt(1)
         )
     ; TargetId = ~git_latest_commit(~srcgit)
-    ),
-    check_target_published(TargetId),
-    init_export_env,
-    ( opt(squash) -> export_squash(TargetId)
-    ; export_commits(TargetId)
-    ),
-    close_export_env,
-    ( did_commit -> after_export_help ; true ).
+    ).
 
 %! ## Environment for building trees and commits
 
@@ -654,8 +678,7 @@ dst_commit_tree(D) := T :-
 
 :- data exported/2. % exported(S, D): D is the published commit for source commit S
 
-export_commits(TargetId) :-
-    Walk = ~check_unpublished_commits(TargetId),
+export_commits(TargetId, Walk) :-
     length(Walk, WalkN),
     OldHead = ~require_local_tip,
     init_export_map(OldHead),
@@ -773,6 +796,109 @@ finish_export(OldHead, NewHead) :-
 
 git_rev_list_count_range(A, B) := N :-
     length(~git_rev_list(~dstgit, ~atom_concat(~atom_concat(A, '..'), B)), N).
+
+%! ## Synchronization marks
+
+% A line "B X T" in the file synced_file means that bundle B was
+% exported up to source commit X, leaving its local branch at T.  With
+% --all, export and status skip the bundles whose mark is still valid
+% (the local branch is at T) when no commit of X..Target changes their
+% files: a single git log of X..Target instead of a walk per bundle.
+% The file is a cache, as the local repository: without it, every
+% bundle is walked.
+
+synced_file := ~path_concat(~dstgit, 'ciao-publish-synced').
+
+% Marks as synced(B, X, T)
+read_synced := Ms :-
+    F = ~synced_file,
+    ( file_exists(F) ->
+        file_to_string(F, Str),
+        Ms = ~findall(synced(B, X, T),
+                      ( ssh_lines(Str, Ls),
+                        member(L, Ls),
+                        words(L, [B, X, T]) ))
+    ; Ms = []
+    ).
+
+% Mark this bundle as exported up to X (at the current local branch)
+record_synced(X) :-
+    B = ~srcbundle,
+    ( T = ~local_tip ->
+        Ms0 = ~findall(M, (member(M, ~read_synced), \+ M = synced(B, _, _))),
+        Ms = ~sort([synced(B, X, T)|Ms0]),
+        string_to_file(~synced_lines(Ms), ~synced_file)
+    ; true
+    ).
+
+% Atoms of the blank-separated words of line Cs
+words(Cs, Ws) :-
+    ( Cs = [] -> Ws = []
+    ; Cs = [0' |Cs1] -> words(Cs1, Ws)
+    ; word(Cs, W, Cs1), atom_codes(A, W), Ws = [A|Ws1], words(Cs1, Ws1)
+    ).
+
+word([], [], []).
+word([C|Cs], W, Rest) :-
+    ( C = 0'  -> W = [], Rest = [C|Cs]
+    ; W = [C|W1], word(Cs, W1, Rest)
+    ).
+
+synced_lines([]) := [].
+synced_lines([synced(B, X, T)|Ms]) := ~append(~atom_codes(~atom_concat([B, ' ', X, ' ', T, '\n'])), ~synced_lines(Ms)).
+
+% Bundles to skip, as B-X (marked at X, nothing changed since)
+unchanged_bundles(Opts, Target, Skip) :-
+    reset_cfg,
+    init_cfg(~root_bundle, Opts),
+    Target = ~export_target(Opts),
+    Ms = ~read_synced,
+    Heads = ~git_ref_ids(~dstgit, 'refs/heads/'),
+    Bs = ~findall(B, list_bundles(B)),
+    Valid = ~findall(B-X, ( member(B, Bs),
+                            member(synced(B, X, T), Ms),
+                            atom_concat(B, '/master', Head),
+                            member(Head-T, Heads) )),
+    Xs = ~sort(~findall(X, member(_-X, Valid))),
+    Skip = ~findall(B-X, ( member(X, Xs),
+                           changed_bundles(X, Target, Bs, Changed),
+                           member(B-X, Valid),
+                           \+ member(B, Changed) )),
+    reset_cfg.
+
+% Bundles (among Bs) with files changed by X..Target; fails if Target
+% does not descend from X
+changed_bundles(X, Target, _, Changed) :- X == Target, !, Changed = [].
+changed_bundles(X, Target, Bs, Changed) :-
+    git_is_ancestor(~srcgit, X, Target),
+    Changed = ~sort(~findall(B, ( member(P, ~git_changed_paths(~srcgit, X, Target)),
+                                  path_bundle(P, Bs, B) ))).
+
+% Bundle of path P (from the top of the source repository), if any
+path_bundle(P, Bs, B) :-
+    ( atom_concat('bndls/', R, P) ->
+        path_split_list(R, [B|_]),
+        member(B, Bs)
+    ; B = ~root_bundle
+    ).
+
+skip_unchanged(Cmd, B, X, Target, Opts) :-
+    lformat(['=> ', B, ': no unpublished commits (no changes since ', ~short_id(X), ')\n']),
+    ( Cmd = export ->
+        % (move the mark forward, so that the next range is short)
+        reset_cfg,
+        init_cfg(B, Opts),
+        record_synced(Target),
+        reset_cfg
+    ; true
+    ).
+
+short_id(X) := S :-
+    atom_codes(X, Cs),
+    ( length(P, 10), append(P, _, Cs) -> atom_codes(S, P) ; S = X ).
+
+cmd_skips_unchanged(export).
+cmd_skips_unchanged(status).
 
 %! ## Squash
 

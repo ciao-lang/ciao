@@ -221,6 +221,26 @@ git_rev_tree(GitDir, Rev) := Tree :-
     git_call(GitDir, ['rev-parse', ~atom_concat(Rev, '^{tree}')], [stdout(line(Cs))]),
     atom_codes(Tree, Cs).
 
+:- export(git_changed_paths/4).
+% Paths changed by the commits of From..To (merges: against each
+% parent)
+git_changed_paths(GitDir, From, To) := Ps :-
+    git_call(GitDir, ['log', '-m', '--format=', '--name-only', '-z',
+                      ~atom_concat([From, '..', To])],
+             [stdout(string(Out))]),
+    Ps = ~nul_split(Out).
+
+:- export(git_ref_ids/3).
+% Refs of GitDir under Prefix (which ends in /) as Name-Id, Name without
+% Prefix
+git_ref_ids(GitDir, Prefix) := Ps :-
+    git_call(GitDir, ['for-each-ref', '--format=%(refname) %(objectname)', Prefix],
+             [stdout(atmlist(Ls))]),
+    Ps = ~findall(N-Id, (member(L, Ls),
+                         atom_codes(L, Cs),
+                         blank_split(Cs, [Ref, Id]),
+                         atom_concat(Prefix, N, Ref))).
+
 :- export(git_diff_names/4).
 % Paths that differ between trees (or commits) A and B
 git_diff_names(GitDir, A, B) := ~git_diff_names(GitDir, [], A, B).
