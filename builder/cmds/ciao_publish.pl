@@ -23,57 +23,101 @@
 $ ciao publish list
 @end{verbatim}
    
-   Publishing code is performed by the @tt{commit} and @tt{push}
-   operations. Use the @tt{help} option to view other possible commmands.
-   
+   Each bundle is published in two places:
+   @begin{itemize}
+   @item @em{staging}: a private project of the bundle
+     (@tt{ciao-lang/staging/Bundle} at @tt{gitlab.software.imdea.org}),
+     for the developers and testers with access to it;
+   @item @em{github}: the public repository of the bundle
+     (@tt{github.com/ciao-lang/Bundle}), which only receives what is
+     already on staging (the @tt{public} commands).
+   @end{itemize}
+
+   Commits are prepared in a local repository at
+   @tt{CIAOROOT/build/data/ciao_publish.git}. It is disposable: it is
+   fetched again from staging and github when needed.
+
    Example for publishing the bundle at the current directory (when
    run at the Ciao root directory the special @tt{ciao} bundle is
    selected, which contains @tt{core} and @tt{builder}):
 @begin{verbatim}
 $ ciao publish pull
-$ ciao publish commit
+$ ciao publish export
 << (please review commits) >>
+$ ciao publish check
 $ ciao publish push
+<< (testing from staging) >>
+$ ciao publish public status
+$ ciao publish public push
 @end{verbatim}
    
    A command may be followed by a target bundle name to specify a
-   different bundle. Example for publishing @tt{ciao_emacs}:
-@begin{verbatim}
-$ ciao publish pull ciao_emacs
-$ ciao publish commit ciao_emacs
-<< (please review commits) >>
-$ ciao publish push ciao_emacs
-@end{verbatim}
-   
-   The first time that @tt{commit} is performed, it will require a first
-   commit number. This is not needed for @tt{squash}.
+   different bundle (e.g., @tt{ciao publish pull ciao_emacs}), and
+   @tt{--all} performs it on all publishable bundles (see
+   @tt{ciao publish help}). @tt{public push --all} compares all bundles
+   first and asks once.
 
-   You can use the @tt{--all} option to perform a command on all
-   publishable bundles (see @tt{--help} for more info), or use shell
-   scripts.
-   
-   Examples on all bundles:
-@begin{verbatim}
-<< Consult the status of all publishable bundles >>
-$ ciao publish status --all
-
-<< Pull all public repositories (previous to publishing) >>
-$ ciao publish pull --all
-
-<< Commit all publishable changes >>
-$ ciao publish commit --all
-
-<< Push to the public repository >>
-$ ciao publish push --all
-@end{verbatim}
-   
    @begin{itemize}
-   @item The source is fetched from the repository (not from the
-     checkout).
-   @item Clones of publishing repos are kept at
-     @tt{$HOME/REPOS-ciao-publish} (with some metadata to speedup
-     detection of unpublished commits).
+   @item @tt{pull} fetches the tips of staging and github, and moves the
+     local branch to the tip of staging (of github, before staging
+     has one).
+   @item @tt{export} publishes each source commit that changes the
+     public files of the bundle as a commit with only those files (its
+     projection) and a @tt{Src-commit:} annotation; merges are
+     published as merges, with the published commits of their
+     parents. Only source commits on the @tt{master} branch of the
+     source repository's remote are exported (push them first). The
+     source is read from the repository, not from the checkout.
+   @item @tt{check} checks, independently of @tt{export}, that each
+     commit not on staging yet is the projection of its
+     @tt{Src-commit} and that its parents follow the source ones.
+   @item @tt{push} checks, then pushes the local branch to staging
+     (fast-forward only), and the release tags (see below).
+   @item @tt{public push} moves github's @tt{master} forward to
+     staging's, after showing the range and asking for confirmation.
    @end{itemize}
+
+   @subsection{New bundles and new staging projects}
+
+   The first time that a bundle is published (it is neither on
+   staging nor on github), use @tt{export --squash} to create its
+   first commit, then @tt{push}, and @tt{public init} for its github
+   repository.
+
+   @tt{init} creates the staging project of a bundle, or says how
+   (the first @tt{push} can also create it, if the server allows
+   it). When the staging project of a bundle that is on github is
+   empty, @tt{push} first makes it a copy of github: the whole history
+   and the tags of github, as they are (nothing is exported again).
+   So staging is populated with:
+@begin{verbatim}
+$ ciao publish pull --all
+$ ciao publish push --all
+$ ciao publish public status --all
+@end{verbatim}
+
+   @subsection{Release tags}
+
+   Release tags (@tt{vX.Y.Z} and @tt{vX.Y.Z-rc.N}, see the
+   versioning policy in the developers guide) are annotated tags of
+   the source repository, only for the @tt{ciao} bundle:
+   @begin{itemize}
+   @item @tt{push} creates, for each such tag on a source commit
+     already exported, a tag of the same name, message and tagger on
+     the published commit, and pushes it to staging.
+   @item @tt{public tag -- T} copies tag @tt{T} from staging to
+     github, after confirmation. It starts the release CI. The commit
+     of @tt{T} must be on github's @tt{master} already.
+   @item Tags are never moved. @tt{deltag -- T} and
+     @tt{public deltag -- T} delete a tag (only for a mistake made
+     moments ago).
+   @end{itemize}
+
+   @subsection{SSH connections}
+
+   With @tt{--all} every bundle needs a few fetches and pushes. If SSH
+   does not reuse connections, the tool suggests a
+   @tt{ControlMaster} setting for @tt{~/.ssh/config}.
    
    @section{Additional files for publishing}
 
@@ -107,8 +151,9 @@ $ ...
 @end{verbatim}
    
    @item Bob: check with @tt{git log} that the code is pushed correctly
-   @item Bob: do @tt{ciao publish pull}, @tt{ciao publish commit},
-     and @tt{ciao publish push}
+   @item Bob: do @tt{ciao publish pull}, @tt{ciao publish export},
+     @tt{ciao publish check}, @tt{ciao publish push}, and
+     @tt{ciao publish public push}
 
    @item Alice: do @tt{git pull} and @tt{git rebase -i}. The first command
      will create a merge commit. The second command will break. After
@@ -129,72 +174,106 @@ $ ...
 
 show_help :-
     write_string("Usage: ciao publish CMD [OPTS] [Bundle]
+       ciao publish public CMD [OPTS] [Bundle]
 
-This command perform bundle publishing operations.
+Publishes bundles of this repository: 'export' creates commits with only
+their public files in a local repository, 'push' sends them to the
+private staging projects, and 'public push' copies what staging has to
+the public github repositories.
 
 Options:
 
-  --id Id          Select source commit Id
+  --id Id          Select source commit Id (default: HEAD); 'status' and
+                   'export' only consider commits reachable from Id
   --all            Select all bundles
+  --squash         One commit for the source commit (only for 'export')
+  --dry            Do not commit (only for 'export --squash')
   --verbose        Verbose mode
-  --pubrepos DIR   Select directory containing the publishing repository
-                   clones (~/REPOS-ciao-publish by default)
-  --dry            Do not commit (only for 'squash')
+  --pubrepo DIR    Local repository (default:
+                   CIAOROOT/build/data/ciao_publish.git)
+  --srcgit DIR     Source repository (default: this checkout's)
+  --staging BASE   Projects in staging are BASE/Bundle.git (default:
+                   git@gitlab.software.imdea.org:ciao-lang/staging)
+  --github BASE    Repositories in github are BASE/Bundle.git (default:
+                   git@github.com:ciao-lang)
 
 Help:
 
   help             Show this message
   guide            Show release guide information
 
-Commands for querying information:
+Information:
 
   list             Show publishable bundles
   info             Show publishing info about a bundle
+  status           Show commits to export and merges among them
+  public status    (below) also lists release tags only on staging
 
-Commands for adding commits:
+Local repository:
 
-  status           Show status (unpublished commits)
-  commit           Create commits from publishable changes
-  squash           Like commit, but squash into a single commit
-                   (more efficient than rebase but loses history)
-                   If '--dry', the tree is left in a temporary dir
-                   (no commit is done) 
+  export           Publish the source commits as commits with only their
+                   public files (merges included), in the local branch
+  export --squash  One commit with the public files of a source commit
+                   (the first commit of a new bundle); if '--dry', the
+                   tree is left in a temporary dir (no commit is done)
+  check            Check the commits not on staging yet (each tree is
+                   the projection of its Src-commit, parents follow the
+                   source ones)
 
-Commands on the publishing repo:
+Staging (private):
 
-  init             Initialize
-  pull             Pull
-  push             Push
-  rebase -- [args] Rebase (with of rest args)
-  tag -- TAG       Set tag (also remotely)
-  deltag -- TAG    Delete tag (also remotely)
+  init             Create the staging project (or say how)
+  pull             Fetch staging and github; move the local branch to
+                   the tip of staging when it has no unpushed commits
+  push             Check, then push the local branch to staging, and
+                   (for ciao) the release tags of the source that it
+                   covers (annotated vX.Y.Z or vX.Y.Z-rc.N tags); an
+                   empty staging project first becomes a copy of
+                   github (whole history and tags, as they are)
+  deltag [B] -- TAG
+                   Delete a tag on staging
+
+Public (github, each push asks for confirmation):
+
+  public init      Create the github repository (or say how)
+  public status    Compare staging and github
+  public push      Move github's master forward to staging's
+  public tag [B] -- TAG
+                   Copy release tag TAG from staging to github (it
+                   starts the release CI); tags are never moved
+  public deltag [B] -- TAG
+                   Delete a tag on github (only for a mistake made
+                   moments ago)
 
 If no Bundle is specified, it is automatically detected from the
 working directory (this assumes that we have an updated checkout).
 The root directory corresponds to the special 'ciao' bundle identifier
 (containing core, builder, etc.)
 
-Use --all to work on all publishable bundles (only for pull, commit,
-push, status).
+Use --all to work on all publishable bundles (not for 'export --squash'
+and the tag commands).
 
 ").
 
 % ===========================================================================
 
 :- use_module(library(lists)).
+:- use_module(library(aggregates), [findall/3]).
+:- use_module(library(terms), [atom_concat/2]).
 
 :- use_module(engine(messages_basic)).
 :- use_module(library(streams)).
 
 :- use_module(library(port_reify)).
 :- use_module(library(process)).
-:- use_module(library(stream_utils), [write_string/1, string_to_file/2, file_to_string/2]).
+:- use_module(library(stream_utils), [write_string/1, string_to_file/2, file_to_string/2, get_line/1]).
 :- use_module(library(system_extra), [file_to_line/2]).
 :- use_module(library(bundle/bundle_paths), [bundle_path/3]).
 :- use_module(library(system)).
 :- use_module(library(pathnames)).
 
 :- use_module(ciaobld(git_extra)).
+:- use_module(ciaobld(config_common), [data_root_dir/1]).
 
 :- export(main/1).
 main([H]) :-
@@ -202,7 +281,9 @@ main([H]) :-
     !,
     show_help.
 main(Args) :-
-    Args = [Cmd|Args1],
+    ( Args = [public, Sub|Args1] -> Cmd = ~atom_concat('public_', Sub)
+    ; Args = [Cmd|Args1]
+    ),
     parse_opts(Args1, Args2, Opts),
     cmd_decl(Cmd),
     !,
@@ -221,7 +302,15 @@ parse_opts(['--verbose'|Args], Args2, [verbose|Opts]) :- !,
     parse_opts(Args, Args2, Opts).
 parse_opts(['--dry'|Args], Args2, [dryrun|Opts]) :- !,
     parse_opts(Args, Args2, Opts).
-parse_opts(['--pubrepos', Dir|Args], Args2, [pubrepos(Dir)|Opts]) :- !,
+parse_opts(['--squash'|Args], Args2, [squash|Opts]) :- !,
+    parse_opts(Args, Args2, Opts).
+parse_opts(['--pubrepo', Dir|Args], Args2, [pubrepo(Dir)|Opts]) :- !,
+    parse_opts(Args, Args2, Opts).
+parse_opts(['--srcgit', Dir|Args], Args2, [srcgit(Dir)|Opts]) :- !,
+    parse_opts(Args, Args2, Opts).
+parse_opts(['--staging', Base|Args], Args2, [urlbase(staging, Base)|Opts]) :- !,
+    parse_opts(Args, Args2, Opts).
+parse_opts(['--github', Base|Args], Args2, [urlbase(github, Base)|Opts]) :- !,
     parse_opts(Args, Args2, Opts).
 parse_opts(['--'|Args], Args2, [restargs(Args)]) :- !,
     Args2 = []. % consume rest of args unchanged
@@ -249,6 +338,7 @@ run_cmd(Cmd, Opts, Args) :-
     % Run command
     retractall_fact(opt(_)),
     ( member(dryrun, Opts) -> assertz_fact(opt(dryrun)) ; true ),
+    ( member(squash, Opts) -> assertz_fact(opt(squash)) ; true ),
     ( member(verbose, Opts) -> assertz_fact(opt(verbose)) ; true ),
     ( AllBundles = yes, Args = [] ->
         run_cmd_all(Cmd, Opts)
@@ -261,6 +351,17 @@ run_cmd(Cmd, Opts, Args) :-
     ).
 
 % Run on all bundles
+run_cmd_all(public_push, Opts) :- !,
+    % (compare every bundle, ask once, then push)
+    retractall_fact(pending_public_push(_, _)),
+    \+ (list_bundles(B),
+        \+ run_cmd_one(public_push_plan, B, Opts)),
+    ( pending_public_push(_, _) ->
+        confirm(all),
+        \+ (pending_public_push(B, _),
+            \+ run_cmd_one(public_push_do, B, Opts))
+    ; lformat(['=> nothing to push to github\n'])
+    ).
 run_cmd_all(Cmd, Opts) :-
     ( cmd_allow_all(Cmd) -> true
     ; message(error, ['Invalid command \'', Cmd, '\' with \'--all\', see help message']),
@@ -271,19 +372,8 @@ run_cmd_all(Cmd, Opts) :-
 
 % Run on a single bundle
 run_cmd_one(Cmd, SrcBundle, Opts) :-
-    ( member(pubrepos(Dir), Opts) ->
-        PubRepos = Dir
-    ; PubRepos = ~path_concat(~get_home, 'REPOS-ciao-publish')
-    ),
-    ( file_exists(PubRepos) -> true
-    ; message(error, [
-        'Directory for publishing repository clones does not exist or is not readable:\n',
-        '  ', PubRepos]),
-      halt(1)
-    ),
-    %
     reset_cfg,
-    init_cfg(SrcBundle, PubRepos),
+    init_cfg(SrcBundle, Opts),
     %
     ( cmd_needs_check_repos(Cmd) -> check_repos ; true ),
     init_tmpdir,
@@ -330,121 +420,398 @@ cleanup_tmpdir :-
 cmd_decl(status).
 cmd_allow_all(status).
 cmd_needs_check_repos(status).
-cmd_run(status, _Opts) :- !, run_status.
+cmd_run(status, Opts) :- !, run_status(Opts).
 
-run_status :-
-    UIds = ~check_unpublished_commits, % (report some summary)
+run_status(Opts) :-
+    ( member(srcid(Id0), Opts) -> Id = Id0
+    ; Id = ~git_latest_commit(~srcgit)
+    ),
+    Walk = ~check_unpublished_commits(Id), % (report some summary)
     ( opt(verbose) ->
         % More details
-        Id = ~git_latest_commit(~srcgit),
         lformat([
             '  Latest source commit: ', Id, '\n',
             '  Latest published commit: ', ~dst_id, '\n'
         ]),
-        ( NoPubId = ~get_dstgit_last_nopub_id ->
-            lformat(['  Last commit without public changes for this bundle: ', NoPubId, '\n'])
-        ; true
-        ),
-        ( UIds = [FirstId|_] ->
+        ( Walk = [FirstId-_|_] ->
             lformat(['  First unpublished commit: ', FirstId, '\n'])
         ; true
         )
     ; true
     ).
 
-check_unpublished_commits := UIds :-
+% Commits to export up to Head: the walk (see git_bundle_walk/5)
+check_unpublished_commits(Head) := Walk :-
+    _ = ~require_local_tip,
     lformat(['=> ', ~srcbundle, ':']),
     ( DstId = ~dst_id, \+ DstId = '' ->
         true
     ; lformat([' unknown publishing status!\n']),
       lformat([
           % ___________________________________________________________________________
-          'ERROR: Could not find any \'Src-commit\' mark in the publishing repository.\n',
-          'Please specify the first commit Id in \'commit\' or \'squash\'.\n'
+          'ERROR: Could not find any \'Src-commit\' mark in the local branch.\n',
+          'Please export a first commit with \'export --squash --id Id\'.\n'
       ]),
       halt(1)
     ),
-    UIds = ~unpublished_commits,
-    length(UIds, UIdsN),
-    ( UIdsN = 0 ->
+    Walk = ~git_bundle_walk(~srcgit, Head, DstId, ~bundle_pathspec),
+    length(Walk, N),
+    ( N = 0 ->
         lformat([' no unpublished commits\n'])
-    ; lformat([' ', UIdsN, ' unseen publishable commits\n'])
+    ; MsN = ~walk_merges(Walk),
+      lformat([' ', N, ' commits to check (', MsN, ' merges)\n'])
     ).
 
+walk_merges(Walk) := ~walk_merges_(Walk, 0).
+
+walk_merges_([], N) := N.
+walk_merges_([_-Ps|Walk], N0) := ~walk_merges_(Walk, N1) :-
+    ( Ps = [_,_|_] -> N1 is N0 + 1 ; N1 = N0 ).
+
 % ---------------------------------------------------------------------------
-%! # Update dst repo
+%! # Export
+
+% Each source commit S is published as a commit with the public files
+% of the bundle at S (its projection), the author, committer and
+% message of S, and a "Src-commit: S" annotation.  Its parents are the
+% published commits of the parents of S, so merges are published as
+% merges.  A commit is created only when the projection changes (or
+% when it joins two published branches).  Trees and commits are built
+% with git plumbing in the publishing clone, borrowing the objects of
+% the source repository through GIT_ALTERNATE_OBJECT_DIRECTORIES; at
+% the end the clone is repacked so that it holds every object it uses.
 
 :- data did_commit/0.
-:- data commit_n/1.
+:- data export_n/1.
 :- data delay_nl/0.
 maybe_nl :- ( retract_fact(delay_nl) -> lformat(['\n']) ; true ).
 
-%! ## Update commits
+cmd_decl(export).
+cmd_allow_all(export).
+cmd_needs_check_repos(export).
+cmd_run(export, Opts) :- !, run_export(Opts).
+
+% (renamed commands)
 cmd_decl(commit).
-cmd_allow_all(commit).
-cmd_needs_check_repos(commit).
-cmd_run(commit, Opts) :- !, run_commit(Opts, nosquash).
-
-%! ## Squash
+cmd_run(commit, _Opts) :- !, renamed_cmd(commit, 'export').
 cmd_decl(squash).
-cmd_needs_check_repos(squash).
-cmd_run(squash, Opts) :- !, run_commit(Opts, squash).
+cmd_run(squash, _Opts) :- !, renamed_cmd(squash, 'export --squash').
 
-run_commit(Opts, Squash) :- !,
+renamed_cmd(Old, New) :-
+    message(error, ['\'ciao publish ', Old, '\' is now \'ciao publish ', New, '\'']),
+    halt(1).
+
+run_export(Opts) :-
     retractall_fact(did_commit),
-    ( member(srcid(Id0), Opts) -> TargetId = Id0
+    ( member(srcid(Id0), Opts) ->
+        ( TargetId = ~git_rev_commit(~srcgit, Id0) -> true
+        ; message(error, ['Not a commit: ', Id0]), halt(1)
+        )
     ; TargetId = ~git_latest_commit(~srcgit)
     ),
-    run_commit_(Squash, TargetId),
-    ( did_commit -> after_commit_help ; true ).
+    check_target_published(TargetId),
+    init_export_env,
+    ( opt(squash) -> export_squash(TargetId)
+    ; export_commits(TargetId)
+    ),
+    close_export_env,
+    ( did_commit -> after_export_help ; true ).
 
-run_commit_(nosquash, TargetId) :- % Add all commits
-    UIds = ~check_unpublished_commits,
-    length(UIds, UIdsN),
-    set_fact(commit_n(0)),
-    ( % (failure-driven loop)
-      member(UId, UIds),
-        Fs = ~git_public_files(~srcgit, ~srcsubdir, UId),
-        Info = ~git_commit_info(~srcgit, UId),
-        prepare_tree(UId, Fs),
-        %
-        ( commit_n(UIdN0) -> true ; fail ),
-        UIdN is UIdN0+1,
-        set_fact(commit_n(UIdN)),
-        lformat(['\rChecking commit ', UId, ' (', UIdN, '/', UIdsN, ')']),
-        set_fact(delay_nl),
-        %
-        update_tree(UId, Info),
-        ( UId = TargetId ->
-            ! % (break)
-        ; fail % (loop)
-        )
+%! ## Environment for building trees and commits
+
+:- data export_env/1. % extra environment for git calls in dstgit
+:- data license_entry/1.
+:- data export_reader/1. % reader of the source repository
+:- data export_writer/1. % tree writer in the local repository
+
+init_export_env :-
+    Env = ['GIT_ALTERNATE_OBJECT_DIRECTORIES'= ~git_objects_dir(~srcgit)],
+    set_fact(export_env(Env)),
+    retractall_fact(license_entry(_)),
+    ( member(F-Name, ~license_files),
+        Id = ~git_hash_object_w(~dstgit, F),
+        assertz_fact(license_entry(te('100644', blob, Id, Name))),
+        fail
     ; true
     ),
-    maybe_nl.
-run_commit_(squash, TargetId) :- % Squash single commit
-    Fs = ~git_public_files(~srcgit, ~srcsubdir, TargetId),
-    Info = ~squash_commit_info(TargetId),
-    prepare_tree(TargetId, Fs),
-    lformat(['Squasing commit ', TargetId, '\n']),
+    git_reader_open(~srcgit, [], R),
+    set_fact(export_reader(R)),
+    git_tree_writer_open(~dstgit, Env, W),
+    set_fact(export_writer(W)),
+    retractall_fact(proj_memo(_, _, _)),
+    retractall_fact(dst_tree(_, _)).
+
+close_export_env :-
+    % (the writer was started after the reader and holds a copy of the
+    % reader's pipes: close it first, so the reader sees end of input)
+    ( retract_fact(export_writer(W)) -> git_tree_writer_close(W) ; true ),
+    ( retract_fact(export_reader(R)) -> git_reader_close(R) ; true ).
+
+% License files added to every published tree (from this checkout)
+license_files := Fs :-
+    bundle_path('builder', 'dist/licenses', Dir),
+    License = ~srclicense,
+    ( License = 'LGPL' ->
+        Fs = [~path_concat(Dir, 'gpl-3.0.txt')-'COPYING',
+              ~path_concat(Dir, 'lgpl-3.0.txt')-'COPYING.LESSER']
+    ; License = 'GPL' ->
+        Fs = [~path_concat(Dir, 'gpl-3.0.txt')-'COPYING']
+    ; Fs = []
+    ).
+
+%! ## Projection
+
+% The projection of a source commit is built directory by directory and
+% remembered by directory (tree) id: consecutive commits share almost
+% all their directories, so a commit only costs the directories it
+% changes.  Rules (check implements them separately, see check_tree/2,
+% so that each one checks the other):
+%  - directories with a NODISTRIBUTE file (blanks after the name
+%    allowed) are left out, as well as submodules and empty directories;
+%  - at the top of the bundle, the non-public files (nopub_path/1, only
+%    for the top of the repository) and the files that the published
+%    tree replaces (replaced_path/1) are left out, and the license files
+%    added.
+
+:- data proj_memo/3. % proj_memo(TreeId, Where, Result): Where is top or sub
+:- data dst_tree/2. % dst_tree(Commit, Tree) for commits of the local repository
+
+% Tree (in dstgit) with the public files of the bundle at source commit
+% S, whose (source) tree is SrcTree
+project_tree(SrcTree) := Tree :-
+    Subdir = ~srcsubdir,
+    ( Subdir = '' -> T0 = SrcTree
+    ; T0 = ~subtree_at(SrcTree, ~path_split_list(Subdir))
+    ),
+    ( project_dir(T0, top, tree(Tree0)) -> Tree = Tree0
+    ; export_writer(W), Tree = ~git_write_tree(W, [])
+    ).
+
+% Subtree of tree T at the path with components Cs
+subtree_at(T, []) := T.
+subtree_at(T, [C|Cs]) := ~subtree_at(T1, Cs) :-
+    export_reader(R),
+    member(te(_, tree, T1, C), ~git_read_tree(R, T)),
+    !.
+
+% Result: tree(Id) or none (nothing public)
+project_dir(T, Where, Result) :-
+    proj_memo(T, Where, Result0), !,
+    Result = Result0.
+project_dir(T, Where, Result) :-
+    export_reader(R),
+    Es = ~git_read_tree(R, T),
+    ( has_nodist_mark(Es), \+ (Where = top, ~srcsubdir = '') ->
+        Result = none
+    ; Ps0 = ~project_entries(Es, Where),
+      ( Where = top -> Ps = ~append(Ps0, ~findall(E, license_entry(E))) ; Ps = Ps0 ),
+      ( Ps = [] -> Result = none
+      ; export_writer(W), Result = tree(~git_write_tree(W, Ps))
+      )
+    ),
+    assertz_fact(proj_memo(T, Where, Result)).
+
+has_nodist_mark(Es) :-
+    member(te(_, blob, _, Name), Es),
+    nodist_mark(~path_concat('d', Name), _),
+    !.
+
+project_entries([], _, []).
+project_entries([E|Es], Where, Ps) :-
+    E = te(Mode, Type, Id, Name),
+    ( Type = commit -> Ps = Ps0 % (submodule)
+    ; Type = tree ->
+        ( project_dir(Id, sub, tree(Id2)) -> Ps = [te(Mode, tree, Id2, Name)|Ps0]
+        ; Ps = Ps0
+        )
+    ; Where = top, top_removed(Name) -> Ps = Ps0
+    ; Ps = [E|Ps0]
+    ),
+    project_entries(Es, Where, Ps0).
+
+% Files left out at the top of the bundle
+top_removed(Name) :- ~srcsubdir = '', nopub_path(Name), !.
+top_removed(Name) :- replaced_path(Name).
+
+% Other non-public files (from the top of the repository)
+nopub_path('.arcconfig').
+nopub_path('.gitmodules').
+
+% Files (relative to the bundle) that are removed or replaced in the
+% published tree
+replaced_path(R) :- license_entry(te(_, _, _, R)), !.
+replaced_path(R) :- ~srcbundle = 'ciao', !,
+    ( R = 'COPYRIGHT' ; R = 'LGPL' ; R = 'GPL' ; R = 'COPYING' ; R = 'COPYING.LESSER' ).
+replaced_path('ACTIVATE').
+
+% Tree of commit D of the local repository
+dst_commit_tree(D) := T :- dst_tree(D, T0), !, T = T0.
+dst_commit_tree(D) := T :-
+    T = ~git_rev_tree(~dstgit, D),
+    assertz_fact(dst_tree(D, T)).
+
+%! ## Replay
+
+:- data exported/2. % exported(S, D): D is the published commit for source commit S
+
+export_commits(TargetId) :-
+    Walk = ~check_unpublished_commits(TargetId),
+    length(Walk, WalkN),
+    OldHead = ~require_local_tip,
+    init_export_map(OldHead),
+    set_fact(export_n(0)),
+    ( % (failure-driven loop)
+      member(UId-Ps, Walk),
+        retract_fact(export_n(N0)),
+        N is N0 + 1,
+        assertz_fact(export_n(N)),
+        lformat(['\rExporting commit ', UId, ' (', N, '/', WalkN, ')']),
+        set_fact(delay_nl),
+        export_one(UId, Ps),
+        fail
+    ; true
+    ),
+    maybe_nl,
+    % The target, when it does not change the bundle (not in the walk),
+    % is exported with the heads of the walk as parents
+    ( exported(TargetId, _) -> true
+    ; export_one(TargetId, ~walk_heads(Walk, ~dst_id))
+    ),
+    NewHead = ~export_map(TargetId),
+    finish_export(OldHead, NewHead).
+
+% Commits of the walk that are not parents of other commits of the walk
+% (DstId if the walk is empty)
+walk_heads([], DstId) := [DstId] :- !.
+walk_heads(Walk, _) := Hs :-
+    Hs = ~findall(Id, (member(Id-_, Walk), \+ (member(_-Ps, Walk), member(Id, Ps)))).
+
+% Published commits by their Src-commit
+init_export_map(Head) :-
+    retractall_fact(exported(_, _)),
+    ( member(S-D, ~git_src_map(~dstgit, Head)),
+        ( exported(S, _) -> true ; assertz_fact(exported(S, D)) ),
+        fail
+    ; true
+    ).
+
+% Published commit for source commit S (for commits outside the walk:
+% the one of its nearest published ancestor on its first-parent line)
+export_map(S) := D :- exported(S, D0), !, D = D0.
+export_map(S) := D :-
+    member(A, ~git_first_parent_line(~srcgit, S)),
+    exported(A, D0),
+    !,
+    D = D0.
+export_map(S) := _ :-
+    maybe_nl,
+    message(error, ['No published commit for an ancestor of ', S]),
+    halt(1).
+
+% Export source commit S, with parents Ps rewritten by the walk
+export_one(S, Ps) :-
+    Ds = ~reduce_parents(~dedup(~export_map_list(Ps))),
+    export_reader(R),
+    SC = ~git_read_commit(R, S),
+    SC = commit(SrcTree, _, _, _),
+    Tree = ~project_tree(SrcTree),
+    ( Ds = [D], Tree == ~dst_commit_tree(D) ->
+        assertz_fact(exported(S, D))
+    ; C = ~export_commit(S, SC, Tree, Ds),
+      assertz_fact(exported(S, C))
+    ).
+
+export_map_list([]) := [].
+export_map_list([P|Ps]) := [~export_map(P)| ~export_map_list(Ps)].
+
+dedup([]) := [].
+dedup([X|Xs]) := [X| ~dedup(~drop_identical(Xs, X))].
+
+drop_identical([], _, []).
+drop_identical([Y|Ys], X, Zs) :-
+    ( Y == X -> Zs = Zs0 ; Zs = [Y|Zs0] ),
+    drop_identical(Ys, X, Zs0).
+
+% Remove published parents that are ancestors of other ones
+reduce_parents(Ds) := ~reduce_parents_(Ds, Ds).
+
+reduce_parents_([], _, []).
+reduce_parents_([D|Ds], All, Rs) :-
+    ( member(D2, All), \+ D2 == D, git_is_ancestor(~dstgit, D, D2) -> Rs = Rs0
+    ; Rs = [D|Rs0]
+    ),
+    reduce_parents_(Ds, All, Rs0).
+
+% Pathspec for the files of the bundle (from the top of the repository)
+bundle_pathspec := Ps :-
+    Subdir = ~srcsubdir,
+    ( Subdir = '' -> Ps = [':(top)', ':(top,exclude)bndls']
+    ; Ps = [~atom_concat(':(top)', Subdir)]
+    ).
+
+export_commit(S, commit(_, _, Meta, Body), Tree, Parents) := C :-
+    export_env(Env),
+    Msg = ~msg_annot_src_id(S, Body),
+    C = ~git_commit_tree(~dstgit, Env, Tree, Parents, Meta, Msg),
+    assertz_fact(dst_tree(C, Tree)),
+    ( did_commit -> true ; assertz_fact(did_commit) ).
+
+% Move the local branch to the published commit of TargetId, with every
+% new object copied into the local repository
+finish_export(OldHead, NewHead) :-
+    ( NewHead == OldHead ->
+        lformat(['=> ', ~srcbundle, ': no new commits\n'])
+    ; git_is_ancestor(~dstgit, OldHead, NewHead) ->
+        export_env(Env),
+        git_copy_objects(~dstgit, Env, NewHead, OldHead),
+        git_update_ref(~dstgit, ~local_ref, NewHead, OldHead),
+        N = ~git_rev_list_count_range(OldHead, NewHead),
+        lformat(['=> ', ~srcbundle, ': ', N, ' new commits, local branch at ', NewHead, '\n'])
+    ; message(error, ['The new local branch ', NewHead, ' does not descend from ', OldHead]),
+      halt(1)
+    ).
+
+git_rev_list_count_range(A, B) := N :-
+    length(~git_rev_list(~dstgit, ~atom_concat(~atom_concat(A, '..'), B)), N).
+
+%! ## Squash
+
+% One commit with the projection of TargetId on top of the local branch
+% (or the first commit of a new bundle)
+export_squash(TargetId) :-
+    lformat(['Squashing commit ', TargetId, '\n']),
+    export_reader(R),
+    commit(SrcTree, _, Meta, Body0) = ~git_read_commit(R, TargetId),
+    Tree = ~project_tree(SrcTree),
+    ( OldHead0 = ~local_tip -> OldHead = OldHead0
+    ; OldHead = '' % (a new bundle: the first commit)
+    ),
     ( opt(dryrun) ->
-        keep_treedir
-    ; update_tree(TargetId, Info)
+        keep_tree(Tree)
+    ; \+ OldHead = '', Tree == ~git_rev_tree(~dstgit, OldHead) ->
+        lformat(['=> ', ~srcbundle, ': no public changes\n'])
+    ; export_env(Env),
+      ( OldHead \== '', DstId = ~dst_id, \+ DstId = '' ->
+          Body = Body0
+      ; Body = "Initial commit\n"
+      ),
+      Msg = ~msg_annot_src_id(TargetId, Body),
+      ( OldHead = '' -> Parents = [] ; Parents = [OldHead] ),
+      C = ~git_commit_tree(~dstgit, Env, Tree, Parents, Meta, Msg),
+      assertz_fact(did_commit),
+      git_copy_objects(~dstgit, Env, C, OldHead),
+      git_update_ref(~dstgit, ~local_ref, C, OldHead)
     ).
 
-% Commit info for squash % TODO: this can be improved
-squash_commit_info(UId) := Info :-
-    Info0 = ~git_commit_info(~srcgit, UId),
-    ( DstId = ~dst_id, \+ DstId = '' ->
-        Info = Info0
-    ; % Replace message commit
-      Info0 = info(AuthorStr, DateStr, _),
-      RawBody = "Initial commit", % TODO: customize
-      Info = info(AuthorStr, DateStr, RawBody)
-    ).
-
-keep_treedir :-
-    mvdir(~treedir, ~drytreedir),
+% Leave the files of Tree in drytreedir
+keep_tree(Tree) :-
+    cleanup_tmp_subdir(~drytreedir),
+    mkdir_p(~drytreedir),
+    export_env(Env),
+    process_pipe([
+        process_call(path(git), [~atom_concat('--git-dir=', ~dstgit), 'archive', Tree], [env(Env)]),
+        process_call(path(tar), ['-xf', '-', '-C', ~drytreedir])
+    ], []),
     lformat([
         '\n',
         'Running in DRY-RUN mode. No commit has been made.\n',
@@ -452,182 +819,813 @@ keep_treedir :-
         '  ', ~drytreedir, '\n',
         '\n']).
 
-prepare_tree(Id, Fs) :-
-    % lformat(['Getting pristine view for commit: ', Id, '\n']), % TODO: debug
-    checkout_tree(Id, Fs),
-    patch_tree.
+%! ## SSH connection reuse
 
-% Do a checkout of the public files
-checkout_tree(Id, Fs) :-
-    cleanup_tmp_subdir(~treedir),
-    mkdir_p(~treedir),
-    with_cwd(~treedir, checkout_tree_(Id, Fs)).
+:- data ssh_checked/1.
 
-checkout_tree_(Id, Fs) :-
-    git_checkout_tree(~srcgit, Id, Fs, ~srcsubdir).
+% Note (once per host and run) when SSH does not reuse connections to
+% the host of URL: then every fetch and push opens a new one, which
+% dominates the time with --all.  `ssh -G` only reads the configuration
+% (no connection).
+check_ssh(URL) :-
+    ( ssh_url_host(URL, Host), \+ ssh_checked(Host) ->
+        assertz_fact(ssh_checked(Host)),
+        ( custom_ssh_command -> true
+        ; ssh_reuses_connections(Host) -> true
+        ; lformat([
+            % ___________________________________________________________________________
+            'NOTE: SSH opens a new connection to ', Host, ' for every fetch and push\n',
+            '(slow with --all).  To reuse connections, add to ~/.ssh/config:\n',
+            '\n',
+            '  Host ', Host, '\n',
+            '    ControlMaster auto\n',
+            '    ControlPath ~/.ssh/cm-%C\n',
+            '    ControlPersist 10m\n',
+            '\n'])
+        )
+    ; true
+    ).
 
-% Update index (add new files, update modified files, remove missing
-% files) to match the working tree.
-update_tree(Id, Info) :-
-    with_cwd(~treedir, update_tree_(Id, Info)).
+% Host of an SSH URL (user@host:path or ssh://[user@]host[:port]/path)
+ssh_url_host(URL, Host) :-
+    atom_codes(URL, Cs),
+    ( append("ssh://", Rest, Cs) ->
+        ( append(HostPart, "/"||_, Rest) -> true ; HostPart = Rest )
+    ; append(HostPart, ":"||_, Cs),
+      \+ member(0'/, HostPart)
+    ),
+    ( append(_, "@"||H1, HostPart) -> true ; H1 = HostPart ),
+    ( append(H2, ":"||_, H1) -> true ; H2 = H1 ),
+    \+ H2 = [],
+    atom_codes(Host, H2).
 
-update_tree_(Id, Info) :-
-    % First try a dry run
-    ( \+ git_add_tree_has_changes(~dstgit) ->
-        % Cache Id as the latest commit without public changes
-        string_to_file(~atom_codes(Id), ~dstgit_last_nopub_id)
-    ; maybe_nl,
-      git_add_tree(~dstgit),
-      git_commit_annot_src_id(~dstgit, Id, Info),
-      % Mark that we did a commit
-      ( did_commit -> true ; assertz_fact(did_commit) )
+% The user chose how git runs SSH
+custom_ssh_command :- getenvstr('GIT_SSH_COMMAND', _), !.
+custom_ssh_command :- getenvstr('GIT_SSH', _), !.
+custom_ssh_command :- _ = ~git_config_get(~dstgit, 'core.sshCommand').
+
+% ControlMaster and ControlPersist are on for Host
+ssh_reuses_connections(Host) :-
+    process_call(path(ssh), ['-G', Host], [stdout(string(Out)), stderr(null), status(0)]),
+    ssh_option(Out, "controlmaster", M), \+ M = "no", \+ M = "false",
+    ssh_option(Out, "controlpersist", P), \+ P = "no", \+ P = "false".
+
+% Value of option Key in the output of `ssh -G` (one "key value" per line)
+ssh_option(Out, Key, Val) :-
+    ssh_lines(Out, Lines),
+    member(Line, Lines),
+    append(Key, " "||Val, Line),
+    !.
+
+ssh_lines(Cs, Lines) :-
+    ( append(L, "\n"||Cs1, Cs) -> Lines = [L|Lines1], ssh_lines(Cs1, Lines1)
+    ; Cs = [] -> Lines = []
+    ; Lines = [Cs]
     ).
 
 % ---------------------------------------------------------------------------
-%! # Initialization of dst repo
+%! # Check unpushed commits
 
-cmd_decl(init).
-cmd_run(init, _Opts) :- !, run_init_dstgit.
+cmd_decl(check).
+cmd_allow_all(check).
+cmd_needs_check_repos(check).
+cmd_run(check, _Opts) :- !, run_check.
 
-% Create dstgit repository (if it does not exists)
-run_init_dstgit :-
-    % Abort if dstgit is already initialized
-    ( file_exists(~dstgit) ->
-        lformat([
-            % ___________________________________________________________________________
-            'ERROR: A local clone for publishing seems to exists at:\n',
-            '  ', ~dstgit, '\n',
-            '\n',
-            'Aborting repository initialization.\n',
-            '\n']),
-        halt(1)
+:- data check_errors/1.
+
+% Check the commits not on staging yet (not on github, before staging
+% exists; all, for a new bundle): the tree of each one must be the
+% projection of its Src-commit (so that it reverts nothing and leaks no
+% NODISTRIBUTE file), computed independently of export (git archive of
+% the public files), and the Src-commit of each parent must be an
+% ancestor of a parent of its Src-commit
+run_check :-
+    Local = ~require_local_tip,
+    ( Base0 = ~side_tip(staging) -> Base = Base0
+    ; Base0 = ~side_tip(github) -> Base = Base0
+    ; Base = '' % (a new bundle: its whole history)
+    ),
+    % (commits already checked are not checked again: same id, same contents)
+    ( \+ Base = '',
+      Checked = ~git_rev_commit(~dstgit, ~checked_ref),
+      git_is_ancestor(~dstgit, Base, Checked),
+      git_is_ancestor(~dstgit, Checked, Local) ->
+        Start = Checked
+    ; Start = Base
+    ),
+    ( Start = '' -> Range = Local ; Range = ~atom_concat([Start, '..', Local]) ),
+    Ids = ~git_rev_list(~dstgit, Range),
+    length(Ids, N),
+    lformat(['=> ', ~srcbundle, ': checking ', N, ' unpushed commits']),
+    ( Start == Base -> true
+    ; NC = ~count_range(Base, Start),
+      lformat([' (', NC, ' more already checked)'])
+    ),
+    lformat(['\n']),
+    set_fact(check_errors(0)),
+    check_open(Start, Local),
+    ( member(C, Ids),
+        check_commit(C),
+        fail
     ; true
     ),
-    % Check that dstremote exist
-    ( \+ git_ping_remote(~dstremote) -> % remote does not exist?
-        % TODO: add support to GitHub API if needed?
-        lformat([
-            % ___________________________________________________________________________
-            'NOTE: Remote repository must be created manually.\n',
-            '\n',
-            'Please login to https://github.com and create a new empty\n',
-            'repository for ', ~dstremote, '.\n',
-            '\n',
-            'Then try again \'ciao publish init\'.\n',
-            '\n']),
-        halt(1)
+    check_close,
+    check_errors(E),
+    ( E = 0 ->
+        git_set_ref(~dstgit, ~checked_ref, Local),
+        lformat(['   OK\n'])
+    ; lformat(['   ', E, ' problems found\n']),
+      halt(1)
+    ).
+
+% Last local commit that passed check
+checked_ref := ~atom_concat(['refs/checked/', ~srcbundle, '/master']).
+
+%! ## Readers and per-run data
+
+:- data check_reader/2. % check_reader(src|dst, Reader)
+:- data check_licenses/1.
+:- data check_attrs/1. % maybe: some commit may use export attributes
+:- data check_mark_memo/2. % check_mark_memo(TreeId, yes|no)
+
+% Open the readers (source and local repository), hash the license
+% files, and decide whether export attributes may matter in Start..Local
+check_open(Start, Local) :-
+    git_reader_open(~srcgit, [], SrcR),
+    assertz_fact(check_reader(src, SrcR)),
+    git_reader_open(~dstgit, [], DstR),
+    assertz_fact(check_reader(dst, DstR)),
+    set_fact(check_licenses(~check_license_entries)),
+    retractall_fact(check_mark_memo(_, _)),
+    ( range_without_attributes(Start, Local) -> set_fact(check_attrs(no))
+    ; set_fact(check_attrs(maybe))
+    ).
+
+check_close :-
+    % (in reverse order: the second reader holds a copy of the first one's pipes)
+    ( retract_fact(check_reader(dst, DstR)) -> git_reader_close(DstR) ; true ),
+    ( retract_fact(check_reader(src, SrcR)) -> git_reader_close(SrcR) ; true ).
+
+% No commit of the source range of Start..Local has a .gitattributes in
+% the bundle using export-ignore/export-subst: none at the end of the
+% range, and no change to a .gitattributes in the range
+range_without_attributes(Start, Local) :-
+    \+ Start = '',
+    check_reader(dst, DstR),
+    commit(_, _, _, M1) = ~git_read_commit(DstR, Start),
+    commit(_, _, _, M2) = ~git_read_commit(DstR, Local),
+    Src1 = ~msg_src_id(M1),
+    Src2 = ~msg_src_id(M2),
+    \+ uses_export_attributes(Src2),
+    \+ git_changes_in(~srcgit, ~atom_concat([Src1, '..', Src2]), ~attributes_pathspec).
+
+% Src-commit annotation in the message bytes Msg
+msg_src_id(Msg) := Id :-
+    append(_, "\n"||"Src-commit: "||Rest, Msg),
+    !,
+    ( append(Cs, "\n"||_, Rest) -> true ; Cs = Rest ),
+    atom_codes(Id, Cs).
+
+check_commit(C) :-
+    check_reader(src, SrcR),
+    check_reader(dst, DstR),
+    ( commit(CTree, DstPs, _, Msg) = ~git_read_commit(DstR, C),
+      Src = ~msg_src_id(Msg) ->
+        ( commit(SrcTree, SrcPs, _, _) = ~git_read_commit(SrcR, Src) ->
+            check_parents(C, Src, SrcPs, DstPs),
+            check_projection(C, Src, SrcTree, CTree)
+        ; check_error(C, ['Src-commit ', Src, ' is not in the source repository'])
+        )
+    ; check_error(C, ['has no Src-commit'])
+    ).
+
+check_parents(C, Src, SrcPs, DstPs) :-
+    check_reader(dst, DstR),
+    length(SrcPs, NS),
+    length(DstPs, ND),
+    ( ND > NS -> check_error(C, ['has more parents than its Src-commit ', Src])
     ; true
     ),
-    % Actual initialization
-    lformat([
-        'Initializing a publishing repository at:\n',
-        '  ', ~dstremote, '\n'
-    ]),
-    DstGitdir = ~path_dirname(~dstgit), % without .git
-    mkdir_p(DstGitdir),
-    with_cwd(DstGitdir, run_init_dstgit_),
-    after_init_help.
+    ( member(DP, DstPs),
+        ( commit(_, _, _, PMsg) = ~git_read_commit(DstR, DP),
+          PSrc = ~msg_src_id(PMsg) ->
+            ( member(SP, SrcPs), git_is_ancestor(~srcgit, PSrc, SP) -> true
+            ; check_error(C, ['parent ', DP, ' (Src-commit ', PSrc, ') is not an ancestor of a parent of ', Src])
+            )
+        ; check_error(C, ['parent ', DP, ' has no Src-commit'])
+        ),
+        fail
+    ; true
+    ).
 
-run_init_dstgit_ :-
-    git_cmd_atwd_q(~dstgit, ['init']),
-    string_to_file("(empty)", 'README'),
-    git_cmd_atwd_q(~dstgit, ['add', '.']),
-    git_cmd_atwd_q(~dstgit, ['commit', '-m', 'First commit']),
-    git_cmd_atwd_q(~dstgit, ['remote', 'add', 'origin', ~dstremote]),
-    git_cmd_atwd_q(~dstgit, ['remote', '-v']),
-    git_cmd_atwd_q(~dstgit, ['push', '-u', 'origin', 'master']).
+check_projection(C, Src, SrcTree, CTree) :-
+    ( check_attrs(maybe), uses_export_attributes(Src) ->
+        % (git archive applies them, export does not: extract the files)
+        prepare_tree(Src, ~git_public_files(~srcgit, ~srcsubdir, Src)),
+        with_cwd(~treedir, treedir_tree(C, Tree))
+    ; Tree = ~check_tree(Src, SrcTree)
+    ),
+    ( Tree == CTree -> true
+    ; % (Tree may have objects of the source only; never fetch them)
+      Env = ['GIT_ALTERNATE_OBJECT_DIRECTORIES'= ~git_objects_dir(~srcgit), 'GIT_NO_LAZY_FETCH'='1'],
+      Ds = ~git_diff_names(~dstgit, Env, CTree, Tree),
+      length(Ds, N),
+      ( Ds = [D|_] -> true ; D = '?' ),
+      check_error(C, ['tree is not the projection of ', Src, ' (', N, ' path(s) differ, e.g., ', D, ')'])
+    ).
+
+% Tree with the public files of Src (git_public_entries/4) and the
+% patches of patch_tree/0, from blob ids (no file contents).  These
+% rules are check's own: export implements them separately
+% (project_dir/3, top_removed/1), so that each one checks the other.
+check_tree(Src, SrcTree) := Tree :-
+    Subdir = ~srcsubdir,
+    ( Subdir = '' ->
+        Prefix = '',
+        Paths = ~check_top_paths(SrcTree)
+    ; Prefix = ~atom_concat(Subdir, '/'),
+      Paths = [Subdir]
+    ),
+    Es0 = ~git_public_entries_under(~srcgit, Paths, Src),
+    patch_removed_files(Removed),
+    check_licenses(Licenses),
+    Es = ~append(~patch_entries(Es0, Prefix, Removed, Licenses), Licenses),
+    Env = ['GIT_ALTERNATE_OBJECT_DIRECTORIES'= ~git_objects_dir(~srcgit)],
+    Tree = ~git_write_tree_entries(~dstgit, Env, ~path_concat(~tmpdir, 'check-index'), Es).
+
+% Paths relative to the bundle, without submodules (as git archive),
+% and without the files that the patches remove or replace
+patch_entries([], _, _, _, []).
+patch_entries([e(M, T, I, P)|Es], Prefix, Removed, Licenses, Ps) :-
+    atom_concat(Prefix, R, P),
+    ( ( T = commit ; member(R, Removed) ; member(e(_, _, _, R), Licenses) ) -> Ps = Ps0
+    ; Ps = [e(M, T, I, R)|Ps0]
+    ),
+    patch_entries(Es, Prefix, Removed, Licenses, Ps0).
+
+check_license_entries := Es :-
+    patch_license_files(Ls),
+    Es = ~license_entries_(Ls).
+
+license_entries_([]) := [].
+license_entries_([Name-File|Ls]) := [e('100644', blob, ~git_hash_object_w(~dstgit, File), Name)| ~license_entries_(Ls)].
+
+% Names at the top of the repository to list (as listed_paths/3 in
+% git_extra): all but directories with a NODISTRIBUTE file at their top
+% (such as bndls/), looked up with the reader and remembered by tree id
+check_top_paths(SrcTree) := Ps :-
+    check_reader(src, R),
+    Es = ~git_read_tree(R, SrcTree),
+    Ps = ~check_top_paths_(Es).
+
+check_top_paths_([], []).
+check_top_paths_([te(_, Type, Id, Name)|Es], Ps) :-
+    ( Type = tree, check_has_mark(Id) -> Ps = Ps0 ; Ps = [Name|Ps0] ),
+    check_top_paths_(Es, Ps0).
+
+check_has_mark(Id) :-
+    ( check_mark_memo(Id, M) -> true
+    ; check_reader(src, R),
+      ( member(te(_, _, _, Name), ~git_read_tree(R, Id)),
+        nodist_mark(~path_concat('d', Name), _) -> M = yes
+      ; M = no
+      ),
+      assertz_fact(check_mark_memo(Id, M))
+    ),
+    M = yes.
+
+% Some .gitattributes of the bundle at Src uses export-ignore or
+% export-subst (git archive applies them)
+uses_export_attributes(Src) :-
+    git_tree_grep(~srcgit, Src, 'export-(ignore|subst)', ~attributes_pathspec).
+
+attributes_pathspec := Ps :-
+    Subdir = ~srcsubdir,
+    ( Subdir = '' -> Ps = [':(top,glob)**/.gitattributes', ':(top,exclude)bndls']
+    ; Ps = [~atom_concat([':(top,glob)', Subdir, '/**/.gitattributes'])]
+    ).
+
+% Tree that the published tree would have for treedir on top of C
+treedir_tree(C, Tree) :-
+    Tree = ~git_tree_of_cwd(~dstgit, C, ~path_concat(~tmpdir, 'check-index')).
+
+check_error(C, Msg) :-
+    lformat(['   ', C, ' '|Msg]),
+    lformat(['\n']),
+    retract_fact(check_errors(E0)),
+    E is E0 + 1,
+    assertz_fact(check_errors(E)).
+
+% Files of the bundle at Id in treedir (git archive), as published
+prepare_tree(Id, Fs) :-
+    cleanup_tmp_subdir(~treedir),
+    mkdir_p(~treedir),
+    with_cwd(~treedir, git_checkout_tree(~srcgit, Id, Fs, ~srcsubdir)),
+    patch_tree.
 
 % ---------------------------------------------------------------------------
-%! # Pull and push on published repo
+%! # Remote projects
+
+% Each bundle B is published to two remote projects: staging (private,
+% e.g. ciao-lang/staging/B on GitLab) and github (public,
+% ciao-lang/B).  The local repository keeps, for each bundle, the
+% branch refs/heads/B/master with exported commits and the tips last
+% fetched from both remotes, refs/remotes/staging/B/master and
+% refs/remotes/github/B/master.  Remotes are fetched lazily: the first
+% time only their last commit and its trees (no file contents), then
+% only what is new; file contents are fetched on demand when pushing.
+
+%! ## Init
+
+cmd_decl(init).
+cmd_allow_all(init).
+cmd_needs_check_repos(init).
+cmd_run(init, _Opts) :- !, run_init(staging).
+
+cmd_decl(public_init).
+cmd_allow_all(public_init).
+cmd_needs_check_repos(public_init).
+cmd_run(public_init, _Opts) :- !, run_init(github).
+
+% Create the project of this bundle in Side if it is a local path, or
+% say how to create it
+run_init(Side) :-
+    URL = ~remote_url(Side),
+    ( git_ping_remote(URL) ->
+        lformat(['=> ', ~srcbundle, ': ', Side, ' project exists: ', URL, '\n'])
+    ; local_url(URL) ->
+        mkdir_p(~path_dirname(URL)),
+        process_call(path(git), ['init', '--bare', '-q', URL], []),
+        lformat(['=> ', ~srcbundle, ': created ', URL, '\n'])
+    ; Side = staging ->
+        lformat([
+            % ___________________________________________________________________________
+            'NOTE: create the private project ', URL, '\n',
+            '(or let \'ciao publish push\' create it, if the server allows it)\n'])
+    ; lformat([
+            'NOTE: create the empty public repository ', URL, '\n'])
+    ).
+
+% URL is a path in this file system
+local_url(URL) :- atom_codes(URL, Cs), \+ member(0':, Cs).
 
 %! ## Pull
+
 cmd_decl(pull).
 cmd_allow_all(pull).
 cmd_needs_check_repos(pull).
-cmd_run(pull, _Opts) :- !, run_pull_dstgit.
+cmd_run(pull, _Opts) :- !, run_pull.
 
-% Pull to make sure that dstgit contains latest commits
-run_pull_dstgit :-
-    lformat(['=> ', ~srcbundle, ': pulling remote\n']),
-    git_cmd_atwd_q(~dstgit, ['pull']).
+% Fetch the tips of staging and github and move the local branch to the
+% tip of staging (of github, before staging has one) unless it has
+% commits not pushed yet
+run_pull :-
+    pull_side(github),
+    pull_side(staging),
+    ( Base = ~side_tip(staging) -> run_pull_(Base)
+    ; Base = ~side_tip(github) -> run_pull_(Base)
+    ; lformat(['=> ', ~srcbundle, ': not on staging or github (a new bundle: \'ciao publish export --squash\')\n'])
+    ).
+
+% Fetch the tip of Side; note when Side had a tip and cannot be reached
+% now (fetch_side/1 forgets the tip of a reachable Side without master)
+pull_side(Side) :-
+    ( fetch_side(Side) -> true
+    ; T = ~side_tip(Side) ->
+        lformat(['=> ', ~srcbundle, ': could not reach ', Side, ' (', ~remote_url(Side), '); using the tip seen last, ', T, '\n'])
+    ; true
+    ).
+
+run_pull_(Base) :-
+    ( Local = ~local_tip ->
+        ( Local == Base -> true
+        ; git_is_ancestor(~dstgit, Local, Base) ->
+            git_update_ref(~dstgit, ~local_ref, Base, Local)
+        ; git_is_ancestor(~dstgit, Base, Local) ->
+            true % (commits not pushed yet)
+        ; lformat(['=> ', ~srcbundle, ': the local branch (', Local, ') and ', Base, ' have diverged\n']),
+          halt(1)
+        )
+    ; git_update_ref(~dstgit, ~local_ref, Base, '')
+    ),
+    show_positions.
+
+% (fetches use --no-tags: the local repository holds every bundle, and
+% their tag names collide, e.g., v1.16)
+
+% Fetch the tip of Side (see above); fails if it has none
+fetch_side(Side) :-
+    Remote = ~remote_name(Side),
+    ( _ = ~side_tip(Side) ->
+        Args = ['fetch', '-q', '--no-tags', Remote]
+    ; Args = ['fetch', '-q', '--no-tags', '--depth=1', '--filter=blob:none', Remote]
+    ),
+    ( git_fetch_status(Side, Args) -> true
+    ; % (reachable but without master, e.g., a project deleted and
+      % created again: forget the tip seen before)
+      _ = ~side_tip(Side),
+      git_ping_remote(~remote_url(Side)),
+      git_delete_ref(~dstgit, ~tracking_ref(Side)),
+      fail
+    ).
+
+% Fetch the whole history of Side (commits and trees)
+fetch_side_history(Side) :-
+    git_fetch_status(Side, ['fetch', '-q', '--no-tags', '--filter=blob:none', '--depth=2147483647', ~remote_name(Side)]).
+
+% Fetch the whole history of Side with file contents, and its tags as
+% they are under side_tags_prefix(Side) (to push both to a new
+% repository)
+fetch_side_full(Side) :-
+    git_fetch_status(Side, ['fetch', '-q', '--no-tags', '--prune', '--refetch', '--depth=2147483647', ~remote_url(Side),
+                            ~atom_concat('+refs/heads/master:', ~tracking_ref(Side)),
+                            ~atom_concat(['+refs/tags/*:', ~side_tags_prefix(Side), '*'])]).
+
+git_fetch_status(Side, Args) :-
+    check_ssh(~remote_url(Side)),
+    git_call_status(~dstgit, Args, St, Err),
+    ( St = 0 -> true
+    ; ( opt(verbose) ->
+          atom_codes(ErrA, Err),
+          lformat(['   (', Side, ': ', ErrA, ')\n'])
+      ; true
+      ),
+      fail
+    ).
+
+show_positions :-
+    lformat(['=> ', ~srcbundle, ':\n']),
+    ( L = ~local_tip ->
+        ( S = ~side_tip(staging), \+ L == S, git_is_ancestor(~dstgit, S, L) ->
+            N = ~count_range(S, L),
+            Note = ~atom_concat([' (', ~num_atom(N), ' commits not on staging)'])
+        ; Note = ''
+        ),
+        lformat(['   local    ', L, Note, '\n'])
+    ; lformat(['   local    (none)\n'])
+    ),
+    show_tip('staging', staging),
+    show_tip('github ', github).
+
+show_tip(Name, Side) :-
+    ( T = ~side_tip(Side) -> lformat(['   ', Name, '  ', T, '\n'])
+    ; lformat(['   ', Name, '  (none)\n'])
+    ).
+
+count_range(A, B) := N :-
+    length(~git_rev_list(~dstgit, ~atom_concat([A, '..', B])), N).
+
+num_atom(N) := A :- number_codes(N, Cs), atom_codes(A, Cs).
 
 %! ## Push
+
 cmd_decl(push).
 cmd_allow_all(push).
 cmd_needs_check_repos(push).
-cmd_run(push, _Opts) :- !, run_push_dstgit.
+cmd_run(push, _Opts) :- !, run_push.
 
-run_push_dstgit :-
-    lformat(['=> ', ~srcbundle, ': pushing remote\n']),
-    % TODO: make check for pending commits optional? (it is faster
-    % than simply 'git push' but assumes remote is OK)
-    git_cmd_atwd(~dstgit, ['log', 'origin/master..master'], [stdout(string(Out))]),
-    ( Out = "" -> % No pending commits
-        lformat(['No remaining commits to push\n'])
-    ; git_cmd_atwd_q(~dstgit, ['push'])
-    ).
-
-%! ## Rebase
-cmd_decl(rebase).
-cmd_needs_check_repos(rebase).
-cmd_run(rebase, Opts) :- !, run_rebase_dstgit(Opts).
-
-run_rebase_dstgit(Opts) :-
-    lformat(['=> ', ~srcbundle, ': rebasing remote\n']),
-    ( member(restargs(Args), Opts) -> true
-    ; Args = []
+% Check the local commits and push them to staging (fast-forward only)
+run_push :-
+    Local = ~require_local_tip,
+    ( S0 = ~side_tip(staging), S0 == Local ->
+        % (nothing new since the last fetch: no need to contact staging;
+        % if staging moved since, there is nothing to push anyway)
+        lformat(['=> ', ~srcbundle, ': nothing to push\n'])
+    ; run_push_(Local)
     ),
-    git_cmd_atwd(~dstgit, ['rebase'|Args], []).
+    push_tags.
 
-%! ## Tag
-cmd_decl(tag).
-cmd_needs_check_repos(tag).
-cmd_run(tag, Opts) :- !, run_tag_dstgit(Opts).
-
-run_tag_dstgit(Opts) :-
-    ( member(restargs([Tag]), Opts) ->
-        lformat(['=> ', ~srcbundle, ': setting tag\n']),
-        git_cmd_atwd(~dstgit, ['tag', Tag], []),
-        git_cmd_atwd(~dstgit, ['push', 'origin', Tag], [])
-    ; lformat(['=> ', ~srcbundle, ': showing tag\n']),
-      git_cmd_atwd(~dstgit, ['describe', '--abbrev=0', '--tags'], [])
+run_push_(Local) :-
+    ( fetch_side(staging) -> Populate = no
+    ; \+ _ = ~side_tip(github) ->
+        % (a bundle not on github: the local branch has its whole history)
+        lformat(['=> ', ~srcbundle, ': staging and github have no master, pushing the local history\n']),
+        Populate = no
+    ; % (a new repository needs the whole history, not a shallow one;
+      % it starts as a copy of github, tags included)
+      lformat(['=> ', ~srcbundle, ': staging has no master, pushing the whole history and the tags of github\n']),
+      ( fetch_side_full(github) -> true
+      ; lformat(['=> ', ~srcbundle, ': could not fetch the history from github\n']),
+        halt(1)
+      ),
+      Populate = yes
+    ),
+    ( S = ~side_tip(staging), S == Local ->
+        lformat(['=> ', ~srcbundle, ': nothing to push\n'])
+    ; run_check,
+      push_side(staging, Local),
+      ( Populate = yes -> push_side_tags(github, staging) ; true ),
+      ( fetch_side(staging) -> true ; true ),
+      show_positions
     ).
 
-%! ## Del Tag
+% Push to Dst the tags of Side fetched by fetch_side_full/1 (Dst must
+% not have them: tags are not moved)
+push_side_tags(Side, Dst) :-
+    Prefix = ~side_tags_prefix(Side),
+    Tags = ~git_ref_names(~dstgit, Prefix),
+    ( Tags = [] -> true
+    ; push_ref(Dst, ~atom_concat([Prefix, '*:refs/tags/*'])),
+      lformat(['=> ', ~srcbundle, ': tags of ', Side, ' -> ', Dst, ': ']), show_atoms(Tags), lformat(['\n'])
+    ).
+
+push_side(Side, Id) :-
+    check_ssh(~remote_url(Side)),
+    git_call_status(~dstgit, ['push', '-q', ~remote_name(Side),
+                              ~atom_concat(Id, ':refs/heads/master')], St, Err),
+    ( St = 0 -> true
+    ; atom_codes(ErrA, Err),
+      lformat(['=> ', ~srcbundle, ': push to ', Side, ' failed:\n', ErrA]),
+      halt(1)
+    ).
+
+%! ## Public status and push
+
+cmd_decl(public_status).
+cmd_allow_all(public_status).
+cmd_needs_check_repos(public_status).
+cmd_run(public_status, _Opts) :- !, public_compare(_), show_tag_differences.
+
+cmd_decl(public_push).
+cmd_allow_all(public_push).
+cmd_needs_check_repos(public_push).
+cmd_run(public_push, _Opts) :- !,
+    retractall_fact(pending_public_push(_, _)),
+    public_compare(Pending),
+    ( Pending = yes ->
+        confirm(~srcbundle),
+        public_push_pending
+    ; true
+    ).
+
+cmd_needs_check_repos(public_push_plan).
+cmd_run(public_push_plan, _Opts) :- !, public_compare(_).
+
+cmd_needs_check_repos(public_push_do).
+cmd_run(public_push_do, _Opts) :- !, public_push_pending.
+
+:- data pending_public_push/2. % pending_public_push(Bundle, StagingTip)
+
+% Compare staging and github; Pending=yes (and a pending_public_push/2
+% fact) if github can move forward to the tip of staging
+public_compare(Pending) :-
+    Bundle = ~srcbundle,
+    ( fetch_side_history(staging), S = ~side_tip(staging) -> true
+    ; lformat(['=> ', Bundle, ': staging has nothing\n']),
+      Pending = no
+    ),
+    ( var(Pending) ->
+        ( fetch_side_history(github), G = ~side_tip(github) -> true
+        ; G = none
+        ),
+        public_compare_(Bundle, S, G, Pending)
+    ; true
+    ).
+
+public_compare_(Bundle, S, none, Pending) :- !,
+    ( git_ping_remote(~remote_url(github)) ->
+        N = ~length_of(~git_rev_list(~dstgit, S)),
+        lformat(['=> ', Bundle, ': github is empty; staging ', S, ' (', N, ' commits)\n']),
+        assertz_fact(pending_public_push(Bundle, S)),
+        Pending = yes
+    ; lformat(['=> ', Bundle, ': no github repository (see \'ciao publish public init\')\n']),
+      Pending = no
+    ).
+public_compare_(Bundle, S, G, Pending) :-
+    ( S == G ->
+        lformat(['=> ', Bundle, ': github = staging (', S, ')\n']),
+        Pending = no
+    ; git_is_ancestor(~dstgit, G, S) ->
+        Ids = ~git_rev_list(~dstgit, ~atom_concat([G, '..', S])),
+        length(Ids, N),
+        Ids = [First|_],
+        lformat([
+            '=> ', Bundle, ': github ', G, ' .. staging ', S, ': ', N, ' commits\n',
+            '     first: ', ~git_commit_oneline(~dstgit, First), '\n',
+            '     last:  ', ~git_commit_oneline(~dstgit, S), '\n']),
+        assertz_fact(pending_public_push(Bundle, S)),
+        Pending = yes
+    ; lformat(['=> ', Bundle, ': github ', G, ' has commits that staging ', S, ' does not have\n']),
+      Pending = no
+    ).
+
+length_of(Xs) := N :- length(Xs, N).
+
+public_push_pending :-
+    ( pending_public_push(~srcbundle, S) ->
+        push_side(github, S),
+        ( fetch_side(github) -> true ; true ),
+        lformat(['=> ', ~srcbundle, ': github master is now ', S, '\n'])
+    ; true
+    ).
+
+% Ask the user to type Word; halt if it does not match
+confirm(Word) :-
+    lformat(['PUBLIC: type \'', Word, '\' to push to github: ']),
+    flush_output,
+    get_line(Line),
+    ( Line \== end_of_file, atom_codes(Word, Line) -> true
+    ; lformat(['Not confirmed; nothing pushed to github.\n']),
+      halt(1)
+    ).
+
+%! ## Release tags
+
+% Release tags are made in the source repository (annotated tags named
+% vX.Y.Z or vX.Y.Z-rc.N).  `push` projects them to staging (same name,
+% tagger and message, on the published commit of the tagged commit);
+% `public tag` copies a tag from staging to github, which starts the
+% release CI there.  Published tags are never moved.
+
+% Bundles whose release tags are projected (the system release)
+tag_bundle(ciao).
+
+% T is a release tag name: vX.Y.Z or vX.Y.Z-rc.N
+release_tag(T) :-
+    atom_codes(T, "v"||Cs),
+    ( append(V, "-rc."||N, Cs) -> number_part(N) ; V = Cs ),
+    append(A, "."||R1, V),
+    append(B, "."||C, R1),
+    !,
+    number_part(A), number_part(B), number_part(C).
+
+number_part("0") :- !.
+number_part([D|Ds]) :- D >= 0'1, D =< 0'9, digit_codes(Ds).
+
+digit_codes([]).
+digit_codes([D|Ds]) :- D >= 0'0, D =< 0'9, digit_codes(Ds).
+
+% Project to staging the release tags of the source that the local
+% branch covers and staging does not have yet
+push_tags :-
+    ( tag_bundle(~srcbundle) -> push_tags_ ; true ).
+
+push_tags_ :-
+    LocalSrc = ~dst_id,
+    Cands = ~findall(tag(T, Obj, C),
+                     ( member(tag(T, Obj, C), ~git_source_tags(~srcgit, 'v')),
+                       release_tag(T),
+                       git_is_ancestor(~srcgit, C, LocalSrc) )),
+    ( Cands = [] -> true
+    ; ( StagingTags = ~git_remote_tags(~dstgit, ~remote_name(staging)) -> true
+      ; StagingTags = []
+      ),
+      ( member(tag(T, _, _), Cands), \+ member(T-_, StagingTags) ->
+          % (the published commit of an older source commit may be deeper
+          % than what was fetched)
+          ( fetch_side_history(staging) -> true ; true ),
+          init_export_map(~require_local_tip)
+      ; true
+      ),
+      git_reader_open(~srcgit, [], R),
+      ( member(Tag, Cands),
+          push_tag(R, Tag, StagingTags),
+          fail
+      ; true
+      ),
+      git_reader_close(R)
+    ).
+
+push_tag(_, tag(T, '', _), _) :- !,
+    lformat(['=> ', ~srcbundle, ': tag ', T, ' is not annotated (use git tag -a); not published\n']).
+push_tag(_, tag(T, _, _), StagingTags) :-
+    member(T-_, StagingTags), !. % (already on staging)
+push_tag(R, tag(T, Obj, C), _) :-
+    tagobj(_, _, Tagger, Msg) = ~git_read_tag(R, Obj),
+    D = ~export_map(C),
+    Id = ~git_mktag(~dstgit, D, T, Tagger, Msg),
+    Ref = ~atom_concat(['refs/projected-tags/', ~srcbundle, '/', T]),
+    git_set_ref(~dstgit, Ref, Id),
+    push_ref(staging, ~atom_concat([Ref, ':refs/tags/', T])),
+    lformat(['=> ', ~srcbundle, ': tag ', T, ' -> staging (', D, ')\n']).
+
+cmd_decl(public_tag).
+cmd_needs_check_repos(public_tag).
+cmd_run(public_tag, Opts) :- !, run_public_tag(~tag_arg(Opts, 'public tag')).
+
+cmd_decl(public_deltag).
+cmd_needs_check_repos(public_deltag).
+cmd_run(public_deltag, Opts) :- !, run_deltag(github, ~tag_arg(Opts, 'public deltag')).
+
 cmd_decl(deltag).
 cmd_needs_check_repos(deltag).
-cmd_run(deltag, Opts) :- !, run_deltag_dstgit(Opts).
+cmd_run(deltag, Opts) :- !, run_deltag(staging, ~tag_arg(Opts, 'deltag')).
 
-run_deltag_dstgit(Opts) :-
-    lformat(['=> ', ~srcbundle, ': setting tag\n']),
-    ( member(restargs([Tag]), Opts) -> true
-    ; fail
+tag_arg(Opts, Cmd) := T :-
+    ( member(restargs([T0]), Opts) -> T = T0
+    ; lformat(['Usage: ciao publish ', Cmd, ' [Bundle] -- TAG\n']),
+      halt(1)
+    ).
+
+% Copy tag T from staging to github (it must name a commit already on
+% github's master, and not exist on github)
+run_public_tag(T) :-
+    Bundle = ~srcbundle,
+    ( release_tag(T) -> true
+    ; lformat(['=> ', Bundle, ': ', T, ' is not a release tag name (vX.Y.Z or vX.Y.Z-rc.N)\n']),
+      halt(1)
     ),
-    git_cmd_atwd(~dstgit, ['tag', '-d', Tag], []),
-    git_cmd_atwd(~dstgit, ['push', '--delete', 'origin', Tag], []).
+    StRef = ~atom_concat(['refs/staging-tags/', Bundle, '/', T]),
+    ( git_fetch_status(staging, ['fetch', '-q', '--no-tags', ~remote_name(staging),
+                                 ~atom_concat(['+refs/tags/', T, ':', StRef])]) -> true
+    ; lformat(['=> ', Bundle, ': staging has no tag ', T, ' (projected tags reach staging with \'ciao publish push\')\n']),
+      halt(1)
+    ),
+    TagId = ~git_rev_id(~dstgit, StRef),
+    C = ~git_rev_commit(~dstgit, StRef),
+    ( fetch_side_history(github), G = ~side_tip(github) -> true
+    ; lformat(['=> ', Bundle, ': github has no master\n']), halt(1)
+    ),
+    ( GithubTags = ~git_remote_tags(~dstgit, ~remote_name(github)) -> true
+    ; lformat(['=> ', Bundle, ': could not read the tags of github\n']), halt(1)
+    ),
+    ( member(T-GId, GithubTags) ->
+        ( GId == TagId -> lformat(['=> ', Bundle, ': github already has tag ', T, '\n'])
+        ; lformat(['=> ', Bundle, ': github has a different tag ', T, ' (', GId, '); tags are not moved\n']),
+          halt(1)
+        )
+    ; \+ git_is_ancestor(~dstgit, C, G) ->
+        lformat(['=> ', Bundle, ': tag ', T, ' names ', C, ', which is not on github master yet (\'ciao publish public push\' first)\n']),
+        halt(1)
+    ; lformat(['=> ', Bundle, ': PUBLIC tag ', T, ' on github\n',
+               '     ', ~git_commit_oneline(~dstgit, C), '\n',
+               '   This starts the release CI on github.\n']),
+      confirm(T),
+      push_ref(github, ~atom_concat([StRef, ':refs/tags/', T])),
+      lformat(['=> ', Bundle, ': tag ', T, ' is on github\n'])
+    ).
+
+% Delete tag T on Side (only for a tag published by mistake moments ago)
+run_deltag(Side, T) :-
+    Bundle = ~srcbundle,
+    ( Tags = ~git_remote_tags(~dstgit, ~remote_name(Side)) -> true
+    ; lformat(['=> ', Bundle, ': could not read the tags of ', Side, '\n']), halt(1)
+    ),
+    ( member(T-_, Tags) -> true
+    ; lformat(['=> ', Bundle, ': ', Side, ' has no tag ', T, '\n']), halt(1)
+    ),
+    ( Side = github -> Where = 'PUBLIC: delete' ; Where = 'delete' ),
+    lformat(['=> ', Bundle, ': ', Where, ' tag ', T, ' on ', Side, '\n']),
+    ( Side = staging ->
+        lformat(['   (if ', T, ' is still in the source repository, the next push puts it back)\n'])
+    ; true
+    ),
+    confirm(T),
+    push_ref(Side, ~atom_concat(':refs/tags/', T)).
+
+% Release tags that differ between staging and github
+show_tag_differences :-
+    ( SPs = ~git_remote_tags(~dstgit, ~remote_name(staging)) -> true ; SPs = [] ),
+    ( GPs = ~git_remote_tags(~dstgit, ~remote_name(github)) -> true ; GPs = [] ),
+    OnlyS = ~findall(T, (member(T-_, SPs), release_tag(T), \+ member(T-_, GPs))),
+    Diff = ~findall(T, (member(T-I1, SPs), release_tag(T), member(T-I2, GPs), \+ I1 == I2)),
+    ( OnlyS = [] -> true
+    ; lformat(['     tags only on staging: ']), show_atoms(OnlyS), lformat(['\n'])
+    ),
+    ( Diff = [] -> true
+    ; lformat(['     tags that differ between staging and github: ']), show_atoms(Diff), lformat(['\n'])
+    ).
+
+show_atoms([]).
+show_atoms([A]) :- !, lformat([A]).
+show_atoms([A|As]) :- lformat([A, ' ']), show_atoms(As).
+
+%! ## Exporting only what ciao-devel has
+
+% TargetId is on the master branch of the source's remote (as last
+% fetched): what is published must exist in the source repository
+check_target_published(TargetId) :-
+    ( Remote = ~git_remote_for_url(~srcgit, ~srcremote) -> true
+    ; lformat(['=> ', ~srcbundle, ': no remote of the source repository is ', ~srcremote, '\n']),
+      halt(1)
+    ),
+    Master = ~atom_concat(['refs/remotes/', Remote, '/master']),
+    ( git_is_ancestor(~srcgit, TargetId, Master) -> true
+    ; lformat(['=> ', ~srcbundle, ': ', TargetId, ' is not on ', Remote, '/master (as last fetched):\n',
+               '   push it to the source repository first (or git fetch)\n']),
+      halt(1)
+    ).
+
+% ---------------------------------------------------------------------------
+push_ref(Side, Refspec) :-
+    check_ssh(~remote_url(Side)),
+    git_call_status(~dstgit, ['push', '-q', ~remote_name(Side), Refspec], St, Err),
+    ( St = 0 -> true
+    ; atom_codes(ErrA, Err),
+      lformat(['=> ', ~srcbundle, ': push to ', Side, ' failed:\n', ErrA]),
+      halt(1)
+    ).
 
 % ---------------------------------------------------------------------------
 %! # Help on next steps
 
-% Help after init
-after_init_help :-
+% Help after export
+after_export_help :-
     lformat([
         % ___________________________________________________________________________
         '\n',
-        'Destination repository created, you can publish your commits.\n',
-        '\n',
-        'Use \'ciao publish squash\' to publish the current version, or\n',
-        '    \'ciao publish squash Id\' to select the first commit.\n',
-        'Amending the commit message is recommended.\n',
-        '\n']).
-
-% Help after commit
-after_commit_help :-
-    lformat([
-        % ___________________________________________________________________________
-        '\n',
-        'Use \'ciao publish rebase -- -i\' to rebase commits if needed.\n',
-        'Use \'ciao publish push\' to send commits to remote.\n']).
+        'Use \'ciao publish check\' to check the new commits.\n',
+        'Use \'ciao publish push\' to check them and send them to staging.\n']).
 
 cmd_decl(guide).
 cmd_needs_check_repos(guide).
@@ -649,18 +1647,18 @@ patch_tree :-
     with_cwd(~treedir, patch_tree_).
 
 patch_tree_ :-
-    % Patch github specific (depends on bundle)
-    ( ~srcbundle = 'ciao' ->
-        rmfiles(['COPYRIGHT', 'LGPL', 'GPL', 'COPYING', 'COPYING.LESSER']) % (added somewhere else) TODO: move?
-        % patch_readme,
-        % patch_ci_scripts
-    ; % Remove ACTIVATE mark
-      ( file_exists('ACTIVATE') ->
-          rmfiles(['ACTIVATE'])
-      ; true
-      )
-    ),
+    patch_removed_files(Fs),
+    rmfiles(Fs),
+    % patch_readme,
+    % patch_ci_scripts
     patch_license.
+
+% Files (relative to the bundle) removed from the published tree
+patch_removed_files(Fs) :-
+    ( ~srcbundle = 'ciao' ->
+        Fs = ['COPYRIGHT', 'LGPL', 'GPL', 'COPYING', 'COPYING.LESSER'] % (added somewhere else) TODO: move?
+    ; Fs = ['ACTIVATE'] % (ACTIVATE mark)
+    ).
 
 % patch_readme :-
 %     ( file_exists('README.md') ->
@@ -684,14 +1682,23 @@ patch_tree_ :-
 %     cpfile(~path_concat(Dir, 'appveyor.yml'), '.appveyor.yml').
 
 patch_license :-
+    patch_license_files(Ls),
+    ( member(Name-File, Ls),
+        cpfile(File, Name),
+        fail
+    ; true
+    ).
+
+% License files added to the published tree (Name-File)
+patch_license_files(Ls) :-
     bundle_path('builder', 'dist/licenses', Dir),
     License = ~srclicense,
     ( License = 'LGPL' ->
-        cpfile(~path_concat(Dir, 'lgpl-3.0.txt'), 'COPYING.LESSER'),
-        cpfile(~path_concat(Dir, 'gpl-3.0.txt'), 'COPYING')
+        Ls = ['COPYING.LESSER'-(~path_concat(Dir, 'lgpl-3.0.txt')),
+              'COPYING'-(~path_concat(Dir, 'gpl-3.0.txt'))]
     ; License = 'GPL' ->
-        cpfile(~path_concat(Dir, 'gpl-3.0.txt'), 'COPYING')
-    ; true % none
+        Ls = ['COPYING'-(~path_concat(Dir, 'gpl-3.0.txt'))]
+    ; Ls = [] % none
     ).
 
 % ---------------------------------------------------------------------------
@@ -737,10 +1744,8 @@ detect_bundle(Bundle) :-
 :- data srcsubdir/1.
 :- data srclicense/1.
 :- data srcremote/1.
-:- data dsturl/1.
-:- data dstremote/1.
-:- data dstgit/1.
-:- data dstgit_last_nopub_id/1.
+:- data dstgit/1. % local repository (bare), with a branch per bundle
+:- data url_base/2. % url_base(Side, Base): projects of Side are at Base/B.git
 
 reset_cfg :-
     retractall_fact(srcbundle(_)),
@@ -749,16 +1754,17 @@ reset_cfg :-
     retractall_fact(srclicense(_)),
     retractall_fact(srcremote(_)),
     retractall_fact(dstgit(_)),
-    retractall_fact(dstremote(_)).
+    retractall_fact(url_base(_, _)).
 
 % src and dst config
-init_cfg(SrcBundle, PubRepos) :-
+init_cfg(SrcBundle, Opts) :-
     % Source bundle
     set_fact(srcbundle(SrcBundle)),
-    % srcgit=`git rev-parse --git-dir`
-    % srcgit=`realpath "$srcgit"`
     % Path to source git clone .git directory
-    set_fact(srcgit(~path_concat(~src_ciao_root, '.git'))),
+    ( member(srcgit(SrcGit), Opts) -> true
+    ; SrcGit = ~path_concat(~src_ciao_root, '.git')
+    ),
+    set_fact(srcgit(SrcGit)),
     % Expected remote
     set_fact(srcremote('git@gitlab.software.imdea.org:ciao-lang/ciao-devel.git')),
     % Bundle subdirectory in source repository
@@ -770,37 +1776,64 @@ init_cfg(SrcBundle, PubRepos) :-
     set_fact(srcsubdir(SrcSubdir)),
     % License
     set_fact(srclicense('LGPL')), % TODO: customize, extract from Manifest.pl
-    % Destination git
-    set_fact(dsturl(~path_concat('github.com/ciao-lang', SrcBundle))),
-    set_fact(dstremote(~path_concat('git@github.com:ciao-lang', SrcBundle))),
-    set_fact(dstgit(~path_concat(~path_concat(PubRepos, ~dsturl), '.git'))),
-    set_fact(dstgit_last_nopub_id(~path_concat(PubRepos, ~atom_concat(~dsturl, '.last_nopub_id')))).
+    % Local repository (disposable: it can be fetched again)
+    ( member(pubrepo(PubRepo), Opts) -> true
+    ; PubRepo = ~path_concat(~data_root_dir, 'ciao_publish.git')
+    ),
+    set_fact(dstgit(PubRepo)),
+    % Remote projects
+    ( member(urlbase(staging, StagingBase), Opts) -> true
+    ; StagingBase = 'git@gitlab.software.imdea.org:ciao-lang/staging'
+    ),
+    ( member(urlbase(github, GithubBase), Opts) -> true
+    ; GithubBase = 'git@github.com:ciao-lang'
+    ),
+    assertz_fact(url_base(staging, StagingBase)),
+    assertz_fact(url_base(github, GithubBase)).
+
+remote_url(Side) := URL :-
+    url_base(Side, Base),
+    URL = ~atom_concat(~path_concat(Base, ~srcbundle), '.git').
+
+% Name of the remote of Side for this bundle in the local repository
+remote_name(Side) := ~atom_concat([Side, '-', ~srcbundle]).
+
+local_ref := ~atom_concat(['refs/heads/', ~srcbundle, '/master']).
+tracking_ref(Side) := ~atom_concat(['refs/remotes/', Side, '/', ~srcbundle, '/master']).
+side_tags_prefix(Side) := ~atom_concat(['refs/', Side, '-tags/', ~srcbundle, '/']).
+
+% Tips (fail if missing)
+local_tip := ~git_rev_commit(~dstgit, ~local_ref).
+side_tip(Side) := ~git_rev_commit(~dstgit, ~tracking_ref(Side)).
+
+require_local_tip := T :-
+    ( T0 = ~local_tip -> T = T0
+    ; lformat(['=> ', ~srcbundle, ': no local branch; run \'ciao publish pull\' first\n']),
+      halt(1)
+    ).
 
 config_summary :-
     lformat([
         % ___________________________________________________________________________
-        '[Bundle \'', ~srcbundle, '\' as ', ~dstremote, ']\n',
+        '[Bundle \'', ~srcbundle, '\']\n',
         '  srcgit: ', ~srcgit, '\n',
         '  srcsubdir: ', ~srcsubdir, '\n',
         '  srclicense: ', ~srclicense, '\n',
         '  srcremote: ', ~srcremote, '\n',
         ' ===>\n',
-        '  dstgit: ', ~dstgit, '\n',
-        '  dstgit_last_nopub_id: ', ~dstgit_last_nopub_id, '\n',
+        '  local repository: ', ~dstgit, '\n',
+        '  local branch: ', ~local_ref, '\n',
+        '  staging: ', ~remote_url(staging), '\n',
+        '  github: ', ~remote_url(github), '\n',
         '\n']).
-
-config_short_summary :-
-    lformat([
-        '[Bundle \'', ~srcbundle, '\' as ', ~dstremote, ']\n'
-    ]).
 
 % ---------------------------------------------------------------------------
 %! # Some src/dst repo sanity checks
 
 check_repos :-
     check_srcgit,
-    check_dstgit,
-    ( opt(verbose) -> config_short_summary ; true ).
+    ensure_dstgit,
+    ensure_remotes.
 
 check_srcgit :-
     ( git_check_remote(~srcgit, ~srcremote) ->
@@ -815,50 +1848,41 @@ check_srcgit :-
           '  contains a clone of:\n',
           '    ', ~srcremote, '\n',
           '\n'
-      ])
+      ]),
+      halt(1)
     ).
 
-check_dstgit :-
-    ( file_exists(~dstgit),
-      git_check_remote(~dstgit, ~dstremote) ->
-        true
-    ; config_summary,
-      lformat([
-          % ___________________________________________________________________________
-          'ERROR: Could not find a valid local clone for publishing.\n',
-          '\n',
-          '  Make sure that this directory exists:\n',
-          '    ', ~dstgit, '\n',
-          '  and contains a clone of:\n',
-          '    ', ~dstremote, '\n',
-          '\n',
-          'If the repository for publishing does not exists yet, you can use the\n',
-          '\'init\' command of this script to create a new empty repository.\n',
-          '\n'
-      ])
+% Create the local repository if needed
+ensure_dstgit :-
+    ( file_exists(~dstgit) -> true
+    ; mkdir_p(~path_dirname(~dstgit)),
+      process_call(path(git), ['init', '--bare', '-q', ~dstgit], [])
+    ).
+
+% Configure the remotes of this bundle (promisor remotes: missing file
+% contents are fetched from them on demand)
+ensure_remotes :-
+    ( member(Side, [staging, github]),
+        Remote = ~remote_name(Side),
+        URL = ~remote_url(Side),
+        ( Cur = ~git_config_get(~dstgit, ~atom_concat(['remote.', Remote, '.url'])) ->
+            ( Cur == URL -> true
+            ; git_config_set(~dstgit, ~atom_concat(['remote.', Remote, '.url']), URL)
+            )
+        ; git_config_set(~dstgit, ~atom_concat(['remote.', Remote, '.url']), URL),
+          git_config_set(~dstgit, ~atom_concat(['remote.', Remote, '.fetch']),
+                         ~atom_concat('+refs/heads/master:', ~tracking_ref(Side))),
+          git_config_set(~dstgit, ~atom_concat(['remote.', Remote, '.promisor']), 'true'),
+          git_config_set(~dstgit, ~atom_concat(['remote.', Remote, '.partialclonefilter']), 'blob:none')
+        ),
+        fail
+    ; true
     ).
 
 % ---------------------------------------------------------------------------
 
-% Commit (from srcgit) at dstgit
-dst_id := ~git_latest_commit_src_id(~dstgit).
-
-% Cached Id of latest checked commit (without publishable changes)
-get_dstgit_last_nopub_id := NoPubId :-
-    file_exists(~dstgit_last_nopub_id),
-    NoPubId0 = ~file_to_line(~dstgit_last_nopub_id),
-    !,
-    atom_codes(NoPubId, NoPubId0).
-
-% Get all commits which have not been checked for publishing yet
-% (all commits until ~dst_id or ~get_dstgit_last_nopub_id)
-% (in chronological order)
-unpublished_commits := Ids :-
-    StopIds = [~dst_id|StopIds0],
-    ( NoPubId = ~get_dstgit_last_nopub_id -> StopIds0 = [NoPubId]
-    ; StopIds0 = []
-    ),
-    Ids = ~git_commits_until(~srcgit, StopIds).
+% Source commit of the local branch
+dst_id := ~git_commit_src_id(~dstgit, ~local_ref).
 
 % ---------------------------------------------------------------------------
 %! # Helper predicates
