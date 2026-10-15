@@ -6,11 +6,84 @@
 TODO: changes since 1.25.0 (to be released as 1.26.0).
 @end{alert}
 
-## [1.25.0] - 2025-6-10
+## [1.25.0] - 2025-6-21
 
-@begin{alert}
-TODO: changes since 1.24.0 (released as v1.25.0-m1).
-@end{alert}
+Compiler:
+
+ - IMPROVED: new treatment of multifile predicates by per-clause marks
+   (from optim-comp): fixes many multifile issues (e.g., proper indexing
+   when modules are dynamically loaded), and faster dynamic loading of
+   modules with many dependencies (e.g., `use_module(ciaopp(ciaopp))`
+   goes from 1.2 to 0.8s)
+ - FIXED: debug mode with the new multifile handling (mixed compilation
+   modes)
+
+Engine:
+
+ - IMPROVED: much faster loading of large executables (incore
+   optimization, from optim-comp): minor speedups for `ciaosh` and
+   `lpdoc`, around 3x faster for `ciaopp`
+ - IMPROVED: better trailing for `setarg/3` (no trailing when the
+   structure lives in the unconditional region, no linear scan of the
+   trail otherwise)
+ - IMPROVED: garbage collection can happen within `functor/3` and `=../2`
+ - IMPROVED: `max_arity` raised to 134217727 in 64-bit builds; new
+   `max_procedure_arity` prolog flag
+ - IMPROVED: builds for Emscripten 4, better timing in wasm, support for
+   wasm64 and wasm32p64
+ - FIXED: `atom_concat(X,X,aaaa)` produced infinite (garbage) solutions
+   (thanks to Ulrich Neumerkel for reporting the bug)
+ - FIXED: `THREAD_T` and `THREAD_ID` definitions when threads are disabled
+
+Language extensions:
+
+ - CHANGED: fsyntax: parentheses are now needed in `_ := (_ ? _ | _)`
+   (lower precedence of `:=`, which can now be used for assignment)
+ - CHANGED: fsyntax: `abbrev` replaced by `notation`, with a different
+   application order for better modularity; `notation` declarations no
+   longer need the `fun_eval` prefix
+ - ADDED: `xsyntax`, a framework for syntactic extensions with flags to
+   control each extension (goal and expression blocks, etc.), with the
+   `statevars` (state variables), `hiordx` and (experimental) `loops`
+   packages, and array notation and interfaces
+ - FIXED: fsyntax: arithmetic expansion when `~` is combined with
+   `fun_eval arith(true)`
+
+Libraries:
+
+ - CHANGED: `arrays` renamed to `logarrays`; new `array_length/2`; fixed
+   a bug due to the ISO `functor/3` semantics
+ - ADDED: `system_info:eng_supports/1`, to check whether the engine build
+   or system supports some features (e.g., calls with timeouts,
+   spawning processes)
+ - IMPROVED: assertions for `length/2`
+ - IMPROVED: tabling: proper detection of 32 vs 64 bits for all OS/arch
+ - FIXED: sockets: more space for socket names
+ - FIXED: `p_unit`: unexpansion of `call/N`
+
+Toplevel:
+
+ - CHANGED: `use_package` and `include` are not verbose by default (see
+   the `verbose_compilation` prolog flag)
+ - FIXED: `use_package/1` did not accept `foo/bar` specs
+
+WebAssembly (ciaowasm):
+
+ - ADDED: multi-architecture builds; wasm64 and wasm32p64 support
+ - ADDED: `get_bundle_srcdir` (no assumption on the location of bundle
+   sources)
+ - FIXED: node toplevel with input from a pipe
+
+Ciao emacs mode:
+
+ - IMPROVED: updates for newer Emacs versions; font-lock for `notation`
+   and `notation_macro`; toolbar icons without white borders (dark
+   modes)
+
+Deepfind:
+
+ - ADDED: domain customization
+ - FIXED: passing custom clauses to deepfind queries
 
 ## [1.24.0] - 2024-10-13
 
