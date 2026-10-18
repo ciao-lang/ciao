@@ -70,10 +70,26 @@ openpg(PGLoc, Path) :-
    @item{@tt{filename(}@em{Name}@tt{)}} the name of the file the code
    comes from. 
 
+   @item{@tt{layout(}@em{Panes}@tt{)}} the panes shown, with the keys
+   of the layout menu of the playground, e.g., @tt{'E,T,Pt'}.
+
+   @item{@tt{presentation(}@em{YesNo}@tt{)}} @tt{yes} or @tt{no}:
+   whether it opens in presentation mode. This is done by default for
+   a document.
+
+   @item{@tt{menus(}@em{HiddenShown}@tt{)}} @tt{hidden} or @tt{shown}:
+   whether the header and the menus above the editor are shown.
+
+   @item{@tt{slides(yes)}} opens the preview of a document in slide
+   mode, and, if provided, at the slide given by
+   @tt{page(}@em{N}@tt{)} (the first one is 1).
+
    @end{description}
 
-   The extension and the name can be given as atoms or strings.
-   @var{Code} (and the name) are strings of UTF-8 bytes, as read from a
+   The values of the options can be given as atoms or strings (or a
+   number for the page), and are passed as they are, as the fields of
+   the same names of the URL, so that it is the playground that checks
+   them. @var{Code} (and the name) are strings of UTF-8 bytes, as read from a
    source file or a stream; a code above 255 is taken as a Unicode code
    point. Every byte outside the unreserved characters of RFC 3986
    (letters, digits, and @tt{-._~}) is percent-encoded, so that the URL
@@ -90,11 +106,26 @@ pg_code_url(PGLoc, Code, Opts, URL) :-
     percent_encode(~text_codes(Ext), ExtQuery, NameQuery),
     ( member(filename(Name), Opts) ->
         NameQuery = "&filename="||NameQuery1,
-        percent_encode(~text_codes(Name), NameQuery1, "")
-    ; NameQuery = ""
-    ).
+        percent_encode(~text_codes(Name), NameQuery1, ViewQuery)
+    ; NameQuery = ViewQuery
+    ),
+    view_query([layout, presentation, menus, slides, page], Opts, ViewQuery).
+
+% (in this order, that of view_from_URL in ciao_playground.js)
+view_query([], _, "").
+view_query([Key|Keys], Opts, Query) :-
+    functor(Opt, Key, 1),
+    ( member(Opt, Opts) ->
+        arg(1, Opt, Value),
+        atom_codes(Key, KeyS),
+        append("&"||KeyS, "="||Query1, Query),
+        percent_encode(~text_codes(Value), Query1, Query0)
+    ; Query0 = Query
+    ),
+    view_query(Keys, Opts, Query0).
 
 text_codes(T, Cs) :- atom(T), !, atom_codes(T, Cs).
+text_codes(N, Cs) :- number(N), !, number_codes(N, Cs).
 text_codes(Cs, Cs).
 
 percent_encode([], S, S).

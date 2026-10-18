@@ -50,6 +50,19 @@ pg_code_url(PGLoc, Code, Opts, URL) :- openpg:pg_code_url(PGLoc, Code, Opts, URL
    + not_fails
    # "The name and the extension can also be strings, in any order.".
 
+:- test pg_code_url(L, C, O, U)
+   : (L = ciaolang, C = "a.", O = [menus(hidden), ext('.md'), layout('E,Pw'), filename("nb.md")])
+   => (U = "https://ciao-lang.org/playground/?code=a.&ext=.md&filename=nb.md&layout=E%2CPw&menus=hidden")
+   + not_fails
+   # "How the playground is shown follows the name, in the order of the
+   playground, whatever that of the options.".
+
+:- test pg_code_url(L, C, O, U)
+   : (L = ciaolang, C = "a.", O = [page(2), slides("yes"), presentation(no)])
+   => (U = "https://ciao-lang.org/playground/?code=a.&ext=.pl&presentation=no&slides=yes&page=2")
+   + not_fails
+   # "The page can be a number, the others strings or atoms.".
+
 :- test pg_code_url(L, C, O, U) : (L = elsewhere, C = "", O = [])
    + exception(error(bad_pgloc, _))
    # "An unknown location is an error.".
