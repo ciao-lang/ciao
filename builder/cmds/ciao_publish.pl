@@ -106,11 +106,15 @@ $ ciao publish public status --all
    the source repository, only for the @tt{ciao} bundle:
    @begin{itemize}
    @item @tt{push} creates, for each such tag on a source commit
-     already exported, a tag of the same name, message and tagger on
-     the published commit, and pushes it to staging.
+     that all bundles are exported up to, a tag of the same name,
+     message and tagger on the snapshot of that commit (see below):
+     a release pins the commits of all the bundles. It checks the
+     snapshot and pushes the tag to staging.
    @item @tt{public tag -- T} copies tag @tt{T} from staging to
-     github, after confirmation. It starts the release CI. The commit
-     of @tt{T} must be on github's @tt{master} already.
+     github, after confirmation. It starts the release CI. The
+     commits of the snapshot (@tt{ciao} and every bundle in its
+     @tt{ciao.lock}) must be on github already
+     (@tt{public push --all}).
    @item Tags are never moved. @tt{deltag -- T} and
      @tt{public deltag -- T} delete a tag (only for a mistake made
      moments ago).
@@ -127,7 +131,10 @@ $ ciao publish public status --all
    commit first (e.g., @tt{export --all}). The snapshot is tagged
    @tt{snapshot/NAME} (by default @tt{snapshot/YYYY-MM-DD}, UTC); the
    same state always gives the same commit, so a snapshot of an
-   unchanged state makes nothing new. @tt{push} (for @tt{ciao}) checks
+   unchanged state makes nothing new. A snapshot can be made for any
+   source commit (@tt{--id}) that all bundles are exported up to
+   (also an older one). Release tags are put on snapshots too (see
+   above). @tt{push} (for @tt{ciao}) checks
    and pushes the snapshot tags to staging once their commits are
    there, and @tt{public tag -- snapshot/NAME} copies one to github
    once its commits are there.
@@ -249,11 +256,12 @@ Staging (private):
   pull             Fetch staging and github; move the local branch to
                    the tip of staging when it has no unpushed commits
   push             Check, then push the local branch to staging, and
-                   (for ciao) the release tags of the source that it
-                   covers (annotated vX.Y.Z or vX.Y.Z-rc.N tags) and
-                   its snapshot tags; an empty staging project first
-                   becomes a copy of github (whole history and tags, as
-                   they are); with --all, ciao goes last
+                   (for ciao) the release tags of the source (annotated
+                   vX.Y.Z or vX.Y.Z-rc.N tags, on the snapshot of the
+                   tagged commit) and the snapshot tags, once their
+                   commits are on staging; an empty staging project
+                   first becomes a copy of github (whole history and
+                   tags, as they are); with --all, ciao goes last
   deltag [B] -- TAG
                    Delete a tag on staging
 
@@ -1630,28 +1638,21 @@ number_part([D|Ds]) :- D >= 0'1, D =< 0'9, digit_codes(Ds).
 digit_codes([]).
 digit_codes([D|Ds]) :- D >= 0'0, D =< 0'9, digit_codes(Ds).
 
-% Project to staging the release tags of the source that the local
-% branch covers and staging does not have yet
+% Project to staging the release tags of the source that staging does
+% not have yet (each onto the snapshot of its commit, once all bundles
+% are exported up to it and their commits are on staging)
 push_tags :-
     ( tag_bundle(~srcbundle) -> push_tags_ ; true ),
     ( ~srcbundle = ~root_bundle -> push_snapshot_tags ; true ).
 
 push_tags_ :-
-    LocalSrc = ~dst_id,
+    SrcTags = ~git_source_tags(~srcgit, 'v'),
     Cands = ~findall(tag(T, Obj, C),
-                     ( member(tag(T, Obj, C), ~git_source_tags(~srcgit, 'v')),
-                       release_tag(T),
-                       git_is_ancestor(~srcgit, C, LocalSrc) )),
+                     ( member(tag(T, Obj, C), SrcTags),
+                       release_tag(T) )),
     ( Cands = [] -> true
     ; ( StagingTags = ~git_remote_tags(~dstgit, ~remote_name(staging)) -> true
       ; StagingTags = []
-      ),
-      ( member(tag(T, _, _), Cands), \+ member(T-_, StagingTags) ->
-          % (the published commit of an older source commit may be deeper
-          % than what was fetched)
-          ( fetch_side_history(staging) -> true ; true ),
-          init_export_map(~require_local_tip)
-      ; true
       ),
       git_reader_open(~srcgit, [], R),
       ( member(Tag, Cands),
@@ -1667,13 +1668,27 @@ push_tag(_, tag(T, '', _), _) :- !,
 push_tag(_, tag(T, _, _), StagingTags) :-
     member(T-_, StagingTags), !. % (already on staging)
 push_tag(R, tag(T, Obj, C), _) :-
-    tagobj(_, _, Tagger, Msg) = ~git_read_tag(R, Obj),
-    D = ~export_map(C),
-    Id = ~git_mktag(~dstgit, D, T, Tagger, Msg),
-    Ref = ~atom_concat(['refs/projected-tags/', ~srcbundle, '/', T]),
-    git_set_ref(~dstgit, Ref, Id),
-    push_ref(staging, ~atom_concat([Ref, ':refs/tags/', T])),
-    lformat(['=> ', ~srcbundle, ': tag ', T, ' -> staging (', D, ')\n']).
+    % (a release is the snapshot of the tagged source commit)
+    snapshot_state(C, Tips, Lagging),
+    ( Lagging = [] ->
+        S = ~snapshot_of(Tips),
+        check_snapshots([snap(T, S, C)]),
+        Missing = ~findall(B, (member(B-D, Tips), \+ on_staging(B, D))),
+        ( Missing = [] ->
+            tagobj(_, _, Tagger, Msg) = ~git_read_tag(R, Obj),
+            Id = ~git_mktag(~dstgit, S, T, Tagger, Msg),
+            Ref = ~atom_concat(['refs/projected-tags/', ~srcbundle, '/', T]),
+            git_set_ref(~dstgit, Ref, Id),
+            push_ref(staging, ~atom_concat([Ref, ':refs/tags/', T])),
+            lformat(['=> ', ~srcbundle, ': tag ', T, ' -> staging (snapshot ', S, ')\n'])
+        ; lformat(['=> ', ~srcbundle, ': tag ', T, ' not pushed yet: these bundles are not on staging (as last fetched): ']),
+          show_atoms(Missing),
+          lformat(['\n   (push them, or \'push --all\', which pushes ', ~root_bundle, ' last)\n'])
+        )
+    ; lformat(['=> ', ~srcbundle, ': tag ', T, ' not published yet: not exported up to ', C, ': ']),
+      show_atoms(Lagging),
+      lformat(['\n'])
+    ).
 
 cmd_decl(public_tag).
 cmd_needs_check_repos(public_tag).
@@ -1721,7 +1736,7 @@ run_public_tag(T) :-
         ; lformat(['=> ', Bundle, ': github has a different tag ', T, ' (', GId, '); tags are not moved\n']),
           halt(1)
         )
-    ; snapshot_tag(T) ->
+    ; is_snapshot(C) ->
         snapshot_on_github(T, C, G),
         lformat(['=> ', Bundle, ': PUBLIC tag ', T, ' on github\n',
                  '     ', C, ' (snapshot of ', ~git_commit_oneline(~dstgit, ~snapshot_parent(C)), ')\n']),
@@ -1819,12 +1834,17 @@ cmd_run(snapshot, Opts) :- !,
 run_snapshot(Name0, Opts) :-
     T = ~export_target(Opts),
     check_target_published(T),
-    Bs = ~bundles_at(T),
-    Tips = ~snapshot_tips(T, Bs),
+    snapshot_state(T, Tips, Lagging),
+    ( Lagging = [] -> true
+    ; lformat(['=> not exported up to ', T, ': ']), show_atoms(Lagging), lformat(['\n',
+               '   (\'ciao publish pull --all\' and \'ciao publish export --all\' first;\n',
+               '   a new bundle needs \'export --squash\')\n']),
+      halt(1)
+    ),
+    S = ~snapshot_of(Tips),
+    length(Tips, NB0), NB is NB0 - 1,
     Root = ~root_bundle,
     member(Root-P, Tips),
-    Entries = ~findall(lock(B, D, default), (member(B-D, Tips), \+ B = Root)),
-    S = ~snapshot_commit(P, Entries),
     Ss = ~local_snapshots,
     Same = ~findall(N, member(N-S, Ss)),
     ( Name0 = '' ->
@@ -1845,7 +1865,6 @@ run_snapshot(Name0, Opts) :-
     ; Msg = ~atom_codes(~atom_concat(['Snapshot ', Name, '\n\nSrc-commit: ', T, '\n'])),
       TagId = ~git_mktag(~dstgit, S, Name, ~git_committer_ident(~srcgit), Msg),
       git_set_ref(~dstgit, ~snapshot_ref(Name), TagId),
-      length(Entries, NB),
       lformat(['=> ', Name, ': ', S, '\n',
                '   ', ~root_bundle, ' at ', ~git_commit_oneline(~dstgit, P), '\n',
                '   and ', NB, ' bundles (ciao.lock), for source commit ', T, '\n',
@@ -1884,10 +1903,14 @@ publishable_dir(R, Id) :-
     ( member('Manifest', Ns) ; member('Manifest.pl', Ns) ), !,
     \+ (member(N, Ns), nodist_mark(~path_concat('d', N), _)).
 
-% Local tips of bundles Bs, as B-Tip, if all of them are exported up to
-% T (their sync marks, see record_synced/1); otherwise halt naming the
-% ones that are not
-snapshot_tips(T, Bs) := Tips :-
+% The published commits of the bundles publishable at source commit T
+% (Tips, as B-D), and the bundles not exported up to T (Lagging).  A
+% bundle is exported up to T if its sync mark (see record_synced/1) is
+% at T or after it, or before it and no commit in between changes the
+% bundle; its published commit for T is then the newest one of its
+% local branch whose Src-commit is an ancestor of T
+snapshot_state(T, Tips, Lagging) :-
+    Bs = ~bundles_at(T),
     Ms = ~read_synced,
     Heads = ~git_ref_ids(~dstgit, 'refs/heads/'),
     Marked = ~findall(B-X-Tip, ( member(B, Bs),
@@ -1895,22 +1918,45 @@ snapshot_tips(T, Bs) := Tips :-
                                  atom_concat(B, '/master', Head),
                                  member(Head-Tip, Heads) )),
     Xs = ~sort(~findall(X, member(_-X-_, Marked))),
-    % (bundles marked at some X before T and changed in X..T, or all of
-    % those marked at X if T does not descend from X)
+    % (marked at some X before T, but changed in X..T; or at an X that is
+    % neither before nor after T)
     Changed = ~findall(B, ( member(X, Xs),
                             \+ X == T,
+                            \+ git_is_ancestor(~srcgit, T, X),
                             ( changed_bundles(X, T, Bs, Cs) -> true ; Cs = all ),
                             member(B-X-_, Marked),
                             ( Cs = all -> true ; member(B, Cs) ) )),
-    Lagging = ~findall(B, ( member(B, Bs),
-                            ( \+ member(B-_-_, Marked) ; member(B, Changed) ) )),
-    ( Lagging = [] -> true
-    ; lformat(['=> not exported up to ', T, ': ']), show_atoms(Lagging), lformat(['\n',
-               '   (\'ciao publish pull --all\' and \'ciao publish export --all\' first;\n',
-               '   a new bundle needs \'export --squash\')\n']),
-      halt(1)
-    ),
-    Tips = ~findall(B-Tip, member(B-_-Tip, Marked)).
+    Exported = ~findall(B-Tip, ( member(B-_-Tip, Marked), \+ member(B, Changed) )),
+    Tips = ~published_for(Exported, T),
+    Lagging = ~findall(B, ( member(B, Bs), \+ member(B-_, Tips) )).
+
+% Published commits for T of the bundles in B-Tip pairs (those with
+% none are left out)
+published_for([], _) := [].
+published_for([B-Tip|BTs], T) := Ds :-
+    ( D = ~published_for_(B, Tip, T) -> Ds = [B-D|Ds0] ; Ds = Ds0 ),
+    Ds0 = ~published_for(BTs, T).
+
+published_for_(B, Tip, T) := D :-
+    ( D0 = ~newest_covered(~git_src_list_topo(~dstgit, Tip), T) -> D = D0
+    ; % (the local branch may lack old history: fetch it, once)
+      with_bundle(B, fetch_side_history(staging)),
+      D = ~newest_covered(~git_src_list_topo(~dstgit, Tip), T)
+    ).
+
+% The first Dst (children first) whose Src is an ancestor of T
+newest_covered([Src-Dst|Ps], T) := D :-
+    ( git_is_ancestor(~srcgit, Src, T) -> D = Dst
+    ; D = ~newest_covered(Ps, T)
+    ).
+
+% The snapshot commit of published commits Tips (B-D, the root bundle
+% included)
+snapshot_of(Tips) := S :-
+    Root = ~root_bundle,
+    member(Root-P, Tips),
+    Entries = ~findall(lock(B, D, default), (member(B-D, Tips), \+ B = Root)),
+    S = ~snapshot_commit(P, Entries).
 
 % The snapshot commit with parent P and lock Entries
 snapshot_commit(P, Entries) := S :-
@@ -1947,6 +1993,10 @@ commit_dates(R, [C|Cs]) := [Secs-D| ~commit_dates(R, Cs)] :-
     append(SecsCs, " "||_, DCs),
     number_codes(Secs, SecsCs).
 
+% Commit C is a snapshot (its tree has ciao.lock)
+is_snapshot(C) :-
+    git_call_status(~dstgit, ['cat-file', '-e', ~atom_concat(C, ':ciao.lock')], 0, _).
+
 % Parent of snapshot commit S
 snapshot_parent(S) := P :-
     [P] = ~git_commit_parents(~dstgit, S).
@@ -1979,8 +2029,24 @@ bundle_local_tip(B) := ~git_rev_commit(~dstgit, ~atom_concat(['refs/heads/', B, 
 check_unpushed_snapshots :-
     Names = ~unpushed_snapshots,
     ( Names = [] -> true
-    ; check_snapshots(Names)
+    ; check_snapshots(~snapshot_items(Names))
     ).
+
+% Snapshot tags Names as snap(Name, S, T): the snapshot commit and the
+% source commit of its tag
+snapshot_items([]) := [].
+snapshot_items([Name|Names]) := [snap(Name, S, T)| ~snapshot_items(Names)] :-
+    S = ~git_rev_commit(~dstgit, ~snapshot_ref(Name)),
+    ( T = ~tag_src_id(~git_rev_id(~dstgit, ~snapshot_ref(Name))) -> true
+    ; T = '' % (no Src-commit: check reports it)
+    ).
+
+% Src-commit annotation of tag object TagId
+tag_src_id(TagId) := T :-
+    git_reader_open(~dstgit, [], R),
+    tagobj(_, _, _, Msg) = ~git_read_tag(R, TagId),
+    git_reader_close(R),
+    T = ~msg_src_id(Msg).
 
 unpushed_snapshots := Names :-
     ( StTags = ~git_remote_tags(~dstgit, ~remote_name(staging)) -> true ; StTags = [] ),
@@ -1993,13 +2059,13 @@ unpushed_snapshots := Names :-
 % exactly the other bundles publishable at T, each at a commit of its
 % local branch whose tree is the projection of T (check_projection/4,
 % independent of the sync marks that snapshot uses)
-check_snapshots(Names) :-
-    length(Names, N),
+check_snapshots(Items) :-
+    length(Items, N),
     lformat(['=> ', ~srcbundle, ': checking ', N, ' snapshots\n']),
     set_fact(check_errors(0)),
     check_open('', ''),
-    ( member(Name, Names),
-        check_snapshot(Name),
+    ( member(Item, Items),
+        check_snapshot(Item),
         fail
     ; true
     ),
@@ -2010,12 +2076,9 @@ check_snapshots(Names) :-
       halt(1)
     ).
 
-check_snapshot(Name) :-
-    check_reader(dst, R),
+check_snapshot(snap(Name, S, T)) :-
     check_reader(src, SrcR),
-    TagId = ~git_rev_id(~dstgit, ~snapshot_ref(Name)),
-    tagobj(S, _, _, TagMsg) = ~git_read_tag(R, TagId),
-    ( T = ~msg_src_id(TagMsg),
+    ( \+ T = '',
       commit(TTree, _, _, _) = ~git_read_commit(SrcR, T) ->
         check_snapshot_(Name, S, T, TTree)
     ; check_error(S, [Name, ': its tag has no Src-commit of the source repository'])
@@ -2076,7 +2139,7 @@ check_snapshot_commit(Name, B, D, T, TTree) :-
 push_snapshot_tags :-
     Names = ~unpushed_snapshots,
     ( Names = [] -> true
-    ; check_snapshots(Names),
+    ; check_snapshots(~snapshot_items(Names)),
       ( member(Name, Names),
           push_snapshot_tag(Name),
           fail

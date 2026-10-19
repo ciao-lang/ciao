@@ -733,6 +733,13 @@ git_delete_ref(GitDir, Ref) :-
 git_repack_all(GitDir, Env) :-
     git_call(GitDir, ['repack', '-a', '-d', '-q'], [env(Env)]).
 
+:- export(git_src_list_topo/3).
+% Pairs Src-Dst as git_src_map/3, in topological order (children
+% first)
+git_src_list_topo(GitDir, Rev) := Pairs :-
+    git_call(GitDir, ['log', '-z', '--topo-order', '--format=%H%n%B', Rev], [stdout(string(Out))]),
+    Pairs = ~src_map_recs(Out).
+
 :- export(git_src_map/3).
 % Pairs Src-Dst for the commits Dst reachable from Rev in GitDir with a
 % "Src-commit: Src" annotation
