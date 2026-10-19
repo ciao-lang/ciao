@@ -101,6 +101,8 @@ native(cost(C)):- cost_expression(C).    % JNL
 native(terminates).
 native(size(C)):- cost_expression(C).
 native(size(A,B)) :- var(A), cost_expression(B).
+native(size(_Ap,A,B)) :- var(A), cost_expression(B).
+native(size(_Ap,_M,A,B)) :- var(A), cost_expression(B).
 native(size_lb(C)):- cost_expression(C).
 native(size_ub(C)):- cost_expression(C).
 native(size_o(C)):- cost_expression(C).
@@ -172,6 +174,8 @@ native_property('native_props:steps_ub'(G,C),steps_ub(G,C)).
 native_property('native_props:steps_o'(G,C),steps_o(G,C)).
 native_property('native_props:terminates'(G),terminates(G)).
 native_property('native_props:size'(G,C),size(G,C)).
+native_property('native_props:size'(Ap,G,C),size(Ap,G,C)).
+native_property('native_props:size'(Ap,M,G,C),size(Ap,M,G,C)).
 native_property('native_props:size_lb'(G,C),size_lb(G,C)).
 native_property('native_props:size_ub'(G,C),size_ub(G,C)).
 native_property('native_props:size_o'(G,C),size_o(G,C)).
