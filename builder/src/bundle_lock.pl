@@ -157,6 +157,8 @@ hex_digits([C|Cs], N0, N) :-
 
 % ---------------------------------------------------------------------------
 
+% (commit ids are always quoted, as in the documented format, although
+% those that start with a letter would be atoms without quotes)
 :- export(lock_write/2).
 :- pred lock_write(+File, +Entries) :: atm * list(lock_entry)
    # "Write @var{Entries} to lock file @var{File} (one term per line,
@@ -172,7 +174,7 @@ lock_write(File, Entries) :-
 write_entries([]).
 write_entries([lock(Name, Commit, Origin)|Es]) :-
     ( Origin = default ->
-        format("bundle(~q, ~q).~n", [Name, Commit])
-    ; format("bundle(~q, ~q, [origin(~q)]).~n", [Name, Commit, Origin])
+        format("bundle(~q, '~w').~n", [Name, Commit])
+    ; format("bundle(~q, '~w', [origin(~q)]).~n", [Name, Commit, Origin])
     ),
     write_entries(Es).
