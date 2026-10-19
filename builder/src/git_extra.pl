@@ -691,6 +691,17 @@ git_commit_tree(GitDir, Env, Tree, Parents, Meta, Msg) := Id :-
 parent_args([]) := [].
 parent_args([P|Ps]) := ['-p', P| ~parent_args(Ps)].
 
+:- export(git_committer_ident/2).
+% Committer of GitDir, as "Name <email> seconds tz" (for tags)
+git_committer_ident(GitDir) := Ident :-
+    git_call(GitDir, ['var', 'GIT_COMMITTER_IDENT'], [stdout(line(Cs))]),
+    atom_codes(Ident, Cs).
+
+:- export(git_blob_to_file/3).
+% Write the contents of blob Rev (e.g., Commit:Path) of GitDir to File
+git_blob_to_file(GitDir, Rev, File) :-
+    git_call(GitDir, ['cat-file', 'blob', Rev], [stdout(file(File))]).
+
 :- export(git_set_ref/3).
 % Set Ref to New
 git_set_ref(GitDir, Ref, New) :-

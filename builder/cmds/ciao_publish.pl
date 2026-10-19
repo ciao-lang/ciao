@@ -116,6 +116,22 @@ $ ciao publish public status --all
      moments ago).
    @end{itemize}
 
+   @subsection{Snapshots}
+
+   A snapshot is a state of all the bundles that can be installed
+   again: @tt{snapshot [NAME]} makes a commit of @tt{ciao} off its
+   @tt{master} branch, whose tree is the published @tt{ciao} plus a
+   lock file @tt{ciao.lock} with the published commits of the other
+   bundles (fetching from a checkout of the snapshot fetches those
+   commits). All bundles must be exported up to the same source
+   commit first (e.g., @tt{export --all}). The snapshot is tagged
+   @tt{snapshot/NAME} (by default @tt{snapshot/YYYY-MM-DD}, UTC); the
+   same state always gives the same commit, so a snapshot of an
+   unchanged state makes nothing new. @tt{push} (for @tt{ciao}) checks
+   and pushes the snapshot tags to staging once their commits are
+   there, and @tt{public tag -- snapshot/NAME} copies one to github
+   once its commits are there.
+
    @subsection{SSH connections}
 
    With @tt{--all} every bundle needs a few fetches and pushes. If SSH
@@ -221,7 +237,11 @@ Local repository:
                    tree is left in a temporary dir (no commit is done)
   check            Check the commits not on staging yet (each tree is
                    the projection of its Src-commit, parents follow the
-                   source ones)
+                   source ones), and (for ciao) the snapshots
+  snapshot [NAME]  Make a snapshot of all bundles (all exported up to
+                   the source commit): a ciao commit off master with
+                   ciao.lock, tagged snapshot/NAME (default: the date,
+                   snapshot/YYYY-MM-DD); nothing new if unchanged
 
 Staging (private):
 
@@ -230,9 +250,10 @@ Staging (private):
                    the tip of staging when it has no unpushed commits
   push             Check, then push the local branch to staging, and
                    (for ciao) the release tags of the source that it
-                   covers (annotated vX.Y.Z or vX.Y.Z-rc.N tags); an
-                   empty staging project first becomes a copy of
-                   github (whole history and tags, as they are)
+                   covers (annotated vX.Y.Z or vX.Y.Z-rc.N tags) and
+                   its snapshot tags; an empty staging project first
+                   becomes a copy of github (whole history and tags, as
+                   they are); with --all, ciao goes last
   deltag [B] -- TAG
                    Delete a tag on staging
 
@@ -243,7 +264,9 @@ Public (github, each push asks for confirmation):
   public push      Move github's master forward to staging's
   public tag [B] -- TAG
                    Copy release tag TAG from staging to github (it
-                   starts the release CI); tags are never moved
+                   starts the release CI), or a snapshot tag (for ciao,
+                   once its commits are on github); tags are never
+                   moved
   public deltag [B] -- TAG
                    Delete a tag on github (only for a mistake made
                    moments ago)
@@ -277,6 +300,8 @@ and the tag commands).
 :- use_module(library(pathnames)).
 
 :- use_module(ciaobld(git_extra)).
+:- use_module(ciaobld(bundle_lock), [lock_read/2, lock_write/2]).
+:- use_module(library(system_extra), [del_file_nofail/1]).
 :- use_module(ciaobld(config_common), [data_root_dir/1]).
 
 :- export(main/1).
@@ -326,6 +351,7 @@ parse_opts([], [], []).
 %! # Run command
 
 :- data opt/1.
+:- data cmd_opts/1. % options of the command (see with_bundle/2)
 
 run_cmd(list, _, _) :- !, % show publishable bundles
     ( % (failure-driven loop)
@@ -334,6 +360,18 @@ run_cmd(list, _, _) :- !, % show publishable bundles
         fail
     ; true
     ).
+run_cmd(snapshot, Opts, Args) :- !, % (always for the root bundle)
+    ( member(allbundles, Opts) ->
+        message(error, ['\'snapshot\' does not take --all (it covers all bundles)']),
+        halt(1)
+    ; Args = [] -> Name = ''
+    ; Args = [Name0] -> Name = ~atom_concat(~snapshot_prefix, Name0)
+    ; message(error, ['Usage: ciao publish snapshot [NAME]']),
+      halt(1)
+    ),
+    retractall_fact(opt(_)),
+    ( member(verbose, Opts) -> assertz_fact(opt(verbose)) ; true ),
+    run_cmd_one(snapshot, ~root_bundle, [snapname(Name)|Opts]).
 run_cmd(Cmd, Opts, Args) :-
     ( member(allbundles, Opts) ->
         AllBundles = yes
@@ -375,13 +413,22 @@ run_cmd_all(Cmd, Opts) :-
         unchanged_bundles(Opts, Target, Skip)
     ; Skip = []
     ),
-    \+ (list_bundles(B),
+    \+ (cmd_bundle(Cmd, B),
         \+ ( member(B-X, Skip) -> skip_unchanged(Cmd, B, X, Target, Opts)
             ; run_cmd_one(Cmd, B, Opts)
             )).
 
+% Bundles for Cmd with --all (nondet; push: the root bundle last, so
+% that its snapshot tags find the commits of the other bundles on
+% staging)
+cmd_bundle(push, B) :- !,
+    Root = ~root_bundle,
+    ( list_bundles(B), \+ B = Root ; B = Root ).
+cmd_bundle(_, B) :- list_bundles(B).
+
 % Run on a single bundle
 run_cmd_one(Cmd, SrcBundle, Opts) :-
+    set_fact(cmd_opts(Opts)),
     reset_cfg,
     init_cfg(SrcBundle, Opts),
     %
@@ -1015,7 +1062,9 @@ ssh_lines(Cs, Lines) :-
 cmd_decl(check).
 cmd_allow_all(check).
 cmd_needs_check_repos(check).
-cmd_run(check, _Opts) :- !, run_check.
+cmd_run(check, _Opts) :- !,
+    run_check,
+    ( ~srcbundle = ~root_bundle -> check_unpushed_snapshots ; true ).
 
 :- data check_errors/1.
 
@@ -1584,7 +1633,8 @@ digit_codes([D|Ds]) :- D >= 0'0, D =< 0'9, digit_codes(Ds).
 % Project to staging the release tags of the source that the local
 % branch covers and staging does not have yet
 push_tags :-
-    ( tag_bundle(~srcbundle) -> push_tags_ ; true ).
+    ( tag_bundle(~srcbundle) -> push_tags_ ; true ),
+    ( ~srcbundle = ~root_bundle -> push_snapshot_tags ; true ).
 
 push_tags_ :-
     LocalSrc = ~dst_id,
@@ -1648,7 +1698,8 @@ tag_arg(Opts, Cmd) := T :-
 run_public_tag(T) :-
     Bundle = ~srcbundle,
     ( release_tag(T) -> true
-    ; lformat(['=> ', Bundle, ': ', T, ' is not a release tag name (vX.Y.Z or vX.Y.Z-rc.N)\n']),
+    ; snapshot_tag(T), Bundle = ~root_bundle -> true
+    ; lformat(['=> ', Bundle, ': ', T, ' is not a release tag name (vX.Y.Z or vX.Y.Z-rc.N), or a snapshot (', ~root_bundle, ' only)\n']),
       halt(1)
     ),
     StRef = ~atom_concat(['refs/staging-tags/', Bundle, '/', T]),
@@ -1670,6 +1721,13 @@ run_public_tag(T) :-
         ; lformat(['=> ', Bundle, ': github has a different tag ', T, ' (', GId, '); tags are not moved\n']),
           halt(1)
         )
+    ; snapshot_tag(T) ->
+        snapshot_on_github(T, C, G),
+        lformat(['=> ', Bundle, ': PUBLIC tag ', T, ' on github\n',
+                 '     ', C, ' (snapshot of ', ~git_commit_oneline(~dstgit, ~snapshot_parent(C)), ')\n']),
+        confirm(T),
+        push_ref(github, ~atom_concat([StRef, ':refs/tags/', T])),
+        lformat(['=> ', Bundle, ': tag ', T, ' is on github\n'])
     ; \+ git_is_ancestor(~dstgit, C, G) ->
         lformat(['=> ', Bundle, ': tag ', T, ' names ', C, ', which is not on github master yet (\'ciao publish public push\' first)\n']),
         halt(1)
@@ -1703,8 +1761,8 @@ run_deltag(Side, T) :-
 show_tag_differences :-
     ( SPs = ~git_remote_tags(~dstgit, ~remote_name(staging)) -> true ; SPs = [] ),
     ( GPs = ~git_remote_tags(~dstgit, ~remote_name(github)) -> true ; GPs = [] ),
-    OnlyS = ~findall(T, (member(T-_, SPs), release_tag(T), \+ member(T-_, GPs))),
-    Diff = ~findall(T, (member(T-I1, SPs), release_tag(T), member(T-I2, GPs), \+ I1 == I2)),
+    OnlyS = ~findall(T, (member(T-_, SPs), published_tag(T), \+ member(T-_, GPs))),
+    Diff = ~findall(T, (member(T-I1, SPs), published_tag(T), member(T-I2, GPs), \+ I1 == I2)),
     ( OnlyS = [] -> true
     ; lformat(['     tags only on staging: ']), show_atoms(OnlyS), lformat(['\n'])
     ),
@@ -1715,6 +1773,358 @@ show_tag_differences :-
 show_atoms([]).
 show_atoms([A]) :- !, lformat([A]).
 show_atoms([A|As]) :- lformat([A, ' ']), show_atoms(As).
+
+%! ## Snapshots
+
+% A snapshot is a commit of the root bundle off its master branch: its
+% parent is the published commit of the root bundle for a source commit
+% T, and its tree is the parent's plus ciao.lock, which pins every
+% other publishable bundle at its published commit for T (see
+% bundle_lock).  Fetching from a checkout of the snapshot fetches those
+% commits.  Snapshot commits depend only on their contents (fixed
+% author, committer and message; the newest committer date among the
+% commits involved), so the same public state always gives the same
+% commit.  They are reachable only through annotated tags
+% snapshot/NAME (made in the local repository, pushed to staging by
+% push, copied to github by 'public tag'), with "Src-commit: T" in
+% the message, for check.
+
+snapshot_prefix := 'snapshot/'.
+snapshot_ident := 'Ciao snapshot'.
+snapshot_msg := "Snapshot of the Ciao bundles (see ciao.lock)\n".
+
+snapshot_tag(T) :- atom_concat(~snapshot_prefix, _, T).
+
+% Tags that the root bundle publishes
+published_tag(T) :- release_tag(T).
+published_tag(T) :- snapshot_tag(T).
+
+% Local ref of snapshot tag Name (snapshot/...)
+snapshot_ref(Name) := ~atom_concat(['refs/projected-tags/', ~root_bundle, '/', Name]).
+
+% Local snapshot tags, as Name-Commit
+local_snapshots := ~local_snapshots_(~git_ref_names(~dstgit, ~snapshot_ref(~snapshot_prefix))).
+
+local_snapshots_([]) := [].
+local_snapshots_([N|Ns]) := [Name-C| ~local_snapshots_(Ns)] :-
+    Name = ~atom_concat(~snapshot_prefix, N),
+    C = ~git_rev_commit(~dstgit, ~snapshot_ref(Name)).
+
+cmd_decl(snapshot).
+cmd_needs_check_repos(snapshot).
+cmd_run(snapshot, Opts) :- !,
+    member(snapname(Name), Opts),
+    run_snapshot(Name, Opts).
+
+run_snapshot(Name0, Opts) :-
+    T = ~export_target(Opts),
+    check_target_published(T),
+    Bs = ~bundles_at(T),
+    Tips = ~snapshot_tips(T, Bs),
+    Root = ~root_bundle,
+    member(Root-P, Tips),
+    Entries = ~findall(lock(B, D, default), (member(B-D, Tips), \+ B = Root)),
+    S = ~snapshot_commit(P, Entries),
+    Ss = ~local_snapshots,
+    Same = ~findall(N, member(N-S, Ss)),
+    ( Name0 = '' ->
+        ( Same = [N|_] ->
+            lformat(['=> unchanged: ', N, ' (', S, ')\n']), Name = ''
+        ; Name = ~default_snapshot_name(Ss)
+        )
+    ; member(Name0-C0, Ss) ->
+        ( C0 == S -> lformat(['=> ', Name0, ' already names this snapshot (', S, ')\n'])
+        ; lformat(['=> ', Name0, ' already names another snapshot (', C0, '); tags are not moved\n']),
+          halt(1)
+        ),
+        Name = ''
+    ; Name = Name0,
+      ( Same = [N|_] -> lformat(['=> unchanged since ', N, ': another name for it\n']) ; true )
+    ),
+    ( Name = '' -> true
+    ; Msg = ~atom_codes(~atom_concat(['Snapshot ', Name, '\n\nSrc-commit: ', T, '\n'])),
+      TagId = ~git_mktag(~dstgit, S, Name, ~git_committer_ident(~srcgit), Msg),
+      git_set_ref(~dstgit, ~snapshot_ref(Name), TagId),
+      length(Entries, NB),
+      lformat(['=> ', Name, ': ', S, '\n',
+               '   ', ~root_bundle, ' at ', ~git_commit_oneline(~dstgit, P), '\n',
+               '   and ', NB, ' bundles (ciao.lock), for source commit ', T, '\n',
+               '\n',
+               'Use \'ciao publish push\' (', ~root_bundle, ') to send it to staging.\n'])
+    ).
+
+% snapshot/YYYY-MM-DD (UTC), or snapshot/YYYY-MM-DD-HHMMSS if taken
+default_snapshot_name(Ss) := Name :-
+    Day = ~utc_date('+%Y-%m-%d'),
+    Name0 = ~atom_concat(~snapshot_prefix, Day),
+    ( member(Name0-_, Ss) ->
+        Name = ~atom_concat([Name0, '-', ~utc_date('+%H%M%S')])
+    ; Name = Name0
+    ).
+
+utc_date(Fmt) := A :-
+    process_call(path(date), ['-u', Fmt], [stdout(line(Cs))]),
+    atom_codes(A, Cs).
+
+% Publishable bundles at source commit T (as list_bundles/1, but from
+% the committed tree), the root bundle first
+bundles_at(T) := [~root_bundle|Bs] :-
+    git_reader_open(~srcgit, [], R),
+    commit(Tree, _, _, _) = ~git_read_commit(R, T),
+    ( member(te(_, tree, BndlsId, bndls), ~git_read_tree(R, Tree)) ->
+        Es = ~git_read_tree(R, BndlsId)
+    ; Es = []
+    ),
+    Bs = ~findall(B, ( member(te(_, tree, Id, B), Es),
+                       publishable_dir(R, Id) )),
+    git_reader_close(R).
+
+publishable_dir(R, Id) :-
+    Ns = ~findall(N, member(te(_, _, _, N), ~git_read_tree(R, Id))),
+    ( member('Manifest', Ns) ; member('Manifest.pl', Ns) ), !,
+    \+ (member(N, Ns), nodist_mark(~path_concat('d', N), _)).
+
+% Local tips of bundles Bs, as B-Tip, if all of them are exported up to
+% T (their sync marks, see record_synced/1); otherwise halt naming the
+% ones that are not
+snapshot_tips(T, Bs) := Tips :-
+    Ms = ~read_synced,
+    Heads = ~git_ref_ids(~dstgit, 'refs/heads/'),
+    Marked = ~findall(B-X-Tip, ( member(B, Bs),
+                                 member(synced(B, X, Tip), Ms),
+                                 atom_concat(B, '/master', Head),
+                                 member(Head-Tip, Heads) )),
+    Xs = ~sort(~findall(X, member(_-X-_, Marked))),
+    % (bundles marked at some X before T and changed in X..T, or all of
+    % those marked at X if T does not descend from X)
+    Changed = ~findall(B, ( member(X, Xs),
+                            \+ X == T,
+                            ( changed_bundles(X, T, Bs, Cs) -> true ; Cs = all ),
+                            member(B-X-_, Marked),
+                            ( Cs = all -> true ; member(B, Cs) ) )),
+    Lagging = ~findall(B, ( member(B, Bs),
+                            ( \+ member(B-_-_, Marked) ; member(B, Changed) ) )),
+    ( Lagging = [] -> true
+    ; lformat(['=> not exported up to ', T, ': ']), show_atoms(Lagging), lformat(['\n',
+               '   (\'ciao publish pull --all\' and \'ciao publish export --all\' first;\n',
+               '   a new bundle needs \'export --squash\')\n']),
+      halt(1)
+    ),
+    Tips = ~findall(B-Tip, member(B-_-Tip, Marked)).
+
+% The snapshot commit with parent P and lock Entries
+snapshot_commit(P, Entries) := S :-
+    git_reader_open(~dstgit, [], R),
+    commit(PTree, _, _, _) = ~git_read_commit(R, P),
+    PEs = ~git_read_tree(R, PTree),
+    Ds = ~findall(D, member(lock(_, D, _), Entries)),
+    Date = ~newest_date(R, [P|Ds]),
+    git_reader_close(R),
+    ( member(te(_, _, _, 'ciao.lock'), PEs) ->
+        message(error, ['The tree of ', P, ' has a ciao.lock already']), halt(1)
+    ; true
+    ),
+    mktemp_in_tmp('ciaolockXXXXXX', File),
+    lock_write(File, Entries),
+    Blob = ~git_hash_object_w(~dstgit, File),
+    del_file_nofail(File),
+    git_tree_writer_open(~dstgit, [], W),
+    Tree = ~git_write_tree(W, [te('100644', blob, Blob, 'ciao.lock')|PEs]),
+    git_tree_writer_close(W),
+    Id = ~snapshot_ident,
+    S = ~git_commit_tree(~dstgit, [], Tree, [P], meta(Id, '', Date, Id, '', Date), ~snapshot_msg).
+
+% Newest committer date (raw "seconds tz") of commits Cs
+newest_date(R, Cs) := Date :-
+    sort(~commit_dates(R, Cs), Sorted),
+    append(_, [_-Date], Sorted).
+
+% Committer dates of commits Cs, as Seconds-Date
+commit_dates(_, []) := [].
+commit_dates(R, [C|Cs]) := [Secs-D| ~commit_dates(R, Cs)] :-
+    commit(_, _, meta(_, _, _, _, _, D), _) = ~git_read_commit(R, C),
+    atom_codes(D, DCs),
+    append(SecsCs, " "||_, DCs),
+    number_codes(Secs, SecsCs).
+
+% Parent of snapshot commit S
+snapshot_parent(S) := P :-
+    [P] = ~git_commit_parents(~dstgit, S).
+
+% Lock entries of snapshot commit S
+snapshot_lock(S) := Entries :-
+    mktemp_in_tmp('ciaolockXXXXXX', File),
+    git_blob_to_file(~dstgit, ~atom_concat(S, ':ciao.lock'), File),
+    catch(lock_read(File, Entries), E, (del_file_nofail(File), throw(E))),
+    del_file_nofail(File).
+
+% Run Goal with the configuration of bundle B (then back to the current
+% one)
+:- meta_predicate with_bundle(?, goal).
+with_bundle(B, Goal) :-
+    Cur = ~srcbundle,
+    cmd_opts(Opts),
+    reset_cfg, init_cfg(B, Opts),
+    once_port_reify(Goal, Port),
+    reset_cfg, init_cfg(Cur, Opts),
+    port_call(Port).
+
+% Local branch of bundle B (fails if missing)
+bundle_local_tip(B) := ~git_rev_commit(~dstgit, ~atom_concat(['refs/heads/', B, '/master'])).
+
+%! ### Checking snapshots
+
+% Check the local snapshot tags that staging does not have (halt on
+% errors)
+check_unpushed_snapshots :-
+    Names = ~unpushed_snapshots,
+    ( Names = [] -> true
+    ; check_snapshots(Names)
+    ).
+
+unpushed_snapshots := Names :-
+    ( StTags = ~git_remote_tags(~dstgit, ~remote_name(staging)) -> true ; StTags = [] ),
+    Ss = ~local_snapshots,
+    Names = ~findall(N, (member(N-_, Ss), \+ member(N-_, StTags))).
+
+% Each snapshot S (tag Name, "Src-commit: T") must have: one parent P on
+% the local branch of the root bundle, whose tree is the projection of
+% T; the tree of P plus ciao.lock; the fixed metadata; in ciao.lock,
+% exactly the other bundles publishable at T, each at a commit of its
+% local branch whose tree is the projection of T (check_projection/4,
+% independent of the sync marks that snapshot uses)
+check_snapshots(Names) :-
+    length(Names, N),
+    lformat(['=> ', ~srcbundle, ': checking ', N, ' snapshots\n']),
+    set_fact(check_errors(0)),
+    check_open('', ''),
+    ( member(Name, Names),
+        check_snapshot(Name),
+        fail
+    ; true
+    ),
+    check_close,
+    check_errors(E),
+    ( E = 0 -> lformat(['   OK\n'])
+    ; lformat(['   ', E, ' problems found\n']),
+      halt(1)
+    ).
+
+check_snapshot(Name) :-
+    check_reader(dst, R),
+    check_reader(src, SrcR),
+    TagId = ~git_rev_id(~dstgit, ~snapshot_ref(Name)),
+    tagobj(S, _, _, TagMsg) = ~git_read_tag(R, TagId),
+    ( T = ~msg_src_id(TagMsg),
+      commit(TTree, _, _, _) = ~git_read_commit(SrcR, T) ->
+        check_snapshot_(Name, S, T, TTree)
+    ; check_error(S, [Name, ': its tag has no Src-commit of the source repository'])
+    ).
+
+check_snapshot_(Name, S, T, TTree) :-
+    check_reader(dst, R),
+    Root = ~root_bundle,
+    commit(STree, SPs, SMeta, SMsg) = ~git_read_commit(R, S),
+    ( SPs = [P] -> true
+    ; check_error(S, [Name, ': a snapshot has one parent']), fail
+    ),
+    % Tree: the parent's plus ciao.lock
+    commit(PTree, _, _, _) = ~git_read_commit(R, P),
+    SEs = ~git_read_tree(R, STree),
+    ( select(te('100644', blob, _, 'ciao.lock'), SEs, Rest),
+      ~sort(Rest) == ~sort(~git_read_tree(R, PTree)) -> true
+    ; check_error(S, [Name, ': the tree is not the tree of its parent plus ciao.lock'])
+    ),
+    % The lock
+    ( catch(snapshot_lock(S, Entries), error_msg(_, _), fail) ->
+        Bs = ~bundles_at(T),
+        Expected = ~sort(~findall(B, (member(B, Bs), \+ B = Root))),
+        Got = ~sort(~findall(B, member(lock(B, _, _), Entries))),
+        ( Got == Expected -> true
+        ; check_error(S, [Name, ': ciao.lock does not list the bundles publishable at ', T])
+        ),
+        ( member(lock(B, D, O), Entries),
+            ( O = default -> true ; check_error(S, [Name, ': ', B, ' has an origin in ciao.lock']) ),
+            check_snapshot_commit(Name, B, D, T, TTree),
+            fail
+        ; true
+        ),
+        check_snapshot_commit(Name, Root, P, T, TTree),
+        % Metadata
+        Id = ~snapshot_ident,
+        Ds = ~findall(D, member(lock(_, D, _), Entries)),
+        Date = ~newest_date(R, [P|Ds]),
+        ( SMeta = meta(Id, '', Date, Id, '', Date), SMsg == ~snapshot_msg -> true
+        ; check_error(S, [Name, ': not the author, committer, date or message of a snapshot'])
+        )
+    ; check_error(S, [Name, ': no valid ciao.lock'])
+    ).
+
+% D is on the local branch of B and its tree is the projection of T
+check_snapshot_commit(Name, B, D, T, TTree) :-
+    check_reader(dst, R),
+    ( Tip = ~bundle_local_tip(B), git_is_ancestor(~dstgit, D, Tip) ->
+        commit(DTree, _, _, _) = ~git_read_commit(R, D),
+        with_bundle(B, check_projection(D, T, TTree, DTree))
+    ; check_error(D, [Name, ': not on the local branch of ', B])
+    ).
+
+%! ### Pushing snapshots
+
+% Push to staging the local snapshot tags that it does not have, once
+% their commits are there (as last fetched)
+push_snapshot_tags :-
+    Names = ~unpushed_snapshots,
+    ( Names = [] -> true
+    ; check_snapshots(Names),
+      ( member(Name, Names),
+          push_snapshot_tag(Name),
+          fail
+      ; true
+      )
+    ).
+
+push_snapshot_tag(Name) :-
+    S = ~git_rev_commit(~dstgit, ~snapshot_ref(Name)),
+    Entries = ~snapshot_lock(S),
+    Commits = [~root_bundle-(~snapshot_parent(S))| ~findall(B-D, member(lock(B, D, _), Entries))],
+    Missing = ~findall(B, (member(B-D, Commits), \+ on_staging(B, D))),
+    ( Missing = [] ->
+        push_ref(staging, ~atom_concat([~snapshot_ref(Name), ':refs/tags/', Name])),
+        lformat(['=> ', ~srcbundle, ': tag ', Name, ' -> staging (', S, ')\n'])
+    ; lformat(['=> ', ~srcbundle, ': tag ', Name, ' not pushed yet: these bundles are not on staging (as last fetched): ']),
+      show_atoms(Missing),
+      lformat(['\n   (push them, or \'push --all\', which pushes ', ~root_bundle, ' last)\n'])
+    ).
+
+% Commit D of bundle B is on staging (as last fetched)
+on_staging(B, D) :-
+    G = ~git_rev_commit(~dstgit, ~atom_concat(['refs/remotes/staging/', B, '/master'])),
+    git_is_ancestor(~dstgit, D, G).
+
+% The parent of snapshot S on github master G, and every commit of its
+% lock on github (halt otherwise)
+snapshot_on_github(T, S, G) :-
+    P = ~snapshot_parent(S),
+    ( git_is_ancestor(~dstgit, P, G) -> true
+    ; lformat(['=> ', ~srcbundle, ': tag ', T, ': ', P, ' is not on github master yet (\'ciao publish public push\' first)\n']),
+      halt(1)
+    ),
+    Entries = ~snapshot_lock(S),
+    Missing = ~findall(B, ( member(lock(B, D, _), Entries),
+                            \+ with_bundle(B, on_github(D)) )),
+    ( Missing = [] -> true
+    ; lformat(['=> ', ~srcbundle, ': tag ', T, ': these bundles are not on github yet (\'ciao publish public push\' first): ']),
+      show_atoms(Missing), lformat(['\n']),
+      halt(1)
+    ).
+
+% Commit D (of this bundle) is on github master
+on_github(D) :-
+    ensure_remotes, % (its remotes, as configured for this command)
+    fetch_side(github),
+    G = ~side_tip(github),
+    git_is_ancestor(~dstgit, D, G).
 
 %! ## Exporting only what ciao-devel has
 
