@@ -50,6 +50,8 @@ set_opt(opt(grade, Value)) :- !,
     enable_grade(Value).
 %set_opt(opt(norec)) :- !,
 %   set_builder_flag(recursive, false).
+set_opt(opt(no_lock)) :- !,
+    set_builder_flag(no_lock, true).
 set_opt(opt(r)) :- !,
     set_builder_flag(recursive, same_workspace).
 set_opt(opt(x)) :- !,

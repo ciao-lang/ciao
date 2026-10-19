@@ -134,10 +134,11 @@ cmd_usage(info, "[<bundle>]", [
 ]).
 %
 cmd_grp(fetch, management).
-cmd_usage(fetch, "[<bundle aliases>]", [
+cmd_usage(fetch, "[<opts>] [<bundle aliases>]", [
     %1_______________________________________________
     "Download the specified bundles"
 ]).
+cmd_details(fetch, ~fetch_opts_details).
 % TODO: not uninstalled!
 cmd_grp(rm, management).
 cmd_usage(rm, "[<bundle aliases>]", [ % TODO: Allow bundle alias in more commands
@@ -147,9 +148,21 @@ cmd_usage(rm, "[<bundle aliases>]", [ % TODO: Allow bundle alias in more command
 ]).
 %
 cmd_grp(get, management).
-cmd_usage(get, "[<bundle aliases>] [<flags>]", [
+cmd_usage(get, "[<opts>] [<bundle aliases>] [<flags>]", [
     %1_______________________________________________
     "Fetch, configure, build, and install"
+]).
+cmd_details(get, ~fetch_opts_details).
+
+fetch_opts_details([
+    %2........................________________________________________________
+    "A lock file pins the commits of the bundles fetched from their default",
+    "origin: ciao.lock at the root of the Ciao system, if it exists (e.g., in",
+    "a snapshot of Ciao). Bundles not in it are fetched at their master",
+    "branch. The accepted options are:",
+    "",
+    "  --lock=File            Use this lock file instead",
+    "  --no-lock              Use no lock file (fetch the master branch)"
 ]).
 
 grp_def(configure, "Configuration").

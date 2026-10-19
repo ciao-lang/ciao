@@ -41,8 +41,7 @@ workspace(X) :- atm(X).
     [lookup_bundle_root/2,
      split_target/3]).
 :- use_module(ciaobld(bundle_fetch),
-    [check_bundle_alias/3,
-     add_bundle_origin/2]).
+    [resolve_bundle_alias/2]).
 
 :- data target_workspace/1. 
 
@@ -98,8 +97,7 @@ resolve_target(OnUnknown, Target0, Target) :-
     ; is_dir(Target0),
       lookup_workspace(Target0, Target1, _) -> % Target1 is absolute file name at this point
         Target = Target1 % (absolute paths are workspace targets)
-    ; check_bundle_alias(Target0, Origin, Bundle) ->
-        add_bundle_origin(Bundle, Origin),
+    ; resolve_bundle_alias(Target0, Bundle) ->
         Target = Bundle
     ; split_target(Target0, Bundle, _Part),
       '$bundle_id'(Bundle) ->

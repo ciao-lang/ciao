@@ -45,9 +45,22 @@
    (see @pred{default_origin/2}); the dependencies of a fetched bundle
    are fetched from next to it (e.g., the same GitHub organization, or
    the same directory of git repositories).
+
+   A @em{lock file} (see @lib{bundle_lock}) pins the commits of the
+   fetched bundles: the lock file given with @tt{--lock=File}, or else
+   @tt{ciao.lock} at the root of the Ciao system (e.g., in a snapshot
+   of Ciao), if it exists; with @tt{--no-lock}, none. A bundle in the
+   lock file is fetched at its commit; one that is not, at its
+   @tt{master} branch (and the message says so). The repository is
+   the one given for the bundle (by a bundle alias, or by the
+   @tt{Manifest.pl} that needs it), unless it is its default origin
+   (e.g., the alias @tt{github.com/ciao-lang/B}): then the origin in
+   the lock file, if any, or else the default origin. The first origin
+   resolved for a bundle is kept (with a warning if another one
+   differs).
 ").
 
-:- use_module(library(lists), [member/2]).
+:- use_module(library(lists), [member/2, append/3, length/2]).
 :- use_module(library(terms), [atom_concat/2]).
 :- use_module(library(pathnames), [path_concat/3, path_split/3]).
 :- use_module(library(process), [process_call/3]).
@@ -65,6 +78,9 @@
 :- use_module(ciaobld(messages_aux), [normal_message/2]).
 :- use_module(engine(internals), [top_ciao_path/1, ciao_root/1]).
 :- use_module(library(vcs/vcs_git), [git_repo_at_dir/1, git_output/3]).
+:- use_module(ciaobld(builder_flags), [get_builder_flag/2]).
+:- use_module(library(messages), [warning_message/2]).
+:- use_module(ciaobld(bundle_lock), [lock_read/2, is_commit_id/1]).
 
 % ---------------------------------------------------------------------------
 :- doc(section, "Bundle origins for fetching").
@@ -73,28 +89,68 @@
 % TODO: Save origin in FETCHED_BUNDLE mark? (or somewhere else)
 % TODO: Customize default origin?
 
-:- data bundle_origin/2.
+:- data bundle_origin/2. % bundle_origin(Bundle, Origin): resolved origin
 
-:- export(add_bundle_origin/2).
-:- pred add_bundle_origin(Bundle, Origin) 
-   # "Select the origin for the given bundle name".
+:- export(resolve_bundle_alias/2).
+:- pred resolve_bundle_alias(+BundleAlias, -Bundle)
+   # "@var{BundleAlias} is a bundle alias for @var{Bundle}: resolve the
+      origin of @var{Bundle} from it (see @pred{resolve_origin/2}).
+      Fails if it is not a bundle alias.".
 
-add_bundle_origin(Bundle, Origin) :-
-    ( current_fact(bundle_origin(Bundle, _)) -> true
-    ; assertz_fact(bundle_origin(Bundle, Origin))
-    ).
+resolve_bundle_alias(BundleAlias, Bundle) :-
+    check_bundle_alias(BundleAlias, Origin, Bundle),
+    resolve_origin(Bundle, Origin).
 
 :- export(get_bundle_origin/2).
 :- pred get_bundle_origin(Bundle, Origin) 
-   # "Obtain the origin for a bundle (for fetching). Use the
-      default origin if unknown (@pred{default_origin/2}).".
+   # "Obtain the origin for a bundle (for fetching): the one resolved
+      before, or else its default origin (see @pred{resolve_origin/2}).".
 
 get_bundle_origin(Bundle, Origin) :-
+    ( current_fact(bundle_origin(Bundle, _)) -> true
+    ; resolve_origin(Bundle, default)
+    ),
+    current_fact(bundle_origin(Bundle, Origin)).
+
+% resolve_origin(+Bundle, +Given): resolve the origin of Bundle, where
+% Given is the origin given for it (by a bundle alias, its Manifest
+% dependency, or next to the bundle that needs it), or 'default'. The
+% repository is Given, unless it is the default origin (or 'default'):
+% then the one in the lock file, or else the default origin. The ref
+% is the commit in the lock file, or else master. The first origin
+% resolved for a bundle is kept (a warning if another one differs).
+resolve_origin(Bundle, Given) :-
+    Origin = ~resolved_origin(Bundle, Given),
     ( current_fact(bundle_origin(Bundle, Origin0)) ->
-        Origin = Origin0
-    ; default_origin(Bundle, Origin)
-      % throw(error_msg("Unknown origin for bundle '~w'", [Bundle]))
+        ( Origin0 = Origin -> true
+        ; warning_message("Bundle ~w: origin ~w ignored (using ~w)",
+                          [Bundle, ~origin_text(Origin), ~origin_text(Origin0)])
+        )
+    ; assertz_fact(bundle_origin(Bundle, Origin))
     ).
+
+resolved_origin(Bundle, Given) := Origin :-
+    default_origin(Bundle, Default),
+    ( \+ Given = default, \+ same_repo(Given, Default) ->
+        Repo = Given
+    ; locked_repo(Bundle, Repo0) ->
+        Repo = Repo0
+    ; Repo = Default
+    ),
+    origin_with_ref(Repo, ~bundle_ref(Bundle), Origin).
+
+% Origins of the same repository (any ref)
+same_repo(Origin1, Origin2) :-
+    Origin1 =.. [Kind, Loc|_],
+    Origin2 =.. [Kind, Loc|_].
+
+origin_with_ref(git_clone(URL, _), Ref, git_clone(URL, Ref)).
+origin_with_ref(github(Path, _), Ref, github(Path, Ref)).
+origin_with_ref(gitlab(Path, _), Ref, gitlab(Path, Ref)).
+
+origin_text(Origin) := Text :-
+    Origin =.. [_, Loc, Ref],
+    Text = ~atom_concat([Loc, ' (', Ref, ')']).
 
 :- doc(doinclude, default_origin/2).
 :- pred default_origin(Bundle, Origin)
@@ -111,6 +167,69 @@ default_origin(Bundle, Origin) :-
         Origin = git_clone(~sibling_repo_url(URL, Bundle), master)
     ; path_concat('github.com/ciao-lang', Bundle, Path),
       Origin = github(Path, master)
+    ).
+
+% The commit of Bundle in the lock file in use, or master if there is
+% none or Bundle is not in it
+bundle_ref(Bundle, Ref) :-
+    ( lock_entry(Bundle, Commit, _) -> Ref = Commit
+    ; Ref = master
+    ).
+
+% The repository of Bundle in the lock file in use (fails if there is
+% no lock file, Bundle is not in it, or it gives no origin)
+locked_repo(Bundle, Repo) :-
+    lock_entry(Bundle, _, Alias),
+    \+ Alias = default,
+    ( bundle_src_origin(Alias, Repo0) -> Repo = Repo0
+    ; throw(error_msg("Bad origin for bundle `~w' in the lock file: ~w", [Bundle, Alias]))
+    ).
+
+% ---------------------------------------------------------------------------
+% The lock file in use (read once per command)
+
+:- data lock_loaded/1. % lock_loaded(yes|no): whether a lock file is in use
+:- data locked/3. % locked(Bundle, Commit, Origin): its entries
+
+% Bundle is pinned to Commit, from Origin ('default' or a bundle alias),
+% by the lock file in use
+lock_entry(Bundle, Commit, Origin) :-
+    ensure_lock,
+    current_fact(locked(Bundle, Commit, Origin)).
+
+% A lock file is in use
+lock_in_use :-
+    ensure_lock,
+    current_fact(lock_loaded(yes)).
+
+ensure_lock :-
+    ( current_fact(lock_loaded(_)) -> true
+    ; ( lock_file(File) ->
+          lock_read(File, Entries),
+          normal_message("using lock file ~w", [File]),
+          ( member(lock(Bundle, Commit, Origin), Entries),
+              assertz_fact(locked(Bundle, Commit, Origin)),
+              fail
+          ; true
+          ),
+          assertz_fact(lock_loaded(yes))
+      ; assertz_fact(lock_loaded(no))
+      )
+    ).
+
+% The lock file to use (fails if none)
+lock_file(File) :-
+    ( get_builder_flag(no_lock, true) ->
+        ( get_builder_flag(lock, _) ->
+            throw(error_msg("Use either --lock or --no-lock, not both.", []))
+        ; fail
+        )
+    ; get_builder_flag(lock, File) ->
+        ( file_exists(File) -> true
+        ; throw(error_msg("Lock file ~w not found.", [File]))
+        )
+    ; File = ~path_concat(~ciao_root, 'ciao.lock'),
+      file_exists(File)
     ).
 
 % URL of the 'origin' remote of the git repository at Dir
@@ -133,7 +252,9 @@ sibling_repo_url(URL, Name) := ~path_concat(Dir, ~atom_concat(Name, Ext)) :-
 :- export(bundle_fetch_cleanup/0).
 :- pred bundle_fetch_cleanup # "Cleanup the bundle fetch state".
 bundle_fetch_cleanup :-
-    retractall_fact(bundle_origin(_, _)).
+    retractall_fact(bundle_origin(_, _)),
+    retractall_fact(lock_loaded(_)),
+    retractall_fact(locked(_, _, _)).
 
 % ---------------------------------------------------------------------------
 
@@ -265,19 +386,14 @@ missing_dep(Bundle, Dep) :-
     % Guess an origin
     guess_bundle_origin(Bundle, Dep, Props).
 
-% Guess origin of Dep, used from Bundle
-guess_bundle_origin(Bundle, Dep, Props) :- % TODO: support origin=... in Props?
-    ( current_fact(bundle_origin(Dep, _)) ->
-        % Dep already has origin
-        true
-    ; member(origin=DepOrigin, Props) ->
-        % get origin from Props
-        add_bundle_origin(Dep, DepOrigin)
-    ; % get origin relative to Bundle
-      get_bundle_origin(Bundle, Origin),
-      bundle_relative_origin(Origin, Dep, DepOrigin),
-      add_bundle_origin(Dep, DepOrigin)
-    ).
+% Guess origin of Dep, used from Bundle: from Props (its Manifest
+% dependency), or else next to Bundle
+guess_bundle_origin(Bundle, Dep, Props) :-
+    ( member(origin=Given, Props) -> true
+    ; get_bundle_origin(Bundle, Origin),
+      bundle_relative_origin(Origin, Dep, Given)
+    ),
+    resolve_origin(Dep, Given).
 
 % ---------------------------------------------------------------------------
 
@@ -308,25 +424,51 @@ fetch_missing_(Origin, Bundle, BundleDir) :-
 
 fetch_src(github(Path, Ref), Bundle, File) :-
     atom_concat(['https://', Path, '/archive/', Ref, '.tar.gz'], URL),
-    normal_message("fetching ~w source (~w) from ~w", [Bundle, Ref, URL]),
+    normal_message("fetching ~w source (~w) from ~w", [Bundle, ~ref_note(Bundle, Ref), URL]),
     catch(http_get(URL, file(File)), _E, fail).
 fetch_src(gitlab(Path, Ref), Bundle, File) :-
     atom_concat(['https://', Path, '/-/archive/', Ref, '.tar.gz'], URL),
-    normal_message("fetching ~w source (~w) from ~w", [Bundle, Ref, URL]),
+    normal_message("fetching ~w source (~w) from ~w", [Bundle, ~ref_note(Bundle, Ref), URL]),
     catch(http_get(URL, file(File)), _E, fail).
 fetch_src(git_clone(URL, Ref), Bundle, File) :-
     % (a shallow clone with the user's access, then the same archive as
     % the other origins)
-    normal_message("fetching ~w source (~w) from ~w", [Bundle, Ref, URL]),
+    normal_message("fetching ~w source (~w) from ~w", [Bundle, ~ref_note(Bundle, Ref), URL]),
     Dir = ~atom_concat(File, '.clone'),
-    ( process_call(path(git), ['clone', '-q', '--depth', '1', '--branch', Ref, URL, Dir],
-                   [status(0)]),
+    ( shallow_clone(URL, Ref, Dir),
       process_call(path(git), ['-C', Dir, 'archive', '--format=tgz',
                                ~atom_concat(['--prefix=', Bundle, '/']), '-o', File, 'HEAD'],
                    [status(0)]) ->
         remove_dir(Dir)
     ; ( file_exists(Dir) -> remove_dir(Dir) ; true ),
       fail
+    ).
+
+% A clone of URL with only the commit Ref (a branch or a commit id) at
+% Dir (a commit id needs a fetch: clone --branch takes only branches
+% and tags)
+shallow_clone(URL, Ref, Dir) :-
+    ( is_commit_id(Ref) ->
+        process_call(path(git), ['init', '-q', Dir], [status(0)]),
+        process_call(path(git), ['-C', Dir, 'fetch', '-q', '--depth', '1', URL, Ref],
+                     [status(0)]),
+        process_call(path(git), ['-C', Dir, 'checkout', '-q', 'FETCH_HEAD'],
+                     [status(0)])
+    ; process_call(path(git), ['clone', '-q', '--depth', '1', '--branch', Ref, URL, Dir],
+                   [status(0)])
+    ).
+
+% Ref of Bundle for messages (commit ids abbreviated; a note if a
+% lock file is in use and Bundle is not in it)
+ref_note(Bundle, Ref) := Note :-
+    ( is_commit_id(Ref) ->
+        atom_codes(Ref, Cs),
+        length(Short, 10),
+        append(Short, _, Cs),
+        atom_codes(Note, ~append("commit ", Short))
+    ; lock_in_use, \+ lock_entry(Bundle, _, _) ->
+        Note = ~atom_concat([Ref, ', not in the lock file'])
+    ; Note = Ref
     ).
 
 % ---------------------------------------------------------------------------

@@ -130,10 +130,15 @@ cmd_fmt(analyze, [target_args]).
 cmd_fmt(list, []). % (list bundles)
 cmd_fmt(info, [target_args]). % (info on bundle)
 
-cmd_fmt(fetch, [target_args]). % (download bundles)
+fetch_opts([
+  no_lock, % --no-lock: use no lock file (fetch the master branch)
+  lock=v  % --lock=File: pin the fetched bundles with this lock file
+]).
+
+cmd_fmt(fetch, [opts(Opts), target_args]) :- fetch_opts(Opts). % (download bundles)
 cmd_fmt(rm, [target_args]). % (remove downloaded bundles)
 
-cmd_fmt(get, [target_args, config_flags]). % (download and install bundles)
+cmd_fmt(get, [opts(Opts), target_args, config_flags]) :- fetch_opts(Opts). % (download and install bundles)
 
 cmd_fmt(gen_commit_info, [opts([
   git_repo_dir=v % --git-repo-dir=Dir: location of the Git repository
