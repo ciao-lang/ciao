@@ -37,3 +37,10 @@ documented(From, F/A) :-
 :- test documented(From, P) : (From = "foo(X): a foo.") => (P = foo/1)
    + not_fails
    # "In a doc comment the same paragraph documents the predicate.".
+
+:- test translate(From, To) :
+       (From = "- first\n- [x] second\n- [link](url) third\n")
+   => (To = "@begin{itemize}\n@item first\n@itemlabel{x} second\n@item @href{url}{link} third\n@end{itemize}\n")
+   + not_fails
+   # "An item with a label of its own, which replaces the bullet; an item
+      that begins with a link is an ordinary one.".
