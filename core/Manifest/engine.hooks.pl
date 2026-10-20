@@ -68,7 +68,6 @@
 :- use_module(library(bundle/bundle_flags), [get_bundle_flag/2]).
 :- use_module(library(system), [file_exists/1]).
 :- use_module(library(aggregates), [findall/3]).
-:- use_module(library(lists), [member/2]).
 
 % ---------------------------------------------------------------------------
 
@@ -160,6 +159,9 @@
     %
     rule_default('freezing'),
     %
+    needs(freezing, [core:frozen_segments=yes, core:tries=yes, path('engine/tab_freeze')]),
+    needs(copying, [core:continuations=yes, core:tries=yes, path('engine/tab_copy')]),
+    %
     interactive([advanced])
 ]).
 
@@ -209,54 +211,24 @@ exists_bundle_path(Bundle, Rel) :-
     create_engine_config.
 
 create_engine_config :-
-    check_engine_config, % (the tree may have changed since configure)
     engine_config_clauses(Clauses),
     bundle_path(core, 'engine/ciaoengine_config_auto.pl', File),
     update_file_from_clauses(Clauses, File, _).
 
-% cond_config_fact(Flag, Value, Bundle, Dir, Fact): an engine built with
-% Flag=Value needs the sources in Bundle's Dir and the compilation fact Fact
-cond_config_fact(core:frozen_segments, yes,
-                 core, 'engine', has_frozen_segments).
-cond_config_fact(core:tries, yes,
-                 core, 'engine', has_tries).
-cond_config_fact(core:tabled_execution, freezing,
-                 core, 'engine/tab_freeze', has_freezing_tabling).
-cond_config_fact(core:continuations, yes,
-                 core, 'engine/conts', has_continuations).
-cond_config_fact(core:tabled_execution, copying,
-                 core, 'engine/tab_copy', has_copying_tabling).
+% cond_config_fact(Flag, Value, Fact): an engine built with Flag=Value
+% has the compilation fact Fact (what such a value needs is in the
+% needs/2 option of the flag)
+cond_config_fact(core:frozen_segments, yes, has_frozen_segments).
+cond_config_fact(core:tries, yes, has_tries).
+cond_config_fact(core:tabled_execution, freezing, has_freezing_tabling).
+cond_config_fact(core:continuations, yes, has_continuations).
+cond_config_fact(core:tabled_execution, copying, has_copying_tabling).
 
 engine_config_clauses(Cs) :-
     findall((:- compilation_fact(Fact)),
-            ( cond_config_fact(Flag, Value, _, _, Fact),
+            ( cond_config_fact(Flag, Value, Fact),
               get_bundle_flag(Flag, Value) ),
             Cs).
-
-% eng_flag_needs(Flag, Value, Needs): an engine built with Flag=Value needs
-% each Flag2=Value2 in Needs
-eng_flag_needs(core:tabled_execution, freezing,
-               [core:frozen_segments=yes, core:tries=yes]).
-eng_flag_needs(core:tabled_execution, copying,
-               [core:continuations=yes, core:tries=yes]).
-
-% Refused by `ciao configure', before the configuration is saved
-'$builder_hook'(check_config) :-
-    check_engine_config.
-
-check_engine_config :-
-    ( eng_flag_needs(Flag, Value, Needs),
-      get_bundle_flag(Flag, Value),
-      member(Flag2=Value2, Needs),
-      \+ get_bundle_flag(Flag2, Value2) ->
-        throw(error_msg("~w=~w needs ~w=~w", [Flag, Value, Flag2, Value2]))
-    ; cond_config_fact(Flag, Value, Bundle, Dir, _),
-      get_bundle_flag(Flag, Value),
-      \+ exists_bundle_path(Bundle, Dir) ->
-        throw(error_msg("~w=~w needs ~w/~w/, which this source tree does not have",
-                        [Flag, Value, Bundle, Dir]))
-    ; true
-    ).
 
 :- bundle_flag(continuations, [
     comment("Delimited continuations"),
@@ -268,6 +240,8 @@ check_engine_config :-
     valid_values(['yes', 'no']),
     %
     rule_default(Value, continuations_default(Value)),
+    %
+    needs(yes, [path('engine/conts')]),
     %
     interactive([advanced])
 ]).
