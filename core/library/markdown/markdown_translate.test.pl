@@ -2,7 +2,9 @@
 
 :- doc(title, "Tests for the translation of LPdoc-flavored markdown").
 
-:- use_module(library(markdown/markdown_translate), [translate_markdown/2]).
+:- use_module(library(markdown/markdown_translate),
+    [translate_markdown/2, markdown_to_docdecls/3]).
+:- use_module(library(lists), [member/2]).
 
 :- pred translate(From, To) # "@var{To} is the markup for the markdown
    @var{From}.".
@@ -15,3 +17,23 @@ translate(From, To) :- translate_markdown(From, To).
    + not_fails
    # "An author line declares an author, while @tt{@@author} in the text
       is left as a mention of one.".
+
+:- test translate(From, To) :
+       (From = "Intro.\n\nfoo(X, Y): looks like a head.\n")
+   => (To = "Intro.\n\nfoo(X, Y): looks like a head.")
+   + not_fails
+   # "A paragraph that begins with a predicate head and a colon is
+      ordinary text (it used to abort the translation).".
+
+:- pred documented(From, F/A) # "The doc comment @var{From} documents
+   predicate @var{F}/@var{A}.".
+
+documented(From, F/A) :-
+    markdown_to_docdecls(From, Decls, []),
+    member((:- doc(Head, _)), Decls),
+    Head \= text,
+    functor(Head, F, A).
+
+:- test documented(From, P) : (From = "foo(X): a foo.") => (P = foo/1)
+   + not_fails
+   # "In a doc comment the same paragraph documents the predicate.".
