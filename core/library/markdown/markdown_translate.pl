@@ -123,6 +123,8 @@ env_to_docstring_(env(Cmd, Arg), A0, A) --> { prefix_cmd(Cmd) }, !,
     "@",
     ( { Cmd = 'item'(N) } -> % description items
         "item{", arg_to_docstring_(N, nonl, _), "}"
+    ; { Cmd = 'itemlabel'(N) } -> % items with a label of their own
+        "itemlabel{", arg_to_docstring_(N, nonl, _), "}"
     ; { Cmd = 'item_num'(N) } -> % numbered items
         "item{", s(N), "}"
     ; % generic case

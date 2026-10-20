@@ -76,6 +76,7 @@ cmd_type(tablesep(_), docstring_oneline). % (internal) the |---|:-:| row
 cmd_type(table, docstring). % (internal)
 cmd_type(item, docstring).
 cmd_type(item(_), docstring). % (internal)
+cmd_type(itemlabel(_), docstring). % (internal)
 cmd_type(item_num(_), docstring). % (internal)
 cmd_type(docpred(_, _), docstring). % (internal)
 cmd_type(href, string).
@@ -161,6 +162,7 @@ block_cmd(quotation).
 :- export(prefix_cmd/1).
 prefix_cmd(item).
 prefix_cmd(item(_)). % (internal)
+prefix_cmd(itemlabel(_)). % (internal)
 prefix_cmd(item_num(_)). % (internal)
 
 % Indentation for introducing code listings environments

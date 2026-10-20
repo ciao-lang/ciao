@@ -210,6 +210,7 @@ take_item_envs(Envs, [], Envs).
 
 is_item_cmd('item').
 is_item_cmd('item'(_)).
+is_item_cmd('itemlabel'(_)).
 is_item_cmd('item_num'(_)).
 
 % Get all 'text' envs (those that are not section_like_env)
@@ -678,6 +679,14 @@ match_front_cmd(Cmd) -->
     match_cmdname(Cmd0), { atom_codes(Cmd1, Cmd0) }, { front_cmd(Cmd1) },
     !,
     { Cmd = Cmd1 }.
+% An item with a label of its own (- [Label] ), which replaces the
+% bullet, as LaTeX's \item[Label]. An item that begins with a link
+% (- [text](url) ...) is not one.
+match_front_cmd(Cmd) --> sc_str("- ["), sc_col(Col), match_until_nonl(Label, "] "),
+    { \+ append(_, "]("||_, Label) }, !,
+    { layout_new(Col, Layout) },
+    { parse_substring_arg(docstring, Layout, Label, Envs) },
+    { Cmd = 'itemlabel'(Envs) }.
 % An item with description (- Desc ::)
 match_front_cmd(Cmd) --> sc_str("- "), sc_col(Col), match_until_nonl(Desc, " :: "), !,
     { layout_new(Col, Layout) } ,
