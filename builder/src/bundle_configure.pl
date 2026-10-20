@@ -220,15 +220,49 @@ bundleset_configure(BundleSet, Flags) :-
     % Save changes on configuration
     save_modified_flags(BundleSet).
 
-% Let each bundle refuse a combination of values, before any is saved: its
-% check_config hook, if it has one, throws error_msg/2
+% Refuse a combination of values, before any is saved: the needs of the
+% flag values (see check_bundle_flag_needs/1), then each bundle's
+% check_config hook, if it has one (it throws error_msg/2)
 check_bundle_config(BundleSet) :-
     ( % (failure-driven loop)
       in_bundleset(BundleSet, Bundle),
+        check_bundle_flag_needs(Bundle),
         ( manifest_call(Bundle, check_config) -> true ; true ),
         fail
     ; true
     ).
+
+:- pred check_bundle_flag_needs(Bundle) # "Throw error_msg/2 if a flag
+   of @var{Bundle} has a value whose needs do not hold: the option
+   @tt{needs(Value, Needs)} of a flag declaration says that the value
+   @var{Value} requires each element of @var{Needs}, either
+   @tt{Bundle2:Name2=Value2} (another flag value) or @tt{path(Dir)} (a
+   directory of @var{Bundle}, e.g., sources that a distribution may
+   leave out).  It is checked when configuring (the tree is not checked
+   again before each build).  A flag value of another bundle should
+   only be needed if that bundle is a dependency, so that it is fetched
+   and configured with this one.".
+
+check_bundle_flag_needs(Bundle) :-
+    ( % (failure-driven loop)
+      m_bundle_config_entry(Bundle, Name, Def),
+        member(needs(Value, Needs), Def),
+        current_bundle_flag(Bundle:Name, Value),
+        member(Need, Needs),
+        \+ flag_need_holds(Bundle, Need),
+        flag_need_error(Bundle:Name, Value, Need),
+        fail
+    ; true
+    ).
+
+flag_need_holds(_, Flag=Value) :- current_bundle_flag(Flag, Value).
+flag_need_holds(Bundle, path(Dir)) :- file_exists(~bundle_path(Bundle, Dir)).
+
+flag_need_error(Flag, Value, Flag2=Value2) :-
+    throw(error_msg("~w=~w needs ~w=~w", [Flag, Value, Flag2, Value2])).
+flag_need_error(Bundle:Name, Value, path(Dir)) :-
+    throw(error_msg("~w=~w needs ~w/~w/, which this source tree does not have",
+                    [Bundle:Name, Value, Bundle, Dir])).
 
 save_modified_flags(BundleSet) :-
     save_modified_flags_sh(BundleSet),
