@@ -693,14 +693,14 @@ bignum_size_t bn_multiply(bignum_t *x, bignum_t *y, bignum_t *z, bignum_t *zmax)
 
   BignumCheck(z,xlen+ylen,zmax);
   if (!sx) bn_negate(x);
-  if (!sy) bn_negate(y);
+  if (!sy && y != x) bn_negate(y); /* (y may be x, as in X*X) */
   if (xlen>ylen) {
     bn_mult_knuth(x,xlen,y,ylen,z);
   } else {
     bn_mult_knuth(y,ylen,x,xlen,z);
   }
   if (!sx) bn_negate(x);
-  if (!sy) bn_negate(y);
+  if (!sy && y != x) bn_negate(y);
   if (sx^sy) bn_negate(z);
   bn_canonize(z); 
   return 0;
@@ -959,10 +959,10 @@ bignum_size_t bn_quotient_remainder_quot_wanted(bignum_t *x, bignum_t *y, bignum
   bignum_size_t value;
 
   if (!sx) bn_negate(x);
-  if (!sy) bn_negate(y);
+  if (!sy && y != x) bn_negate(y); /* (y may be x, as in X//X) */
   value = bn_div_mod_quot_wanted(x,y,z,zmax);
   if (!sx) bn_negate(x);
-  if (!sy) bn_negate(y);
+  if (!sy && y != x) bn_negate(y);
   if (!value) {
     if (sx^sy) {
       bn_negate(z);
@@ -978,10 +978,10 @@ bignum_size_t bn_quotient_remainder_quot_not_wanted(bignum_t *x, bignum_t *y, bi
   bignum_size_t value;
   
   if (!sx) bn_negate(x);
-  if (!sy) bn_negate(y);
+  if (!sy && y != x) bn_negate(y); /* (y may be x, as in X//X) */
   value = bn_div_mod_quot_not_wanted(x,y,z,zmax);
   if (!sx) bn_negate(x);
-  if (!sy) bn_negate(y);
+  if (!sy && y != x) bn_negate(y);
   if (!value) {
     if (!sx) {
       bn_negate(z);
