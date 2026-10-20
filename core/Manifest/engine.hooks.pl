@@ -63,11 +63,10 @@
 ]).
 
 :- use_module(ciaobld(car_maker), [sysconf_os/1, sysconf_arch/3]).
-:- use_module(ciaobld(builder_aux), [update_file_from_clauses/3]).
+:- use_module(ciaobld(builder_aux), [generate_config_auto/3]).
 :- use_module(library(bundle/bundle_paths), [bundle_path/3]).
 :- use_module(library(bundle/bundle_flags), [get_bundle_flag/2]).
 :- use_module(library(system), [file_exists/1]).
-:- use_module(library(aggregates), [findall/3]).
 
 % ---------------------------------------------------------------------------
 
@@ -211,24 +210,17 @@ exists_bundle_path(Bundle, Rel) :-
     create_engine_config.
 
 create_engine_config :-
-    engine_config_clauses(Clauses),
     bundle_path(core, 'engine/ciaoengine_config_auto.pl', File),
-    update_file_from_clauses(Clauses, File, _).
+    generate_config_auto(File, core, []).
 
 % cond_config_fact(Flag, Value, Fact): an engine built with Flag=Value
 % has the compilation fact Fact (what such a value needs is in the
 % needs/2 option of the flag)
-cond_config_fact(core:frozen_segments, yes, has_frozen_segments).
-cond_config_fact(core:tries, yes, has_tries).
-cond_config_fact(core:tabled_execution, freezing, has_freezing_tabling).
-cond_config_fact(core:continuations, yes, has_continuations).
-cond_config_fact(core:tabled_execution, copying, has_copying_tabling).
-
-engine_config_clauses(Cs) :-
-    findall((:- compilation_fact(Fact)),
-            ( cond_config_fact(Flag, Value, Fact),
-              get_bundle_flag(Flag, Value) ),
-            Cs).
+'$builder_hook'(cond_config_fact(core:frozen_segments, yes, has_frozen_segments)).
+'$builder_hook'(cond_config_fact(core:tries, yes, has_tries)).
+'$builder_hook'(cond_config_fact(core:tabled_execution, freezing, has_freezing_tabling)).
+'$builder_hook'(cond_config_fact(core:continuations, yes, has_continuations)).
+'$builder_hook'(cond_config_fact(core:tabled_execution, copying, has_copying_tabling)).
 
 :- bundle_flag(continuations, [
     comment("Delimited continuations"),
