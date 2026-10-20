@@ -20,7 +20,7 @@
 
 :- use_module(library(markdown/markdown_syntax)).
 :- use_module(library(markdown/markdown_parser),
-    [is_string/1, markdown_parse/2]).
+    [is_string/1, markdown_parse/3]).
 
 :- use_module(library(assertions/assrt_lib_extra), [
     norm_body_extra/3,
@@ -47,11 +47,14 @@
 :- export(translate_markdown/2).
 :- pred translate_markdown(From, To)
    :: string * string
-   # "Translate the lightweight markup into the classical lpdoc markup.".
+   # "Translate the lightweight markup into the classical lpdoc
+     markup. A paragraph that begins with a predicate head and a colon
+     is ordinary text here: only a doc comment can document a
+     predicate that way (see @pred{markdown_to_docdecls/3}).".
 
 translate_markdown(From, To) :-
     tidy_blanks(0, From, From2),
-    markdown_parse(From2, Envs),
+    markdown_parse(From2, [], Envs),
     envs_to_docstring(Envs, nl, _, To, []).
 
 % ---------------------------------------------------------------------------
@@ -252,7 +255,7 @@ doccomment((:- doc(_, _))).
      of documentation declarations.".
 
 markdown_to_docdecls(DocString, Ys, Ys0) :-
-    markdown_parse(DocString, Envs),
+    markdown_parse(DocString, [docpreds], Envs),
     envs_to_docdecls(Envs, Ys, Ys0).
 
 % ---------------------------------------------------------------------------

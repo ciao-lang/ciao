@@ -41,16 +41,29 @@
 
 %! markdown_parse(Cs, Envs):
 %    Partially parse the documentation string `Cs` which contains
-%    lightweight markup.
+%    lightweight markup, recognizing docpreds (see
+%    markdown_parse/3).
 
 :- export(markdown_parse/2).
 markdown_parse(Cs, Envs) :-
-    layout_new(0, Layout),
+    markdown_parse(Cs, [docpreds], Envs).
+
+%! markdown_parse(Cs, Opts, Envs):
+%    Like markdown_parse/2, with the options in `Opts`. With
+%    `docpreds`, a paragraph that begins with a predicate head and a
+%    colon (`p(X): ...`) is a docpred, the documentation of that
+%    predicate, which only a doc comment can contain. Without it, such
+%    a paragraph is ordinary text.
+
+:- export(markdown_parse/3).
+markdown_parse(Cs, Opts, Envs) :-
+    ( member(docpreds, Opts) -> DocPreds = yes ; DocPreds = no ),
+    layout_top(DocPreds, Layout),
     sc_lift(parse_start(Layout, Envs0), Cs, Rest),
     ( Rest = [] ->
         true
     ; % Could not parse the whole text
-      throw(bug(parse_leftovers(Rest), markdown_parse/2))
+      throw(bug(parse_leftovers(Rest), markdown_parse/3))
     ),
     rectify_envs(Envs0, Envs).
 
@@ -225,31 +238,36 @@ blank_env(env('text', Envs)) :- blank_envs(Envs).
 
 % layout(Base,     % Base column number
 %        LineCol,  % This line begin column number
-%        PrevCol)  % Previous non-blank line column number
+%        PrevCol,  % Previous non-blank line column number
+%        DocPreds) % Whether docpreds are recognized (yes/no)
 
-layout_new(Col, layout(Col, Col, Col)).
+layout_new(Col, layout(Col, Col, Col, no)).
+
+% The layout of the whole text
+layout_top(DocPreds, layout(0, 0, 0, DocPreds)).
 
 % Trick, set a fake, very large BaseCol so that parsing is always
 % limited to one line.
-layout_oneline(layout(_, LineCol, PrevCol),
-           layout(BaseCol, LineCol, PrevCol)) :-
+layout_oneline(layout(_, LineCol, PrevCol, DocPreds),
+           layout(BaseCol, LineCol, PrevCol, DocPreds)) :-
     infcol(BaseCol).
 
 % Annotate the current start column of the line as the start column of
 % the previous line.
-layout_mark_prevcol(layout(BaseCol, LineCol, _),
-                layout(BaseCol, LineCol, LineCol)).
+layout_mark_prevcol(layout(BaseCol, LineCol, _, DocPreds),
+                layout(BaseCol, LineCol, LineCol, DocPreds)).
 
 % Annotate the current column as a the current start column of the line.
-layout_mark_linecol(Col, layout(BaseCol, _, PrevCol),
-                     layout(BaseCol, Col, PrevCol)).
+layout_mark_linecol(Col, layout(BaseCol, _, PrevCol, DocPreds),
+                     layout(BaseCol, Col, PrevCol, DocPreds)).
 
-layout_inner_basecol(Col, layout(_, LineCol, PrevCol),
-                      layout(BaseCol, LineCol, PrevCol)) :-
+layout_inner_basecol(Col, layout(_, LineCol, PrevCol, DocPreds),
+                      layout(BaseCol, LineCol, PrevCol, DocPreds)) :-
     inner_basecol(Col, BaseCol).
 
-layout_basecol(layout(BaseCol, _, _), BaseCol).
-layout_prevcol(layout(_, _, PrevCol), PrevCol).
+layout_basecol(layout(BaseCol, _, _, _), BaseCol).
+layout_prevcol(layout(_, _, PrevCol, _), PrevCol).
+layout_docpreds(layout(_, _, _, DocPreds), DocPreds).
 
 % ---------------------------------------------------------------------------
 
@@ -574,6 +592,7 @@ parse_front1(Layout, _EmptyAbove, Envs) -->
 parse_front1(Layout0, EmptyAbove, Envs) -->
     % Try docpred (a predicate head followed by ':')
     { EmptyAbove = yes },
+    { layout_docpreds(Layout0, yes) },
     sc_col(Col), match_docpred(Head, VarNames),
     !,
     { Cmd = docpred(Head, VarNames) },
