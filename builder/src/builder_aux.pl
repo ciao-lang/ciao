@@ -169,31 +169,51 @@ generate_version_auto(Bundle, File) :-
 :- use_module(library(bundle/bundle_flags), [current_bundle_flag/2]).
 :- use_module(engine(internals), ['$bundle_id'/1]).
 :- use_module(library(aggregates), [findall/3]).
+:- use_module(ciaobld(manifest_compiler), [ensure_load_manifest/1, manifest_call/2]).
 
-:- export(generate_config_auto/2).
-% Create a file (ConfigFile) with configuration conditional
-% compilation facts as follows:
+:- export(generate_config_auto/3).
+% Create a file (ConfigFile) with the configuration of Bundle as
+% conditional compilation facts (`:- compilation_fact(Fact)`):
 %
-%  - Every bundle `Bundle` in the `HasBundles` list is translated into
-%    a sentence when the bundle is available (and if it defines the
-%    `enabled` flag, when its value is `yes`):
-%    ```
-%    :- compilation_fact(has_<<Bundle>>)`.
-%    ```
+%  - the configuration facts of Bundle (see `bundle_config_facts/2`)
+%  - for every bundle `B` in the `HasBundles` list, when the bundle is
+%    available (and if it defines the `enabled` flag, when its value
+%    is `yes`), the fact `has_<<B>>` followed by the configuration
+%    facts of `B`.
 
 % TODO: currently only for available bundles
 
-generate_config_auto(ConfigFile, HasBundles) :-
-    update_file_from_clauses(~findall(C, emit_config_has_bundle(HasBundles, C)), ConfigFile, _).
+generate_config_auto(ConfigFile, Bundle, HasBundles) :-
+    update_file_from_clauses(~findall(C, emit_config(Bundle, HasBundles, C)), ConfigFile, _).
 
-emit_config_has_bundle(HasBundles, C) :-
+emit_config(Bundle, HasBundles, C) :-
+    ( bundle_config_facts(Bundle, Facts),
+      member(Fact, Facts)
+    ; emit_config_has_bundle(HasBundles, Fact)
+    ),
+    C = (:- compilation_fact(Fact)).
+
+emit_config_has_bundle(HasBundles, Fact) :-
     member(B, HasBundles),
     '$bundle_id'(B),
     ( Enabled = ~current_bundle_flag(B:enabled) -> Enabled = yes % flag is 'yes'
     ; true % enabled by default (no 'enabled' flag)
     ),
-    atom_concat('has_', B, Fact),
-    C = (:- compilation_fact(Fact)).
+    ( atom_concat('has_', B, Fact)
+    ; bundle_config_facts(B, Facts),
+      member(Fact, Facts)
+    ).
+
+% Facts: the facts of the hooks `cond_config_fact(Flag, Value, Fact)`
+% of Bundle whose flag Flag has value Value (an error if a flag is
+% not configured)
+bundle_config_facts(Bundle, Facts) :-
+    ensure_load_manifest(Bundle),
+    findall(Fact, bundle_config_fact(Bundle, Fact), Facts).
+
+bundle_config_fact(Bundle, Fact) :-
+    manifest_call(Bundle, cond_config_fact(Flag, Value, Fact)),
+    get_bundle_flag(Flag, Value).
 
 % ---------------------------------------------------------------------------
 % TODO: move somewhere else?
