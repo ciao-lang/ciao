@@ -142,6 +142,12 @@ env_to_docstring_(env(Cmd, Arg), _A0, A) --> { functor(Cmd, Cmd0, 1) }, !,
     arg_to_docstring_(Arg0, nonl, _), "}{",
     arg_to_docstring_(Arg, nonl, _), "}",
     { A = nonl }.
+env_to_docstring_(env(codeblock(Lang, Attr), Code), _A0, A) --> !,
+    % @codeblock{<Lang>}{<Attr>}{<Code>}, with @, { and } escaped in the
+    % code, which therefore needs no balanced braces
+    { escape_code(Code, Code1) },
+    "@codeblock{", s(Lang), "}{", s(Attr), "}{", s(Code1), "}",
+    { A = nonl }.
 env_to_docstring_(env(Cmd, Arg), _A0, A) --> { functor(Cmd, Cmd0, 2) }, !,
     { arg(1, Cmd, Arg0) },
     { arg(2, Cmd, Arg1) },
@@ -185,6 +191,13 @@ env_to_docstring_(env(Cmd, Arg), _A0, A) -->
     { atom_codes(Cmd, CmdS) },
     "@", s(CmdS), "{", arg_to_docstring_(Arg, nonl, _), "}",
     { A = nonl }.
+
+escape_code([], []).
+escape_code([C|Cs], Es) :-
+    ( ( C = 0'@ ; C = 0'{ ; C = 0'} ) -> Es = [0'@, C|Es0]
+    ; Es = [C|Es0]
+    ),
+    escape_code(Cs, Es0).
 
 % A table row per line: "[@hrow ]cell[ @& cell]... @br". Markdown gives
 % the alignment once per column, in the separator row, while the markup
