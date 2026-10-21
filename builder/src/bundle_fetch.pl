@@ -325,7 +325,7 @@ bundle_relative_origin(git_clone(URL0, _Ref), Bundle, Origin) :-
 
 :- use_module(library(aggregates), [findall/3]).
 :- use_module(ciaobld(manifest_compiler),
-    [ensure_load_manifest/1, manifest_call/2]).
+    [ensure_load_manifest_shallow/1, manifest_call/2]).
 
 :- data fetched/1.
 
@@ -361,7 +361,8 @@ bundle_fetch0(Bundle) :-
       % TODO: rescan here or from clients of this module?
       top_ciao_path(RootDir),
       scan_bundles_at_path(RootDir),
-      ensure_load_manifest(Bundle),
+      % (not the hooks: they may import modules of the dependencies)
+      ensure_load_manifest_shallow(Bundle),
       fetch_deps(Bundle)
     ).
 
