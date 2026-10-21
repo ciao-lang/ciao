@@ -109,7 +109,8 @@ domain_err(X) := ~'$keytable'(X, [
 existence_err(X) := ~'$keytable'(X, [
     case(procedure, 0),
     case(source_sink, 1),
-    case(stream, 2)
+    case(stream, 2),
+    case(reset, 3)
 ]).
 
 % PERMISION_ERRORS: composed of action + object on which the action is defined

@@ -109,6 +109,7 @@ domain_code(16, operator_specifier).
 existence_code(0, procedure).
 existence_code(1, source_sink).
 existence_code(2, stream).
+existence_code(3, reset).
 
 permission_type_code(0, access).
 permission_type_code(1, create).

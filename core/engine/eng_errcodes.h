@@ -85,6 +85,7 @@
 #define _existence_err__procedure 0
 #define _existence_err__source_sink 1
 #define _existence_err__stream 2
+#define _existence_err__reset 3
 
 #define _permission_perm(KEY) _permission_perm__##KEY
 #define _permission_perm__access 0
