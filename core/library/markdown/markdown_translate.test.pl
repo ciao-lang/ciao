@@ -51,3 +51,17 @@ documented(From, F/A) :-
    + not_fails
    # "In a code block @, { and } are escaped, so that its braces need not
       be balanced.".
+
+:- test translate(From, To) :
+       (From = "\\begin{codeblock}{c}{x}\nif (x) {\n# a\n\\end{codeblock}\n")
+   => (To = "@codeblock{c}{x}{if (x) @{\n# a}")
+   + not_fails
+   # "A code block written as an environment, with a language and
+      attributes: its code is not markdown, and is escaped as that of a
+      fence.".
+
+:- test translate(From, To) :
+       (From = "@begin{codeblock}\n- b }\n@end{codeblock}\n")
+   => (To = "@codeblock{text}{}{- b @}}")
+   + not_fails
+   # "The same, written with @tt{@@}, and with no language.".
