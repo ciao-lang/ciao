@@ -44,3 +44,10 @@ documented(From, F/A) :-
    + not_fails
    # "An item with a label of its own, which replaces the bullet; an item
       that begins with a link is an ordinary one.".
+
+:- test translate(From, To) :
+       (From = "```c\nif (x) {\n  y = \"@}\";\n```\n")
+   => (To = "@codeblock{c}{}{if (x) @{\n  y = \"@@@}\";}")
+   + not_fails
+   # "In a code block @, { and } are escaped, so that its braces need not
+      be balanced.".
