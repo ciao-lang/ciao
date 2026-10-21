@@ -2,9 +2,228 @@
 
 ## [1.26.0] - Unreleased
 
-@begin{alert}
-TODO: changes since 1.25.0.
-@end{alert}
+Compiler:
+
+ - CHANGED: parametric `modedef` declarations take the property first:
+   `+(T)` now expands to `+(T,X)` instead of `+(X,T)`; user-defined
+   modes with arguments must be declared as e.g.
+   `:- modedef +(P,A) : (nonvar(A),P(A)).`
+ - FIXED: when only an included file changed and the change brought in
+   a different module (e.g., a `use_module` under `:- if`), the first
+   recompilation failed with "undefined in source" or did not load the
+   new module
+ - NEW: the doc declarations of each module are kept in a separate
+   `.docdecl` file (written with the `.asr`), read by LPdoc only when a
+   reexport needs them (about 20% faster generation of the Ciao manual)
+ - FIXED: the `pp` package did not clean its internal state between
+   compilations
+ - FIXED: assertion normalization looped on a conjunction with a
+   variable conjunct
+
+Engine:
+
+ - IMPROVED: `sort/2` and `keysort/2` implemented in C (Powersort,
+   adaptive, O(n) on already sorted data): about 10x faster on average,
+   13-17x on integer/variable lists, 3.4x on atom lists
+ - IMPROVED: garbage collection no longer takes time quadratic in the
+   depth of a recursion that keeps no permanent variables and leaves a
+   choicepoint at each level (e.g., one collection under 40,000 such
+   frames: from 1,630 ms to 1.4 ms)
+ - NEW: in-memory streams: `open_buf_read/2` (input stream over a list
+   of bytes), `open_buf_write/1` and `buf_stream_contents/2`; they are
+   byte oriented and work with all the usual stream predicates
+ - NEW: configure flags to select the engine features to build:
+   `--core:tabled_execution=freezing|no` (tabling support; default
+   `freezing`), `--core:frozen_segments=yes|no` (needed by tabling;
+   costs 6-7% on backtracking-heavy code when compiled in) and
+   `--core:tries=yes|no` (term tries, needed by tabling and
+   `library(tries)`); setting them to `no` gives a smaller engine
+ - IMPROVED: faster output of repeated characters (`tab/2`, `~Nc` in
+   `format/2`)
+ - FIXED: `X*X` gave a wrong (negative) result for negative bignums
+ - FIXED: `current_stream/3` crashed when pipes or other unnamed streams
+   were open
+ - FIXED: sockets: reading after end of stream reports `end_of_file` as
+   for files, waiting for input on sockets, and writing to a socket no
+   longer flushes all open streams
+
+ISO conformance:
+
+ - NEW: arithmetic: `max/2`, `min/2`, `(^)/2`, `xor/2` (also as an
+   operator), `pi/0`, `tan/1`, `asin/1`, `acos/1`, `atan2/2`;
+   `type_error(evaluable, Name/Arity)` for unknown functions; ISO
+   `^/2` with negative exponents (e.g., `2^(-1)` is a type error,
+   `1^(-1)` is 1), and `max/2` and `min/2` on mixed integer/float ties
+   independent of the argument order
+ - CHANGED: `number_codes/2` and `number_chars/2` accept leading
+   layout, `0x`/`0o`/`0b` prefixes and `0'c` character codes (including
+   escapes such as `0'\n`), and raise `syntax_error(illegal_number)` on
+   malformed input instead of failing (`number_codes/3`, with a radix,
+   still fails)
+ - IMPROVED: ISO argument checking and error terms (instead of silent
+   failure or non-ISO errors) for `set_prolog_flag/2`,
+   `current_prolog_flag/2`, `sub_atom/5`, `abolish/1`,
+   `current_predicate/1`, `char_code/2`, `atom_chars/2`,
+   `number_chars/2`, `atom_length/2` (negative length), `clause/2`,
+   `asserta/1` and `assertz/1` (non-callable body), and the result list
+   of `findall/3`, `bagof/3` and `setof/3`
+ - NEW: `double_quotes` flag (`codes` (default), `chars`, `atom`, and
+   the experimental `string`; `read_string_data_type` is deprecated);
+   `debug` flag; `max_integer` and `min_integer` are read-only flags
+   that fail (integers are unbounded)
+ - NEW: stream repositioning: `set_stream_position/2`, the `position/1`
+   and `reposition/1` stream properties, and `open/4` with
+   `reposition(true)` raises a permission error on non-repositionable
+   devices
+ - FIXED: a cut in the condition of an if-then-else or inside `\+` is
+   local to it, both in compiled and in meta-called code (where it was
+   rejected before); a variable in a goal position bound at run time to
+   a control construct is expanded at run time, and `call/1` of a
+   non-callable term raises `type_error(callable, _)`
+ - IMPROVED: `iso_strict` package: atom and character predicates
+   (`atom_codes/2`, `atom_length/2`, `sub_atom/5`, `atom_concat/3`,
+   ...) count characters (UTF-8 code points) instead of bytes;
+   `close/2` with `force(true)`; `current_input/1` and
+   `current_output/1` on closed streams; `clause/2` with the logical
+   update view; `abolish/1` restricted to dynamic predicates
+ - IMPROVED: the ISO conformance suite (`iso_tests` bundle): tests are
+   tagged by role (`[ISO]`, `[XFAIL-ISO]` for intentional divergences,
+   `[Ciao]`) and provenance, and `ciao test iso_tests` runs conformance
+   and divergence tests separately; all current conformance tests pass
+
+Language extensions:
+
+ - IMPROVED: tabling is part of the engine and much faster, with
+   smaller answer nodes; garbage collection works during tabled
+   execution (no more oversized fixed stacks), table memory and the
+   generator stack grow on demand, and deeply nested tabled calls no
+   longer overflow the local stack
+ - NEW: tabling: per-table abolish (`abolish_table/1`,
+   `abolish_table_pred/1`, `abolish_module_tables/1`); moded tables are
+   answer subsumption (`library(tabling/lattice_ops)`), with several
+   aggregated positions folded componentwise, and moded `min`/`max`
+   tables no longer use answers that a better one has superseded;
+   `:- table Spec as variant` is accepted, and unsupported features
+   are refused at compile time with the reason
+ - FIXED: tabling: crashes when loading a module whose tabled predicate
+   clashed with an internal name, on answers or keys with long lists,
+   and on a tabled call in a module whose compilation aborted
+ - NEW: `xsyntax` extensions (`loops`, `hiordx`, `statevars`) can be
+   used in toplevel queries
+ - FIXED: `xsyntax`: state variables in higher-order calls inside loops;
+   sentence expansions producing ill-formed lists (broke composition
+   with other expansions such as doccomments)
+ - IMPROVED: `id` package (iterative deepening) rewritten: fixed lost
+   solutions, option-based control (`iterative_opts/1`,
+   `iterative/2`), `call_depth` and `steps` metrics, new `sr/idall`
+   package
+ - FIXED: rtchecks: extra period in run-time check error messages
+
+Libraries:
+
+ - NEW: `library(tries)`: variant-keyed term sets and maps over the
+   engine term tries (`trie_new/1`, `trie_insert/2,3`, `trie_lookup/3`,
+   `trie_contains/2`, `trie_count/2`, `trie_gen/2,3`, ...)
+ - NEW: `library(random_utils)`: random permutations, random and
+   pseudo-random enumeration, and `clause_rnd/2` (randomized
+   `clause/2`)
+ - IMPROVED: `format_to_string/3` and `read_from_atom/2` use in-memory
+   streams (no temporary files or pipes; large inputs no longer
+   deadlock)
+ - FIXED: `writeq/1` with `write_strings` split UTF-8 sequences
+   containing the bytes 0x85 or 0xA0 (the output could not be read
+   back); `read_from_string` with quoted atoms
+ - FIXED: `sha1/2` returned a wrong digest; it now returns the 40
+   hexadecimal digits
+ - IMPROVED: `pretty_print`: `comment_true/1` and `base_indent/1`
+   options, fewer parentheses in disjunctions
+ - CHANGED: `hiordlib:minimum/3` requires a non-empty list
+ - IMPROVED: `markdown` (used by LPdoc): blockquotes, tables,
+   horizontal rules, `--`/`---` as en/em dashes, nested emphasis,
+   attributes in code blocks, `\subtitle` and `\author` lines, and
+   several parsing fixes
+ - NEW: `openpg:pg_code_url/4` builds Ciao playground URLs for code
+ - FIXED: `fsmemo`: tasks whose output did not change were rerun on
+   every build; tasks can declare extra files they write
+
+Toplevel:
+
+ - FIXED: `ciao` uses `rlwrap` only when stdin and stdout are terminals
+
+Builder and installation:
+
+ - NEW: lock files pin the commits of fetched bundles: `ciao fetch` and
+   `ciao get` use `ciao.lock` at the root of the Ciao sources if it
+   exists (e.g., in a snapshot of Ciao), or the file given with
+   `--lock=File`; `--no-lock` uses none; bundles not in the lock file
+   are fetched from their master branch (with a note)
+ - CHANGED: `ciao fetch` and `ciao get` fetch bundles by default from
+   the same place as the Ciao sources (next to the `ciao` git remote of
+   the system); they also accept git repository URLs ending in `.git`
+ - NEW: configure checks what bundle flag values need (other flag
+   values, source directories) and lets bundles refuse flag
+   combinations they cannot build; such configurations are reported
+   and not saved
+ - IMPROVED: local installations: building the documentation registers
+   the info manuals in `build/doc/dir`, usable without `ciao install`;
+   images of manuals are installed with them
+ - FIXED: the engine build tracks header dependencies (a header change
+   or a reconfiguration could link stale objects); foreign C code
+   (`use_foreign_source`) is compiled with the optimization options;
+   rebuilding after a source file moved or was renamed; build scripts
+   work with the uutils coreutils of Ubuntu 25.10
+ - CHANGED: the version of Ciao is only in `core/Manifest/Manifest.pl`
+ - CHANGED: GitHub release tags with `-` (e.g., `v1.26.0-rc.1`) are
+   published as pre-releases
+ - IMPROVED: for Ciao maintainers: `ciao publish` rewritten (exports
+   with merges, private staging and public sides, snapshots of all
+   bundles with a `ciao.lock`, releases as snapshots), and a new
+   `ciao deploy` for the web site
+
+WebAssembly (ciaowasm):
+
+ - NEW: `ciao wasm:install` builds and installs bundles for the Wasm
+   and Web targets (e.g., `ciao wasm:install --all`), including their
+   manuals, replacing the `build.sh` scripts of `ciaowasm` and
+   `ciao_playground`; it checks the `emcc` and `node` versions
+ - NEW: `ciaosh-wasm`, a toplevel on NodeJS for testing or debugging the
+   Wasm backend without a browser
+ - IMPROVED: JS code ported to ES modules and bundled with `esbuild`;
+   foreign JS code declared per command; Web Workers also on NodeJS
+ - IMPROVED: bundles are fetched dynamically, also from `use_bundle/1`
+   in the toplevel; fixed a race condition in bundle loading
+ - IMPROVED: `foreign_js`: JS reference and definition tables local to
+   each worker, deduplicated foreign handlers
+ - NEW: experimental libraries for some JS and Web APIs (`js_timers`,
+   `web_dom`, `web_window`) and for the playground (`web_pg`)
+ - IMPROVED: exceptions raised by a query are printed as in the
+   standard toplevel instead of as a raw term
+ - FIXED: Web Workers (and the playground in documents generated by
+   LPdoc) work again when loaded from `file://`
+
+Ciao emacs mode:
+
+ - NEW: font-lock for internal documentation sections (titles starting
+   with `_`)
+ - FIXED: clicking a URL in Info follows the whole URL (long links were
+   truncated)
+ - FIXED: the `:=` font-lock rule colored the preceding character; an
+   unnecessary warning about `ciao-inferior-mode`; `*.docdecl` files in
+   the clean operations
+
+Other bundles:
+
+ - FIXED: `tclp` (`t_clpq`, `t_clpr`): stored answers only consistent
+   with (not entailed by) a new answer were wrongly removed
+ - NEW: `ciaomath`: `poly_roots` library (`poly_real_roots/2`, the
+   sorted distinct real roots of a polynomial)
+ - NEW: `poly_clpq`: widening operations (`widen2/3`, `widen3/4`) and a
+   naive `simplify/2`
+ - FIXED: `ciao_chr`: the CHR compiler depended on an undefined
+   `verbose` prolog flag
+ - IMPROVED: Ciao manual: an index of prolog flags; the release policy
+   in the developers manual (SemVer, tags on master, optional release
+   candidates)
 
 ## [1.25.0] - 2025-6-21
 
