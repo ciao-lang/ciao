@@ -14,7 +14,7 @@ Compiler:
    new module
  - NEW: the doc declarations of each module are kept in a separate
    `.docdecl` file (written with the `.asr`), read by LPdoc only when a
-   reexport needs them (about 20% faster generation of the Ciao manual)
+   reexport needs them
  - FIXED: the `pp` package did not clean its internal state between
    compilations
  - FIXED: assertion normalization looped on a conjunction with a
