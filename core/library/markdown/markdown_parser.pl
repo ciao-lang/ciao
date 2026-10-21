@@ -590,6 +590,24 @@ parse_front1(Layout, _EmptyAbove, Envs) -->
     { Envs = [env(codeblock(LangStr,Attr), CodeBlock)|Envs0] },
     %
     parse_front2(Layout, Envs0).
+parse_front1(Layout, _EmptyAbove, Envs) -->
+    % (environment-based code block: \begin{codeblock}{Lang}{Attr} up to
+    % a line \end{codeblock}, also with @; the same as a fence)
+    sc_col(Col),
+    sc_char(C), { cmdchar(C) }, sc_str("begin{codeblock}"),
+    skip_blanks_nonl,
+    match_braced_arg(LangStr0), % ('' if none)
+    skip_blanks_nonl,
+    match_braced_arg(Attr),
+    skip_blanks_nonl,
+    sc_nl,
+    !,
+    { LangStr0 = "" -> LangStr = "text" ; LangStr = LangStr0 },
+    parse_codeblock_env(CodeBlock0),
+    { tidy_blanks(Col, CodeBlock0, CodeBlock) },
+    { Envs = [env(codeblock(LangStr,Attr), CodeBlock)|Envs0] },
+    %
+    parse_front2(Layout, Envs0).
 parse_front1(Layout0, EmptyAbove, Envs) -->
     % Try docpred (a predicate head followed by ':')
     { EmptyAbove = yes },
@@ -963,6 +981,23 @@ parse_backtick_block([], _) -->
     % Nothing else, finish
     [].
 
+parse_codeblock_env(Block) -->
+    % End
+    ( sc_nl ; [] ),
+    sc_col(Col), { Col = 0 }, % match ^\s*\end{codeblock} (or @end)
+    skip_blanks_nonl,
+    sc_char(C), { cmdchar(C) }, sc_str("end{codeblock}"),
+    !,
+    { Block = [] }.
+parse_codeblock_env(Block) -->
+    sc_char(C),
+    !,
+    { Block = [C|Block0] },
+    parse_codeblock_env(Block0).
+parse_codeblock_env([]) -->
+    % Nothing else, finish
+    [].
+
 % Parse an indented term
 parse_indented_term(Layout, Term) -->
     { layout_basecol(Layout, BaseCol) },
@@ -977,6 +1012,11 @@ parse_indented_term(Layout, Term) -->
 match_lang_id([C|Cs]) --> sc_char(C), { \+ is_blank_or_nl(C) }, !,
     match_lang_id(Cs).
 match_lang_id([]) --> [].
+
+% Match an argument in braces, in the same line
+match_braced_arg(Text) -->
+    sc_char(0'{), !, match_until_nonl(Text, "}").
+match_braced_arg("") --> [].
 
 % Match language attributes (markdown extension)
 match_lang_attr(Text) -->
