@@ -11,8 +11,7 @@
 :- use_module(engine(stream_basic),
     [sourcename/1, absolute_file_name/7, fixed_absolute_file_name/3]).
 :- use_module(engine(internals),
-    [ciao_root/1,
-     ciao_wksp/2,
+    [ciao_wksp/2,
      '$bundle_id'/1,
      '$bundle_srcdir'/2]).
 :- use_module(library(system), [working_directory/2]).
@@ -54,20 +53,14 @@ bundle_path(Bundle, Location, Rel, Path) :- !,
     loc_path(Location, Bundle, X),
     ( Rel = '.' -> Path = X ; path_concat(X, Rel, Path) ).
 
-loc_path(src, Bundle, R) :-
-    '$bundle_srcdir'(Bundle, R).
-loc_path(builddir, Bundle, R) :-
-    % Base for bundle build
-    bundle_workspace(Bundle, R0),
-    R = ~path_concat(R0, ~relbuild(build)).
-loc_path(bootbuilddir, _Bundle, R) :-
-    % Base for bundle build (boot)
-    ciao_root(R0),
-    R = ~path_concat(R0, ~relbuild(bootbuild)).
+loc_path(src, Bundle) := ~'$bundle_srcdir'(Bundle) :- !.
+% Base for bundle build, in its workspace (also for boot: where the
+% bootstrap compiler puts its outputs)
+loc_path(Loc, Bundle) := ~path_concat(~bundle_workspace(Bundle), ~relbuild(Loc)).
 
 % relative directory names for builddir (see sh scripts too)
-relbuild(build, 'build'). % normal build
-relbuild(bootbuild, 'build-boot'). % bootstrap build
+relbuild(builddir, 'build'). % normal build
+relbuild(bootbuilddir, 'build-boot'). % bootstrap build
 
 :- export(bundle_workspace/2).
 % Obtain the workspace path @var{Path} for the bundle @var{Bundle}

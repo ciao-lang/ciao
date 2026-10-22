@@ -24,7 +24,8 @@
 :- use_module(ciaobld(messages_aux), [normal_message/2]).
 :- use_module(ciaobld(ciaoc_aux), [invoke_boot_ciaoc/2]).
 :- use_module(ciaobld(eng_defs),
-    [eng_mainmod/2,
+    [eng_bundle/2,
+     eng_mainmod/2,
      eng_mainbase/2,
      eng_srcdirs/2,
      eng_opts/2,
@@ -85,10 +86,13 @@ clean_boot_mod(Base) :-
 %   using the boostrap compiler; in this branch of Ciao this code is
 %   reused for all other Ciao static executables)
 %:- export(eng_emugen/1).
+:- use_module(ciaobld(builder_aux), [ensure_bootbuilddir/2]).
 eng_emugen(Eng) :-
     Base = ~eng_mainbase(Eng),
     In = ~atom_concat(Base, '.pl'),
     path_split(In, Dir, _),
+    % (the bootstrap compiler writes in the bundle workspace's build-boot/)
+    ensure_bootbuilddir(~eng_bundle(Eng), 'cache'),
     invoke_boot_ciaoc(['-c', In], [cwd(Dir)]).
 
 :- use_module(engine(stream_basic), [absolute_file_name/2]).

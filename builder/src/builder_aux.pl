@@ -88,6 +88,11 @@ invoke_ant(Dir, Args) :-
 ensure_builddir(Bundle, Rel) :-
     mkpath(~bundle_path(Bundle, builddir, Rel)).
 
+:- export(ensure_bootbuilddir/2).
+% Like ensure_builddir/2, in the build area of the bootstrap compiler
+ensure_bootbuilddir(Bundle, Rel) :-
+    mkpath(~bundle_path(Bundle, bootbuilddir, Rel)).
+
 % Special clean targets for builddir
 % TODO: Clean per bundle? (e.g., for bin/ it is complex, similar to uninstall)
 :- export(builddir_clean/2).
