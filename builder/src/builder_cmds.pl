@@ -127,6 +127,14 @@ list_bundles :-
 builder_cmd_nobndl(clean_tree(Dir)) :- !,
     clean_tree(Dir).
 
+% Clean the compiled files of a module (as this process locates them;
+% e.g., run by the bootstrap builder for the outputs of the bootstrap
+% compiler)
+:- use_module(ciaobld(ciaoc_aux), [clean_mod_files/1]).
+
+builder_cmd_nobndl(clean_mod(Base)) :- !,
+    clean_mod_files(Base).
+
 % ===========================================================================
 :- doc(section, "Execute a builder command (with targets)").
 

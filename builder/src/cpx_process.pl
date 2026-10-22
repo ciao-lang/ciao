@@ -9,7 +9,7 @@
 
 :- use_module(library(lists), [member/2, append/3, select/3]).
 :- use_module(library(process)).
-:- use_module(library(system), [using_windows/0]).
+:- use_module(library(system), [getenvstr/2]).
 :- use_module(library(bundle/bundle_paths), [bundle_path/3]).
 :- use_module(engine(internals), [ciao_root/1]).
 
@@ -33,18 +33,41 @@ cpx_process_call(Cmd, Args, Opts) :-
     ),
     cpx_process_call_(Cmd, Args, ~merge_env(Env, Opts1)).
 
-% ('CIAOENGINE' env var must be specified in a env(_) option in Opts)
+% Run CiaoExec with the engine, as its '#!/bin/sh' header would do
+% (also for executables without that header, and for non-POSIX
+% systems); 'CIAOENGINE' env var must be specified in a env(_) option
+% in Opts
 cpx_process_call_(CiaoExec, Args, Opts) :-
-    using_windows, !,
-    % '#!/...' is not supported in non-POSIX systems
     ( member(env(Env), Opts),
       member('CIAOENGINE'=CiaoEngine, Env) -> true
     ; throw(error(unknown_ciaoengine, cpx_process_call_/3))
     ),
-    append(Args, ['-C', '-b', CiaoExec], Args2),
+    append(Args, ['-C'|~rtopts], Args1),
+    append(Args1, ['-b', CiaoExec], Args2),
     process_call(CiaoEngine, Args2, Opts).
-cpx_process_call_(CiaoExec, Args, Opts) :-
-    process_call(CiaoExec, Args, Opts).
+
+% Runtime options for the engine (CIAORTOPTS, split into words as the
+% header does)
+rtopts(Opts) :-
+    ( getenvstr('CIAORTOPTS', Cs) -> words(Cs, Opts) ; Opts = [] ).
+
+words(Cs, Ws) :- blanks(Cs, Cs1), words_(Cs1, Ws).
+
+words_([], []) :- !.
+words_(Cs, [W|Ws]) :-
+    word(Cs, WCs, Cs1),
+    atom_codes(W, WCs),
+    words(Cs1, Ws).
+
+word([C|Cs], [C|WCs], Rest) :- \+ blank(C), !, word(Cs, WCs, Rest).
+word(Cs, [], Cs).
+
+blanks([C|Cs], Rest) :- blank(C), !, blanks(Cs, Rest).
+blanks(Cs, Cs).
+
+blank(0' ).
+blank(0'\t).
+blank(0'\n).
 
 merge_env(Env, Opts, Opts2) :-
     ( select(env(Env0), Opts, Opts1) ->

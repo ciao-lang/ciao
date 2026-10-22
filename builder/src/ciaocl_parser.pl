@@ -149,6 +149,15 @@ cmd_fmt(gen_pbundle, [opts([
   kind=v % --kind=Kind: kind of packaged bundle
 ]), target_args]).
 
+cmd_fmt(clean_mod, [raw_args]).
+cmd_rw(clean_mod, Cmd2, Opts, Opts2, Args, Args2, CmdFmt2) :- !,
+    ( Args = [Base] -> true
+    ; throw(error_msg("'clean_mod' needs a module base name", []))
+    ),
+    Cmd2 = clean_mod(Base),
+    Opts2 = Opts, Args2 = [],
+    CmdFmt2 = [].
+
 cmd_fmt(clean_tree, [raw_args]).
 cmd_rw(clean_tree, Cmd2, Opts, Opts2, Args, Args2, CmdFmt2) :- !,
     ( Args = [Dir] -> true

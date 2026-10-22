@@ -275,6 +275,12 @@ cmd_usage(realclean, "", [
 %
 cmd_grp('--', clean_grp).
 %
+cmd_grp(clean_mod, clean_grp).
+cmd_usage(clean_mod, "<base>", [
+    %1_______________________________________________
+    "[Not documented, internal]"
+]) :- advanced.
+%
 cmd_grp(clean_tree, clean_grp).
 cmd_usage(clean_tree, "<dir>", [
     %1_______________________________________________
