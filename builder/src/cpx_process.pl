@@ -69,12 +69,20 @@ blank(0' ).
 blank(0'\t).
 blank(0'\n).
 
+% Opts2 is Opts with env(Env) merged with its env(_) option, if any
+% (whose entries override those of Env)
 merge_env(Env, Opts, Opts2) :-
     ( select(env(Env0), Opts, Opts1) ->
-        Env2 = ~append(Env, Env0)
+        Env2 = ~append(Env0, ~env_without(Env, Env0))
     ; Env2 = Env, Opts1 = Opts
     ),
-    Opts2 = [env(Env)|Opts1].
+    Opts2 = [env(Env2)|Opts1].
+
+% The entries of Env whose names are not in Env0
+env_without([], _, []).
+env_without([Name=Value|Env], Env0, Env2) :-
+    ( member(Name=_, Env0) -> Env2 = Env3 ; Env2 = [Name=Value|Env3] ),
+    env_without(Env, Env0, Env3).
 
 % ---------------------------------------------------------------------------
 % Default environments for selecting the local or boot engines
