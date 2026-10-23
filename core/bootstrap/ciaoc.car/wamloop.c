@@ -669,7 +669,7 @@ fprintf(stderr,"********** what happened here?\n");
 );
 ResetWakeCount();
 B = w->choice;
-ON_TABLING({
+ON_FROZEN_SEG({
 MAKE_TRAIL_CACTUS_STACK;  }
 );
 {tagged_t vr39;
@@ -680,6 +680,7 @@ vr40 = (tagged_t)TrailTopUnmark(B->trail_top);
 if (TrailYounger(vr41,vr40)) {
 do {
 PlainUntrail(vr41,vr39,{
+ON_UNDO_GOAL(vr39,{
 w->trail_top = vr41;
 w->frame = B->frame;
 w->next_insn = B->next_insn;
@@ -695,10 +696,12 @@ Setfunc(find_definition(predicates_location,vr39,&w->structure,FALSE));
 if (Func==NULL) {
 Setfunc(address_undefined_goal);
 goto switch_on_pred;
-        }
+          }
 
 ei = Func->enter_instr;
 goto call4;
+        }
+);
       }
 );
     }
@@ -737,7 +740,7 @@ if (vr44==NULL) {
 SetDeep();
 B = w->previous_choice;
 SetChoice(B);
-ON_TABLING({
+ON_FROZEN_SEG({
 if (FrozenChpt(B)) {
 push_choicept(w,address_nd_fake_choicept);
       }
