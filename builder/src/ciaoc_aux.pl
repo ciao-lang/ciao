@@ -614,22 +614,41 @@ exists_and_compilable(Dir) :-
 :- use_module(engine(internals), [ciao_root/1]).
 :- use_module(library(sh_process), [sh_process_call/3]).
 :- use_module(engine(stream_basic), [fixed_absolute_file_name/3]).
+:- use_module(library(system), [directory_files/2]).
 
 :- import(internals, [translate_base_2/2]).
 
 :- export(clean_tree/1).
 % Clean (compilation files in) a directory tree (recursively).
 clean_tree(Dir) :-
-    ( fixed_absolute_file_name(Dir, '.', AbsDir),
-      cachedir_prefix(AbsDir, Prefix) ->
+    fixed_absolute_file_name(Dir, '.', AbsDir),
+    ( cachedir_prefix(AbsDir, Prefix) ->
         % out-of-tree build
-        path_split(Prefix, CacheDir, RelPrefix),
-        clean_aux(clean_cachedir, [CacheDir, RelPrefix]),
-        % TODO: make it optional; it should not needed with out-of-tree builds
-        clean_aux(clean_tree, [Dir])
-    ; % in-tree builds
-      clean_aux(clean_tree, [Dir])
-    ).
+        clean_cachedir_prefix(Prefix)
+    ; bndls_catalog(AbsDir) ->
+        % (no prefix for the whole catalog: one per bundle dir in it)
+        ( directory_files(AbsDir, Fs),
+          member(F, Fs), \+ F = '.', \+ F = '..',
+          path_concat(AbsDir, F, Sub),
+          file_property(Sub, type(directory)),
+          cachedir_prefix(Sub, Prefix),
+            clean_cachedir_prefix(Prefix),
+            fail
+        ; true
+        )
+    ; true
+    ),
+    % TODO: make it optional; it should not needed with out-of-tree builds
+    clean_aux(clean_tree, [Dir]).
+
+clean_cachedir_prefix(Prefix) :-
+    path_split(Prefix, CacheDir, RelPrefix),
+    clean_aux(clean_cachedir, [CacheDir, RelPrefix]).
+
+% The bndls/ catalog of the monorepo root (see cachedir_prefix/2)
+bndls_catalog(Dir) :-
+    ciao_root(Root),
+    path_concat(Root, 'bndls', Dir).
 
 clean_aux(Command, Args) :-
     % TODO: reimplement in Prolog
@@ -643,8 +662,16 @@ clean_aux(Command, Args) :-
 % Ask prefix for out-of-tree builds (safe version). Dir must be an
 % absolute path name.
 cachedir_prefix(Dir, Prefix) :-
-    lookup_workspace(Dir, Wksp, Rel),
+    lookup_workspace(Dir, Wksp, Rel0),
     path_concat(Wksp, 'build/cache', CacheDir),
+    % (as internals:update_cache_dir/0: no bndls/ in the monorepo root)
+    ( ciao_root(Wksp),
+      path_concat(Wksp, 'bndls', Bndls), file_exists(Bndls) ->
+        ( atom_concat('bndls/', Rel1, Rel0) -> Rel = Rel1
+        ; Rel0 \== 'bndls', Rel = Rel0 % (bndls/ itself has no prefix)
+        )
+    ; Rel = Rel0
+    ),
     atom_codes(Rel, RelCs),
     translate_base_2(RelCs, RelCs2),
     atom_codes(Rel2, RelCs2),

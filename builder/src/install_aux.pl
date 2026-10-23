@@ -254,7 +254,7 @@ bundle_cachedir_glob(Bundle, CacheDir, Glob) :-
     cachedir_prefix(BundleDir, Prefix), % (may fail)
     % out-of-tree build
     path_split(Prefix, CacheDir, RelPrefix),
-    Glob = ~atom_concat(RelPrefix, '.*'). % (e.g., bndls.lpdoc.*)
+    Glob = ~atom_concat(RelPrefix, '.*'). % (e.g., lpdoc.*)
 
 inst_cachedir(CacheDir) :-
     inst_ciao_root(Wksp),
@@ -385,7 +385,7 @@ instdir_uninstall(src_dir_rec(Dir)) :-
     safe_remove_dir_nofail(Dir).
 %
 instdir_uninstall(dir_prefix(Prefix, Dir)) :-
-    Glob = ~atom_concat(Prefix, '.*'), % (e.g., bndls.lpdoc.*)
+    Glob = ~atom_concat(Prefix, '.*'), % (e.g., lpdoc.*)
     remove_glob(Dir, Glob).
 %
 instdir_uninstall(dir(Dir)) :-

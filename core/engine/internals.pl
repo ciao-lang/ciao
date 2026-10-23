@@ -1187,8 +1187,16 @@ update_cache_dir :- % cachedir relative to the workspace
     retractall_fact(use_cache_dir(_,_)),
     ( % (failure-driven loop)
       ciao_wksp(Wksp, WkspBase),
-        atom_concat(WkspBase, '/', Prefix),
         path_concat(Wksp, RelCacheDir, CacheDir),
+        ( % (in the monorepo root, an entry for its bndls/ catalog first,
+          % so that its bundles are named as those at the top level:
+          % <bundle>.<path in bundle>; then the root's own entry)
+          ciao_root(WkspBase),
+          path_concat(WkspBase, 'bndls', Bndls),
+          file_exists(Bndls, 0),
+          atom_concat(Bndls, '/', Prefix)
+        ; atom_concat(WkspBase, '/', Prefix)
+        ),
         assertz_fact(use_cache_dir(CacheDir, Prefix)),
         fail
     ; true
