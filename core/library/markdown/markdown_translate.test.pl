@@ -111,3 +111,29 @@ translation_has(From, Part) :-
        (From = "> *a\n>\n> b*\n", Part = "*a \n\nb*")
    + not_fails
    # "But not across the paragraphs of a quotation (an empty line).".
+
+:- test translate(From, To) :
+       (From = "> one\n> two\n\n> three\n")
+   => (To = "@begin{quotation}\none two\n@end{quotation}\n@begin{quotation}\nthree\n@end{quotation}\n")
+   + not_fails
+   # "An empty line separates two quotations (they used to be one).".
+
+:- test translate(From, To) :
+       (From = "- a\n- b\n\n1. one\n2. two\n")
+   => (To = "@begin{itemize}\n@item a\n@item b\n@end{itemize}\n@begin{enumerate}\n@item{1} one\n@item{2} two\n@end{enumerate}\n")
+   + not_fails
+   # "Numbered items after other ones start a new list (they used to make
+      all of them one numbered list).".
+
+:- test translate(From, To) :
+       (From = "1. one\n- a\n")
+   => (To = "@begin{enumerate}\n@item{1} one\n@end{enumerate}\n@begin{itemize}\n@item a\n@end{itemize}\n")
+   + not_fails
+   # "And other items after numbered ones, also with no empty line.".
+
+:- test translate(From, To) :
+       (From = "-# x\n3. y\n\n- a\n\n- b\n")
+   => (To = "@begin{enumerate}\n@item{} x\n@item{3} y\n@end{enumerate}\n@begin{itemize}\n@item a\n@item b\n@end{itemize}\n")
+   + not_fails
+   # "Items of the same kind are still one list, also with empty lines
+      between them, and both kinds of numbered items are of one kind.".

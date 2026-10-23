@@ -132,11 +132,15 @@ table_row_cells_aligned([Cell|Cells], Aligns, [tcell(Align, Cell)|Cs]) :-
     table_row_cells_aligned(Cells, Aligns1, Cs).
 
 % Put together contiguous 'quoteline' environments into one quotation.
+% A 'quotebreak' (an empty line after a quotation line) separates
+% quotations, and goes no further.
 quote_envs([], []).
 quote_envs(Envs, [Quote|PEnvs]) :-
     take_quote_envs(Envs, QEnvs, Rest), \+ QEnvs = [], !,
     Quote = env('quotation', QEnvs),
     quote_envs(Rest, PEnvs).
+quote_envs([env('quotebreak', _)|Envs], PEnvs) :- !,
+    quote_envs(Envs, PEnvs).
 quote_envs([Env|Envs], [Env|PEnvs]) :-
     quote_envs(Envs, PEnvs).
 
@@ -159,7 +163,7 @@ join_quote_lines(Body0, Body1, Body) :-
 % Put together contiguous 'item' environments.
 itemize_envs([], []).
 itemize_envs(Envs, [Itemize|PEnvs]) :-
-    take_item_envs(Envs, IEnvs, Rest), \+ IEnvs = [], !,
+    take_item_envs(Envs, _Kind, IEnvs, Rest), \+ IEnvs = [], !,
     ( member(env('item_num'(_), _), IEnvs) ->
         Itemize = env('enumerate', IEnvs)
     ; member(env('item'(_), _), IEnvs) ->
@@ -200,20 +204,21 @@ sectionize_envs([env(Cmd,Envs0)|Envs], [Env|PEnvs]) :-
 sectionize_envs([Env|Envs], [Env|PEnvs]) :-
     sectionize_envs(Envs, PEnvs).
 
-% Get all 'item' envs
-take_item_envs([Env0|Envs0], [Env|Items], Rest) :-
+% Get all 'item' envs of the same Kind: numbered items, as a change of
+% list type in markdown, start a new list, and so do the other ones
+take_item_envs([Env0|Envs0], Kind, [Env|Items], Rest) :-
     Env0 = env(Cmd, _),
-    is_item_cmd(Cmd),
+    is_item_cmd(Cmd, Kind),
     !,
     itemize_env(Env0, Env),
     skip_blank_envs(Envs0, Envs),
-    take_item_envs(Envs, Items, Rest).
-take_item_envs(Envs, [], Envs).
+    take_item_envs(Envs, Kind, Items, Rest).
+take_item_envs(Envs, _Kind, [], Envs).
 
-is_item_cmd('item').
-is_item_cmd('item'(_)).
-is_item_cmd('itemlabel'(_)).
-is_item_cmd('item_num'(_)).
+is_item_cmd('item', dash).
+is_item_cmd('item'(_), dash).
+is_item_cmd('itemlabel'(_), dash).
+is_item_cmd('item_num'(_), num).
 
 % Get all 'text' envs (those that are not section_like_env)
 take_text_envs([Env|Envs], [Env|SEnvs], Rest) :-
@@ -656,8 +661,14 @@ parse_front1(Layout0, _EmptyAbove, Envs) -->
     { layout_inner_basecol(Col, Layout1, Layout2) },
     { Cmd = quoteline -> layout_in_quote(Layout2, Layout) ; Layout = Layout2 },
     parse_arg(Type, Layout, NBody),
+    % (an empty line after a quotation line ends the quotation, see
+    % quote_envs/2)
+    ( { Cmd = quoteline }, \+ \+ ( sc_nl, skip_blanks_nonl, sc_nl ) ->
+        { Envs0 = [env(quotebreak, [])|Envs1] }
+    ; { Envs0 = Envs1 }
+    ),
     %
-    parse_front2(Layout0, Envs0).
+    parse_front2(Layout0, Envs1).
 parse_front1(Layout0, _EmptyAbove, Envs) -->
     % Else, try non-front commands or normal text
     sc_col(Col),
