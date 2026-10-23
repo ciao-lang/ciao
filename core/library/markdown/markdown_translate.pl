@@ -142,6 +142,13 @@ env_to_docstring_(env(Cmd, Arg), _A0, A) --> { functor(Cmd, Cmd0, 1) }, !,
     arg_to_docstring_(Arg0, nonl, _), "}{",
     arg_to_docstring_(Arg, nonl, _), "}",
     { A = nonl }.
+env_to_docstring_(env(rawhtml, Html), A0, A) --> !,
+    % <newline>@begin{html}<newline><Html><newline>@end{html}<newline>, with
+    % the command characters escaped (the rest is verbatim in the markup)
+    { escape_cmdchars(Html, Html1) },
+    ensure_nl(A0, _),
+    "@begin{html}", "\n", s(Html1), "\n", "@end{html}",
+    ensure_nl(nonl, A).
 env_to_docstring_(env(codeblock(Lang, Attr), Code), _A0, A) --> !,
     % @codeblock{<Lang>}{<Attr>}{<Code>}, with @, { and } escaped in the
     % code, which therefore needs no balanced braces
@@ -191,6 +198,13 @@ env_to_docstring_(env(Cmd, Arg), _A0, A) -->
     { atom_codes(Cmd, CmdS) },
     "@", s(CmdS), "{", arg_to_docstring_(Arg, nonl, _), "}",
     { A = nonl }.
+
+escape_cmdchars([], []).
+escape_cmdchars([C|Cs], Es) :-
+    ( ( C = 0'@ ; C = 0'\\ ) -> Es = [C, C|Es0]
+    ; Es = [C|Es0]
+    ),
+    escape_cmdchars(Cs, Es0).
 
 escape_code([], []).
 escape_code([C|Cs], Es) :-

@@ -610,6 +610,20 @@ parse_front1(Layout, _EmptyAbove, Envs) -->
     { Envs = [env(codeblock(LangStr,Attr), CodeBlock)|Envs0] },
     %
     parse_front2(Layout, Envs0).
+parse_front1(Layout, _EmptyAbove, Envs) -->
+    % (raw html: \begin{html} up to the first \end{html}, also with @,
+    % taken as it is: it is not markdown)
+    sc_col(Col),
+    sc_char(C), { cmdchar(C) }, sc_str("begin{html}"),
+    skip_blanks_nonl,
+    sc_nl,
+    parse_html_env(Html0),
+    !,
+    { append(Html1, "\n", Html0) -> true ; Html1 = Html0 }, % (the end of its last line)
+    { tidy_blanks(Col, Html1, Html) },
+    { Envs = [env(rawhtml, Html)|Envs0] },
+    %
+    parse_front2(Layout, Envs0).
 parse_front1(Layout0, EmptyAbove, Envs) -->
     % Try docpred (a predicate head followed by ':')
     { EmptyAbove = yes },
@@ -999,6 +1013,14 @@ parse_codeblock_env(Block) -->
 parse_codeblock_env([]) -->
     % Nothing else, finish
     [].
+
+% (fails if there is no end)
+parse_html_env([]) -->
+    sc_char(C), { cmdchar(C) }, sc_str("end{html}"),
+    !.
+parse_html_env([C|Cs]) -->
+    sc_char(C),
+    parse_html_env(Cs).
 
 % Parse an indented term
 parse_indented_term(Layout, Term) -->

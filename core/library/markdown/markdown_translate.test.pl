@@ -86,3 +86,10 @@ translation_has(From, Part) :-
         Part = "@begin{quotation}\none two\n@end{quotation}")
    + not_fails
    # "A quotation in a list item (its lines used to be lost).".
+
+:- test translate(From, To) :
+       (From = "Text.\n\n\\begin{html}\n<style> /* *a* */ @media x { b > c } </style>\n\\end{html}\n\nMore.\n")
+   => (To = "Text.\n\n@begin{html}\n<style> /* *a* */ @@media x { b > c } </style>\n@end{html}\nMore.")
+   + not_fails
+   # "A raw html block is not markdown: only the command characters
+      are escaped (for the markup).".
