@@ -4,7 +4,7 @@
 
 :- use_module(library(markdown/markdown_translate),
     [translate_markdown/2, markdown_to_docdecls/3]).
-:- use_module(library(lists), [member/2]).
+:- use_module(library(lists), [member/2, append/3]).
 
 :- pred translate(From, To) # "@var{To} is the markup for the markdown
    @var{From}.".
@@ -65,3 +65,24 @@ documented(From, F/A) :-
    => (To = "@codeblock{text}{}{- b @}}")
    + not_fails
    # "The same, written with @tt{@@}, and with no language.".
+
+:- pred translation_has(From, Part) # "The markup for the markdown
+   @var{From} contains @var{Part}.".
+
+translation_has(From, Part) :-
+    translate_markdown(From, To),
+    append(_, Rest, To),
+    append(Part, _, Rest),
+    !.
+
+:- test translation_has(From, Part) :
+       (From = "- item:\n\n  | a | b |\n  |---|---|\n  | 1 | 2 |\n",
+        Part = "@begin{table}\n@hrow a @& b @br\n1 @& 2 @br\n@end{table}")
+   + not_fails
+   # "A table in a list item (it used to abort the translation).".
+
+:- test translation_has(From, Part) :
+       (From = "- item:\n\n  > one\n  > two\n",
+        Part = "@begin{quotation}\none two\n@end{quotation}")
+   + not_fails
+   # "A quotation in a list item (its lines used to be lost).".

@@ -175,8 +175,10 @@ itemize_env(env(Cmd, Envs0), env(Cmd, Envs)) :-
     cmd_type(Cmd, docstring),
     Envs0 = [_|_],
     \+ is_string(Envs0),
-    !, % The item may contain items
-    ( itemize_envs(Envs0, Envs) -> true
+    !, % The item may contain quotations, tables, and items
+    quote_envs(Envs0, Envs1),
+    table_envs(Envs1, Envs2),
+    ( itemize_envs(Envs2, Envs) -> true
     ; throw(failed_itemize_envs)
     ).
 itemize_env(Env, Env).
