@@ -242,35 +242,40 @@ blank_env(env('text', Envs)) :- blank_envs(Envs).
 % layout(Base,     % Base column number
 %        LineCol,  % This line begin column number
 %        PrevCol,  % Previous non-blank line column number
-%        DocPreds) % Whether docpreds are recognized (yes/no)
+%        DocPreds, % Whether docpreds are recognized (yes/no)
+%        Quote)    % Whether in a quotation line (yes/no)
 
-layout_new(Col, layout(Col, Col, Col, no)).
+layout_new(Col, layout(Col, Col, Col, no, no)).
 
 % The layout of the whole text
-layout_top(DocPreds, layout(0, 0, 0, DocPreds)).
+layout_top(DocPreds, layout(0, 0, 0, DocPreds, no)).
 
 % Trick, set a fake, very large BaseCol so that parsing is always
 % limited to one line.
-layout_oneline(layout(_, LineCol, PrevCol, DocPreds),
-           layout(BaseCol, LineCol, PrevCol, DocPreds)) :-
+layout_oneline(layout(_, LineCol, PrevCol, DocPreds, Quote),
+           layout(BaseCol, LineCol, PrevCol, DocPreds, Quote)) :-
     infcol(BaseCol).
 
 % Annotate the current start column of the line as the start column of
 % the previous line.
-layout_mark_prevcol(layout(BaseCol, LineCol, _, DocPreds),
-                layout(BaseCol, LineCol, LineCol, DocPreds)).
+layout_mark_prevcol(layout(BaseCol, LineCol, _, DocPreds, Quote),
+                layout(BaseCol, LineCol, LineCol, DocPreds, Quote)).
 
 % Annotate the current column as a the current start column of the line.
-layout_mark_linecol(Col, layout(BaseCol, _, PrevCol, DocPreds),
-                     layout(BaseCol, Col, PrevCol, DocPreds)).
+layout_mark_linecol(Col, layout(BaseCol, _, PrevCol, DocPreds, Quote),
+                     layout(BaseCol, Col, PrevCol, DocPreds, Quote)).
 
-layout_inner_basecol(Col, layout(_, LineCol, PrevCol, DocPreds),
-                      layout(BaseCol, LineCol, PrevCol, DocPreds)) :-
+layout_inner_basecol(Col, layout(_, LineCol, PrevCol, DocPreds, Quote),
+                      layout(BaseCol, LineCol, PrevCol, DocPreds, Quote)) :-
     inner_basecol(Col, BaseCol).
 
-layout_basecol(layout(BaseCol, _, _, _), BaseCol).
-layout_prevcol(layout(_, _, PrevCol, _), PrevCol).
-layout_docpreds(layout(_, _, _, DocPreds), DocPreds).
+layout_in_quote(layout(BaseCol, LineCol, PrevCol, DocPreds, _),
+                layout(BaseCol, LineCol, PrevCol, DocPreds, yes)).
+
+layout_basecol(layout(BaseCol, _, _, _, _), BaseCol).
+layout_prevcol(layout(_, _, PrevCol, _, _), PrevCol).
+layout_docpreds(layout(_, _, _, DocPreds, _), DocPreds).
+layout_quote(layout(_, _, _, _, Quote), Quote).
 
 % ---------------------------------------------------------------------------
 
@@ -376,9 +381,10 @@ parse_text_(Layout, _PrevC, StrHead, StrTail, Envs) -->
     %
     % The closing brace may be on a later line: an editor wrapping a
     % paragraph can leave e.g. "@tt{X2" and ".>=. X3}" on separate
-    % lines. match_multiline//2 stops at an empty line, so an
+    % lines. match_multiline//3 stops at an empty line, so an
     % unclosed '{' still cannot swallow more than its own paragraph.
-    sc_char(0'{), match_multiline(Text, "}"),
+    { layout_quote(Layout, Q) },
+    sc_char(0'{), match_multiline(Text, "}", Q),
     !,
     { flush_text(StrHead, StrTail, Envs, Envs1) },
     { Envs1 = [env('text', "{"), env('text', Text), env('text', "}")|Envs0] },
@@ -425,8 +431,9 @@ parse_text_(Layout, _PrevC, StrHead, StrTail, Envs) -->
     { cmd_type(Cmd0, Type0) },
     { Cmd1 =.. [Cmd0, EnvsText1] },
     { cmd_type(Cmd1, Type) },
-    match_substring_arg(Type0, Text1, Mid),
-    match_substring_arg(Type, Text2, End),
+    { layout_quote(Layout, Q) },
+    match_substring_arg(Type0, Q, Text1, Mid),
+    match_substring_arg(Type, Q, Text2, End),
     !,
     { flush_text(StrHead, StrTail, Envs, Envs1) },
     %
@@ -443,7 +450,8 @@ parse_text_(Layout, PrevC, StrHead, StrTail, Envs) -->
     { decorator_fxf(Begin, End, Cmd, Edge) },
     { valid_decorated_edge(Edge, PrevC) },
     { cmd_type(Cmd, Type) },
-    sc_str(Begin), match_substring_arg(Type, Text, End),
+    { layout_quote(Layout, Q) },
+    sc_str(Begin), match_substring_arg(Type, Q, Text, End),
     sc_peek(NextC), { valid_decorated_edge(Edge, NextC) },
     { valid_decorated_text(Text) }, % not empty
     !,
@@ -504,20 +512,20 @@ is_blank_or_nl(0' ).
 is_blank_or_nl(0'\t).
 is_blank_or_nl(0'\n).
                                                       
-% Match command argument (finishing at End)
-match_substring_arg(multiline, Text, End) -->
-    match_multiline(Text, End).
-match_substring_arg(string, Text, End) -->
+% Match command argument (finishing at End), in a quotation if Q = yes
+match_substring_arg(multiline, Q, Text, End) -->
+    match_multiline(Text, End, Q).
+match_substring_arg(string, _Q, Text, End) -->
     match_until_nonl(Text, End).
-match_substring_arg(docstring, Text, End) -->
+match_substring_arg(docstring, Q, Text, End) -->
 %    match_until_nonl(Text, End).
     ( { doubled_end_is_decorator(End) } ->
         % End is a single delimiter character that is also the first
         % character of a longer, different decorator when doubled (see
-        % match_multiline_lone/2 below): only an isolated occurrence of
+        % match_multiline_lone/3 below): only an isolated occurrence of
         % it should close.
-        match_multiline_lone(Text, End)
-    ; match_multiline(Text, End)
+        match_multiline_lone(Text, End, Q)
+    ; match_multiline(Text, End, Q)
     ).
 
 % Parse a command argument that has been already read as raw text.
@@ -645,7 +653,8 @@ parse_front1(Layout0, _EmptyAbove, Envs) -->
     { cmd_type(Cmd, Type) },
     { Envs = [env(Cmd, NBody)|Envs0] },
     { layout_mark_linecol(Col, Layout0, Layout1) },
-    { layout_inner_basecol(Col, Layout1, Layout) },
+    { layout_inner_basecol(Col, Layout1, Layout2) },
+    { Cmd = quoteline -> layout_in_quote(Layout2, Layout) ; Layout = Layout2 },
     parse_arg(Type, Layout, NBody),
     %
     parse_front2(Layout0, Envs0).
@@ -1090,30 +1099,41 @@ match_until_nonl(_Str, _End) -->
 
 % Read in `Str` the text before `End` is found in consecutive
 % lines. Fails if an empty line is found before. Collapse all lines
-% preserving blanks.
-match_multiline(Str, End) --> sc_char(0'\n), !,
+% preserving blanks. In a quotation (Q = yes), the lines are those of
+% the quotation (see quote_line_goes_on//1).
+match_multiline(Str, End, Q) --> sc_char(0'\n), !,
     ( skip_blanks(EmptyLines),
       { EmptyLines = yes } -> % Fail if empty line found
         { fail }
     ; % Otherwise continue (including same blanks)
-      match_multiline_nl(Str, End)
+      quote_line_goes_on(Q),
+      match_multiline_nl(Str, End, Q)
     ).
-match_multiline(Str, End) --> sc_str(End), !,
+match_multiline(Str, End, _Q) --> sc_str(End), !,
     % Found `Str`, stop here
     { Str = [] }.
-match_multiline([C|Str], End) --> sc_char(C), !,
-    match_multiline(Str, End).
-match_multiline(_Str, _End) -->
+match_multiline([C|Str], End, Q) --> sc_char(C), !,
+    match_multiline(Str, End, Q).
+match_multiline(_Str, _End, _Q) -->
     % Nothing else, so it has been not found
     { fail }.
 
 % (nl was accumulated)
-match_multiline_nl(Str, End) --> sc_str(End), !,
+match_multiline_nl(Str, End, _Q) --> sc_str(End), !,
     % Found `Str`, stop here
     { Str = [] }.
-match_multiline_nl(Str, End) -->
+match_multiline_nl(Str, End, Q) -->
     { Str = [0' |Str0] },
-    match_multiline(Str0, End).
+    match_multiline(Str0, End, Q).
+
+% In a quotation (yes), the next line goes on only if it is one of its
+% lines, whose '>' (and a space after it) is not part of the text, and
+% if it is not an empty one (which ends a paragraph).
+quote_line_goes_on(no) --> [].
+quote_line_goes_on(yes) -->
+    skip_blanks_nonl, sc_char(0'>),
+    ( sc_char(0' ) -> [] ; [] ),
+    \+ sc_peek(0'\n).
 
 % True if doubling End (a decorator's closing delimiter) gives another
 % decorator's opening one, e.g. End="*" (em) doubling to "**" (bf).
@@ -1121,45 +1141,46 @@ doubled_end_is_decorator(End) :-
     append(End, End, DoubledEnd),
     decorator_fxf(DoubledEnd, _, _, _).
 
-% Like match_multiline/2, but for an End that is a single delimiter
+% Like match_multiline/3, but for an End that is a single delimiter
 % character which doubled would open a different, longer decorator
 % (see doubled_end_is_decorator/1 above).
-match_multiline_lone(Str, [EndChar]) -->
-    match_multiline_lone_(Str, EndChar).
+match_multiline_lone(Str, [EndChar], Q) -->
+    match_multiline_lone_(Str, EndChar, Q).
 
-match_multiline_lone_(Str, EndChar) --> sc_char(0'\n), !,
+match_multiline_lone_(Str, EndChar, Q) --> sc_char(0'\n), !,
     ( skip_blanks(EmptyLines),
       { EmptyLines = yes } ->
         { fail }
-    ; match_multiline_lone_nl(Str, EndChar)
+    ; quote_line_goes_on(Q),
+      match_multiline_lone_nl(Str, EndChar, Q)
     ).
-match_multiline_lone_(Str, EndChar) -->
+match_multiline_lone_(Str, EndChar, _Q) -->
     % An isolated EndChar: not followed by another copy of it.
     sc_char(EndChar), \+ sc_char(EndChar), !,
     { Str = [] }.
-match_multiline_lone_(Str, EndChar) -->
+match_multiline_lone_(Str, EndChar, Q) -->
     % The start of a run of two (or more): not our end, swallow the
     % whole run as ordinary content.
     sc_char(EndChar), sc_char(EndChar), !,
     { Str = [EndChar,EndChar|Str1] },
     match_run_tail(Str1, Str2, EndChar),
-    match_multiline_lone_(Str2, EndChar).
-match_multiline_lone_([C|Str], EndChar) --> sc_char(C), !,
-    match_multiline_lone_(Str, EndChar).
-match_multiline_lone_(_Str, _EndChar) -->
+    match_multiline_lone_(Str2, EndChar, Q).
+match_multiline_lone_([C|Str], EndChar, Q) --> sc_char(C), !,
+    match_multiline_lone_(Str, EndChar, Q).
+match_multiline_lone_(_Str, _EndChar, _Q) -->
     { fail }.
 
-match_multiline_lone_nl(Str, EndChar) -->
+match_multiline_lone_nl(Str, EndChar, _Q) -->
     sc_char(EndChar), \+ sc_char(EndChar), !,
     { Str = [] }.
-match_multiline_lone_nl(Str, EndChar) -->
+match_multiline_lone_nl(Str, EndChar, Q) -->
     sc_char(EndChar), sc_char(EndChar), !,
     { Str = [0' ,EndChar,EndChar|Str1] },
     match_run_tail(Str1, Str2, EndChar),
-    match_multiline_lone_(Str2, EndChar).
-match_multiline_lone_nl(Str, EndChar) -->
+    match_multiline_lone_(Str2, EndChar, Q).
+match_multiline_lone_nl(Str, EndChar, Q) -->
     { Str = [0' |Str0] },
-    match_multiline_lone_(Str0, EndChar).
+    match_multiline_lone_(Str0, EndChar, Q).
 
 % Any further copies of EndChar beyond the first two of a run (i.e., a
 % run of 3+, as in "***"), consumed as ordinary content.

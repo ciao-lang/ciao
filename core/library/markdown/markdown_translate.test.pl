@@ -93,3 +93,21 @@ translation_has(From, Part) :-
    + not_fails
    # "A raw html block is not markdown: only the command characters
       are escaped (for the markup).".
+
+:- test translate(From, To) :
+       (From = "> *alpha beta\n> gamma delta*\n")
+   => (To = "@begin{quotation}\n@em{alpha beta gamma delta}\n@end{quotation}\n")
+   + not_fails
+   # "Emphasis across the lines of a quotation leaves out their @tt{>}
+      (it used to keep it).".
+
+:- test translate(From, To) :
+       (From = "> **one\n> two** x\n")
+   => (To = "@begin{quotation}\n@bf{one two} x\n@end{quotation}\n")
+   + not_fails
+   # "Also bold.".
+
+:- test translation_has(From, Part) :
+       (From = "> *a\n>\n> b*\n", Part = "*a \n\nb*")
+   + not_fails
+   # "But not across the paragraphs of a quotation (an empty line).".
