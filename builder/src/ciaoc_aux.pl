@@ -236,18 +236,46 @@ promote_bootstrap(Eng) :-
 
 promote_bootstrap_(Eng, Target, Backup) :-
     ( % (failure-driven loop)
-      ( bootstrap_noarch(Orig, Dest0)
-      ; bootstrap_code_file(Orig0), Dest0 = Orig0,
+      ( bootstrap_noarch(Orig, Dest0), Copy = noheader
+      ; bootstrap_code_file(Orig0), Dest0 = Orig0, Copy = plain,
         emugen_code_dir(Eng, Orig0, Dir),
         path_concat(Dir, Orig0, Orig)
       ),
       path_concat(Backup, Dest0, DestBak),
       path_concat(Target, Dest0, Dest),
       copy_file(Dest, DestBak, [overwrite]),
-      copy_file(Orig, Dest, [overwrite]),
+      promote_copy(Copy, Orig, Dest),
       fail
     ; true
     ).
+
+promote_copy(plain, Orig, Dest) :-
+    copy_file(Orig, Dest, [overwrite]).
+promote_copy(noheader, Orig, Dest) :-
+    copy_without_exec_header(Orig, Dest).
+
+:- use_module(library(process), [process_call/3]).
+:- use_module(library(system), [file_property/2]).
+:- use_module(library(stream_utils), [file_to_string/2]).
+
+% The bootstrap compiler has no exec header: it is always run as
+% `ciaoengine ARGS -C -b ciaoc.sta` (autoboot.sh, cpx_process_call/3),
+% and the header of build/bin/ciaoc names the CIAOROOT of this machine.
+% It is the exec header file (copied verbatim by exemaker), checked to be
+% a prefix of Orig.
+copy_without_exec_header(Orig, Dest) :-
+    Header = ~eng_exec_header,
+    file_property(Header, size(N)),
+    file_to_string(Header, HeaderStr),
+    process_call(path(head), ['-c', ~number_atom(N), Orig], [stdout(string(Prefix))]),
+    ( Prefix == HeaderStr -> true
+    ; throw(error_msg("~w does not start with the exec header ~w", [Orig, Header]))
+    ),
+    N1 is N + 1,
+    process_call(path(tail), ['-c', ~atom_concat('+', ~number_atom(N1)), Orig],
+                 [stdout(file(Dest))]).
+
+number_atom(N) := A :- number_codes(N, Cs), atom_codes(A, Cs).
 
 :- export(check_bootstrap_engine_config/0).
 % The promoted emugen products (eng_info_mk lists the engine's sources) are
