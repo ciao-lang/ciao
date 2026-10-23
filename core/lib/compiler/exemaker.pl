@@ -55,8 +55,14 @@
 
 define_flag(executables, [static, eagerload, lazyload], eagerload).
 define_flag(check_libraries, [on, off], off).
-% (See eng_defs:eng_cfg/2 for possible values for self_contained)
-define_flag(self_contained, atom, none).
+% The prefix of executables (before the bytecode): header (a script
+% that runs the engine on the executable), engine (the engine binary,
+% for a self-contained executable, see exec_target) or none (run as
+% `ciaoengine ARGS -C -b Exec`)
+define_flag(exec_prefix, [header, engine, none], header).
+% The engine configuration for exec_prefix=engine
+% (see eng_defs:eng_cfg/2 for possible values)
+define_flag(exec_target, atom, none).
 
 :- data ok_lazy/1.
 
@@ -447,11 +453,11 @@ create_exec(ExecName, Base, InitPo, PoFiles) :-
 
 create_exec_(ExecName, PoFiles) :-
     file_buffer_begin(ExecName, Buffer, Stream),
-    current_prolog_flag(self_contained, EngCfg),
     current_input(Si),
     current_output(So),
     set_output(Stream),
-    copy_header(EngCfg),
+    current_prolog_flag(exec_prefix, Kind),
+    exec_prefix(Kind),
     dump_pos(PoFiles),
     set_input(Si),
     set_output(So),
@@ -459,23 +465,21 @@ create_exec_(ExecName, PoFiles) :-
     ; fail % TODO: handle error in a better way?
     ).
 
-% The chunk of code below tries to untangle the different installation
-% possibilities in order to find out which engine has to be
-% concatenated to the Ciao executable.
-copy_header(none) :- !, % OPA
+exec_prefix(header) :-
     % TODO: see ciaoc_aux:eng_exec_header/1
     absolute_file_name(library(compiler/header), '', '', '.', Header, _, _),
     copy_stdout(Header).
-copy_header(EngCfg) :-
+exec_prefix(engine) :-
+    current_prolog_flag(exec_target, EngCfg),
     % TODO: merge with eng(_,dostat) in builder_cmd.pl
     %   (collect foreign code here, build static engine filling 'eng_addobj')
-    get_engine_file(EngCfg, EngPath),
-    verbose_message(['{Using ', EngPath, ' for executable}']),
-    !, % Found it, go ahead
-    copy_stdout(EngPath).
-copy_header(EngCfg) :-
-    message(error, ['Could not find engine for ', EngCfg]),
-    fail.
+    ( get_engine_file(EngCfg, EngPath) ->
+        verbose_message(['{Using ', EngPath, ' for executable}']),
+        copy_stdout(EngPath)
+    ; message(error, ['Could not find engine for ', EngCfg]),
+      fail
+    ).
+exec_prefix(none).
 
 %% This is called only from Windows: it receives a (Windows) Ciao
 %% Prolog executable and generates the corresponding batch file by
@@ -524,7 +528,8 @@ resolve_execname(ExecName, B, Pl, OS) :-
     % Pl file has no .pl extension or we are compiling for Win32
     ( Pl = B 
     ; OS = 'Win32' 
-    ; current_prolog_flag(self_contained, EngCfg),
+    ; current_prolog_flag(exec_prefix, engine),
+      current_prolog_flag(exec_target, EngCfg),
       atom_concat('Win32', _, EngCfg) % Any of Win32
     ),
     !,

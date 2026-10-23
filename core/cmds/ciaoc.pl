@@ -425,14 +425,16 @@ main(Args) :-
 :- simple_option('-S',
     ( set_prolog_flag(executables, static),
       get_platform(EngCfg),
-      set_prolog_flag(self_contained, EngCfg) ),
+      set_prolog_flag(exec_prefix, engine),
+      set_prolog_flag(exec_target, EngCfg) ),
     "Make standalone executable for the current OS and architecture, implies -s.",
     continue, Args, Args).
 %
 % (See eng_defs:eng_cfg/2 for possible values)
 :- simple_option('-SS',
     ( set_prolog_flag(executables, static),
-      set_prolog_flag(self_contained, EngCfg) ),
+      set_prolog_flag(exec_prefix, engine),
+      set_prolog_flag(exec_target, EngCfg) ),
     "<EngCfg> Make standalone executable for the EngCfg OS and architecture (and \n\t" ||
     "optionally debugging level) (see ciao_sysconf for valid values for Target), implies -s.",
     continue, [EngCfg|Args], Args).
@@ -480,6 +482,10 @@ main(Args) :-
 %    "Incremental compilation in the Ciao standard library (for developers).").
     "Check for changes also in the Ciao standard library during incremental  \n\t"||
     "compilation (for developers).").
+%
+:- flag_based_option(exec_prefix, none, '--no-header',
+    "Do not add an exec header to executables (run them as \n\t" ||
+    "'ciaoengine ARGS -C -b Exec').").
 %
 :- flag_based_option(executables, static, '-s',
     "Make a static executable (otherwise dynamic files are not included).").
