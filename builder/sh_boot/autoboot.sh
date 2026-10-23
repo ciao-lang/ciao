@@ -136,14 +136,6 @@ autoboot_build() { # builddir mainmod
     else
         return 1
     fi
-    # Backup exec_header, create a dummy one
-    # TODO: an option in ciaoc to skip exec_header instead
-    local header="$ciaoroot/core/lib/compiler/header"
-    if [ -f "$header" ]; then
-        mv "$header" "$header".tmp
-    fi
-    touch "$header"
-    #
     boot_normal_message "compiling $mainname (command) [using `basename "$boot_ciaoc"`]"
     #
     # Build a static executable using the bootstrap 'ciaoc'.
@@ -154,12 +146,7 @@ autoboot_build() { # builddir mainmod
     #
     mkdir -p "$builddir/bin"
     mkdir -p "$builddir/cache" # (for out-of-tree builds)
-    run_exec_boot "$mainengdir" "$boot_ciaoc" $boot__CIAOC_OPTS -s -x -o "$mainexec" "$2"
-    # Restore previous exec_header (if it existed)
-    rm "$header" # Delete dummy header
-    if [ -f "$header".tmp ]; then
-        mv "$header".tmp "$header"
-    fi
+    run_exec_boot "$mainengdir" "$boot_ciaoc" $boot__CIAOC_OPTS -s --no-header -x -o "$mainexec" "$2"
     #
     # NOTE: We assume that the builddir for 'ciaoc.sta' (which
     #   contains the engine) is the same than the builddir for this
