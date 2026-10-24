@@ -748,6 +748,15 @@ WebAssembly (ciaowasm):
 
 Ciao emacs mode:
 
+ - NEW: a new mode for LPdoc documents (`.md` and `.lpdoc` files, e.g.,
+   active logic documents), `ciao-lpdoc-mode`: the text is highlighted
+   as LPdoc's markdown and each code block as the language's mode 
+   does; in the blocks of Ciao code, syntax, indentation, comments,
+   help, and completion work as in a Ciao file, and the commands to
+   load, check, analyze, or test act on the code that the playground
+   loads for the cell, with their messages marked in the document;
+   `C-c C-c` and `C-c C-v` generate and view the document with LPdoc
+   (also C-cDB and C-cDV). 
  - NEW: font-lock for internal documentation sections (titles starting
    with `_`)
  - FIXED: clicking a URL in Info follows the whole URL (long links were
