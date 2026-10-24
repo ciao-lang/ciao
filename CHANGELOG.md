@@ -763,6 +763,10 @@ Ciao emacs mode:
    emphasis, links, and the arguments of commands such as `@@var`
  - FIXED: LPdoc commands in documentation text were not highlighted
    after a match of them outside it, e.g., a newline escape in a string
+ - NEW: the code blocks in the documentation text of programs (fenced
+   ones, e.g., in language `ciao`, and `@@begin@{verbatim@}`, in doc
+   strings and `%!` comments) are highlighted as the mode of their
+   language does, as in documents, or as plain text if they give none
  - NEW: font-lock for internal documentation sections (titles starting
    with `_`)
  - FIXED: clicking a URL in Info follows the whole URL (long links were
