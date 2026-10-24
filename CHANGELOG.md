@@ -757,6 +757,12 @@ Ciao emacs mode:
    loads for the cell, with their messages marked in the document;
    `C-c C-c` and `C-c C-v` generate and view the document with LPdoc
    (also C-cDB and C-cDV). 
+ - IMPROVED: the documentation text of programs (strings of `doc`
+   declarations and of assertions, `%!` comments) is highlighted with
+   the rules of LPdoc documents: also items, quotations, tables,
+   emphasis, links, and the arguments of commands such as `@@var`
+ - FIXED: LPdoc commands in documentation text were not highlighted
+   after a match of them outside it, e.g., a newline escape in a string
  - NEW: font-lock for internal documentation sections (titles starting
    with `_`)
  - FIXED: clicking a URL in Info follows the whole URL (long links were
