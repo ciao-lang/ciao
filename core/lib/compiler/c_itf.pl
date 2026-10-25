@@ -779,6 +779,7 @@ old_file_extension(Base, Ext) :-
     ExtTime < ItfTime.
 
 read_itf(ItfLevel, ItfName, ItfTime, Base, Dir, Type) :-
+    retractall_fact(itf_missing_file(Base, _)),
     ( current_fact(time_of_itf_data(Base, ItfDataTime, ItfLevel0)),
       ItfDataTime >= ItfTime ->
         ( ItfLevel0 < ItfLevel -> % needs reload
@@ -787,6 +788,15 @@ read_itf(ItfLevel, ItfName, ItfTime, Base, Dir, Type) :-
           base_names_in_itf(ItfName, Base, Dir)
         )
     ; do_read_itf(ItfLevel, ItfName, Base, Dir, now)
+    ),
+    ( current_fact(itf_missing_file(Base, _)) ->
+        % (the .itf names a file that does not exist: fail, so that the
+        % source is read instead, see new_file_status/6)
+        retractall_fact(itf_missing_file(Base, _)),
+        end_doing,
+        delete_cached_itf(Base),
+        fail
+    ; true
     ),
     assertz_fact(already_have_itf(Base,ItfLevel)),
     defines_module(Base, M),
@@ -894,7 +904,13 @@ get_file_itf(ItfLevel, Base, _Type) :-
         file_data(Base, _PlName, Dir),
         itf_filename(Base, ItfName),
         retractall_fact(already_have_itf(Base,_)),
+        retractall_fact(itf_missing_file(Base, _)),
         do_read_itf(ItfLevel, ItfName, Base, Dir, prev),
+        ( retract_fact(itf_missing_file(Base, File)) -> % (as get_base_name/4)
+            retractall_fact(itf_missing_file(Base, _)),
+            throw(error(existence_error(source_sink,File), absolute_file_name/7-1))
+        ; true
+        ),
         assertz_fact(already_have_itf(Base,ItfLevel))
     ; true
     ).
@@ -975,8 +991,12 @@ delete_base_data :-
 
 :- export(cleanup_itf_cache/0).
 cleanup_itf_cache :-
-    delete_time_of_itf_data(_),
-    delete_itf_data(_).
+    delete_cached_itf(_).
+
+% Delete the cached itf data of Base (and when it was read)
+delete_cached_itf(Base) :-
+    delete_time_of_itf_data(Base),
+    delete_itf_data(Base).
 
 % ---------------------------------------------------------------------------
 :- doc(section, "Mapping between files and module names").
@@ -1659,7 +1679,7 @@ base_names_in_itf(ItfName, Base, Dir) :-
     ; loads(Base,File)
     ; imports_pred(Base, _, _, _, _, _, File) % TODO: check if needed with ItfLevel=0
     ),
-    do_get_base_name(File),
+    itf_get_base_name(Base, File),
     fail.
 base_names_in_itf(_,_,_).
 
@@ -1702,7 +1722,7 @@ read_itf_data_of(ItfLevel,Format,Base) :-
     ; itf_data(ITF, Base, File, DataLevel, Fact),
       ( DataLevel > ItfLevel ->
           ! % (stop here)
-      ; do_get_base_name(File),
+      ; itf_get_base_name(Base, File),
         assertz_fact(Fact),
         fail
       )
@@ -1715,6 +1735,16 @@ do_read(r,Term) :- read(Term).
 do_get_base_name('.') :- !.
 do_get_base_name(user) :- !.
 do_get_base_name(File) :- get_base_name(File, _, _, _).
+
+% do_get_base_name/1 for a File named in the .itf of Base: a file that
+% does not exist (e.g., a module removed since the .itf was written) is
+% recorded instead, making the .itf unusable (see read_itf/6)
+itf_get_base_name(Base, File) :-
+    catch(do_get_base_name(File),
+          error(existence_error(source_sink, _), _),
+          (assertz_fact(itf_missing_file(Base, File)), fail)).
+
+:- data itf_missing_file/2.
 
 % ---------------------------------------------------------------------------
 :- doc(section, "_Format of itf files").
