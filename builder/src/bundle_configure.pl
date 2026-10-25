@@ -202,7 +202,7 @@ bundle_has_config(Bundle) :-
    the input provided by @var{Flags} and/or user interaction (if
    @tt{interactive_config} flag is specified).".
 
-bundleset_configure(BundleSet, Flags) :-
+bundleset_configure(BundleSet, Flags0) :-
     % Load config rules
     ( % (failure-driven loop)
       in_bundleset(BundleSet, Bundle),
@@ -210,7 +210,8 @@ bundleset_configure(BundleSet, Flags) :-
         fail
     ; true
     ),
-    % Set input flags
+    % Set input flags (the given ones and the recorded input)
+    configure_input(BundleSet, Flags0, Flags, Inputs),
     set_config_input(Flags),
     % Materialize configuration values (based on user preferences)
     check_bundle_params(BundleSet), % (for user prefs)
@@ -218,7 +219,87 @@ bundleset_configure(BundleSet, Flags) :-
     eval_config_rules(BundleSet), % (can be interactive)
     check_bundle_config(BundleSet),
     % Save changes on configuration
-    save_modified_flags(BundleSet).
+    save_modified_flags(BundleSet),
+    save_inputs(Inputs).
+
+% ---------------------------------------------------------------------------
+% Recorded input: the configuration flags given by the user for each
+% bundle, replayed in later configurations (other values are computed
+% again by the rules, since they may depend on the environment)
+
+% Flags: Flags0 (given) followed by the recorded input of each bundle in
+% BundleSet that they do not override (none with the configure_fresh
+% builder flag, and without those in configure_unset); Inputs: the input
+% to record for each bundle in BundleSet, as Bundle-[Name=Value, ...]
+configure_input(BundleSet, Flags0, Flags, Inputs) :-
+    ( get_builder_flag(configure_fresh, true) -> Fresh = yes ; Fresh = no ),
+    ( get_builder_flag(configure_unset, Unset) -> true ; Unset = [] ),
+    findall(Bundle-Input,
+            ( in_bundleset(BundleSet, Bundle),
+              bundle_input(Bundle, Fresh, Unset, Flags0, Input) ),
+            Inputs),
+    findall(flag(Bundle:Name, Value),
+            ( member(Bundle-Input, Inputs),
+              member(Name=Value, Input),
+              \+ member(flag(Bundle:Name, _), Flags0) ),
+            Replayed),
+    append(Flags0, Replayed, Flags).
+
+bundle_input(Bundle, Fresh, Unset, Flags0, Input) :-
+    findall(Name=Value,
+            ( member(flag(Bundle:Name, Value), Flags0),
+              m_bundle_config_entry(Bundle, Name, _) ),
+            Given),
+    ( Fresh = yes -> Recorded = []
+    ; recorded_input(Bundle, Recorded)
+    ),
+    findall(Name=Value,
+            ( member(Name=Value, Recorded),
+              \+ member(Name=_, Given),
+              \+ member(Bundle:Name, Unset),
+              known_recorded_flag(Bundle, Name) ),
+            Kept),
+    append(Given, Kept, Input).
+
+known_recorded_flag(Bundle, Name) :-
+    ( m_bundle_config_entry(Bundle, Name, _) -> true
+    ; show_message(warning, "Ignoring the recorded configuration flag `~w:~w' (unknown)", [Bundle, Name]),
+      fail
+    ).
+
+:- use_module(engine(stream_basic), [open/3, close/1]).
+:- use_module(library(read), [read/2]).
+:- use_module(library(system_extra), [del_file_nofail/1]).
+:- use_module(ciaobld(builder_aux), [update_file_from_clauses/3]).
+
+% (next to Bundle.bundlecfg)
+bundle_input_file(Bundle) := ~atom_concat(~bundle_flags_file(Bundle), '_input').
+
+recorded_input(Bundle, Input) :-
+    File = ~bundle_input_file(Bundle),
+    ( file_exists(File) ->
+        open(File, read, S),
+        read_input(S, Input),
+        close(S)
+    ; Input = []
+    ).
+
+read_input(S, Input) :-
+    read(S, T),
+    ( T = end_of_file -> Input = []
+    ; T = input(Name, Value) -> Input = [Name=Value|Input0], read_input(S, Input0)
+    ; read_input(S, Input)
+    ).
+
+save_inputs([]).
+save_inputs([Bundle-Input|Inputs]) :-
+    File = ~bundle_input_file(Bundle),
+    ( Input = [] ->
+        del_file_nofail(File)
+    ; findall(input(Name, Value), member(Name=Value, Input), Clauses),
+      update_file_from_clauses(Clauses, File, _)
+    ),
+    save_inputs(Inputs).
 
 % Refuse a combination of values, before any is saved: the needs of the
 % flag values (see check_bundle_flag_needs/1), then each bundle's

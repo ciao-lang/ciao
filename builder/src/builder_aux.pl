@@ -101,7 +101,8 @@ builddir_clean(Bundle, bundlereg) :- !,
 builddir_clean(Bundle, config) :- !,
     ( Bundle = core -> % TODO: fix!!! clean per bundle!
         del_file_nofail(~bundle_path(Bundle, builddir, 'bundlereg/core.bundlecfg')),
-        del_file_nofail(~bundle_path(Bundle, builddir, 'bundlereg/core.bundlecfg_sh'))
+        del_file_nofail(~bundle_path(Bundle, builddir, 'bundlereg/core.bundlecfg_sh')),
+        del_file_nofail(~bundle_path(Bundle, builddir, 'bundlereg/core.bundlecfg_input'))
     ; true
     ).
 builddir_clean(Bundle, bin) :- !,

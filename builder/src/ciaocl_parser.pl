@@ -67,6 +67,8 @@ cmd_fmt(rescan_bundles, [target_args]).
 
 cmd_fmt(configure, [
        opts([interactive,
+             fresh,
+             (unset,f),
              list_flags,
              (describe_flag,f),
              (get_flag,f),

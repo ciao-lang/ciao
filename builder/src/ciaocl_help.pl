@@ -178,10 +178,15 @@ cmd_details(configure, Text) :-
     Text = [
       %2........................________________________________________________
       % "(discarding any previous selection)",
+      "The flags given for a bundle are recorded and given again in its",
+      "next configurations (other values are computed again).",
+      "",
       "The following arguments for configure are accepted:",
       "",
       "  --interactive           Interactive configuration",
       "                          (existing previous configuration is consulted)",
+      "  --fresh                 Do not use the recorded flags",
+      "  --unset <flag>          Forget the recorded value of the flag",
       "  --list-flags            List the bundle configuration flags",
       "  --describe-flag <flag>  Describe the configuration flag",
       % TODO: Use this one with care (it does not use rules)

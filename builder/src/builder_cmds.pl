@@ -42,6 +42,11 @@ set_opts([Opt|Opts]) :- set_opt(Opt), set_opts(Opts).
 % TODO: ad-hoc, it does not take command into account
 set_opt(opt(interactive)) :- !,
     set_builder_flag(interactive_config, true).
+set_opt(opt(fresh)) :- !,
+    set_builder_flag(configure_fresh, true).
+set_opt(opt(unset, Flag)) :- !,
+    ( get_builder_flag(configure_unset, Flags) -> true ; Flags = [] ),
+    set_builder_flag(configure_unset, [Flag|Flags]).
 set_opt(opt(docs)) :- !,
     set_opt(opt(grade, docs)).
 set_opt(opt(bin)) :- !,
