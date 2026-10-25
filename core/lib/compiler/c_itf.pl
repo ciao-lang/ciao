@@ -701,6 +701,24 @@ process_file(File, Mode, Type, TreatP, StopP, SkipP, RedoP) :-
     get_base_name(File, Base, Pl, Dir),
     process_file_(Base, Pl, Dir, Mode, Type, TreatP, StopP, SkipP, RedoP).
 
+:- export(process_file_in_session/7).
+% Like process_file/7 but keeping, from the files processed before, the
+% file system mapping and their itf data, so that processing many files
+% in a row does not resolve and read them again.  The rest is cleaned
+% before each file, as in process_file/7: the data of a compiled module
+% changes the compilation of the next ones, and so does the status of a
+% file (e.g., one read from source as a dependency of another module is
+% compiled from that reading).  A session starts and ends with
+% cleanup_c_itf_data/0.
+:- meta_predicate process_file_in_session(+, +, +, pred(1), pred(1), pred(1), pred(1)).
+
+process_file_in_session(File, Mode, Type, TreatP, StopP, SkipP, RedoP) :-
+    cleanup_file_data,
+    retractall_fact(status(_,_)),
+    get_base_name(File, Base, Pl, Dir),
+    process_file_(Base, Pl, Dir, Mode, Type, TreatP, StopP, SkipP, RedoP),
+    retractall_fact(process_too(_,_)). % (files to load, not used here)
+
 :- meta_predicate process_files_from_(+, +, +, pred(1), pred(1), pred(1), pred(1)).
 
 process_files_from_(File, Mode, Type, TreatP, StopP, SkipP, RedoP) :-
@@ -974,14 +992,19 @@ treat_file(Base, TreatP) :-
 
 :- export(cleanup_c_itf_data/0).
 cleanup_c_itf_data :-
+    cleanup_file_data,
+    delete_base_data,
+    delete_process_file_data.
+
+% The data of the files read or compiled, but not the file system mapping
+% nor the data about the files processed (see process_file_in_session/7)
+cleanup_file_data :-
     delete_aux_data(_),
     delete_file_data(_),
     %
     clean_read_record_data(_),
     delete_module_data(_),
     delete_assrtlib_data,
-    delete_base_data,
-    delete_process_file_data,
     delete_read_record_data.
 
 % (FS mapping)
@@ -1971,6 +1994,14 @@ make_po1(File) :-
     process_file(File, po, any, make_po_file, c_itf:false, c_itf:false,
                  po_older_than_itf),
     base_name(File, Base),       
+    make_gluecode(Base).
+
+:- export(make_po_in_session/1).
+% make_po1/1 in a session (see process_file_in_session/7)
+make_po_in_session(File) :-
+    process_file_in_session(File, po, any, make_po_file, c_itf:false, c_itf:false,
+                 po_older_than_itf),
+    base_name(File, Base),
     make_gluecode(Base).
 
 make_wam1(File) :-

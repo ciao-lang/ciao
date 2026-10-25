@@ -1,10 +1,10 @@
-:- module(compiler, [make_po/1, make_wam/1, ensure_loaded/1, ensure_loaded/2,
+:- module(compiler, [make_po/1, make_po_batch/2, make_wam/1, ensure_loaded/1, ensure_loaded/2,
                  use_module/1, use_module/2, use_module/3, unload/1,
                  set_debug_mode/1, set_nodebug_mode/1,
                  set_debug_module/1, set_nodebug_module/1,
                  set_debug_module_source/1,
                  mode_of_module/2
-                 ], [assertions, datafacts]).
+                 ], [assertions, datafacts, hiord]).
 
 :- doc(title, "Dynamic loading and compilation").
 
@@ -23,6 +23,23 @@
 make_po(Files) :-
     make_object(Files, po),
     create_interfaces.
+
+:- meta_predicate make_po_batch(+, pred(1)).
+% Like make_po/1 on the list Files, in one c_itf session (see
+% c_itf:process_file_in_session/7), calling BeforeP(File) before each
+make_po_batch(Files, BeforeP) :-
+    cleanup_c_itf_data,
+    make_po_batch_(Files, BeforeP),
+    create_interfaces,
+    cleanup_c_itf_data.
+
+:- meta_predicate make_po_batch_(+, pred(1)).
+make_po_batch_([], _).
+make_po_batch_([File|Files], BeforeP) :-
+    BeforeP(File),
+    working_directory(W,W),
+    catch(make_po_in_session(File), Error, (cd(W), handle_exc(Error))),
+    make_po_batch_(Files, BeforeP).
 
 make_wam(Files) :-
     make_object(Files, wam).
