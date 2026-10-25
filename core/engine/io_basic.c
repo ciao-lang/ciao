@@ -1305,33 +1305,110 @@ CBOOL__PROTO(prolog_displayq2) {
 
 #define SPACE_FACTOR 64  /* kludge to ensure more heap space before reading */
 
-CBOOL__PROTO(prolog_fast_read_in_c_aux, 
-             tagged_t *out,
-             tagged_t *vars,
-             int *lastvar);
+/* The byte source of fast_read/1.  A file stream is read with its lock
+   held for the whole term (one flockfile() instead of the two locked
+   stdio calls per byte of readbyte(), feof() and getc()); other streams
+   go through readbyte().  No exception is raised while the lock is
+   held: the reader returns a status, raised by prolog_fast_read_in_c()
+   after unlocking. */
+
+#if defined(__APPLE__) || defined(__GLIBC__)
+#define FASTRW_UNLOCKED 1 /* (feof_unlocked() and ferror_unlocked()) */
+#elif defined(_WIN32) || defined(_WIN64)
+#warning "TODO(MinGW): use getc_unlocked() on ucrt64 in fast_read() (see FASTRW_UNLOCKED)"
+#endif
+
+typedef struct {
+  stream_node_t *s;
+  FILE *f; /* the locked file, or NULL (read through readbyte()) */
+} fr_src_t;
+
+#define FR_FAIL     0
+#define FR_OK       1
+#define FR_PAST_EOF 2
+#define FR_IOERR    3
+
+#define FR_IOERR_BYTE (-3) /* (a read error, from fr_getbyte()) */
+
+/* Like readbyte(GET) on a file stream: BYTE_PAST_EOF when already at
+   the end of the file */
+static inline CFUN__PROTO(fr_getbyte, int, fr_src_t *src) {
+#if defined(FASTRW_UNLOCKED)
+  if (src->f != NULL) {
+    stream_node_t *s = src->s;
+    int i;
+    if (s->pending_rune != RUNE_VOID) {
+      i = s->pending_rune;
+      s->pending_rune = RUNE_VOID;
+      CFUN__PROCEED(i);
+    }
+    if (feof_unlocked(src->f)) CFUN__PROCEED(BYTE_PAST_EOF);
+    i = getc_unlocked(src->f);
+    if (i < 0) CFUN__PROCEED(ferror_unlocked(src->f) ? FR_IOERR_BYTE : BYTE_EOF);
+    CFUN__PROCEED(i);
+  }
+#endif
+  CFUN__LASTCALL(readbyte, src->s, GET, NULL);
+}
+
+#define FR_READ(VAR) ({ \
+  VAR = CFUN__EVAL(fr_getbyte, src); \
+  if (VAR == BYTE_PAST_EOF) CFUN__PROCEED(FR_PAST_EOF); \
+  if (VAR == FR_IOERR_BYTE) CFUN__PROCEED(FR_IOERR); \
+})
+
+#define FR_CALL(OUT) ({ \
+  int st_ = CFUN__EVAL(fast_read_aux, src, (OUT), vars, lastvar); \
+  if (st_ != FR_OK) CFUN__PROCEED(st_); \
+})
+
+static CFUN__PROTO(fast_read_aux, int, fr_src_t *src, tagged_t *out,
+                   tagged_t *vars, int *lastvar);
 
 /* OPA */
 CBOOL__PROTO(prolog_fast_read_in_c) {
   ERR__FUNCTOR("fastrw:fast_read", 1);
-  int i,lastvar = 0;
+  int i,st,lastvar = 0;
   tagged_t term, vars[FASTRW_MAX_VARS];
+  fr_src_t src;
 
   /* MCL, JC: Changed getc() to readbyte() because of wrong assumptions when
      using sockets (i.e., streamfile = NULL.  */
 
-  /* NULL as predaddress (really did not bother to find out what to put)  */
-
-  i = CFUN__EVAL(readbyte, Input_Stream_Ptr, GET, NULL);
-  if (i == BYTE_PAST_EOF) {
-    BUILTIN_ERROR(ERR_permission_error(access, past_end_of_stream),atom_nil,0);
-  }
-  CBOOL__TEST(i == FASTRW_VERSION);
-
   TEST_HEAP_OVERFLOW(G->heap_top, SPACE_FACTOR*kCells*sizeof(tagged_t)+CONTPAD, 1);
 
-  CBOOL__CALL(prolog_fast_read_in_c_aux,&term,vars,&lastvar);
+  src.s = Input_Stream_Ptr;
+  src.f = NULL;
+#if defined(FASTRW_UNLOCKED)
+  if (StreamIsFile(src.s) && !src.s->isatty) {
+    src.f = StreamFile(src.s);
+    flockfile(src.f);
+  }
+#endif
+  i = CFUN__EVAL(fr_getbyte, &src);
+  if (i == FASTRW_VERSION) {
+    st = CFUN__EVAL(fast_read_aux, &src, &term, vars, &lastvar);
+  } else if (i == BYTE_PAST_EOF) {
+    st = FR_PAST_EOF;
+  } else if (i == FR_IOERR_BYTE) {
+    st = FR_IOERR;
+  } else {
+    st = FR_FAIL;
+  }
+#if defined(FASTRW_UNLOCKED)
+  if (src.f != NULL) funlockfile(src.f);
+#endif
 
-  CBOOL__LASTUNIFY(X(0),term);
+  switch (st) {
+  case FR_OK:
+    CBOOL__LASTUNIFY(X(0),term);
+  case FR_PAST_EOF:
+    BUILTIN_ERROR(ERR_permission_error(access, past_end_of_stream),atom_nil,0);
+  case FR_IOERR:
+    IO_ERROR("getc() in fast_read()");
+  default:
+    CBOOL__FAIL;
+  }
 }
 
 #define CHECK_HEAP_SPACE                                        \
@@ -1339,34 +1416,28 @@ CBOOL__PROTO(prolog_fast_read_in_c) {
     fprintf(stderr, "Out of heap space in fast_read()\n");      \
   }
 
-CBOOL__PROTO(prolog_fast_read_in_c_aux, 
-             tagged_t *out,
-             tagged_t *vars,
-             int *lastvar) {
-  ERR__FUNCTOR("fastrw:fast_read", 1);
+static CFUN__PROTO(fast_read_aux, int, fr_src_t *src, tagged_t *out,
+                   tagged_t *vars, int *lastvar) {
   int i,k,j;
   unsigned char *s = (unsigned char *) Atom_Buffer;
   int base;
   
-  k = CFUN__EVAL(readbyte, Input_Stream_Ptr, GET, NULL);
-  if (k == BYTE_PAST_EOF) {
-    BUILTIN_ERROR(ERR_permission_error(access, past_end_of_stream),atom_nil,0);
-  }
+  FR_READ(k);
 
   switch(k) {
   case ']':
     *out = atom_nil;
-    CBOOL__PROCEED;
+    CFUN__PROCEED(FR_OK);
   case '[':
     {
       tagged_t *h = w->heap_top;
       w->heap_top += 2;
-      CBOOL__CALL(prolog_fast_read_in_c_aux,h,vars,lastvar);
-      CBOOL__CALL(prolog_fast_read_in_c_aux,h+1,vars,lastvar);
+      FR_CALL(h);
+      FR_CALL(h+1);
       *out = Tagp(LST,h);
     }
     CHECK_HEAP_SPACE;
-    CBOOL__PROCEED;
+    CFUN__PROCEED(FR_OK);
   case '_':
   case 'I':
   case 'F':
@@ -1376,10 +1447,7 @@ CBOOL__PROTO(prolog_fast_read_in_c_aux,
     j = 1;
     for (i=0; j; i++) {
       ENSURE_ATOM_BUFFER(i, { s = (unsigned char *)Atom_Buffer+i; });
-      j = CFUN__EVAL(readbyte, Input_Stream_Ptr, GET, NULL);
-      if (j == BYTE_PAST_EOF) {
-        BUILTIN_ERROR(ERR_permission_error(access, past_end_of_stream),atom_nil,0);
-      }
+      FR_READ(j);
       *s++ = j;
     }
     switch (k) {
@@ -1391,19 +1459,19 @@ CBOOL__PROTO(prolog_fast_read_in_c_aux,
         *out = vars[i];
       }
       CHECK_HEAP_SPACE;
-      CBOOL__PROCEED;
+      CFUN__PROCEED(FR_OK);
     case 'I':
       base = GetSmall(current_radix);
       StringToInt(Atom_Buffer, base, *out, 1);
       CHECK_HEAP_SPACE;
-      CBOOL__PROCEED;
+      CFUN__PROCEED(FR_OK);
     case 'F':
       CVOID__CALL(string_to_number, Atom_Buffer, 10, TRUE, out, 2);
       CHECK_HEAP_SPACE;
-      CBOOL__PROCEED;
+      CFUN__PROCEED(FR_OK);
     case 'A':
       *out = GET_ATOM(Atom_Buffer);
-      CBOOL__PROCEED;
+      CFUN__PROCEED(FR_OK);
     case '"':
       {
         tagged_t *h = w->heap_top;
@@ -1412,15 +1480,12 @@ CBOOL__PROTO(prolog_fast_read_in_c_aux,
         while (i--) {
           MakeLST(*out,MakeSmall(((unsigned char *)Atom_Buffer)[i]),*out);
         }
-        CBOOL__CALL(prolog_fast_read_in_c_aux,h+1,vars,lastvar);
+        FR_CALL(h+1);
       }
       CHECK_HEAP_SPACE;
-      CBOOL__PROCEED;
+      CFUN__PROCEED(FR_OK);
     case 'S':
-      i = CFUN__EVAL(readbyte, Input_Stream_Ptr, GET, NULL);
-      if (i == BYTE_PAST_EOF) {
-        BUILTIN_ERROR(ERR_permission_error(access, past_end_of_stream),atom_nil,0);
-      }
+      FR_READ(i);
       {
         tagged_t *h = w->heap_top;
         /* TEST_HEAP_OVERFLOW(h, (i+1)*sizeof(tagged_t)+CONTPAD, 1); */
@@ -1428,14 +1493,14 @@ CBOOL__PROTO(prolog_fast_read_in_c_aux,
         *out = Tagp(STR,h++);
         w->heap_top += i+1;
         while(i--) {
-          CBOOL__CALL(prolog_fast_read_in_c_aux,h++,vars,lastvar);
+          FR_CALL(h++);
         }
       }
       CHECK_HEAP_SPACE;
-      CBOOL__PROCEED;
+      CFUN__PROCEED(FR_OK);
     }
   default:
-    CBOOL__FAIL;
+    CFUN__PROCEED(FR_FAIL);
   }
 }
 
