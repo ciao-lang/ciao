@@ -19,6 +19,14 @@ Compiler:
    compilations
  - FIXED: assertion normalization looped on a conjunction with a
    variable conjunct
+ - FIXED: `ciao build` did not compile again a module when only a file it
+   includes changed (e.g., a generated `*_config_auto.pl`); the same for
+   `.asr` files
+ - FIXED: a module whose `.itf` names a module that no longer exists
+   (e.g., removed with its bundle) stopped the build with "not found"
+   instead of being compiled again from its source
+ - NEW: `ciaoc --no-header`: executables without an exec header (run as
+   `ciaoengine ARGS -C -b Exec`)
 
 Engine:
 
@@ -46,6 +54,8 @@ Engine:
  - FIXED: sockets: reading after end of stream reports `end_of_file` as
    for files, waiting for input on sockets, and writing to a socket no
    longer flushes all open streams
+ - IMPROVED: `fast_read/1` (which reads `.itf` files) locks a file stream
+   once per term instead of twice per byte (macOS and glibc)
 
 ISO conformance:
 
@@ -179,6 +189,21 @@ Builder and installation:
    with merges, private staging and public sides, snapshots of all
    bundles with a `ciao.lock`, releases as snapshots), and a new
    `ciao deploy` for the web site
+ - CHANGED: `configure` is incremental: the flags given are recorded for
+   each bundle and given again in its next configurations; `--fresh`
+   gives the previous behavior and `--unset <flag>` forgets one
+ - NEW: dependency properties `host` and `fragment`: a host and its
+   fragments (extensions that must be available when the host is
+   compiled) are configured and built together, in any order
+ - NEW: active optional dependencies (present, enabled, and accepted by
+   the hook `optional_dep_active/1` of the bundle); a bundle can
+   generate its configuration facts for them with
+   `generate_config_auto/2`
+ - IMPROVED: `ciao build` compiles the modules of each directory in one
+   compiler session (e.g., a clean build of CiaoPP about 7% faster)
+ - CHANGED: the compiled files of the bundles in `bndls/` no longer have
+   names starting with `bndls.`
+ - CHANGED: the bootstrap compiler has no exec header
 
 WebAssembly (ciaowasm):
 
