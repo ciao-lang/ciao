@@ -64,6 +64,10 @@
 :- use_module(library(terms), [atom_concat/2]).
 :- use_module(library(pathnames), [path_concat/3, path_split/3]).
 :- use_module(library(process), [process_call/3]).
+:- use_module(engine(stream_basic), [open/3, close/1]).
+:- use_module(engine(io_basic), [display/2]).
+:- use_module(library(read), [read/2]).
+:- use_module(library(write), [portray_clause/2]).
 :- use_module(library(http_get), [http_get/2]).
 :- use_module(library(system), [mktemp_in_tmp/2]).
 :- use_module(library(system), [delete_directory/1, file_exists/1]).
@@ -86,8 +90,8 @@
 :- doc(section, "Bundle origins for fetching").
 
 % TODO: Multiple origins? Error or try alternatives?
-% TODO: Save origin in FETCHED_BUNDLE mark? (or somewhere else)
-% TODO: Customize default origin?
+% TODO: Customize the default origin? (a lock file names origins only
+%   per bundle and with a pinned commit)
 
 :- data bundle_origin/2. % bundle_origin(Bundle, Origin): resolved origin
 
@@ -402,16 +406,31 @@ fetch_missing(Bundle) :-
     top_ciao_path(RootDir),
     path_concat(RootDir, Bundle, BundleDir),
     get_bundle_origin(Bundle, Origin),
-    ( fetch_missing_(Origin, Bundle, BundleDir) ->
-        % Mark as fetched
-        bundle_set_status_fetch(Bundle)
+    ( fetch_missing_(Origin, Bundle, BundleDir, Commit) ->
+        % Mark as fetched, recording where it came from
+        bundle_set_status_fetch(Bundle),
+        write_fetch_record(BundleDir, fetch_record(Origin, Commit))
     ; throw(error_msg("Bundle fetch failed for `~w'.", [Origin]))
     ).
 
-fetch_missing_(Origin, Bundle, BundleDir) :-
+% Fetch Bundle from Origin into BundleDir (it must not exist); Commit is
+% the commit fetched (or 'unknown').  A git origin gives a git checkout
+% (so that it can be updated, see bundle_update.pl), other origins an
+% extracted archive.
+fetch_missing_(git_clone(URL, Ref), Bundle, BundleDir, Commit) :- !,
+    normal_message("fetching ~w source (~w) from ~w", [Bundle, ~ref_note(Bundle, Ref), URL]),
+    ( shallow_clone(URL, Ref, BundleDir),
+      git_head(BundleDir, Commit) ->
+        % (the fetch record is not part of the sources)
+        exclude_fetch_record(BundleDir)
+    ; ( file_exists(BundleDir) -> remove_dir(BundleDir) ; true ),
+      fail
+    ).
+fetch_missing_(Origin, Bundle, BundleDir, Commit) :-
     % Fetch source
     mktemp_in_tmp('ciao-fetch-XXXXXX', File),
     fetch_src(Origin, Bundle, File),
+    archive_commit(File, Commit),
     % Uncompress
     mkpath(BundleDir),
     process_call(path(tar), [
@@ -423,6 +442,70 @@ fetch_missing_(Origin, Bundle, BundleDir) :-
       fail
     ).
 
+:- export(git_head/2).
+% Commit: the commit checked out in the git repository Dir
+git_head(Dir, Commit) :-
+    process_call(path(git), ['-C', Dir, 'rev-parse', 'HEAD'],
+                 [stdout(line(Cs)), status(0)]),
+    atom_codes(Commit, Cs).
+
+exclude_fetch_record(Dir) :-
+    path_concat(Dir, '.git/info/exclude', F),
+    open(F, append, S),
+    display(S, '/FETCHED_BUNDLE\n'),
+    close(S).
+
+:- export(archive_commit/2).
+% Commit: the commit of an archive made by git archive (GitHub and GitLab
+% archives too), from the comment of its pax header; 'unknown' if not found
+archive_commit(File, Commit) :-
+    ( process_call(path(sh), ['-c', 'gzip -dc "$1" 2>/dev/null | head -c 4096', sh, File],
+                   [stdout(string(Cs)), status(_)]),
+      append(_, "comment="||Rest, Cs),
+      length(Hex, 40),
+      append(Hex, _, Rest),
+      hex_codes(Hex) ->
+        atom_codes(Commit, Hex)
+    ; Commit = unknown
+    ).
+
+hex_codes([]).
+hex_codes([C|Cs]) :-
+    ( C >= 0'0, C =< 0'9 -> true ; C >= 0'a, C =< 0'f ),
+    hex_codes(Cs).
+
+% ---------------------------------------------------------------------------
+% Fetch record: where a fetched bundle came from, in its FETCHED_BUNDLE
+% mark (see bundle_info.pl): fetch_record(Origin, Commit)
+
+:- export(write_fetch_record/2).
+write_fetch_record(BundleDir, fetch_record(Origin, Commit)) :-
+    path_concat(BundleDir, 'FETCHED_BUNDLE', F),
+    open(F, write, S),
+    portray_clause(S, origin(Origin)),
+    portray_clause(S, commit(Commit)),
+    close(S).
+
+:- export(read_fetch_record/2).
+% (origin unknown and commit unknown for the marks of older versions)
+read_fetch_record(BundleDir, fetch_record(Origin, Commit)) :-
+    path_concat(BundleDir, 'FETCHED_BUNDLE', F),
+    ( file_exists(F) -> read_terms(F, Ts) ; Ts = [] ),
+    ( member(origin(Origin), Ts) -> true ; Origin = unknown ),
+    ( member(commit(Commit), Ts) -> true ; Commit = unknown ).
+
+read_terms(F, Ts) :-
+    open(F, read, S),
+    read_terms_(S, Ts),
+    close(S).
+
+read_terms_(S, Ts) :-
+    read(S, T),
+    ( T = end_of_file -> Ts = []
+    ; Ts = [T|Ts0], read_terms_(S, Ts0)
+    ).
+
+:- export(fetch_src/3).
 fetch_src(github(Path, Ref), Bundle, File) :-
     atom_concat(['https://', Path, '/archive/', Ref, '.tar.gz'], URL),
     normal_message("fetching ~w source (~w) from ~w", [Bundle, ~ref_note(Bundle, Ref), URL]),
@@ -431,20 +514,6 @@ fetch_src(gitlab(Path, Ref), Bundle, File) :-
     atom_concat(['https://', Path, '/-/archive/', Ref, '.tar.gz'], URL),
     normal_message("fetching ~w source (~w) from ~w", [Bundle, ~ref_note(Bundle, Ref), URL]),
     catch(http_get(URL, file(File)), _E, fail).
-fetch_src(git_clone(URL, Ref), Bundle, File) :-
-    % (a shallow clone with the user's access, then the same archive as
-    % the other origins)
-    normal_message("fetching ~w source (~w) from ~w", [Bundle, ~ref_note(Bundle, Ref), URL]),
-    Dir = ~atom_concat(File, '.clone'),
-    ( shallow_clone(URL, Ref, Dir),
-      process_call(path(git), ['-C', Dir, 'archive', '--format=tgz',
-                               ~atom_concat(['--prefix=', Bundle, '/']), '-o', File, 'HEAD'],
-                   [status(0)]) ->
-        remove_dir(Dir)
-    ; ( file_exists(Dir) -> remove_dir(Dir) ; true ),
-      fail
-    ).
-
 % A clone of URL with only the commit Ref (a branch or a commit id) at
 % Dir (a commit id needs a fetch: clone --branch takes only branches
 % and tags)
