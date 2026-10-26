@@ -267,8 +267,9 @@ builder_cmd_(Cmd, Target) :-
     ; ensure_load_manifest(Target) % TODO: increment reference counting?
     ),
     % Command on dependant targets (forward, e.g., install)
-    ( 'cmd.recursive'(Cmd, forward) -> builder_cmd_on_set(Cmd, ~target_deps(Target)) ; true ),
-    % The host of a fragment first (see bundle_group.pl)
+    ( 'cmd.recursive'(Cmd, forward) -> builder_cmd_on_set(Cmd, ~forward_deps(Cmd, Target)) ; true ),
+    % The host of a fragment first, or the group of a host prepared
+    % (see bundle_group.pl)
     group_before(Cmd, Target),
     % Pre-processing before command
     ( 'cmd.do_before.decl'(Cmd) -> 'cmd.do_before'(Cmd, Target) ; true ),
@@ -315,16 +316,36 @@ group_before(build_bin, Target) :-
         throw(error_msg("bundle `~w' needs its host `~w', which is not available", [Bundle, Host0]))
     ; true % (not a fragment: an extension loaded by its host)
     ).
+group_before(build_bin, Target) :-
+    group_members(Target, Members),
+    !,
+    % (a fragment may generate files that the host includes)
+    builder_cmd_on_set(prepare_build_bin, Members).
 group_before(_, _).
 
 group_after(build_bin, Target) :-
-    split_target(Target, Bundle, ''),
-    \+ target_is_workspace(Target),
-    Fragments = ~active_fragments(Bundle),
-    \+ Fragments = [],
+    group_members(Target, [_|Fragments]),
     !,
     builder_cmd_on_set(build_bin, Fragments).
 group_after(_, _).
+
+% Members: Target (a host) and its active fragments, if it has some
+group_members(Target, [Bundle|Fragments]) :-
+    split_target(Target, Bundle, ''),
+    \+ target_is_workspace(Target),
+    Fragments = ~active_fragments(Bundle),
+    \+ Fragments = [].
+
+% The dependencies of Target for the forward recursion of Cmd: for
+% build_bin of a host, those of every member of its group outside the
+% group (the fragments are built after the host)
+forward_deps(build_bin, Target) := Deps :-
+    group_members(Target, Members),
+    !,
+    Deps = ~findall(D, ( member(M, Members),
+                         target_dep(M, D),
+                         \+ member(D, Members) )).
+forward_deps(_, Target) := ~target_deps(Target).
 
 % Obtain action Do for the command and pending nested Pending when needed
 cmd_action(Cmd, Target, Do, Pending) :-

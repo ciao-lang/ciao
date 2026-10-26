@@ -194,7 +194,9 @@ Builder and installation:
    gives the previous behavior and `--unset <flag>` forgets one
  - NEW: dependency properties `host` and `fragment`: a host and its
    fragments (extensions that must be available when the host is
-   compiled) are configured and built together, in any order
+   compiled) are configured and built together, in any order (all of
+   them are prepared, e.g., their generated files, before any is
+   compiled)
  - NEW: active optional dependencies (present, enabled, and accepted by
    the hook `optional_dep_active/1` of the bundle); a bundle can
    generate its configuration facts for them with

@@ -31,9 +31,11 @@ NOTE: Configuration flags and nested definitions must be defined in a
      when the host is compiled, since the compiled code of the host
      depends on its presence and configuration.  It must declare the
      host as @tt{Host-[host]}.  A host and its present fragments are
-     configured together and built together (the host first), whatever
-     the order in which they are given to the build commands (see
-     @lib{bundle_group}).
+     configured together and built together, whatever the order in
+     which they are given to the build commands (see
+     @lib{bundle_group}): first the dependencies of all of them, then
+     the preparation step of each one (e.g., generating files that the
+     host includes), then the host, and then the fragments.
    @end{itemize}
 
    An optional dependency is @concept{active} when it is present,
