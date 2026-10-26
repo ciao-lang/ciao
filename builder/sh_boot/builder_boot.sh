@@ -214,6 +214,29 @@ EOF
     done
 }
 
+# Update Ciao itself (a git clone), then the fetched bundles
+cmd_update() {
+    if ! git -C "$ciaoroot" rev-parse --git-dir > /dev/null 2>&1; then
+        echo "ERROR: updating needs a git clone of Ciao ($ciaoroot is not one)" 1>&2
+        exit 1
+    fi
+    if [ -n "`git -C "$ciaoroot" status --porcelain --untracked-files=no`" ]; then
+        echo "ERROR: the git clone of Ciao at $ciaoroot has local changes" 1>&2
+        exit 1
+    fi
+    normal_message "updating Ciao (git pull --ff-only)"
+    if ! git -C "$ciaoroot" pull -q --ff-only; then
+        echo "ERROR: cannot update the git clone of Ciao at $ciaoroot (local commits?)" 1>&2
+        exit 1
+    fi
+    # The rest with the new scripts (this one may have changed), as
+    # separate processes; exit before reading more of this file
+    "$ciaoroot"/ciao-boot.sh boot-rebuild && \
+        "$ciaoroot"/ciao-boot.sh local-install && \
+        "$ciaoroot"/build/bin/ciao update
+    exit $?
+}
+
 # ---------------------------------------------------------------------------
 # Main
 
@@ -266,7 +289,7 @@ fi
 # Execute the command
 case "$cmd" in
     # Special commands implemented in this script
-    boot_build|boot_rebuild|boot_clean|realclean|emergency_clean)
+    boot_build|boot_rebuild|boot_clean|realclean|emergency_clean|update)
         eval cmd_"$cmd"
         ;;
     # Actions implemented in ciao_builder

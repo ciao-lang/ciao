@@ -114,6 +114,21 @@ default_targets(Cmd, Targets0, Targets) :-
 builder_cmd_nobndl(list) :- !,
     list_bundles.
 
+:- use_module(ciaobld(bundle_update), [bundle_update/1, bundle_update_done/0]).
+
+% Update the bundles fetched with get (see bundle_update.pl), and
+% configure, build and install the affected ones
+builder_cmd_nobndl(update) :- !,
+    bundle_update(Rebuild),
+    ( Rebuild = [] ->
+        normal_message("fetched bundles are up to date", [])
+    ; maybe_enable_default_grades,
+      bundleset_configure(set(Rebuild), []),
+      builder_cmd_on_set(build, Rebuild),
+      builder_cmd_on_set(install, Rebuild)
+    ),
+    bundle_update_done.
+
 :- export(list_bundles/0).
 :- pred list_bundles # "List all registered bundles".
 list_bundles :-
@@ -760,7 +775,8 @@ docstgt(manual(_,_)).
     % TODO: extend BundleSet with more bundles that may be specified in flags?
     bundleset_configure(BundleSet, Flags),
     builder_cmd_on_set(build, Fetched),
-    builder_cmd_on_set(install, Fetched).
+    builder_cmd_on_set(install, Fetched),
+    bundle_update_done. % (for the next ciao update)
 
 % ---------------------------------------------------------------------------
 

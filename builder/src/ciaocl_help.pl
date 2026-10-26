@@ -83,6 +83,13 @@ cmd_details(global_install, [
     "See 'configure' for accepted configuration flags."
 ]).
 %
+cmd_grp(update, quickstart).
+cmd_usage(update, "", [
+    %1_______________________________________________
+    "Update Ciao (a git clone) and the downloaded",
+    "bundles, and rebuild them"
+]) :- help_mode(_, boot).
+%
 cmd_grp('--', quickstart).
 %
 cmd_grp(local_install_paranoid, quickstart).
@@ -143,9 +150,16 @@ cmd_details(fetch, ~fetch_opts_details).
 cmd_grp(rm, management).
 cmd_usage(rm, "[<bundle aliases>]", [ % TODO: Allow bundle alias in more commands
     %1_______________________________________________
-    "Remove the specified downloaded bundles",
-    "(use before get to force update)"
+    "Remove the specified downloaded bundles"
 ]).
+%
+cmd_grp(update, management).
+cmd_usage(update, "", [
+    %1_______________________________________________
+    "Update the downloaded bundles, and build the",
+    "affected ones (use 'ciao-boot.sh update' when",
+    "Ciao itself has updates)"
+]) :- \+ help_mode(_, boot).
 %
 cmd_grp(get, management).
 cmd_usage(get, "[<opts>] [<bundle aliases>] [<flags>]", [

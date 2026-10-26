@@ -139,6 +139,7 @@ fetch_opts([
 
 cmd_fmt(fetch, [opts(Opts), target_args]) :- fetch_opts(Opts). % (download bundles)
 cmd_fmt(rm, [target_args]). % (remove downloaded bundles)
+cmd_fmt(update, []). % (update downloaded bundles)
 
 cmd_fmt(get, [opts(Opts), target_args, config_flags]) :- fetch_opts(Opts). % (download and install bundles)
 
