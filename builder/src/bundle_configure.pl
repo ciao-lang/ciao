@@ -202,7 +202,9 @@ bundle_has_config(Bundle) :-
    the input provided by @var{Flags} and/or user interaction (if
    @tt{interactive_config} flag is specified).".
 
-bundleset_configure(BundleSet, Flags0) :-
+bundleset_configure(BundleSet0, Flags0) :-
+    % Whole groups (a host and its fragments are configured together)
+    BundleSet = ~bundleset_groups(BundleSet0),
     % Load config rules
     ( % (failure-driven loop)
       in_bundleset(BundleSet, Bundle),
@@ -436,6 +438,19 @@ check_bundle_params(BundleSet) :-
 
 in_bundleset(set(Bundles), Bundle) :- member(Bundle, Bundles).
 
+:- use_module(ciaobld(bundle_group), [bundle_group/2, check_fragment_decls/1]).
+
+% The bundle set with the groups of its bundles (see bundle_group/2)
+bundleset_groups(set(Bundles0)) := set(Bundles) :-
+    Bundles = ~add_groups(Bundles0, Bundles0).
+
+add_groups([], Acc) := Acc.
+add_groups([B|Bs], Acc0) := ~add_groups(Bs, ~add_new(~bundle_group(B), Acc0)).
+
+add_new([], Acc) := Acc.
+add_new([X|Xs], Acc) := ~add_new(Xs, Acc2) :-
+    ( member(X, Acc) -> Acc2 = Acc ; append(Acc, [X], Acc2) ).
+
 % ---------------------------------------------------------------------------
 % Check bundle dependencies
 
@@ -454,6 +469,7 @@ check_bundle_deps(BundleSet) :-
 
 check_bundle_deps_(Bundle) :-
     % show_message(warning, "checking deps for `~w'", [Bundle]),
+    check_fragment_decls(Bundle),
     ( % (failure-driven loop)
       manifest_call(Bundle, dep(Dep, Props)),
         check_bundle_deps__(Bundle, Dep, Props),

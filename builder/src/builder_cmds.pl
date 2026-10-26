@@ -253,6 +253,8 @@ builder_cmd_(Cmd, Target) :-
     ),
     % Command on dependant targets (forward, e.g., install)
     ( 'cmd.recursive'(Cmd, forward) -> builder_cmd_on_set(Cmd, ~target_deps(Target)) ; true ),
+    % The host of a fragment first (see bundle_group.pl)
+    group_before(Cmd, Target),
     % Pre-processing before command
     ( 'cmd.do_before.decl'(Cmd) -> 'cmd.do_before'(Cmd, Target) ; true ),
     % Action for this command
@@ -266,6 +268,8 @@ builder_cmd_(Cmd, Target) :-
     ; throw(error(failed(Cmd,Target), builder_cmd/2))
     ),
     builder_cmd_on_set(Cmd, ~items_to_targets(Pending)), % NOTE: must be called before do_after!
+    % The fragments of a host after it (see bundle_group.pl)
+    group_after(Cmd, Target),
     ( Comment = [_, After] -> dmc_message(Target, After, []) ; true ),
     % Post-processing after command
     ( 'cmd.do_after.decl'(Cmd) -> 'cmd.do_after'(Cmd, Target) ; true ),
@@ -276,6 +280,35 @@ builder_cmd_(Cmd, Target) :-
         clean_root_target(Target)
     ; true
     ).
+
+% ---------------------------------------------------------------------------
+% Groups of a host and its fragments, built together (only for the
+% binaries of whole bundles)
+
+:- use_module(ciaobld(bundle_group),
+    [bundle_group/2, bundle_host/2, declared_host/2, host_fragments/2]).
+
+group_before(build_bin, Target) :-
+    split_target(Target, Bundle, ''),
+    \+ target_is_workspace(Target),
+    declared_host(Bundle, Host0),
+    !,
+    ( bundle_host(Bundle, Host) ->
+        builder_cmd(build_bin, Host)
+    ; \+ '$bundle_id'(Host0) ->
+        throw(error_msg("bundle `~w' needs its host `~w', which is not available", [Bundle, Host0]))
+    ; true % (not a fragment: an extension loaded by its host)
+    ).
+group_before(_, _).
+
+group_after(build_bin, Target) :-
+    split_target(Target, Bundle, ''),
+    \+ target_is_workspace(Target),
+    Fragments = ~host_fragments(Bundle),
+    \+ Fragments = [],
+    !,
+    builder_cmd_on_set(build_bin, Fragments).
+group_after(_, _).
 
 % Obtain action Do for the command and pending nested Pending when needed
 cmd_action(Cmd, Target, Do, Pending) :-
@@ -474,7 +507,8 @@ is_sys_bundle(Bundle) :-
 
 ensure_configured(Target) :-
     split_target(Target, Bundle, _Part),
-    ( \+ bundle_has_config(Bundle) ->
+    ( member(B, ~bundle_group(Bundle)), % (a host and its fragments)
+      \+ bundle_has_config(B) ->
         % Configure with default values
         builder_cmd(configure([]), Bundle)
         % throw(error_msg("Cannot do '~w' on bundle '~w' without a configuration. Please run 'configure' before.", [Cmd, Bundle]))
