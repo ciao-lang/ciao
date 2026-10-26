@@ -204,6 +204,11 @@ Builder and installation:
  - CHANGED: the compiled files of the bundles in `bndls/` no longer have
    names starting with `bndls.`
  - CHANGED: the bootstrap compiler has no exec header
+ - NEW: `ciao update` updates the bundles fetched with `ciao get` and
+   builds again the changed ones and the bundles that depend on them;
+   `ciao-boot.sh update` updates Ciao itself (git clones only) and then
+   runs `ciao update`; `ciao get` keeps git checkouts for git origins
+   and records the origin and commit of each fetched bundle
 
 WebAssembly (ciaowasm):
 
