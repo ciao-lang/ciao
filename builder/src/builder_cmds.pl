@@ -286,7 +286,8 @@ builder_cmd_(Cmd, Target) :-
 % binaries of whole bundles)
 
 :- use_module(ciaobld(bundle_group),
-    [bundle_group/2, bundle_host/2, declared_host/2, host_fragments/2]).
+    [bundle_group/2, bundle_host/2, declared_host/2, active_fragments/2,
+     active_optional_dep/2]).
 
 group_before(build_bin, Target) :-
     split_target(Target, Bundle, ''),
@@ -304,7 +305,7 @@ group_before(_, _).
 group_after(build_bin, Target) :-
     split_target(Target, Bundle, ''),
     \+ target_is_workspace(Target),
-    Fragments = ~host_fragments(Bundle),
+    Fragments = ~active_fragments(Bundle),
     \+ Fragments = [],
     !,
     builder_cmd_on_set(build_bin, Fragments).
@@ -452,8 +453,12 @@ bundle_dep(ParentBundle, Bundle) :-
     ).
 
 bundle_dep_(Bundle, Dep) :-
-    manifest_call(Bundle, dep(Dep, _)),
-    '$bundle_id'(Dep). % (so that missing (optional) bundles are ignored)
+    manifest_call(Bundle, dep(Dep, Props)),
+    '$bundle_id'(Dep), % (so that missing (optional) bundles are ignored)
+    ( member(optional, Props), bundle_has_config(Bundle) ->
+        active_optional_dep(Bundle, Dep) % (see bundle_group.pl)
+    ; true
+    ).
 
 :- use_module(library(bundle/bundle_paths), [bundle_path/4]).
 

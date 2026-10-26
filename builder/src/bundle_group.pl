@@ -15,7 +15,9 @@
 :- use_module(library(aggregates), [findall/3]).
 :- use_module(engine(internals), ['$bundle_id'/1]).
 :- use_module(ciaobld(manifest_compiler),
-    [ensure_load_manifest_shallow/1, manifest_call/2]).
+    [ensure_load_manifest/1, ensure_load_manifest_shallow/1,
+     manifest_call/2, manifest_current_predicate/2]).
+:- use_module(library(bundle/bundle_flags), [current_bundle_flag/2]).
 
 :- export(bundle_host/2).
 % Host is the host of the fragment Bundle (both present)
@@ -64,3 +66,42 @@ check_fragment_decls(Host) :-
     ; true
     ).
 
+% ---------------------------------------------------------------------------
+% Active optional dependencies (they need the configuration of the
+% bundle and of its dependencies)
+
+:- export(active_optional_deps/2).
+% Deps: the active optional dependencies of Bundle (see
+% active_optional_dep/2)
+active_optional_deps(Bundle) := ~findall(D, active_optional_dep(Bundle, D)).
+
+:- export(active_optional_dep/2).
+% D is an optional dependency of Bundle that is present, enabled (if it
+% has an `enabled' flag), and accepted by the hook optional_dep_active/1
+% of Bundle (if it has one; e.g., to use none in a reduced version)
+active_optional_dep(Bundle, D) :-
+    ensure_load_manifest(Bundle),
+    manifest_call(Bundle, dep(D, Props)),
+    member(optional, Props),
+    '$bundle_id'(D),
+    dep_enabled(D),
+    ( manifest_current_predicate(Bundle, optional_dep_active(_)) ->
+        ( manifest_call(Bundle, optional_dep_active(D)) -> true ; fail )
+    ; true
+    ).
+
+dep_enabled(D) :-
+    ( current_bundle_flag(D:enabled, Enabled) -> Enabled = yes
+    ; true % (no `enabled' flag)
+    ).
+
+:- export(active_fragments/2).
+% Fragments: the fragments of Host that are present and, if optional,
+% active
+active_fragments(Host) := ~findall(X, ( member(X, ~host_fragments(Host)),
+                                        fragment_active(Host, X) )).
+
+fragment_active(Host, X) :-
+    manifest_call(Host, dep(X, Props)),
+    !,
+    ( member(optional, Props) -> active_optional_dep(Host, X) ; true ).

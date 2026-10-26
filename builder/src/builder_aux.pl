@@ -177,6 +177,14 @@ generate_version_auto(Bundle, File) :-
 :- use_module(library(aggregates), [findall/3]).
 :- use_module(ciaobld(manifest_compiler), [ensure_load_manifest/1, manifest_call/2]).
 
+:- export(generate_config_auto/2).
+% generate_config_auto/3 for the active optional dependencies of Bundle
+% (see bundle_group:active_optional_deps/2)
+generate_config_auto(ConfigFile, Bundle) :-
+    generate_config_auto(ConfigFile, Bundle, ~active_optional_deps(Bundle)).
+
+:- use_module(ciaobld(bundle_group), [active_optional_deps/2]).
+
 :- export(generate_config_auto/3).
 % Create a file (ConfigFile) with the configuration of Bundle as
 % conditional compilation facts (`:- compilation_fact(Fact)`):
