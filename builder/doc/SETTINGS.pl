@@ -51,6 +51,7 @@ doc_structure :=
       ],
       % Configuration
       'bundle_configure',
+      'bundle_group',
       % Fetching
       'bundle_fetch',
       % TODO: review this documentation, internal?

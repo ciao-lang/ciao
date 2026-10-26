@@ -14,7 +14,15 @@ configuration rules.
 @end{alert}
 
    The configuration process may invoke external configuration tools
-   if required.").
+   if required.
+
+   The flags given in a configuration are recorded for each bundle
+   (in @tt{build/bundlereg/<bundle>.bundlecfg_input}) and given again
+   in its next configurations, so that a configuration changes only
+   the flags it names.  The other values are computed again by the
+   configuration rules, since they may depend on the environment.  The
+   option @tt{--fresh} ignores the recorded flags, and @tt{--unset
+   <flag>} forgets the recorded value of a flag.").
 
 % TODO: Define more precisely what is the semantics of configuration
 %   parameters

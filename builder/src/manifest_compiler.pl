@@ -20,6 +20,30 @@ NOTE: Configuration flags and nested definitions must be defined in a
 @tt{<bundle>.hooks.pl} module. 
 @end{note}
 
+   The dependencies are given with @tt{depends(Deps)}, where each
+   element is a bundle name or @tt{Bundle-Props}.  The properties are:
+
+   @begin{itemize}
+   @item @tt{optional}: the bundle is used when it is present.
+   @item @tt{host}: this bundle is an @concept{extension} of
+     @tt{Bundle}, its @concept{host}.
+   @item @tt{fragment} (in a host): an extension that must be available
+     when the host is compiled, since the compiled code of the host
+     depends on its presence and configuration.  It must declare the
+     host as @tt{Host-[host]}.  A host and its present fragments are
+     configured together and built together (the host first), whatever
+     the order in which they are given to the build commands (see
+     @lib{bundle_group}).
+   @end{itemize}
+
+   An optional dependency is @concept{active} when it is present,
+   enabled (if it has an @tt{enabled} configuration flag), and accepted
+   by the hook @tt{optional_dep_active/1} of the bundle, if it defines
+   one (e.g., a reduced version of the bundle may accept none).  The
+   hooks of a bundle can generate its configuration facts for its active
+   optional dependencies with @tt{generate_config_auto/2} (see
+   @lib{builder_aux}), and a host builds only its active fragments.
+
    Use @pred{make_bundlereg/4} for processing of @tt{Manifest.pl}
    files into bundle registry entries. Bundle registries are written
    using @lib{fastrw} so that the support code to load them is
