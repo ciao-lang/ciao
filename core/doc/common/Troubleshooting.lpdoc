@@ -84,17 +84,22 @@ This is a list of common issues and their solutions:
 
 
 @item @bf{Problem:}
-      @tt{ciaoc: /home/clip/lib/ciao/ciao-X.Y/engine/ciaoengine: not found}
+      @tt{./myprog: Ciao engine not found (use ciao-env or CIAOENGINE)}
 
       @bf{Possible reason and solution:}
 
       @begin{itemize}
 
-      @item The system was not fully installed and the variable
-      @tt{CIAOENGINE} was not set.
+      @item An executable finds the engine next to it (in the
+      @file{build/bin} directory of Ciao), or else next to the
+      @apl{ciao} command in @tt{PATH}. This one is elsewhere (e.g., a
+      program built with @tt{ciaoc -o}, or a command of a workspace)
+      and @apl{ciao} is not in @tt{PATH}: set up the environment with
+      @tt{eval "$(ciao-env --sh)"}, or set @tt{CIAOENGINE}.
 
-      @item The system was installed, the variable @tt{CIAOENGINE} is
-      set, but it is does not point to a valid engine.
+      @item If the shell instead reports @tt{...ciaoengine: not found},
+      the variable @tt{CIAOENGINE} (or @tt{CIAOROOT}) is set but does
+      not point to a valid engine.
 
       @end{itemize}
 

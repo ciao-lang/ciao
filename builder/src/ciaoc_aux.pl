@@ -328,47 +328,19 @@ number_to_atm2(X, Y) :-
 :- doc(section, "Engine headers for bytecode executables").
 
 :- use_module(engine(io_basic)).
-:- use_module(engine(messages_basic), [display_list/1]).
-:- use_module(library(stream_utils), [open_output/2, close_output/1]).
 
-:- use_module(ciaobld(install_aux), [final_ciao_root/1]). % TODO: need relocate?
-:- use_module(ciaobld(eng_defs), [eng_mainmod/2]).
-
-% TODO: rename, move somewhere else, make it optional, add native .exe stubs for win32?
+% The header of bytecode executables (core/lib/compiler/header, a
+% fixed file copied by exemaker before the bytecode; the engine skips
+% it).  A shell script that runs the engine: CIAOENGINE, or the one
+% under CIAOROOT, or else found without any absolute path (so that
+% executables can be moved with the Ciao root): next to the executable
+% (<dir>/../eng/..., as in the build/bin of a root or of a global
+% installation, also through symlinks), or next to the `ciao' command
+% in PATH (e.g., executables in a workspace, or made with `ciaoc -o').
+% CIAOOS+CIAOARCH and CIAODBG select another engine of the same root.
+% Only following a symlink starts another process (readlink).
+% TODO: native .exe stubs for win32?
 eng_exec_header := ~bundle_path(core, 'lib/compiler/header').
-
-:- export(build_eng_exec_header/1).
-% Create exec header (based on Unix shebang) for running binaries:
-%  - assumes some default CIAOROOT or gets CIAOROOT from environment
-%  - locates engine at that CIAOROOT or gets CIAOENGINE from environment
-%  - assumes default OS and ARCH or gets it from CIAOOS+CIAOARCH
-%
-build_eng_exec_header(Eng) :-
-    EngMainMod = ~eng_mainmod(Eng),
-    final_ciao_root(FinalCiaoRoot),
-    verbose_message("exec header assume engine ~w and CIAOROOT at ~w", [EngMainMod, FinalCiaoRoot]),
-    %
-    eng_exec_header(HeaderPath),
-    %
-    % TODO: use wr_template from .hooks.pl?
-    open_output(HeaderPath, Out),
-    display('#!/bin/sh\n'),
-    display_list([
-        'r=${CIAOROOT:-\"', FinalCiaoRoot, '\"}\n',
-        'e=\"$r/build/eng/', EngMainMod, '/objs/', EngMainMod, '\"${CIAOOS:+${CIAOARCH:+".$CIAOOS$CIAOARCH"}}${CIAODBG:+-${CIAODBG}}\n',
-        'e=${CIAOENGINE:-$e}\n',
-        'exec "$e" "$@" -C ${CIAORTOPTS} -b "$0"\n'
-    ]),
-    put_code(0xC), % ^L control character
-    display('\n'),
-    close_output(Out).
-
-:- export(clean_eng_exec_header/1).
-% Clean exec header created from @pred{build_eng_exec_header/1}
-% TODO: customize location
-clean_eng_exec_header(_Eng) :-
-    eng_exec_header(HeaderPath),
-    del_file_nofail(HeaderPath).
 
 :- use_module(library(system), [winpath/2]).
 :- use_module(library(stream_utils), [open_output/2, close_output/1]).

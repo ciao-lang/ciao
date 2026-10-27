@@ -206,6 +206,13 @@ Builder and installation:
  - CHANGED: the compiled files of the bundles in `bndls/` no longer have
    names starting with `bndls.`
  - CHANGED: the bootstrap compiler has no exec header
+ - IMPROVED: executables and the engine no longer depend on the
+   absolute path where Ciao was built: an executable finds the engine
+   next to it (also through symlinks), or else next to the `ciao`
+   command in `PATH` (e.g., programs made with `ciaoc -o`), and the
+   engine finds its root from its own location; `CIAOROOT` and
+   `CIAOENGINE` still override them (a first step towards relocatable
+   installations)
  - NEW: `ciao update` updates the bundles fetched with `ciao get` and
    builds again the changed ones and the bundles that depend on them;
    `ciao-boot.sh update` updates Ciao itself (git clones only) and then

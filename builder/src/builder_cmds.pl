@@ -439,7 +439,6 @@ target_dep(Target, Dep) :-
 % TODO: generalize for all workspaces
 clean_root_target(_Target) :-
     builder_cmd_for_grade(clean, bin, 'core.engine'), % TODO: clean with 'core'?
-    builder_cmd_for_grade(clean, bin, 'core.exec_header'), % TODO: clean with 'core'?
     % TODO: clean all builddir except configuration?
     builddir_clean(core, pbundle), % TODO: 'core' hardwired
     builddir_clean(core, bin). % TODO: 'core' hardwired
@@ -724,7 +723,6 @@ bintgt(cmd(_)). % A command (module with main/{0,1})
 bintgt(cmd(_, _)). % A command (module with main/{0,1})
 bintgt(cmd_raw(_, _, _)).
 bintgt(eng(_, _)). % An engine
-bintgt(eng_exec_header(_)). % Engine stub loader
 
 %:- export(docstgt/1).
 :- regtype docstgt(X) # "@var{X} is a primitive target for @tt{docs} grade kind".

@@ -201,8 +201,6 @@ EOF
     local builddir="$ciaoroot/$rel_builddir"
     # Cleaning the system builddir (includes bundlereg/, cache/, etc.)
     clean_builddir "$builddir"
-    # Clean exec_header # TODO: it should be created somewhere else
-    rm -f "$ciaoroot"/core/lib/compiler/header
     # Try to clean leftovers (mostly .po and .itf) of any previous
     # compilation in the whole source tree.
     # TODO: simplify when out-of-tree compilation is enabled

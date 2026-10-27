@@ -125,9 +125,6 @@ do_clean_bundle(Bundle) :-
 :- use_module(ciaobld(messages_aux), [normal_message/2]).
 % (build)
 :- use_module(ciaobld(ciaoc_aux), [
-    build_eng_exec_header/1,
-    clean_eng_exec_header/1,
-    %
     build_libs/2,
     cmd_build/1
 ]).
@@ -269,17 +266,6 @@ prim(eng(EngMainSpec, EngOpts), Bundle, uninstall_bin) :- !,
     Eng = eng_def(Bundle, EngMainSpec, EngOpts),
     instdir_uninstall(eng_active(Eng)),
     instdir_uninstall(eng_contents(Eng)).
-% eng_exec_header/1: engine header stubs for executables
-prim(eng_exec_header(eng(EngMainSpec, EngOpts)), Bundle, build_bin) :- !,
-    build_eng_exec_header(eng_def(Bundle, EngMainSpec, EngOpts)).
-prim(eng_exec_header(eng(EngMainSpec, EngOpts)), Bundle, clean_bin) :- !,
-    clean_eng_exec_header(eng_def(Bundle, EngMainSpec, EngOpts)).
-prim(eng_exec_header(eng(_EngMainSpec, _EngOpts)), _Bundle, install_bin) :- !,
-    % TODO: do nothing -- is it right?
-    true.
-prim(eng_exec_header(eng(_EngMainSpec, _EngOpts)), _Bundle, uninstall_bin) :- !,
-    % TODO: do nothing -- is it right?
-    true.
 % (Error)
 prim(X, _Bundle, Cmd) :-
     throw(error(unknown_primitive_target(X, Cmd), prim/3)).

@@ -1,0 +1,8 @@
+#!/bin/sh
+x=eng/ciaoengine/objs/ciaoengine${CIAOOS:+${CIAOARCH:+.$CIAOOS$CIAOARCH}}${CIAODBG:+-$CIAODBG}
+f(){ p=$1;case $p in */*);;*)p=./$p;;esac;while [ -h "$p" ];do l=`readlink "$p"`;case $l in /*)p=$l;;*)p=${p%/*}/$l;;esac;done;e=${p%/*}/../$x;}
+if [ -n "$CIAOENGINE" ];then e=$CIAOENGINE;elif [ -n "$CIAOROOT" ];then e=$CIAOROOT/build/$x;else f "$0"
+[ -x "$e" ]||{ IFS=:;for d in $PATH;do [ -x "$d/ciao" ]&&{ f "$d/ciao";break;};done;unset IFS;}
+[ -x "$e" ]||{ echo "$0: Ciao engine not found (use ciao-env or CIAOENGINE)">&2;exit 1;};fi
+exec "$e" "$@" -C ${CIAORTOPTS} -b "$0"
+

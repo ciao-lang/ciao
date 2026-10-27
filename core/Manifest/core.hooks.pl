@@ -40,20 +40,15 @@
 % NOTE: This target is invoked implicitly by the builder when needed.
 
 % NOTE: each item contains 'item_dep's to enforce a precise build order:
-%   engine < exec_header < ciaoc < toplevel
+%   engine < ciaoc < toplevel
 
 % (engine needs bootstrap ciaoc)
 '$builder_hook'(item_nested(ciaobase)). % (Enforced by the builder for any build_bin command)
 '$builder_hook'(ciaobase:item_dep(engine)). % (needs bootstrap ciaoc)
-'$builder_hook'(ciaobase:item_dep(exec_header_)).
-'$builder_hook'(ciaobase:item_dep(ciaoc_)). % (depends on engine and exec_header)
+'$builder_hook'(ciaobase:item_dep(ciaoc_)). % (depends on engine)
 '$builder_hook'(ciaobase:item_dep(shell_)).
 %
-'$builder_hook'(exec_header_:item_alias(exec_header)).
-'$builder_hook'(exec_header_:item_dep(engine)).
-%
 '$builder_hook'(ciaoc_:item_alias(ciaoc)).
-'$builder_hook'(ciaoc_:item_dep(exec_header_)).
 '$builder_hook'(ciaoc_:item_dep(engine)).
 %
 '$builder_hook'(shell_:item_alias(shell)).
@@ -82,13 +77,6 @@
 '$builder_hook'(item_nested(shell)).
 '$builder_hook'(shell:cmd('ciaosh', [main='cmds/ciaosh'])).
 '$builder_hook'(shell:cmd('ciao-shell', [main='cmds/ciao-shell', static])).
-
-% ---------------------------------------------------------------------------
-% Header for executables
-% TODO: merge with do_exe_header code?
-
-'$builder_hook'(item_nested(exec_header)).
-'$builder_hook'(exec_header:eng_exec_header(eng('engine/ciaoengine', []))).
 
 % ---------------------------------------------------------------------------
 % The 'ciao' super-command
@@ -286,8 +274,6 @@ show_test_stats(Target) :-
         ciao_emacs_reinstall_win32(Args)
     ; true
     ),
-    % Fix executables
-    builder_cmd(build_bin, 'core.exec_header'),
     windows_bats.
 
 ciao_emacs_reinstall_win32(Args) :-
