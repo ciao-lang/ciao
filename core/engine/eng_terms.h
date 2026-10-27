@@ -437,6 +437,11 @@
 #define MakeBlob(Ptr) make_blob(Arg,(tagged_t *)(Ptr))
 #define IntmachToTagged(X) (IsInSmiValRange(X) ? MakeSmall(X) : make_integer(Arg,X))
 #define IntvalToTagged(X) (IsInSmiValRange(X) ? MakeSmall(X) : make_integer(Arg,X))
+#if tagged__size == 64
+#define Int64ToTagged(X) IntmachToTagged((intmach_t)(X))
+#else
+#define Int64ToTagged(X) make_integer64(Arg,(X))
+#endif
 #define BoxFloat(X) make_float(Arg,(X))
 #define MakeAtom(X) TagIndex(ATM,X)
 #define GET_ATOM(X) MakeAtom(lookup_atom_idx(X))
@@ -477,6 +482,9 @@ intmach_t get_integer(tagged_t t);
 CFUN__PROTO(make_float, tagged_t, flt64_t i);
 /* TODO: rename to IntmachToTagged, etc. */
 CFUN__PROTO(make_integer, tagged_t, intmach_t i);
+#if tagged__size == 32
+CFUN__PROTO(make_integer64, tagged_t, int64_t i);
+#endif
 CFUN__PROTO(make_blob, tagged_t, tagged_t *ptr);
 CFUN__PROTO(make_structure, tagged_t, tagged_t functor);
 

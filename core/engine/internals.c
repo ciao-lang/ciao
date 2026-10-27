@@ -453,6 +453,21 @@ CFUN__PROTO(make_integer, tagged_t, intmach_t i) {
   return Tagp(STR, h-3);
 }
 
+#if tagged__size == 32
+/* An int64_t (a bignum of two 32-bit digits, least significant first,
+   if it does not fit in one) */
+CFUN__PROTO(make_integer64, tagged_t, int64_t i) {
+  if (i >= INT32_MIN && i <= INT32_MAX) return IntmachToTagged((intmach_t)i);
+  tagged_t *h = w->heap_top;
+  HeapPush(h, BlobFunctorBignum(2));
+  HeapPush(h, (tagged_t)(uint32_t)i);
+  HeapPush(h, (tagged_t)(uint32_t)((uint64_t)i >> 32));
+  HeapPush(h, BlobFunctorBignum(2));
+  w->heap_top = h;
+  return Tagp(STR, h-4);
+}
+#endif
+
 CFUN__PROTO(make_float, tagged_t, flt64_t i) {
   tagged_t *h;
   h = w->heap_top;
