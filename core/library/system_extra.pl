@@ -662,13 +662,17 @@ create_rel_link(From, To) :-
 :- pred create_link(From, To) # "Create a symlink from @var{From} to
    @var{To}. On platforms where symlinks are not supported (Windows)
    the file is copied instead. The file @var{To} is removed if it
-   existed before.".
+   existed before, unless it is already a symlink to @var{From} (which
+   is kept, with its modification time).".
 
 create_link(From, To) :-
-    del_file_nofail(To),
     ( using_windows ->
+        del_file_nofail(To),
         copy_file(From, To, [overwrite]) % TODO: better solution? windows lacks proper symlinks
-    ; copy_file(From, To, [overwrite, symlink])
+    ; file_property(To, linkto(From)) ->
+        true
+    ; del_file_nofail(To),
+      copy_file(From, To, [overwrite, symlink])
     ).
 
 :- use_module(library(pathnames), [path_split_list/2, path_concat_list/2]).
