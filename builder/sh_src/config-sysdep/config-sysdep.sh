@@ -136,6 +136,29 @@ if ! command -v "$LD" > /dev/null 2>&1; then
     exit 1
 fi
 
+# Nothing to do if the inputs did not change since the last run (the
+# outputs are kept, with their modification times). The key contains
+# all the inputs: this script, the configuration files, the system, the
+# C compiler and linker, and the variables taken from the environment.
+sysdep_key="$bld_cfgdir/sysdep_key"
+sysdep_newkey="$sysdep_key""-tmp-$$"
+{
+    cat "$_base/config-sysdep.sh" "$bld_cfgdir/meta_sh" "$eng_core_config"
+    for f in $eng_addcfg; do
+        if test -r "$f/config_sh"; then cat "$f/config_sh"; fi
+    done
+    uname -sr
+    echo "PROCESSORS=$PROCESSORS"
+    echo "DEBUG_LIBS=$DEBUG_LIBS LDRPATH=$LDRPATH LIBS0=$LIBS0 PROFILE_LD_FLAGS=$PROFILE_LD_FLAGS"
+    command -v "$CC"; command -v "$LD"
+    "$CC" --version 2>&1
+} > "$sysdep_newkey"
+if test -f "$bld_cfgdir/config_sh" && test -f "$bld_cfgdir/config_mk" && \
+   cmp -s "$sysdep_key" "$sysdep_newkey"; then
+    rm -f "$sysdep_newkey"
+    exit 0
+fi
+
 # TODO: _REENTRANT is obsolete, remove?
 
 # Override core__USE_THREADS if needed
@@ -604,8 +627,23 @@ EOF
     dump_config_ccomp "$q"
 }
 
+# Writes the input to FILE, only if contents are different (preserves
+# timestamps, e.g., the engine objects depend on config_mk)
+# (same as update_file in build_car.sh)
+update_file() { # FILE
+    local t="$1""-tmp-$$"
+    cat > "$t"
+    if cmp -s "$1" "$t"; then # same, keep original
+        rm "$t"
+    else # different or new
+        mv "$t" "$1" # atomically replace "$1"
+    fi
+}
+
 mkdir -p "$bld_cfgdir"
-dump_config_platform "'" > "$bld_cfgdir/config_sh"
-dump_config_ccomp "" > "$bld_cfgdir/config_mk"
+dump_config_platform "'" | update_file "$bld_cfgdir/config_sh"
+dump_config_ccomp "" | update_file "$bld_cfgdir/config_mk"
+# (only after both outputs are written)
+mv "$sysdep_newkey" "$sysdep_key"
 
 

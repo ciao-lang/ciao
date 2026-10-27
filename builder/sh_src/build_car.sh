@@ -203,7 +203,7 @@ linkhere() {
     esac
     if [ x"$use_symlinks" = x"no" ]; then
         for i in "$@"; do
-            b=`basename "$i"`
+            b=${i##*/}
             if [ ! -r "$i" ]; then
                 true
             elif [ -e "$b" -a '(' ! "$i" -nt "$b" ')' ]; then
@@ -214,7 +214,7 @@ linkhere() {
         done
     else
         for i in "$@"; do
-            b=`basename "$i"`
+            b=${i##*/}
             if [ ! -r "$i" ]; then
                 true
             elif [ -e "$b" ]; then
@@ -591,12 +591,15 @@ car_build() { # cardir
     if [ x"$eng_use_stat_libs" = x"yes" ]; then
         eng_deplibs="$eng_deplibs $STAT_LIBS"
     fi
-    car_make engexec ENG_DEPLIBS="$eng_deplibs" ENG_ADDOBJ="$eng_addobj" # TODO: make it optional, depending on ENG_STUBMAIN (which is not visible here)
+    # (one make run for both, each run reads all the dependencies)
     if [ x"$ENG_DYNLIB" = x"1" ]; then
-        car_make englib ENG_DEPLIBS="$eng_deplibs" ENG_ADDOBJ="$eng_addobj"
+        car_make engexec englib ENG_DEPLIBS="$eng_deplibs" ENG_ADDOBJ="$eng_addobj" # TODO: make engexec optional, depending on ENG_STUBMAIN (which is not visible here)
+    else
+        car_make engexec ENG_DEPLIBS="$eng_deplibs" ENG_ADDOBJ="$eng_addobj"
     fi
     eng="$bld_objdir/$eng_name""$EXECSUFFIX"
-    if [ x"$ENG_FIXSIZE" = x"1" ]; then
+    # (only if engexec linked it again, see engine.mk)
+    if [ x"$ENG_FIXSIZE" = x"1" ] && [ -f "$eng.relinked" ]; then
         # Patch exec with engine size
         car_make fix_size_exec
         if [ x"$core__OS$core__ARCH" = x"DARWINaarch64" ]; then
@@ -613,6 +616,7 @@ car_build() { # cardir
             "$bld_objdir/fix_size""$EXECSUFFIX" "$eng"
         fi
     fi
+    rm -f "$eng.relinked"
     if [ x"$oc_car" = x"yes" ]; then
         [ -x "$eng" ] || { \
             echo "{Compilation of $cardir failed}" 1>&2; \
@@ -703,25 +707,17 @@ car_emit_osarch_info() {
 # TODO: create together with config_sh from CDEFS (not CFLAGS)
 # TODO: goes to platform-independent directories! add osach as suffix and do conditional include?
 dump_cdefs() {
-    local flag name
+    local flag
     for flag in $CFLAGS; do
-        if expr x$flag : x'-D\(.*=.*\)' >/dev/null; then # skip -DNAME=VAL
-            continue
-        fi
-        if ! expr x$flag : x'-D\(..*\)' >/dev/null; then
-            continue
-        fi
-        name=`expr x$flag : x'-D\(..*\)'`
-        emit_define "$name"
+        case $flag in
+            -D*=*) ;; # skip -DNAME=VAL
+            -D?*) emit_define "${flag#-D}" ;;
+        esac
     done
 }
 
 emit_define() {
-    cat <<EOF
-#if !defined($1)
-#define $1
-#endif
-EOF
+    printf '#if !defined(%s)\n#define %s\n#endif\n' "$1" "$1"
 }
 
 # ---------------------------------------------------------------------------

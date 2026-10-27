@@ -38,7 +38,8 @@ ENG_STUBMAIN_OBJ = $(ENG_STUBMAIN:.c=.o)
 # Using advanced autodependency generation (like automake)
 # (see http://mad-scientist.net/make/autodep.html)
 
-%.o : %.c
+# (objects depend on the C compiler configuration too)
+%.o : %.c $(ENG_CFG_MK)
 	$(MAKEDEPEND); \
 	cp $*.d $*.P; \
 	sed -e 's/#.*//' -e 's/^[^:]*: *//' -e 's/ *\\$$//' \
@@ -78,7 +79,7 @@ else
     ADD_ENG_A := -Wl,--whole-archive $(ENG_A) -Wl,--no-whole-archive
 endif
 
-.PHONY: engexec engexec_0 engexec_1 englib
+.PHONY: engexec englib
 
 # Target for engine as an executable
 engexec: $(ENG_EXEC) ;
@@ -86,24 +87,28 @@ engexec: $(ENG_EXEC) ;
 # Target for engine as libs (shared and static)
 englib: $(ENG_SO) $(ENG_A) ;
 
-# Engine as an executable using ENG_STUBMAIN
-$(ENG_EXEC): engexec_$(ENG_STUBMAIN_DYNAMIC)
-
-# (statically linked against the engine library)
-engexec_0: $(ENG_STUBMAIN_OBJ) $(ENG_ADDOBJ) $(ENG_A) 
-	$(LD) $(LDFLAGS) \
-	      $(ENG_STUBMAIN_OBJ) $(ENG_ADDOBJ) \
-	      $(ADD_ENG_A) \
-	      $(ENG_DEPLIBS) \
-	      -o $(ENG_EXEC)
-
+# Engine as an executable using ENG_STUBMAIN. Each link leaves
+# $(ENG_EXEC).relinked, so that build_car.sh fixes the size of the new
+# executable (and removes it).
+ifeq ($(ENG_STUBMAIN_DYNAMIC),1)
 # (dynamically linked against the engine library)
-engexec_1: $(ENG_STUBMAIN_OBJ) $(ENG_ADDOBJ) $(ENG_SO)
+$(ENG_EXEC): $(ENG_STUBMAIN_OBJ) $(ENG_ADDOBJ) $(ENG_SO)
 	$(LD) $(LIBENG_LDFLAGS) \
 	      $(ENG_STUBMAIN_OBJ) $(ENG_ADDOBJ) \
 	      $(ENG_DEPLIBS) \
 	      -L./ -l$(ENG_NAME) \
 	      -o $(ENG_EXEC)
+	@touch $(ENG_EXEC).relinked
+else
+# (statically linked against the engine library)
+$(ENG_EXEC): $(ENG_STUBMAIN_OBJ) $(ENG_ADDOBJ) $(ENG_A)
+	$(LD) $(LDFLAGS) \
+	      $(ENG_STUBMAIN_OBJ) $(ENG_ADDOBJ) \
+	      $(ADD_ENG_A) \
+	      $(ENG_DEPLIBS) \
+	      -o $(ENG_EXEC)
+	@touch $(ENG_EXEC).relinked
+endif
 
 # Engine as a shared library
 $(ENG_SO): $(OBJFILES)
@@ -148,25 +153,25 @@ CONFIG_OBJFILES = $(CONFIG_CFILES:.c=.o)
 LIBCONFIG_CFLAGS = $(CFLAGS)
 LIBCONFIG_LDFLAGS = $(LDFLAGS)
 
-.PHONY: configexec configexec_0 configexec_1
+.PHONY: configexec
 
 # Target for configure executable
 configexec: $(CONFIG_EXEC) ;
 
 # Executable
-$(CONFIG_EXEC): configexec_$(ENG_STUBMAIN_DYNAMIC) ;
-
-configexec_0: $(CONFIG_STUBMAIN_OBJ) $(CONFIG_OBJFILES)
-	$(LD) $(LDFLAGS) \
-	      $(CONFIG_STUBMAIN_OBJ) \
-	      $(CONFIG_OBJFILES) \
-	      -o $(CONFIG_EXEC)
-
-configexec_1: $(CONFIG_STUBMAIN_OBJ) $(CONFIG_SO)
+ifeq ($(ENG_STUBMAIN_DYNAMIC),1)
+$(CONFIG_EXEC): $(CONFIG_STUBMAIN_OBJ) $(CONFIG_SO)
 	$(LD) $(LIBCONFIG_LDFLAGS) \
 	      $(CONFIG_STUBMAIN_OBJ) \
 	      -L./ -l$(CONFIG_BASE) \
 	      -o $(CONFIG_EXEC)
+else
+$(CONFIG_EXEC): $(CONFIG_STUBMAIN_OBJ) $(CONFIG_OBJFILES)
+	$(LD) $(LDFLAGS) \
+	      $(CONFIG_STUBMAIN_OBJ) \
+	      $(CONFIG_OBJFILES) \
+	      -o $(CONFIG_EXEC)
+endif
 
 # Shared library
 $(CONFIG_SO): $(CONFIG_OBJFILES)
@@ -179,6 +184,8 @@ $(CONFIG_SO): $(CONFIG_OBJFILES)
 
 FIX_SIZE_EXEC := fix_size$(EXECSUFFIX)
 
-fix_size_exec: fix_size.c
+fix_size_exec: $(FIX_SIZE_EXEC) ;
+
+$(FIX_SIZE_EXEC): fix_size.c
 	$(CC) -o $(FIX_SIZE_EXEC) $<
 
