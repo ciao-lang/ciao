@@ -496,7 +496,9 @@ sort_by_file_([m(Dir, File, FileName)|Modules],
 %:- export(compile_module_list/4).
 compile_module_list(Modules, BaseDir, RelDir, CompActions) :- 
     build_workers(Workers),
-    ( Workers > 1 ->
+    ( Modules = [] ->
+        Groups = [] % (no worker process)
+    ; Workers > 1 ->
         % Do static task allocation (naive approach)
         split_k(Workers, Modules, Groups)
     ; Groups = [Modules]
