@@ -894,7 +894,8 @@ ask_promote_bootstrap(Eng) :-
     [config_list_flags/1,
      config_describe_flag/1,
      config_set_flag/2,
-     config_get_flag/2]).
+     config_get_flag/2,
+     config_show_input/1]).
 
 'cmd.do.decl'(config_list_flags).
 'cmd.do'(config_list_flags, Target) :- !,
@@ -919,6 +920,16 @@ ask_promote_bootstrap(Eng) :-
     check_no_workspace(Target),
     check_no_part(Target),
     display(~config_get_flag(Flag)), nl.
+
+'cmd.no_manifest_load'(config_show_input).
+'cmd.do.decl'(config_show_input).
+'cmd.do'(config_show_input, Target) :- !,
+    check_no_part(Target),
+    ( target_is_workspace(Target) ->
+        BundleSet = set(~findall(B, workspace_bundles(Target, B)))
+    ; BundleSet = set([Target])
+    ),
+    config_show_input(BundleSet).
 
 % ---------------------------------------------------------------------------
 % build/clean

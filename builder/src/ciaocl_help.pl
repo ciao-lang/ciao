@@ -204,6 +204,7 @@ cmd_details(configure, Text) :-
       "                          (existing previous configuration is consulted)",
       "  --fresh                 Do not use the recorded flags",
       "  --unset <flag>          Forget the recorded value of the flag",
+      "  --show-input            Show the recorded flags",
       "  --list-flags            List the bundle configuration flags",
       "  --describe-flag <flag>  Describe the configuration flag",
       % TODO: Use this one with care (it does not use rules)

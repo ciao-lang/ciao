@@ -21,8 +21,9 @@ configuration rules.
    in its next configurations, so that a configuration changes only
    the flags it names.  The other values are computed again by the
    configuration rules, since they may depend on the environment.  The
-   option @tt{--fresh} ignores the recorded flags, and @tt{--unset
-   <flag>} forgets the recorded value of a flag.").
+   option @tt{--fresh} ignores the recorded flags, @tt{--unset
+   <flag>} forgets the recorded value of a flag, and @tt{--show-input}
+   shows the recorded flags.").
 
 % TODO: Define more precisely what is the semantics of configuration
 %   parameters
@@ -253,7 +254,55 @@ configure_input(BundleSet, Flags0, Flags, Inputs) :-
               member(Name=Value, Input),
               \+ member(flag(Bundle:Name, _), Flags0) ),
             Replayed),
+    show_replayed(Replayed),
     append(Flags0, Replayed, Flags).
+
+:- use_module(ciaobld(messages_aux), [normal_message/2]).
+:- use_module(library(format), [format/3, format_to_string/3]).
+
+% (as command-line options, so that they can be copied)
+show_replayed([]) :- !.
+show_replayed(Replayed) :-
+    findall(Opt, (member(flag(Flag, Value), Replayed),
+                  flag_option(Flag, Value, Opt0),
+                  Opt = " "||Opt0), Opts),
+    normal_message("using the recorded flags (--fresh to ignore them):~s",
+                   [~append_all(Opts)]).
+
+append_all([]) := [].
+append_all([X|Xs]) := ~append(X, ~append_all(Xs)).
+
+% Opt: --Bundle:Name=Value, quoted for the shell if needed
+flag_option(Bundle:Name, Value, Opt) :-
+    V = ~format_to_string("~w", [Value]),
+    ( member(C, V), \+ shell_plain(C) ->
+        Opt = ~format_to_string("--~w:~w='~s'", [Bundle, Name, ~shell_quote(V)])
+    ; Opt = ~format_to_string("--~w:~w=~s", [Bundle, Name, V])
+    ).
+
+shell_plain(C) :- C >= 0'a, C =< 0'z, !.
+shell_plain(C) :- C >= 0'A, C =< 0'Z, !.
+shell_plain(C) :- C >= 0'0, C =< 0'9, !.
+shell_plain(C) :- member(C, "_-+.,/:=@%").
+
+% (' as '\'' inside single quotes)
+shell_quote([]) := [].
+shell_quote([0''|Cs]) := ~append("'\\''", ~shell_quote(Cs)) :- !.
+shell_quote([C|Cs]) := [C|~shell_quote(Cs)].
+
+:- export(config_show_input/1).
+% Show the recorded input of the bundles in BundleSet, one configure
+% option per line
+config_show_input(BundleSet) :-
+    ( % (failure-driven loop)
+      in_bundleset(BundleSet, Bundle),
+        recorded_input(Bundle, Input),
+        member(Name=Value, Input),
+        flag_option(Bundle:Name, Value, Opt),
+        format(user_output, "~s~n", [Opt]),
+        fail
+    ; true
+    ).
 
 bundle_input(Bundle, Fresh, Unset, Flags0, Input) :-
     findall(Name=Value,

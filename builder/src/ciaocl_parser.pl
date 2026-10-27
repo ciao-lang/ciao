@@ -70,6 +70,7 @@ cmd_fmt(configure, [
              fresh,
              (unset,f),
              list_flags,
+             show_input,
              (describe_flag,f),
              (get_flag,f),
              (set_flag,f=v)
@@ -79,6 +80,11 @@ cmd_fmt(configure, [
 cmd_rw(configure([]), Cmd2, Opts, Opts2, Args, Args2, CmdFmt2) :- !,
     ( select(opt(list_flags), Opts, Opts1) ->
         Cmd2 = config_list_flags,
+        Opts2 = Opts1,
+        Args2 = Args,
+        CmdFmt2 = [target_args]
+    ; select(opt(show_input), Opts, Opts1) ->
+        Cmd2 = config_show_input,
         Opts2 = Opts1,
         Args2 = Args,
         CmdFmt2 = [target_args]
