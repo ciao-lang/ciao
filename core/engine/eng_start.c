@@ -270,8 +270,10 @@ void engine_init(const char *boot_path, const char *exec_path) {
 static bool_t get_execpath_(char *buffer, size_t size) {
 #if defined(LINUX)/*||defined(EMSCRIPTEN)*/
   ssize_t len;
-  len = readlink("/proc/self/exe", buffer, size);
-  return (len != -1);
+  len = readlink("/proc/self/exe", buffer, size - 1);
+  if (len == -1) return FALSE;
+  buffer[len] = '\0'; /* (readlink does not add it) */
+  return TRUE;
 #elif defined(DARWIN)
   uint32_t len = size;
   return (_NSGetExecutablePath(buffer, &len) != -1);
@@ -369,8 +371,62 @@ int engine_start(int argc, char **argv) {
 
 bool_t using_windows(void); /* system.c */
 
+#if !defined(Win32)
+/* The Ciao root and the C headers directory of this engine, from the
+   location of its executable when it follows the layout
+   <root>/<builddir>/eng/<eng>/objs/<arch>/<exec> (that of the build
+   and installation directories), so that a root works wherever it is
+   moved.  NULL otherwise (e.g., an executable that contains the
+   engine). */
+static char *exec_ciaoroot = NULL;
+static char *exec_c_headers_dir = NULL;
+
+/* Copy of the first n characters of p followed by suffix */
+static char *prefix_dup(const char *p, size_t n, const char *suffix) {
+  size_t m = strlen(suffix);
+  char *d = checkalloc_ARRAY(char, n + m + 1);
+  memcpy(d, p, n);
+  memcpy(d + n, suffix, m + 1);
+  return d;
+}
+
+static void dirs_from_exec(const char *exec_path) {
+  char *p = get_execpath();
+  if (p == NULL && exec_path == NULL) return;
+  char *r = realpath(p != NULL ? p : exec_path, NULL);
+  free(p);
+  if (r == NULL) return;
+  /* s[i]: the (i+1)-th slash from the end; the components after them
+     are exec, arch, "objs", eng, "eng", builddir */
+  char *s[6];
+  char *q = r + strlen(r);
+  int i;
+  for (i = 0; i < 6; i++) {
+    while (q > r && *--q != '/') {}
+    if (*q != '/' || q == r) break;
+    s[i] = q;
+  }
+  if (i == 6 &&
+      s[1]-s[2] == 5 && strncmp(s[2], "/objs", 5) == 0 &&
+      s[3]-s[4] == 4 && strncmp(s[4], "/eng", 4) == 0) {
+    /* (a Ciao root has a core/ directory) */
+    char *core = prefix_dup(r, s[5]-r, "/core");
+    struct stat st;
+    if (stat(core, &st) == 0 && S_ISDIR(st.st_mode)) {
+      exec_ciaoroot = prefix_dup(r, s[5]-r, "");
+      exec_c_headers_dir = prefix_dup(r, s[2]-r, "/include");
+    }
+    checkdealloc_ARRAY(char, strlen(core)+1, core);
+  }
+  free(r);
+}
+#endif
+
 /* Find out CIAOROOT directory */
 void set_ciaoroot_directory(const char *boot_path, const char *exec_path) {
+#if !defined(Win32)
+  dirs_from_exec(exec_path);
+#endif
   /* Use CIAOROOT variable from the environment */
   ciaoroot_directory = getenv("CIAOROOT");
   if (ciaoroot_directory != NULL) {
@@ -431,7 +487,8 @@ void set_ciaoroot_directory(const char *boot_path, const char *exec_path) {
       cygwin_conv_to_full_posix_path(aux, ciaoroot_directory);
 #endif
 #else
-      ciaoroot_directory = default_ciaoroot;
+      /* The root of this engine, or else the built-in default */
+      ciaoroot_directory = (exec_ciaoroot != NULL ? exec_ciaoroot : default_ciaoroot);
 #endif
 #if defined(Win32) && defined(USE_WINDOWS_REGISTRY)
     }
@@ -448,7 +505,12 @@ void set_ciaoroot_directory(const char *boot_path, const char *exec_path) {
     expand_file_name(aux,TRUE,c_headers_directory);
 #endif
   } else { /* c_headers_directory == NULL */
+#if !defined(Win32)
+    /* Those of this engine, or else the built-in default */
+    c_headers_directory = (exec_c_headers_dir != NULL ? exec_c_headers_dir : default_c_headers_dir);
+#else
     c_headers_directory = default_c_headers_dir;
+#endif
   }
 }
 
