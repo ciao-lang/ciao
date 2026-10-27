@@ -320,7 +320,9 @@ io_mode(append).
 % ---------------------------------------------------------------------------
 :- export(flush_output/1).
 :- doc(flush_output(Stream), "Flush any buffered data to output
-   stream @var{Stream}.").
+   stream @var{Stream}.  Output to a regular file opened by the
+   program may stay buffered until @pred{flush_output/1},
+   @pred{close/1} or the end of the process.").
 
 :- trust pred flush_output(+stream) => stream + (iso, native).
 :- if(defined(optim_comp)).

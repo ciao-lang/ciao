@@ -354,6 +354,7 @@ static void init_stream_common(stream_node_t *s,
   s->pending_rune = RUNE_VOID;
   s->previous_rune = RUNE_VOID;
   s->eof_seen = FALSE;
+  s->buffered = FALSE;
   /* The payload members overlap; the kind's constructor fills in the
      one it uses. */
   memset(&s->u, 0, sizeof(s->u));
@@ -404,9 +405,20 @@ static int file_is_tty(FILE *file) {
   return (isatty(fd) || (interactive_flag_bool && fd < 3));
 }
 
+/* Output to a regular file is left in the stdio buffer until
+   flush_output/1, close/1 or exit; the standard streams (fd < 3) are
+   still flushed after each string (see print_string()) when
+   redirected to a file, since other processes may be reading them. */
+static int file_is_buffered(FILE *file) {
+  struct stat st;
+  int fd = fileno(file);
+  return (fd >= 3 && fstat(fd, &st) == 0 && S_ISREG(st.st_mode));
+}
+
 void update_stream(stream_node_t *s, FILE *file) {
   s->label = MakeSmall(fileno(file));
   StreamFile(s) = file;
+  s->buffered = file_is_buffered(file);
   if ((s->isatty = file_is_tty(file)))
     s = root_stream_ptr;
   s->last_nl_pos = 0;

@@ -974,6 +974,9 @@ struct stream_node_ {
    *  - RUNE_VOID (indicates no pending char) */
   c_rune_t pending_rune;
   unsigned int isatty:1;
+  /* A regular file that is not a standard stream: print_string() does
+     not flush it after each string (see update_stream()). */
+  unsigned int buffered:1;
   /* Sticky end-of-stream, for kinds with no feof() of their own
      (sockets and memory streams).  File streams use feof(). */
   unsigned int eof_seen:1;

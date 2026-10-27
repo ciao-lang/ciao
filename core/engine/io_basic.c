@@ -1066,7 +1066,8 @@ CBOOL__PROTO(at_end_of_stream1) {
 /* NOTE: Moved from stream_basic.c (DCG) */
 /*----------------------------------------------------------------*/
 
-/* TODO: should fflush() be moved where it is needed? slow? */
+/* TODO: should fflush() be moved where it is needed? slow? (not done
+   for buffered streams, see update_stream()) */
 
 /* This is essentially an open-coded fputs().  
    fputs() starts paying off at string lengths above 50 or so.
@@ -1091,7 +1092,7 @@ CVOID__PROTO(print_string, stream_node_t *stream, char *p) {
     }
     CVOID__CALL(stream->ops->putbytes, stream, p, size);
   }
-  stream->ops->flush(stream);
+  if (!stream->buffered) stream->ops->flush(stream);
 }
 
 /* From HVA/SVA to NUM (for printing) */

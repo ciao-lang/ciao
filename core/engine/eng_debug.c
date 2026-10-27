@@ -111,6 +111,7 @@ void init_stream_trace(void) {
   stream_trace_file = stderr;
 #endif
   stream_trace = new_stream(ERRORTAG, "a", stream_trace_file);
+  stream_trace->buffered = FALSE; /* keep the trace up to a crash */
 }
 
 void finish_stream_trace(void) {

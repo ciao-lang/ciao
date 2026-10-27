@@ -50,6 +50,7 @@ void update_socket_stream(stream_node_t *s, int socket) {
   /* A socket has no payload: its descriptor lives in label. */
   memset(&s->u, 0, sizeof(s->u));
   s->isatty = FALSE;
+  s->buffered = FALSE;
   /* s->socket_is_unbuffered = 0; */
   s->last_nl_pos = 0;
   s->nl_count = 0;
