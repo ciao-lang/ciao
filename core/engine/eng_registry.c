@@ -1182,6 +1182,7 @@ CBOOL__PROTO(prolog_unix_mktemp);
 CBOOL__PROTO(prolog_unix_access);
 CBOOL__PROTO(prolog_directory_files);
 CBOOL__PROTO(prolog_file_properties);
+CBOOL__PROTO(prolog_modif_time_us);
 CBOOL__PROTO(prolog_touch);
 CBOOL__PROTO(prolog_unix_chmod);
 CBOOL__PROTO(prolog_unix_umask);
@@ -1821,6 +1822,7 @@ void init_once(void) {
   define_c_mod_predicate("system","file_exists",2,prolog_unix_access);
   define_c_mod_predicate("system","directory_files",2,prolog_directory_files);
   define_c_mod_predicate("system","file_properties",6,prolog_file_properties);
+  define_c_mod_predicate("system","modif_time_us",2,prolog_modif_time_us);
   define_c_mod_predicate("system","touch",1,prolog_touch);
   define_c_mod_predicate("system","chmod",2,prolog_unix_chmod);
   define_c_mod_predicate("system","umask",2,prolog_unix_umask);

@@ -795,6 +795,46 @@ CBOOL__PROTO(prolog_file_properties) {
   CBOOL__PROCEED;
 }
 
+/* The modification time in a stat result, in microseconds since 1,
+   Jan, 1970 (only seconds in MinGW, see prolog_modif_time_us) */
+static int64_t stat_mtime_us(struct stat *st) {
+#if defined(DARWIN)
+  return (int64_t)st->st_mtimespec.tv_sec * 1000000 + st->st_mtimespec.tv_nsec / 1000;
+#elif defined(_WIN32) || defined(_WIN64) /* MinGW */
+  return (int64_t)st->st_mtime * 1000000;
+#else
+  return (int64_t)st->st_mtim.tv_sec * 1000000 + st->st_mtim.tv_nsec / 1000;
+#endif
+}
+
+/* modif_time_us(+File, -Time): File was last modified at Time, in
+   microseconds since 1, Jan, 1970.  Fails if File does not exist. */
+
+CBOOL__PROTO(prolog_modif_time_us) {
+  ERR__FUNCTOR("system:modif_time_us", 2);
+  char pathBuf[MAXPATHLEN];
+  int64_t t;
+
+  DEREF(X(0), X(0));
+  if (IsVar(X(0))) BUILTIN_ERROR(ERR_instantiation_error, X(0), 1);
+  if (!TaggedIsATM(X(0))) ERROR_IN_ARG(X(0), 1, ERR_type_error(atom));
+  if (!expand_file_name(GetString(X(0)), TRUE, pathBuf)) {
+    BUILTIN_ERROR(ERR_domain_error(source_sink), X(0), 1);
+  }
+#if defined(_WIN32) || defined(_WIN64) /* MinGW */
+  /* (the stat of the C runtime, also UCRT, has only seconds) */
+  WIN32_FILE_ATTRIBUTE_DATA data;
+  if (!GetFileAttributesExA(pathBuf, GetFileExInfoStandard, &data)) CBOOL__FAIL;
+  t = ((int64_t)data.ftLastWriteTime.dwHighDateTime << 32) | data.ftLastWriteTime.dwLowDateTime;
+  t = (t - INT64_C(116444736000000000)) / 10; /* (100 ns since 1601) */
+#else
+  struct stat statbuf;
+  if (stat(pathBuf, &statbuf) != 0) CBOOL__FAIL;
+  t = stat_mtime_us(&statbuf);
+#endif
+  CBOOL__LASTUNIFY(Int64ToTagged(t), X(1));
+}
+
 /* prolog_touch(+Path) */
 
 CBOOL__PROTO(prolog_touch) {
@@ -1726,7 +1766,7 @@ CBOOL__PROTO(prolog_find_file) {
   char *bp;
   char *cp;
   struct stat file_status;
-  time_t t_opt, t_pri;
+  int64_t t_opt, t_pri;
 
   DEREF(X(0), X(0));
   libDir = GetString(X(0));
@@ -1777,7 +1817,7 @@ CBOOL__PROTO(prolog_find_file) {
     if(!access(pathBuf, F_OK)) {
       stat(pathBuf, &file_status);
       if (!S_ISDIR(file_status.st_mode))
-        t_opt = file_status.st_mtime;    /* found path+opt+suffix */
+        t_opt = stat_mtime_us(&file_status); /* found path+opt+suffix */
     }
   }
 
@@ -1788,7 +1828,7 @@ CBOOL__PROTO(prolog_find_file) {
     if(!access(pathBuf, F_OK)) {
       stat(pathBuf, &file_status);
       if (!S_ISDIR(file_status.st_mode))
-        t_pri = file_status.st_mtime;    /* found path+suffix */
+        t_pri = stat_mtime_us(&file_status); /* found path+suffix */
     }
   }
 

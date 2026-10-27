@@ -546,7 +546,8 @@ file_property_(Other, _) :-
 :- export(modif_time/2).
 :- doc(modif_time(File, Time), "The file @var{File} was last
      modified at @var{Time}, which is in seconds since January, 1, 1970.
-     Fails if @var{File} does not exist.").
+     Fails if @var{File} does not exist. See @pred{modif_time_us/2} for
+     comparing modification times.").
 :- pred modif_time(+atm, ?int).
 
 modif_time(Path, Time) :-
@@ -570,6 +571,34 @@ modif_time0(Path, Time) :-
     ; T = 0
     ),
     set_prolog_flag(fileerrors, OldFE),
+    Time = T.
+
+% ---------------------------------------------------------------------------
+:- export(modif_time_us/2).
+:- doc(modif_time_us(File, Time), "The file @var{File} was last
+     modified at @var{Time}, which is in microseconds since January, 1,
+     1970 (as precise as the file system keeps it). Fails if @var{File}
+     does not exist. For comparing modification times (e.g., of a
+     generated file and its sources); @pred{modif_time/2} gives seconds,
+     as @pred{now/1} and @pred{datime/9}.").
+:- pred modif_time_us(+atm, ?int).
+
+:- if(defined(optim_comp)).
+:- '$props'(modif_time_us/2, [impnat=cbool(prolog_modif_time_us)]).
+:- else.
+:- impl_defined(modif_time_us/2).
+:- endif.
+
+:- export(modif_time0_us/2).
+:- doc(modif_time0_us(File, Time), "If @var{File} exists, @var{Time} is
+      its latest modification time, as in @pred{modif_time_us/2}.
+      Otherwise, if @var{File} does not exist, @var{Time} is zero.").
+:- pred modif_time0_us(+atm, ?int).
+
+modif_time0_us(Path, Time) :-
+    ( modif_time_us(Path, T0) -> T = T0
+    ; T = 0
+    ),
     Time = T.
 
 % ---------------------------------------------------------------------------
