@@ -84,7 +84,8 @@ gen_asr_file_main_rel(FileName0) :-
     gen_asr_file(DummyPl),
     itf_filename(DummyBase, DummyItf),
     del_file_nofail(DummyPl),
-    del_file_nofail(DummyItf).
+    del_file_nofail(DummyItf),
+    del_file_nofail(DummyBase). % (created by mktemp_in_tmp/2)
 
 gen_asr_file(FileName) :-
     get_code_and_related_assertions(FileName, _M, _Base, _Suffix, _Dir),
