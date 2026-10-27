@@ -341,7 +341,7 @@ Def_ciao_mk_X(c_size, size_t, 4, IntmachToTagged, intmach_t)
 Def_ciao_mk_X(c_int8, int8_t, 4, IntmachToTagged, intmach_t)
 Def_ciao_mk_X(c_int16, int16_t, 4, IntmachToTagged, intmach_t)
 Def_ciao_mk_X(c_int32, int32_t, 4, IntmachToTagged, intmach_t)
-Def_ciao_mk_X(c_int64, int64_t, 4, IntmachToTagged, intmach_t) // TODO: WRONG in 32 bits
+Def_ciao_mk_X(c_int64, int64_t, 4, Int64ToTagged, int64_t)
 Def_ciao_mk_X(c_uint8, uint8_t, 4, IntmachToTagged, intmach_t)
 Def_ciao_mk_X(c_uint16, uint16_t, 4, IntmachToTagged, intmach_t)
 Def_ciao_mk_X(c_uint32, uint32_t, 4, IntmachToTagged, intmach_t) // TODO: WRONG in 32 bits (sign bit)
