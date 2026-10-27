@@ -1927,7 +1927,7 @@ handle_exc(cannot_create(File)) :- !,
 handle_exc(error(Error, _)) :-
     handle_file_error(Error), !, signal_compilation_error.
 handle_exc(unintercepted_signal(control_c)) :- !,
-    ctrlcclean, signal_compilation_error.
+    ctrlcclean, halt.
 handle_exc(compiler_loop) :- !, 
     signal_compilation_error, 
     fail.

@@ -13,7 +13,7 @@
 
 :- export(ctrlc_clean/1).
 :- meta_predicate(ctrlc_clean(goal)).
-ctrlc_clean(Goal) :- intercept(Goal, control_c, ctrlcclean).
+ctrlc_clean(Goal) :- intercept(Goal, control_c, (ctrlcclean, halt)).
 
 :- data del_on_ctrlc/2.
 
@@ -24,10 +24,12 @@ delete_on_ctrlc(File, Ref) :-
     asserta_fact(del_on_ctrlc(Dir, File), Ref).
 
 :- export(ctrlcclean/0).
+% Delete the files registered with delete_on_ctrlc/2 (before halting,
+% it changes the working directory)
 ctrlcclean :-
     retract_fact(del_on_ctrlc(Dir, File)),
     working_directory(_, Dir),
     delete_file(File),
     fail.
-ctrlcclean :- halt.
+ctrlcclean.
 

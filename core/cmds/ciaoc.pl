@@ -366,10 +366,13 @@ available when invoking @apl{ciaoc}:
 :- multifile library_directory/1.
 :- dynamic(library_directory/1). % (just declaration, dynamic not needed in this module)
 
+:- use_module(library(ctrlcclean), [ctrlcclean/0]).
+
 main(Args) :-
     intercept((get_alias_path, parse_args(Args)),
         compilation_error,
-        halt(1)).
+        % (ctrlcclean/0: the temporary files of the output being written)
+        (ctrlcclean, halt(1))).
 
 % ---------------------------------------------------------------------------
 % Simple options, flag based options, and default action
