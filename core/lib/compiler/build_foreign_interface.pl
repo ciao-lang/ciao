@@ -32,7 +32,7 @@
 :- use_module(engine(stream_basic)).
 :- use_module(engine(system_info),
     [get_platform/1, ciao_c_headers_dir/1, eng_is_sharedlib/0]).
-:- use_module(library(system), [modif_time0/2]).
+:- use_module(library(system), [modif_time0_us/2]).
 :- use_module(library(process), [process_call/3]).
 :- use_module(library(messages), 
     [error_message/2,error_message/3,
@@ -185,8 +185,8 @@ write_c_to_file(CFile, Program, Module) :-
 % -----------------------------------------------------------------------------
 
 has_changed(SourceFile, TargetFile) :-
-    modif_time0(SourceFile, TS), 
-    modif_time0(TargetFile, TT), 
+    modif_time0_us(SourceFile, TS), 
+    modif_time0_us(TargetFile, TT), 
     TS > TT.
 
 % -----------------------------------------------------------------------------

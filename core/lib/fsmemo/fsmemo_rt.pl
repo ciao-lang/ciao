@@ -6,7 +6,7 @@
 :- use_module(library(port_reify), [once_port_reify/2, port_call/1]).
 :- use_module(library(system),
     [file_exists/1, file_property/2, copy_file/3, delete_file/1, touch/1]).
-:- use_module(library(system), [modif_time/2, modif_time0/2]).
+:- use_module(library(system), [modif_time_us/2, modif_time0_us/2]).
 :- use_module(library(stream_utils), [file_to_bytes/2]).
 
 :- include(library(fsmemo/fsmemo_defs)).
@@ -268,12 +268,12 @@ get_task_key(Task, Key) :-
 newer_data(Deps, Task, Key) :-
     key_to_file(Key, File),
     file_exists(File),
-    modif_time0(File, TargetTime),
+    modif_time0_us(File, TargetTime),
     % The later of "when the contents changed" and "when the task ran";
-    % modif_time0/2 gives 0 for the stamp when there is none, which is
+    % modif_time0_us/2 gives 0 for the stamp when there is none, which is
     % the usual case (see run_stamp_filename/3).
     run_stamp_filename(Task, File, Stamp),
-    modif_time0(Stamp, StampTime),
+    modif_time0_us(Stamp, StampTime),
     Time is max(TargetTime, StampTime),
     newer_data_(Deps, Time).
 
@@ -284,19 +284,21 @@ newer_data_([Dep|Deps], Time) :-
 
 % The target is newer than everything it depends on.
 %
-% Modification times have a resolution of one second at best (two on
-% some file systems), so 'newer' is checked differently depending on
-% what the dependency is:
+% Modification times are compared in microseconds (modif_time_us/2),
+% but their actual resolution is that of the file system: about a
+% millisecond on APFS or ext4, one second (or two) on others (HFS+,
+% FAT), so 'newer' is checked differently depending on what the
+% dependency is:
 %
-%  - For a source, strictly: an edit landing in the same second in
-%    which the target was written cannot be told apart from one made
-%    just before, so the file has to be read again. This is cheap,
+%  - For a source, strictly: an edit landing in the same tick in which
+%    the target was written cannot be told apart from one made just
+%    before, so the file has to be read again. This is cheap,
 %    because a source that did not really change produces the same
 %    target, and then nothing that depends on it is recomputed.
 %
 %  - For the target of another task, not strictly: within a single run
-%    targets are written right after the ones they depend on, very
-%    often in the same second, and requiring them to be strictly newer
+%    targets are written right after the ones they depend on, often in
+%    the same tick, and requiring them to be strictly newer
 %    would recompute everything on every run. It is not needed either:
 %    whether such a dependency really changed is already known exactly
 %    (see run_and_check/3), and is checked before this.
@@ -305,11 +307,11 @@ newer_data_([Dep|Deps], Time) :-
 % shared with other tools.)
 newer_data__(Dep, Time) :-
     ( Dep = 'SOURCE'(File) ->
-        modif_time(File, DepTime),
+        modif_time_us(File, DepTime),
         DepTime < Time
     ; get_task_key(Dep, DepKey),
       key_to_file(DepKey, DepFile),
-      modif_time0(DepFile, DepTime),
+      modif_time0_us(DepFile, DepTime),
       DepTime =< Time
     ).
 

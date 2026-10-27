@@ -27,6 +27,12 @@ Compiler:
    instead of being compiled again from its source
  - NEW: `ciaoc --no-header`: executables without an exec header (run as
    `ciaoengine ARGS -C -b Exec`)
+ - IMPROVED: the compiler compares modification times with the
+   precision of the file system (microseconds, instead of seconds): a
+   source changed in the same second in which it was compiled is now
+   compiled again (also for loaded modules, foreign libraries and
+   LPdoc); new `modif_time_us/2` and `modif_time0_us/2` in
+   `library(system)`
 
 Engine:
 

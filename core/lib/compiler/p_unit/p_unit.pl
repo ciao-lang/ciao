@@ -583,7 +583,7 @@ add_related_file(IMAbs, Rel) :-
     !.
 add_related_file(_IMAbs, _Rel).
 
-:- use_module(library(system), [modif_time/2]).
+:- use_module(library(system), [modif_time_us/2]).
 
 :- pred file_up_to_date(+AuxName,+PlName) : ( atm(AuxName), atm(PlName) )
 # "Checks that the file named @var{AuxName} is up to date with respect
@@ -591,8 +591,8 @@ add_related_file(_IMAbs, _Rel).
   later than @var{PlName}). It fails if any of the files does not
   exist.".
 file_up_to_date(AuxName,PlName):-
-    modif_time(AuxName, AuxTime),
-    modif_time(PlName, PlTime),
+    modif_time_us(AuxName, AuxTime),
+    modif_time_us(PlName, PlTime),
     PlTime < AuxTime.
 
 % ---------------------------------------------------------------------------

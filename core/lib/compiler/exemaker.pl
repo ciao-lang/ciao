@@ -36,7 +36,7 @@
 :- use_module(library(stream_utils), [open_input/2, close_input/1]).
 :- use_module(library(system),
         [file_exists/1,
-            modif_time0/2,
+            modif_time0_us/2,
             mktemp_in_tmp/2,
             winpath/2,
             set_exec_mode/2]).
@@ -166,9 +166,9 @@ boot_base(Base) :-
 
 redo_po(Base) :-
     po_filename(Base, PoName),
-    modif_time0(PoName, PoTime),
+    modif_time0_us(PoName, PoTime),
     itf_filename(Base, ItfName),
-    modif_time0(ItfName, ItfTime),
+    modif_time0_us(ItfName, ItfTime),
     PoTime < ItfTime.
 
 :- export(needs_interface/2).
@@ -439,9 +439,9 @@ create_exec(ExecName, Base, InitPo, PoFiles) :-
     resolve_execname(ExecName, Base, PlName, OS),
     % Regenerate ExecName if needed
     % TODO: this is not correct if InitPo changes, make it optional? or save config for incremental builds?
-%   modif_time0(ExecName, ExecTime),
+%   modif_time0_us(ExecName, ExecTime),
 %   ( member(PoFile, PoFiles),
-%     modif_time0(PoFile, PoTime),
+%     modif_time0_us(PoFile, PoTime),
 %     ExecTime < PoTime -> % (InitPo is not checked)
         % Recompile, some Po is more recent
         create_exec_(ExecName, [InitPo|PoFiles]),

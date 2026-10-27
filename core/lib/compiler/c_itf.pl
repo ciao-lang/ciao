@@ -67,7 +67,7 @@
     module_concat/3, term_to_meta/2]).
 :- use_module(engine(internals), [ciao_root/1]).
 :- use_module(library(system), [
-    modif_time0/2, modif_time/2, now/1, fmode/2, chmod/2,
+    modif_time0_us/2, modif_time_us/2, fmode/2, chmod/2,
     working_directory/2, file_exists/1]).
 :- use_module(library(dynamic/dynamic_rt),    [wellformed_body/3]).
 :- use_module(library(pathnames), [path_basename/2, path_split/3, path_concat/3, path_is_relative/1]).
@@ -651,7 +651,10 @@ define_ops :-
 :- data already_have_itf/2.
 
 :- pred time_of_itf_data(Base, Time, ItfLevel)
-    # "The itf file of source @var{Base}.pl was read at time @var{Time}.".
+    # "The itf data of source @var{Base}.pl is that of its itf file
+       with modification time @var{Time} (that file was read or
+       written; compared with the time of the itf file, so that a newer
+       one, even in the same second, is read again).".
 :- data time_of_itf_data/3.
 
 delete_time_of_itf_data(Base) :-
@@ -773,8 +776,8 @@ check_loop(_, ok).
 
 new_file_status(ItfLevel, Base, PlName, Dir, Type, Status) :-
     itf_filename(Base, ItfName),
-    modif_time0(ItfName, ItfTime),
-    modif_time0(PlName, PlTime),
+    modif_time0_us(ItfName, ItfTime),
+    modif_time0_us(PlName, PlTime),
     ( ItfTime >= PlTime,
       read_itf(ItfLevel, ItfName, ItfTime, Base, Dir, Type) ->
         Status = itf_read(ItfName,ItfTime)
@@ -792,8 +795,8 @@ old_file_extension(Base, Ext) :-
     ; throw(unknown_filetype(Ext))
     ),
     itf_filename(Base, ItfName),
-    modif_time0(ExtName, ExtTime),
-    modif_time0(ItfName, ItfTime),
+    modif_time0_us(ExtName, ExtTime),
+    modif_time0_us(ItfName, ItfTime),
     ExtTime < ItfTime.
 
 read_itf(ItfLevel, ItfName, ItfTime, Base, Dir, Type) :-
@@ -805,7 +808,7 @@ read_itf(ItfLevel, ItfName, ItfTime, Base, Dir, Type) :-
         ; % (no reload, just refresh base names)
           base_names_in_itf(ItfName, Base, Dir)
         )
-    ; do_read_itf(ItfLevel, ItfName, Base, Dir, now)
+    ; do_read_itf(ItfLevel, ItfName, Base, Dir, itf)
     ),
     ( current_fact(itf_missing_file(Base, _)) ->
         % (the .itf names a file that does not exist: fail, so that the
@@ -1674,8 +1677,8 @@ generate_itf(ItfName, Mode, Base) :-
       ; message(warning, ['cannot create ',ItfName])
       )
     ),
-    now(Now),
-    assertz_fact(time_of_itf_data(Base,Now,1)).
+    modif_time0_us(ItfName, ItfTime), % (that of the file there if it could not be written)
+    assertz_fact(time_of_itf_data(Base,ItfTime,1)).
 
 write_itf_data_of(Format, Base) :-
     itf_data(ITF, Base, _, _, Fact),
@@ -1718,7 +1721,7 @@ do_read_itf(ItfLevel, ItfName, Base, Dir, UpdTime) :-
     ( current_fact(time_of_itf_data(Base, PrevTime, _)) -> true ; true ),
     retractall_fact(time_of_itf_data(Base, _, _)),
     ( nonvar(PrevTime), UpdTime = prev -> Time = PrevTime
-    ; now(Time)
+    ; modif_time0_us(ItfName, Time) % (the itf file just read)
     ),
     assertz_fact(time_of_itf_data(Base,Time,ItfLevel)).
     
@@ -1852,23 +1855,23 @@ changed_dependencies(Base, ItfTime) :-
     ; adds(Base, File)
     ),
     file_data(File, PlName, _),
-    modif_time(PlName, PlTime),
+    modif_time_us(PlName, PlTime),
     PlTime > ItfTime.
 :- endif.
 changed_dependencies(Base, ItfTime) :-
     includes(Base, File),
     base_name(File, BFile),
     file_data(BFile, PlName, _),
-    modif_time(PlName, PlTime),
+    modif_time_us(PlName, PlTime),
     PlTime > ItfTime.
 changed_dependencies(Base, ItfTime) :-
     loads(Base, File),
     base_name(File, Base2),
     ( file_data(Base2, PlName2, _),
-      modif_time(PlName2, PlTime2),
+      modif_time_us(PlName2, PlTime2),
       PlTime2 > ItfTime
     ; itf_filename(Base2, ItfName),
-      modif_time0(ItfName, ItfTime2),
+      modif_time0_us(ItfName, ItfTime2),
       ItfTime2 > ItfTime
     ).
 
@@ -2023,9 +2026,9 @@ wam_older_than_itf(Base) :-
     file_older_than_itf(Base, WamName).
 
 file_older_than_itf(Base, File) :-
-    modif_time0(File, FileTime),
+    modif_time0_us(File, FileTime),
     itf_filename(Base, ItfName),
-    modif_time0(ItfName, ItfTime),
+    modif_time0_us(ItfName, ItfTime),
     FileTime < ItfTime.
 
 :- export(make_po_file/1).
@@ -2846,7 +2849,7 @@ multifile(F/A, Mod) :-
 :- set_prolog_flag(multi_arity_warnings, on).
 
 :- export(module_loaded/4).
-:- data module_loaded/4. % MODULE was loaded from SOURCE at TIME with MODE
+:- data module_loaded/4. % MODULE was loaded from SOURCE with MODE, from files with modification TIME
                      % one of {interpreted, unprofiled, profiled}
 
 :- export(static_module/1).
@@ -2965,17 +2968,17 @@ needs_reload(Base) :-
 compute_load_action(Base, Module, Mode, Load_Action) :-
     defines_module(Base, Module),
     itf_filename(Base, ItfName),
-    modif_time0(ItfName, ItfTime),
+    modif_time0_us(ItfName, ItfTime),
     file_data(Base, PlName, _Dir),
     compilation_mode(PlName, Module, Mode),
     ( Mode = interpreted(_) ->
-        ( modif_time0(PlName, PlTime),
+        ( modif_time0_us(PlName, PlTime),
           ( PlTime >= ItfTime -> FTime = PlTime ; FTime = ItfTime),
           not_changed(Module, Base, Mode, FTime) -> fail
         ; Load_Action = load_interpreted(PlName, Base, Module)
         )
     ; po_filename(Base, PoName),
-      modif_time0(PoName, PoTime),
+      modif_time0_us(PoName, PoTime),
       ( ( ItfTime = 0, PoTime = 0 % (for read-only file systems)
         ; PoTime < ItfTime ) ->
           \+ not_changed(Module, Base, fail, _), % to give message
@@ -3020,8 +3023,22 @@ not_changed(Module, Base, Mode, Time) :-
 
 module_loaded_now(Module, Base, Mode) :-
     retractall_fact(module_loaded(Module, _, _, _)),
-    now(Now),
-    assertz_fact(module_loaded(Module, Base, Now, Mode)).
+    loaded_files_time(Base, Mode, Time),
+    assertz_fact(module_loaded(Module, Base, Time, Mode)).
+
+% The modification time of the files loaded for Base (the times that
+% compute_load_action/4 compares with, rather than the time of loading,
+% so that a newer file, even in the same second, is loaded again)
+loaded_files_time(Base, Mode, Time) :-
+    ( Mode = interpreted(_) ->
+        file_data(Base, PlName, _),
+        itf_filename(Base, ItfName),
+        modif_time0_us(PlName, PlTime),
+        modif_time0_us(ItfName, ItfTime),
+        ( PlTime >= ItfTime -> Time = PlTime ; Time = ItfTime )
+    ; po_filename(Base, PoName),
+      modif_time0_us(PoName, Time)
+    ).
 
 % ---------------------------------------------------------------------------
 :- doc(section, "_Delayed dynamic link (for .so)").
@@ -3085,7 +3102,7 @@ discard_delayed_dynlinks :-
 check_dynlink(SoName, Module) :-
     message(debug, ['Calling ',check_dynlink(SoName, Module)]),
     current_fact(foreign_library(Module, LastSoTime)), !,
-    modif_time(SoName, SoTime),
+    modif_time_us(SoName, SoTime),
     ( SoTime > LastSoTime ->
         retract_fact(foreign_library(Module, LastSoTime)),
         foreign_dynlink(SoName, Module),
@@ -3094,7 +3111,7 @@ check_dynlink(SoName, Module) :-
     ).
 check_dynlink(SoName, Module) :-
     message(debug, ['First time',''(check_dynlink(SoName, Module))]),
-    modif_time(SoName, SoTime),
+    modif_time_us(SoName, SoTime),
     foreign_dynlink(SoName, Module),
     assertz_fact(foreign_library(Module, SoTime)),
     message(debug, ['Asserted ',foreign_library(Module, SoTime)]),
