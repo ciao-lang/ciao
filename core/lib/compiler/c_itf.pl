@@ -263,14 +263,24 @@ delete_itf_data_opt(Base) :-
     ( Opt = '' -> % No opt
         true
     ; atom_concat(BaseNoOpt,Opt,Base) -> % Base contains Opt
-        delete_itf_data(BaseNoOpt)
+        delete_stored_itf_data(BaseNoOpt)
     ; atom_concat(Base,Opt,BaseOpt), % Try base with Opt
-      delete_itf_data(BaseOpt)
+      delete_stored_itf_data(BaseOpt)
     ),
-    delete_itf_data(Base).
+    delete_stored_itf_data(Base).
+
+% (none to delete if no itf data was stored for Base, e.g., on the first
+% .itf read of each module in a session)
+delete_stored_itf_data(Base) :-
+    ( current_fact(itf_data_of(Base)) -> delete_itf_data(Base) ; true ).
+
+% itf data may be stored for Base (from its source or its .itf, see
+% delete_itf_data_opt/1)
+:- data itf_data_of/1.
 
 % Delete itf data for Base
 delete_itf_data(Base) :-
+    retractall_fact(itf_data_of(Base)),
     retractall_fact(defines_module(Base,_)),
     retractall_fact(direct_export(Base,_,_,_,_)),
     retractall_fact(def_multifile(Base,_,_,_)),
@@ -1141,6 +1151,7 @@ delete_read_record_data :-
 read_record_file(PlName, Base, Dir, Type) :-
     delete_time_of_itf_data(Base),
     delete_itf_data_opt(Base),
+    asserta_fact(itf_data_of(Base)),
     working_directory(OldDir, Dir),
     now_doing(['Reading ',PlName]),
     asserta_fact(reading_from(Base)),
@@ -1745,6 +1756,7 @@ do_read_itf(ItfLevel, ItfName, Base, Dir, UpdTime) :-
     
 do_read_itf_(ItfLevel, ItfName, Base, CurrDir) :-
     delete_itf_data_opt(Base),
+    asserta_fact(itf_data_of(Base)),
     '$open'(ItfName, r, Stream),
     current_input(CI),
     set_input(Stream),
@@ -1767,7 +1779,7 @@ read_itf_data_of(ItfLevel,Format,Base,CurrDir) :-
       ( DataLevel > ItfLevel ->
           ! % (stop here)
       ; itf_get_base_name(Base, CurrDir, File),
-        assertz_fact(Fact),
+        itf_assertz(Fact),
         fail
       )
     ).
@@ -1801,8 +1813,6 @@ itf_get_base_name(Base, CurrDir, File) :-
 % We keep itf data split in two sections to speedup dependency
 % checking operations.
 
-:- meta_predicate itf_data(?, ?, ?, ?, fact).
-
 % (dependencies section)
 itf_data(m(M),             Base, user, 0, defines_module(Base,M)).
 itf_data(u(File),          Base, File, 0, uses(Base,File)).
@@ -1821,6 +1831,22 @@ itf_data(i(File),          Base, user, 1, imports_all(Base,File)).
 itf_data(r(File,F,A),      Base, user, 1, reexports(Base,File,F,A)).
 itf_data(r(File),          Base, user, 1, reexports_all(Base,File)).
 itf_data(d(Decl),          Base, user, 1, decl(Base,Decl)).
+
+% assertz_fact/1 of a fact of itf_data/5, with its predicate known at
+% compile time (no run-time module expansion per .itf term)
+itf_assertz(defines_module(Base,M)) :- assertz_fact(defines_module(Base,M)).
+itf_assertz(uses(Base,File)) :- assertz_fact(uses(Base,File)).
+itf_assertz(adds(Base,File)) :- assertz_fact(adds(Base,File)).
+itf_assertz(includes(Base,File)) :- assertz_fact(includes(Base,File)).
+itf_assertz(loads(Base,File)) :- assertz_fact(loads(Base,File)).
+itf_assertz(reexports_from(Base,File)) :- assertz_fact(reexports_from(Base,File)).
+itf_assertz(def_multifile(Base,F,A,Def)) :- assertz_fact(def_multifile(Base,F,A,Def)).
+itf_assertz(direct_export(Base,F,A,Def,Meta)) :- assertz_fact(direct_export(Base,F,A,Def,Meta)).
+itf_assertz(imports_pred(Base,File,F,A,Df,Mt,EF)) :- assertz_fact(imports_pred(Base,File,F,A,Df,Mt,EF)).
+itf_assertz(imports_all(Base,File)) :- assertz_fact(imports_all(Base,File)).
+itf_assertz(reexports(Base,File,F,A)) :- assertz_fact(reexports(Base,File,F,A)).
+itf_assertz(reexports_all(Base,File)) :- assertz_fact(reexports_all(Base,File)).
+itf_assertz(decl(Base,Decl)) :- assertz_fact(decl(Base,Decl)).
 
 % ---------------------------------------------------------------------------
 :- doc(section, "_Fill data for mexpand (and treat_file/2)").
