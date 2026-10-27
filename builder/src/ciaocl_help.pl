@@ -84,10 +84,12 @@ cmd_details(global_install, [
 ]).
 %
 cmd_grp(update, quickstart).
-cmd_usage(update, "", [
+cmd_usage(update, "[<ref>]", [
     %1_______________________________________________
     "Update Ciao (a git clone) and the downloaded",
-    "bundles, and rebuild them"
+    "bundles, and rebuild them; with <ref>, switch",
+    "to a branch, snapshot or release (e.g., master,",
+    "snapshot/NAME, vX.Y.Z)"
 ]) :- help_mode(_, boot).
 %
 cmd_grp('--', quickstart).
@@ -156,9 +158,10 @@ cmd_usage(rm, "[<bundle aliases>]", [ % TODO: Allow bundle alias in more command
 cmd_grp(update, management).
 cmd_usage(update, "", [
     %1_______________________________________________
-    "Update the downloaded bundles, and build the",
-    "affected ones (use 'ciao-boot.sh update' when",
-    "Ciao itself has updates)"
+    "Update the downloaded bundles (to the commits",
+    "in ciao.lock, if any, else master), and build",
+    "the affected ones (use 'ciao-boot.sh update'",
+    "when Ciao itself has updates)"
 ]) :- \+ help_mode(_, boot).
 %
 cmd_grp(get, management).

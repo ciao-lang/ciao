@@ -224,10 +224,37 @@ cmd_update() {
         echo "ERROR: the git clone of Ciao at $ciaoroot has local changes" 1>&2
         exit 1
     fi
-    normal_message "updating Ciao (git pull --ff-only)"
-    if ! git -C "$ciaoroot" pull -q --ff-only; then
-        echo "ERROR: cannot update the git clone of Ciao at $ciaoroot (local commits?)" 1>&2
+    if [ $# -gt 0 ]; then
+        # Switch to REF: a branch (e.g., master), or a tag (a snapshot
+        # or a release, whose ciao.lock pins the other bundles)
+        ref="$1"
+        normal_message "switching Ciao to $ref"
+        if ! git -C "$ciaoroot" fetch -q --tags origin; then
+            echo "ERROR: cannot fetch the updates of Ciao (git fetch in $ciaoroot)" 1>&2
+            exit 1
+        fi
+        if git -C "$ciaoroot" show-ref -q --verify "refs/remotes/origin/$ref"; then
+            git -C "$ciaoroot" checkout -q "$ref" && \
+                git -C "$ciaoroot" pull -q --ff-only
+        elif git -C "$ciaoroot" show-ref -q --verify "refs/tags/$ref"; then
+            git -C "$ciaoroot" checkout -q --detach "$ref"
+        else
+            echo "ERROR: $ref is neither a branch nor a tag of the origin of Ciao" 1>&2
+            exit 1
+        fi || {
+            echo "ERROR: cannot switch the git clone of Ciao at $ciaoroot to $ref (local commits?)" 1>&2
+            exit 1
+        }
+    elif ! git -C "$ciaoroot" symbolic-ref -q HEAD > /dev/null; then
+        at=`git -C "$ciaoroot" describe --tags --exact-match 2>/dev/null || git -C "$ciaoroot" rev-parse --short HEAD`
+        echo "ERROR: Ciao is at $at, not on a branch: use 'ciao-boot.sh update REF' (e.g., master, or a snapshot/NAME or vX.Y.Z tag)" 1>&2
         exit 1
+    else
+        normal_message "updating Ciao (git pull --ff-only)"
+        if ! git -C "$ciaoroot" pull -q --ff-only; then
+            echo "ERROR: cannot update the git clone of Ciao at $ciaoroot (local commits?)" 1>&2
+            exit 1
+        fi
     fi
     # The rest with the new scripts (this one may have changed), as
     # separate processes; exit before reading more of this file
@@ -289,8 +316,11 @@ fi
 # Execute the command
 case "$cmd" in
     # Special commands implemented in this script
-    boot_build|boot_rebuild|boot_clean|realclean|emergency_clean|update)
+    boot_build|boot_rebuild|boot_clean|realclean|emergency_clean)
         eval cmd_"$cmd"
+        ;;
+    update)
+        cmd_update "$@"
         ;;
     # Actions implemented in ciao_builder
     *)

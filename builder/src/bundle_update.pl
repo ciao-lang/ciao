@@ -3,12 +3,17 @@
 :- doc(title, "Update of fetched bundles").
 
 :- doc(module, "Updates the bundles fetched with @tt{ciao get} in the
-   top workspace (see @lib{bundle_fetch}) to the newer commits of their
-   origins, for @tt{ciao update}.
+   top workspace (see @lib{bundle_fetch}) to their target commits, for
+   @tt{ciao update}: the commit in the lock file of Ciao
+   (@tt{ciao.lock}, e.g., in a snapshot or a release), or else the
+   latest commit of master, from the repository each one was fetched
+   from.
 
-   The Ciao system must be a git clone that is not behind its upstream:
-   updates of Ciao itself (which may change the build system) are done
-   with @tt{ciao-boot.sh update}, which then runs @tt{ciao update}.
+   The Ciao system must be a git clone; on a branch, it must not be
+   behind its upstream.  Updates of Ciao itself (which may change the
+   build system), and switching it to another branch, snapshot or
+   release, are done with @tt{ciao-boot.sh update}, which then runs
+   @tt{ciao update}.
    Nothing is changed when some bundle cannot be updated (local changes
    or local commits in a git checkout, an origin that cannot be
    fetched).
@@ -39,8 +44,8 @@
 :- use_module(ciaobld(bundle_group), [bundle_group/2]).
 :- use_module(ciaobld(bundle_fetch),
     [fetch_src/3, archive_commit/2, git_head/2,
-     read_fetch_record/2, write_fetch_record/2]).
-:- use_module(ciaobld(bundle_lock), [is_commit_id/1]).
+     read_fetch_record/2, write_fetch_record/2,
+     bundle_ref/2, origin_with_ref/3]).
 
 % ---------------------------------------------------------------------------
 
@@ -85,6 +90,11 @@ check_root(Root) :-
     ( git_repo_at_dir(Root) -> true
     ; throw(error_msg("updating needs a git clone of Ciao (~w is not one)", [Root]))
     ),
+    ( git_ok(Root, ['symbolic-ref', '-q', 'HEAD']) -> check_root_branch(Root)
+    ; true % (detached, e.g., at a snapshot: it follows nothing)
+    ).
+
+check_root_branch(Root) :-
     ( git_ok(Root, ['fetch', '-q']) -> true
     ; throw(error_msg("cannot fetch the updates of Ciao (git fetch in ~w)", [Root]))
     ),
@@ -121,34 +131,37 @@ fetched_bundle(Ws, B) :-
 plan(Ws, B, Plan) :-
     Dir = ~path_concat(Ws, B),
     read_fetch_record(Dir, fetch_record(Origin, Rec)),
-    ( git_repo_at_dir(Dir) -> plan_git(Dir, Origin, Rec, Plan)
-    ; plan_archive(B, Origin, Rec, Plan)
+    bundle_ref(B, Ref), % (the target: the lock file's commit, or master)
+    ( git_repo_at_dir(Dir) -> plan_git(Dir, Origin, Ref, Rec, Plan)
+    ; plan_archive(B, Origin, Ref, Rec, Plan)
     ).
 
-plan_git(Dir, Origin, Rec, Plan) :-
+plan_git(Dir, Origin, Ref, Rec, Plan) :-
     git_head(Dir, Head),
     ( \+ git_line(Dir, ['status', '--porcelain', '--untracked-files=no'], '') ->
         Plan = refuse('it has local changes')
     ; Rec \== unknown, Head \== Rec ->
         Plan = refuse('it has local commits')
-    ; Origin = git_clone(URL, Ref) ->
-        ( is_commit_id(Ref) ->
-            Plan = none % (fetched at a fixed commit)
+    ; Origin = git_clone(URL, _) ->
+        ( Ref = Head ->
+            Plan = none
         ; git_ok(Dir, ['fetch', '-q', '--depth', '1', URL, Ref]),
           git_line(Dir, ['rev-parse', 'FETCH_HEAD'], New) ->
             ( New = Head -> Plan = none ; Plan = git(New) )
-        ; Plan = refuse(~atom_concat(['cannot fetch ', URL]))
+        ; Plan = refuse(~atom_concat(['cannot fetch ', Ref, ' from ', URL]))
         )
     ; Plan = refuse('its origin is not recorded')
     ).
 
-plan_archive(B, Origin, Rec, Plan) :-
+plan_archive(B, Origin, Ref, Rec, Plan) :-
     ( Origin = unknown ->
         Plan = refuse(~atom_concat(['it was fetched by an older version (use ciao rm ', B, ' and ciao get ', B, ')']))
     ; Origin = git_clone(_, _) ->
         Plan = refuse('it is not a git checkout')
+    ; Ref = Rec ->
+        Plan = none
     ; mktemp_in_tmp('ciao-fetch-XXXXXX', File),
-      fetch_src(Origin, B, File) ->
+      fetch_src(~origin_with_ref(Origin, Ref), B, File) ->
         archive_commit(File, New),
         ( New \== unknown, New = Rec -> Plan = none
         ; Plan = archive(File, New)

@@ -209,8 +209,11 @@ Builder and installation:
  - NEW: `ciao update` updates the bundles fetched with `ciao get` and
    builds again the changed ones and the bundles that depend on them;
    `ciao-boot.sh update` updates Ciao itself (git clones only) and then
-   runs `ciao update`; `ciao get` keeps git checkouts for git origins
-   and records the origin and commit of each fetched bundle
+   runs `ciao update`; `ciao-boot.sh update REF` switches to a branch,
+   a snapshot or a release (e.g., `master`, `snapshot/NAME`,
+   `vX.Y.Z`), and `ciao update` moves the fetched bundles to the
+   commits in its `ciao.lock`; `ciao get` keeps git checkouts for git
+   origins and records the origin and commit of each fetched bundle
 
 WebAssembly (ciaowasm):
 

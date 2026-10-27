@@ -148,6 +148,8 @@ same_repo(Origin1, Origin2) :-
     Origin1 =.. [Kind, Loc|_],
     Origin2 =.. [Kind, Loc|_].
 
+:- export(origin_with_ref/3).
+% Origin2: Origin with the ref Ref
 origin_with_ref(git_clone(URL, _), Ref, git_clone(URL, Ref)).
 origin_with_ref(github(Path, _), Ref, github(Path, Ref)).
 origin_with_ref(gitlab(Path, _), Ref, gitlab(Path, Ref)).
@@ -173,6 +175,7 @@ default_origin(Bundle, Origin) :-
       Origin = github(Path, master)
     ).
 
+:- export(bundle_ref/2).
 % The commit of Bundle in the lock file in use, or master if there is
 % none or Bundle is not in it
 bundle_ref(Bundle, Ref) :-
