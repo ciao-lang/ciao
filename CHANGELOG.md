@@ -73,7 +73,7 @@ ISO conformance:
    independent of the argument order
  - CHANGED: `number_codes/2` and `number_chars/2` accept leading
    layout, `0x`/`0o`/`0b` prefixes and `0'c` character codes (including
-   escapes such as `0'\n`), and raise `syntax_error(illegal_number)` on
+   escapes such as `0'\\n`), and raise `syntax_error(illegal_number)` on
    malformed input instead of failing (`number_codes/3`, with a radix,
    still fails)
  - IMPROVED: ISO argument checking and error terms (instead of silent
@@ -91,7 +91,7 @@ ISO conformance:
    and `reposition/1` stream properties, and `open/4` with
    `reposition(true)` raises a permission error on non-repositionable
    devices
- - FIXED: a cut in the condition of an if-then-else or inside `\+` is
+ - FIXED: a cut in the condition of an if-then-else or inside `\\+` is
    local to it, both in compiled and in meta-called code (where it was
    rejected before); a variable in a goal position bound at run time to
    a control construct is expanded at run time, and `call/1` of a
@@ -156,7 +156,7 @@ Libraries:
  - CHANGED: `hiordlib:minimum/3` requires a non-empty list
  - IMPROVED: `markdown` (used by LPdoc): blockquotes, tables,
    horizontal rules, `--`/`---` as en/em dashes, nested emphasis,
-   attributes in code blocks, `\subtitle` and `\author` lines, and
+   attributes in code blocks, `\\subtitle` and `\\author` lines, and
    several parsing fixes
  - NEW: `openpg:pg_code_url/4` builds Ciao playground URLs for code
  - FIXED: `fsmemo`: tasks whose output did not change were rerun on
