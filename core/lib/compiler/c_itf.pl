@@ -52,7 +52,7 @@
     itf_filename/2,
     so_filename/2,
     product_filename/3,
-    find_pl_filename/4,
+    find_pl_filename/4, find_pl_filename/5,
     opt_suff/1,
     %
     '$open'/3, initialize_module/1, initialized/1,
@@ -1008,12 +1008,14 @@ cleanup_file_data :-
     clean_read_record_data(_),
     delete_module_data(_),
     delete_assrtlib_data,
-    delete_read_record_data.
+    delete_read_record_data,
+    retractall_fact(src_time_(_,_)).
 
 % (FS mapping)
 delete_base_data :-
     retractall_fact(base_name_(_,_,_)),
-    retractall_fact(file_data(_,_,_)).
+    retractall_fact(file_data(_,_,_)),
+    retractall_fact(phys_dir_(_,_)).
 
 :- export(cleanup_itf_cache/0).
 cleanup_itf_cache :-
@@ -1047,10 +1049,14 @@ file_key(File, K) :-
 :- data file_data/3.
 
 get_base_name(File, Base, PlName, Dir) :-
+    get_base_name_in('.', File, Base, PlName, Dir).
+
+% (File relative to CurrDir)
+get_base_name_in(_, File, Base, PlName, Dir) :-
     base_name(File, Base), !,
     file_data(Base, PlName, Dir).
-get_base_name(File, Base, PlName, Dir) :-
-    compute_base_name(File, Base, PlName, Dir),
+get_base_name_in(CurrDir, File, Base, PlName, Dir) :-
+    compute_base_name_in(CurrDir, File, Base, PlName, Dir),
     file_key(File, Key),
     asserta_fact(base_name_(Key, File, Base)),
     ( current_fact(file_data(Base, _, _)) ->
@@ -1061,9 +1067,26 @@ get_base_name(File, Base, PlName, Dir) :-
 
 :- export(compute_base_name/4).
 compute_base_name(File, Base, PlName, Dir) :-
+    compute_base_name_in('.', File, Base, PlName, Dir).
+
+% CurrDir is the current directory as named after
+% working_directory(_, Dir) (with symbolic links resolved), so that
+% files relative to CurrDir get the names they get after changing to
+% Dir, without changing the directory (two chdir() and getcwd() calls
+% per .itf otherwise). Kept with the FS mapping (see
+% delete_base_data/0).
+phys_dir(Dir, CurrDir) :- phys_dir_(Dir, CurrDir0), !, CurrDir = CurrDir0.
+phys_dir(Dir, CurrDir) :-
+    working_directory(OldDir, Dir),
+    working_directory(CurrDir, OldDir),
+    asserta_fact(phys_dir_(Dir, CurrDir)).
+
+:- data phys_dir_/2.
+
+compute_base_name_in(CurrDir, File, Base, PlName, Dir) :-
     prolog_flag(fileerrors, OldFE, off), % (fail on file errors)
     ( functor(File, _, N), N =< 1,
-      find_pl_filename(File, PlName, Base, Dir),
+      find_pl_filename(File, CurrDir, PlName, Base, Dir),
       file_exists(PlName) ->
         OK = yes
     ; OK = no
@@ -1625,7 +1648,7 @@ do_expansion_checks(_).
 
 % Relocate EndFile0 (relative to File) as EndFile (relative to the
 % current context). Also update base name database for EndFile
-% (do_get_base_name/1).
+% (do_get_base_name/2).
 %
 % This assumes base_name(File, BFile) (a file and its absolute path
 % name without extension). Example:
@@ -1641,13 +1664,12 @@ relocate_endfile(BFile, File, EndFile0, EndFile) :-
     !,
     path_split(File, Dir, _),
     path_concat(Dir, EndFile0, EndFile),
-    ( ( path_is_relative(EndFile) -> % (change dir if needed)
+    ( ( path_is_relative(EndFile) ->
           get_base_dir(File, BFile, BFileDir),
-          working_directory(OldDir, BFileDir),
-          ( true ; working_directory(_, OldDir), fail ) % (restore dir on backtracking)
-      ; true
+          phys_dir(BFileDir, CurrDir)
+      ; CurrDir = '.'
       ),
-      do_get_base_name(EndFile),
+      do_get_base_name(CurrDir, EndFile),
       fail
     ; true
     ).
@@ -1695,9 +1717,7 @@ do_write(r,Term) :- term_write(Term).
 
 % (just get base names in stored itf data)
 base_names_in_itf(ItfName, Base, Dir) :-
-    working_directory(OldDir, Dir),
-    ( true ; working_directory(_, OldDir), fail ),
-    %
+    phys_dir(Dir, CurrDir),
     now_doing(['Checking data of ',ItfName]),
     ( uses(Base, File)
     ; adds(Base,File)
@@ -1705,7 +1725,7 @@ base_names_in_itf(ItfName, Base, Dir) :-
     ; loads(Base,File)
     ; imports_pred(Base, _, _, _, _, _, File) % TODO: check if needed with ItfLevel=0
     ),
-    itf_get_base_name(Base, File),
+    itf_get_base_name(Base, CurrDir, File),
     fail.
 base_names_in_itf(_,_,_).
 
@@ -1713,10 +1733,8 @@ base_names_in_itf(_,_,_).
 % ItfLevel=1 full itf read 
 
 do_read_itf(ItfLevel, ItfName, Base, Dir, UpdTime) :-
-    working_directory(OldDir, Dir),
-    ( true ; working_directory(_, OldDir), fail ),
-    do_read_itf_(ItfLevel, ItfName, Base), !,
-    working_directory(_, OldDir),
+    phys_dir(Dir, CurrDir),
+    do_read_itf_(ItfLevel, ItfName, Base, CurrDir), !,
     % Set or update time
     ( current_fact(time_of_itf_data(Base, PrevTime, _)) -> true ; true ),
     retractall_fact(time_of_itf_data(Base, _, _)),
@@ -1725,7 +1743,7 @@ do_read_itf(ItfLevel, ItfName, Base, Dir, UpdTime) :-
     ),
     assertz_fact(time_of_itf_data(Base,Time,ItfLevel)).
     
-do_read_itf_(ItfLevel, ItfName, Base) :-
+do_read_itf_(ItfLevel, ItfName, Base, CurrDir) :-
     delete_itf_data_opt(Base),
     '$open'(ItfName, r, Stream),
     current_input(CI),
@@ -1737,18 +1755,18 @@ do_read_itf_(ItfLevel, ItfName, Base) :-
       fail
     ),
     now_doing(['Reading ',ItfName]),
-    read_itf_data_of(ItfLevel,Format,Base),
+    read_itf_data_of(ItfLevel,Format,Base,CurrDir),
     set_input(CI),
     close(Stream).
 
-read_itf_data_of(ItfLevel,Format,Base) :-
+read_itf_data_of(ItfLevel,Format,Base,CurrDir) :-
     repeat,
     do_read(Format,ITF),
     ( ITF = end_of_file, !
     ; itf_data(ITF, Base, File, DataLevel, Fact),
       ( DataLevel > ItfLevel ->
           ! % (stop here)
-      ; itf_get_base_name(Base, File),
+      ; itf_get_base_name(Base, CurrDir, File),
         assertz_fact(Fact),
         fail
       )
@@ -1757,21 +1775,21 @@ read_itf_data_of(ItfLevel,Format,Base) :-
 do_read(f,Term) :- fast_read(Term), ! ; Term = end_of_file.
 do_read(r,Term) :- read(Term).
 
-% Catch file errors now
-do_get_base_name('.') :- !.
-do_get_base_name(user) :- !.
-do_get_base_name(File) :- get_base_name(File, _, _, _).
+% Catch file errors now (File relative to CurrDir)
+do_get_base_name(_, '.') :- !.
+do_get_base_name(_, user) :- !.
+do_get_base_name(CurrDir, File) :- get_base_name_in(CurrDir, File, _, _, _).
 
-% do_get_base_name/1 for a File named in the .itf of Base: a file that
+% do_get_base_name/2 for a File named in the .itf of Base: a file that
 % does not exist (e.g., a module removed since the .itf was written) is
 % recorded instead, making the .itf unusable (see read_itf/6). Files
 % already resolved cannot raise, so they skip catch/3 (one per .itf
 % term otherwise).
-itf_get_base_name(_, '.') :- !.
-itf_get_base_name(_, user) :- !.
-itf_get_base_name(_, File) :- base_name(File, _), !.
-itf_get_base_name(Base, File) :-
-    catch(do_get_base_name(File),
+itf_get_base_name(_, _, '.') :- !.
+itf_get_base_name(_, _, user) :- !.
+itf_get_base_name(_, _, File) :- base_name(File, _), !.
+itf_get_base_name(Base, CurrDir, File) :-
+    catch(do_get_base_name(CurrDir, File),
           error(existence_error(source_sink, _), _),
           (assertz_fact(itf_missing_file(Base, File)), fail)).
 
@@ -1860,25 +1878,34 @@ changed_dependencies(Base, ItfTime) :-
     ; adds(Base, File)
     ),
     file_data(File, PlName, _),
-    modif_time_us(PlName, PlTime),
+    src_time(PlName, PlTime),
     PlTime > ItfTime.
 :- endif.
 changed_dependencies(Base, ItfTime) :-
     includes(Base, File),
     base_name(File, BFile),
     file_data(BFile, PlName, _),
-    modif_time_us(PlName, PlTime),
+    src_time(PlName, PlTime),
     PlTime > ItfTime.
 changed_dependencies(Base, ItfTime) :-
     loads(Base, File),
     base_name(File, Base2),
     ( file_data(Base2, PlName2, _),
-      modif_time_us(PlName2, PlTime2),
+      src_time(PlName2, PlTime2),
       PlTime2 > ItfTime
     ; itf_filename(Base2, ItfName),
       modif_time0_us(ItfName, ItfTime2),
       ItfTime2 > ItfTime
     ).
+
+% Modification time of source PlName, read once for all the modules
+% that depend on it (until cleanup_file_data/0)
+src_time(PlName, Time) :- src_time_(PlName, Time0), !, Time = Time0.
+src_time(PlName, Time) :-
+    modif_time_us(PlName, Time),
+    asserta_fact(src_time_(PlName, Time)).
+
+:- data src_time_/2.
 
 % ---------------------------------------------------------------------------
 

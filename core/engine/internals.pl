@@ -1106,23 +1106,29 @@ file_search_path(.,.).
 '$absolute_file_name_checked'(Spec, Opt, Suffix, _CurrDir, AbsFile, AbsBase, AbsDir) :-
     absolute_file_name_(Spec, Opt, Suffix, _CurrDir, AbsFile, AbsBase, AbsDir).
 
-absolute_file_name_(Spec, Opt, Suffix, _CurrDir, AbsFile, AbsBase, AbsDir) :-
+absolute_file_name_(Spec, Opt, Suffix, CurrDir, AbsFile, AbsBase, AbsDir) :-
+    absolute_file_name_in(Spec, Opt, Suffix, CurrDir, '.', AbsFile, AbsBase, AbsDir).
+
+% (a relative search path of an alias, e.g., file_search_path(.,.), is
+% relative to AliasDir)
+absolute_file_name_in(Spec, Opt, Suffix, _CurrDir, AliasDir, AbsFile, AbsBase, AbsDir) :-
     % Test Spec to be an alias (e.g., library(a/b/c)).
     nonvar(Spec),
     functor(Spec, Alias, 1),
     arg(1,Spec,Name0),
     slash_to_path(Name0, Name),
     atom(Name), !,
-    ( file_search_path(Alias, Dir),
-      atom(Dir),
+    ( file_search_path(Alias, Dir0),
+      atom(Dir0),
+      ( AliasDir = '.' -> Dir = Dir0 ; path_concat(AliasDir, Dir0, Dir) ),
       '$find_file'(Dir, Name, Opt, Suffix, true, AbsFile, AbsBase, AbsDir) ->
         true
     ; file_not_found_error(Spec)
     ).
-absolute_file_name_(Name, Opt, Suffix, CurrDir, AbsFile, AbsBase, AbsDir) :-
+absolute_file_name_in(Name, Opt, Suffix, CurrDir, _AliasDir, AbsFile, AbsBase, AbsDir) :-
     atom(Name), !,
     '$find_file'(CurrDir, Name, Opt, Suffix, _, AbsFile, AbsBase, AbsDir).
-absolute_file_name_(X, _, _, _, _, _, _) :-
+absolute_file_name_in(X, _, _, _, _, _, _, _) :-
     throw(error(domain_error(source_sink, X), absolute_file_name/7-1)).
 
 file_not_found_error(Spec) :-
@@ -1304,17 +1310,23 @@ find_po_filename(File, Abs) :-
 
 :- export(find_pl_filename/4).
 find_pl_filename(File, PlName, Base, Dir) :-
+    find_pl_filename(File, '.', PlName, Base, Dir).
+
+:- export(find_pl_filename/5).
+% Like find_pl_filename/4, as if CurrDir were the current directory
+% (for a relative File and relative search paths of aliases)
+find_pl_filename(File, CurrDir, PlName, Base, Dir) :-
     % TODO: if file is a path, ok... but if file is a module desc,
     % this is not correct (= in ciao 1.9)
     atom(File), !,
     opt_suff(Opt),
-    ( '$find_file'('.', File, Opt, '.pl', true, PlName, Base, Dir) ->
+    ( '$find_file'(CurrDir, File, Opt, '.pl', true, PlName, Base, Dir) ->
         true
-    ; '$find_file'('.', File, Opt, '', true, PlName, Base, Dir)
+    ; '$find_file'(CurrDir, File, Opt, '', true, PlName, Base, Dir)
     ).
-find_pl_filename(File, PlName, Base, Dir) :- 
+find_pl_filename(File, CurrDir, PlName, Base, Dir) :-
     opt_suff(Opt),
-    absolute_file_name_(File, Opt, '.pl', '.', PlName, Base, Dir).
+    absolute_file_name_in(File, Opt, '.pl', CurrDir, CurrDir, PlName, Base, Dir).
 
 % :- export(find_c_filename/4).
 % find_c_filename(File, CName, Base, Dir) :- 
