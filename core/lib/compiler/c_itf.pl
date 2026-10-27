@@ -1764,7 +1764,12 @@ do_get_base_name(File) :- get_base_name(File, _, _, _).
 
 % do_get_base_name/1 for a File named in the .itf of Base: a file that
 % does not exist (e.g., a module removed since the .itf was written) is
-% recorded instead, making the .itf unusable (see read_itf/6)
+% recorded instead, making the .itf unusable (see read_itf/6). Files
+% already resolved cannot raise, so they skip catch/3 (one per .itf
+% term otherwise).
+itf_get_base_name(_, '.') :- !.
+itf_get_base_name(_, user) :- !.
+itf_get_base_name(_, File) :- base_name(File, _), !.
 itf_get_base_name(Base, File) :-
     catch(do_get_base_name(File),
           error(existence_error(source_sink, _), _),
