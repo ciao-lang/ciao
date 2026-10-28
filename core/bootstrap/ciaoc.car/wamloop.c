@@ -628,7 +628,7 @@ hashtab_t * Htab = Func->code.incoreinfo->othercase;
 vr37 = 0;
 tagged_t vr38;
 vr38 = vr36;
-vr36&=Htab->mask;
+vr36 = HASHTAB_HOME(vr38,Htab->mask);
 hashtab_node_t * HtabNode;
 do {
 HtabNode = SW_ON_KEY_NODE_FROM_OFFSET(Htab,vr36);
