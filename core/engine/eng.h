@@ -1879,6 +1879,11 @@ struct try_node_ {
 
 #define HASHTAB_SIZE(X) (((X)->mask / sizeof(hashtab_node_t))+1) 
 #define SizeToMask(X) (((X)-1) * sizeof(hashtab_node_t))
+/* The home slot of KEY in a table of mask MASK (SizeToMask), as a byte
+   offset: every probe of a hashtab_t starts there, the emulator's
+   included (absmach_def.pl, pred_enter_compactcode_indexed), but the
+   atom table's (atom_gethash: its keys are a string hash) */
+#define HASHTAB_HOME(KEY, MASK) ((KEY) & (MASK))
 
 #if !defined(OPTIM_COMP)
 /* TODO: merge */

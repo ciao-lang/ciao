@@ -668,7 +668,7 @@ hashtab_node_t *hashtab_get(hashtab_t *sw, tagged_t key) {
   intmach_t i;
   tagged_t t0;
 
-  for (i=0, t0=key & sw->mask;
+  for (i=0, t0=HASHTAB_HOME(key, sw->mask);
        ;
        i+=sizeof(hashtab_node_t), t0=(t0+i) & sw->mask) {
     hnode = SW_ON_KEY_NODE_FROM_OFFSET(sw, t0);

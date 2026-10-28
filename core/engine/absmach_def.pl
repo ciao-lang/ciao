@@ -431,6 +431,7 @@ term_to_pointer_or_null(Ty, X), [[f]]=> '$fcall'('TermToPointerOrNull', [ty(Ty),
 off_stacktop(A,B), [[f]]=> '$fcall'('OffStacktop', [A,B]).
 offset(A,B), [[f]]=> '$fcall'('Offset', [A,B]).
 sw_on_key_node_from_offset(Htab, T), [[f]]=> '$fcall'('SW_ON_KEY_NODE_FROM_OFFSET', [Htab, T]).
+hashtab_home(K, Mask), [[f]]=> '$fcall'('HASHTAB_HOME', [K, Mask]).
 stack_char_offset(A, EnvSize), [[f]]=> '$fcall'('StackCharOffset', [A,EnvSize]).
 trail_top_unmark(A), [[f]]=> '$fcall'('TrailTopUnmark', [A]).
 trail_younger(A, B), [[f]]=> '$fcall'('TrailYounger', [A,B]).
@@ -2430,7 +2431,7 @@ pred_enter_compactcode_indexed =>
     I <- 0,
     localv(tagged, T2),
     T2 <- T1,
-    assign(T1 /\ Htab^.mask),
+    T1 <- ~hashtab_home(T2, Htab^.mask),
     vardecl(ptr(hashtab_node), HtabNode),
     do_while((
         HtabNode <- ~sw_on_key_node_from_offset(Htab, T1),
