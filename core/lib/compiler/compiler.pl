@@ -29,17 +29,19 @@ make_po(Files) :-
 % c_itf:process_file_in_session/7), calling BeforeP(File) before each
 make_po_batch(Files, BeforeP) :-
     cleanup_c_itf_data,
-    make_po_batch_(Files, BeforeP),
+    % (the directory restored on errors, read once: a chdir() and a
+    % getcwd() per file otherwise)
+    working_directory(W,W),
+    make_po_batch_(Files, W, BeforeP),
     create_interfaces,
     cleanup_c_itf_data.
 
-:- meta_predicate make_po_batch_(+, pred(1)).
-make_po_batch_([], _).
-make_po_batch_([File|Files], BeforeP) :-
+:- meta_predicate make_po_batch_(+, ?, pred(1)).
+make_po_batch_([], _, _).
+make_po_batch_([File|Files], W, BeforeP) :-
     BeforeP(File),
-    working_directory(W,W),
     catch(make_po_in_session(File), Error, (cd(W), handle_exc(Error))),
-    make_po_batch_(Files, BeforeP).
+    make_po_batch_(Files, W, BeforeP).
 
 make_wam(Files) :-
     make_object(Files, wam).
