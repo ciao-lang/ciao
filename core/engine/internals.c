@@ -176,6 +176,49 @@ CBOOL__PROTO(gc_margin) {
 
 /*-------------------------------------------------------*/
 
+/* The predicate table probes down from a key's home slot (h, h-1, h-3,
+   h-6, ...), where hashtab_get probes up.  A key's home comes from its
+   name's atom index, so a name's arities share it, and predicates are
+   defined roughly in the order of their names' atoms.  Probing down, a
+   key whose home is taken lands among keys already in place; probing
+   up, it would take the home of a predicate defined later, which would
+   then move up in turn. */
+hashtab_node_t *pred_hashtab_get(hashtab_t *sw, tagged_t key) {
+  hashtab_node_t *hnode;
+  intmach_t i;
+  tagged_t t0;
+
+  for (i=0, t0=HASHTAB_HOME(key, sw->mask);
+       ;
+       i+=sizeof(hashtab_node_t), t0=(t0-i) & sw->mask) {
+    hnode = SW_ON_KEY_NODE_FROM_OFFSET(sw, t0);
+    if (hnode->key==key || !hnode->key)
+      return hnode;
+  }
+}
+
+/* expand_sw_on_key for the predicate table, probing as pred_hashtab_get
+   does.  It moves the keys from the lowest slot up, so that a key that
+   finds its home taken probes down among keys already moved. */
+static void expand_pred_hashtab(hashtab_t **psw) {
+  hashtab_node_t *h1, *h2;
+  intmach_t size = HASHTAB_SIZE(*psw);
+  hashtab_t *newsw = new_switch_on_key(size<<1,NULL);
+  intmach_t j;
+
+  for (j=0; j<size; j++) {
+    h1 = &(*psw)->node[j];
+    if (h1->key) {
+      newsw->count++;
+      h2 = pred_hashtab_get(newsw,h1->key);
+      h2->key = h1->key;
+      h2->value.def = h1->value.def;
+    }
+  }
+  leave_to_gc(TABLE, (char *)(*psw));
+  (*psw) = newsw;
+}
+
 void add_definition(hashtab_t **swp,
                     hashtab_node_t *node,
                     tagged_t key,
@@ -184,7 +227,7 @@ void add_definition(hashtab_t **swp,
   node->key=key;
   node->value.def=def;
   if (((*swp)->count+=1)<<1 > HASHTAB_SIZE(*swp))
-    expand_sw_on_key(swp,NULL,FALSE);
+    expand_pred_hashtab(swp);
 }
 
 definition_t *insert_definition(hashtab_t **swp,
@@ -200,7 +243,7 @@ definition_t *insert_definition(hashtab_t **swp,
      concurrently. */
 
   Wait_Acquire_slock(prolog_predicates_l);
-  keyval = (hashtab_node_t *)hashtab_get((*swp),key);
+  keyval = (hashtab_node_t *)pred_hashtab_get((*swp),key);
 
   if (keyval->key)                                    /* Already existent */
     value = keyval->value.def;

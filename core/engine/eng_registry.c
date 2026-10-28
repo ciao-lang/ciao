@@ -794,7 +794,7 @@ definition_t *define_c_mod_predicate(char *module,
 
   Wait_Acquire_slock(prolog_predicates_l);
 
-  keyval = (hashtab_node_t *)hashtab_get(prolog_predicates,key);
+  keyval = (hashtab_node_t *)pred_hashtab_get(prolog_predicates,key);
 
   if (keyval->key)
     func = keyval->value.def;

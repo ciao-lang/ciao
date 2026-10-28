@@ -17,6 +17,7 @@ void add_module(hashtab_t **swp, hashtab_node_t *node, tagged_t key, module_t *m
 definition_t *find_definition(hashtab_t **swp, tagged_t term, tagged_t **argl, bool_t insertp);
 definition_t *insert_definition(hashtab_t **swp, tagged_t tagpname, int arity, bool_t insertp);
 void add_definition(hashtab_t **swp, hashtab_node_t *node, tagged_t key, definition_t *def);
+hashtab_node_t *pred_hashtab_get(hashtab_t *sw, tagged_t key);
 definition_t *parse_definition(tagged_t complex);
 
 definition_t *new_functor(tagged_t tagpname, int arity);
