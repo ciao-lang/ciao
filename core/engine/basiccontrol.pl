@@ -28,10 +28,12 @@
 % TODO: In fact, some predicates and constructs are hardwired in parts
 %   of the system and most of them cannot be redefined.
 
-:- use_module(engine(internals), ['$unknown'/2, '$current_instance'/5, '$unlock_predicate'/1]).
-:- use_module(engine(hiord_rt), ['$meta_call'/1]).
+:- use_module(engine(internals), ['$unknown'/2, '$current_instance'/5, '$unlock_predicate'/1,
+    '$predicate_property'/3, term_to_meta/2]).
+:- use_module(engine(hiord_rt), ['$meta_call'/1, '$nodebug_call'/1]).
 :- use_module(engine(messages_basic), [message/2]).
-:- use_module(library(debugger), [debug_trace/1]).
+% (not loaded: the debugger is loaded by whoever turns debug mode on)
+:- import(debugger, [debug_trace/1]).
 
 % Compiled inline -- these are hooks for the interpreter.
 
@@ -150,7 +152,7 @@ interpret_goal(Head, Root) :-
     '$unlock_predicate'(Root),
     metacall(Body, Cut, interpret).
 
-interpret_compiled_goal(Head, _) :- debug_trace(Head).
+interpret_compiled_goal(Head, _) :- debug_trace_(Head).
 
 undefined_goal(X) :- 'CHOICE IDIOM'(Cut), metacall(X, Cut, undefined).
 
@@ -253,7 +255,16 @@ metacall_cond(X) :-
 
 metacall2(interpret, X) :- '$meta_call'(X).
 metacall2(undefined, X) :- '$unknown'(F, F), do_undefined(F, X).
-metacall2(debug, X) :- debug_trace(X).
+metacall2(debug, X) :- debug_trace_(X).
+
+% (only in debug mode, see '$debugger_mode'/0; without the debugger the
+% goal is called without tracing)
+debug_trace_(X) :-
+    ( '$predicate_property'('debugger:debug_trace'(_), _, _) ->
+        debug_trace(X)
+    ; term_to_meta(X, G),
+      '$nodebug_call'(G)
+    ).
 
 do_undefined(error, X) :-
     functor(X, F, A),

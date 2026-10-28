@@ -11,6 +11,13 @@
 
 :- use_module(engine(messages_basic), [message/2]).
 
+% (the @ command runs goals in a toplevel scope, see debug_call/1 in
+% debugger_lib.pl)
+:- use_module(library(toplevel), []).
+% (debug mode traces the calls out of the instrumented code too, see
+% debug_trace_/1 in basiccontrol.pl)
+:- use_module(library(debugger), []).
+
 :- reexport(library(debugger/debugger_lib), [
     debug/0,
     debug_module/1,

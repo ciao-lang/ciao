@@ -8,7 +8,7 @@
 :- use_module(library(sort)).
 :- use_module(library(read), [read_term/3, read/2]).
 %
-:- use_module(engine(runtime_control), [module_split/3]).
+:- use_module(engine(runtime_control), [module_split/3, predicate_property/2]).
 :- use_module(engine(internals), ['$prompt'/2, '$setarg'/4]).
 :- if(defined(optim_comp)).
 :- use_module(engine(rt_exp), ['$current_predicate'/2, '$predicate_property'/3]).
@@ -964,15 +964,20 @@ do_once_command(Prompt, d(UDict, CDict, _ADict)) :-
     ),
     set_debugger(State).
 
-% (Make sure that toplevel_scope:'$shell_call' exists)
-:- use_module(library(toplevel), []).
+% (toplevel_scope:'$shell_call' exists only when the toplevel is in the
+% executable, e.g., ciaosh or programs with the embedded debugger, see
+% embedded_rt.pl; otherwise the goal is just called)
 :- if(defined(optim_comp)).
 :- import(user, ['$shell_call'/1]).
 :- else.
 :- use_module(user, ['$shell_call'/1]). % TODO: use import too?
 :- endif.
 
-debug_call(Goal) :- '$shell_call'(Goal).
+debug_call(Goal) :-
+    ( predicate_property(user:'$shell_call'(_), _) ->
+        '$shell_call'(Goal)
+    ; call(Goal)
+    ).
 
 % ---------------------------------------------------------------------------
 %! # Print options
