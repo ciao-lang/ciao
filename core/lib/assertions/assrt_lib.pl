@@ -548,41 +548,15 @@ print_exported_assertions_as_facts(Base,M,Component) :-
                      assertion_read(PD,M,Status,Type,Body,Dict,S,LB,LE))
       ),
       fail
-    ; true ),
-    print_reexported_assertions_as_facts(Base,M).
+    ; true ).
+% (only the assertions written in the module: those of a predicate it
+% reexports are in the .asr of the module it comes from; they are not
+% copied here, as that module may not have been read yet, which made
+% the .asr depend on the order of processing)
 
 delete_assertion_if_not_main_file(main,_Assertion).
 delete_assertion_if_not_main_file(related,Assertion):-
     retract_fact(Assertion).
-
-
-%% :- data pending_reexport/4.
-
-%% special case: take care also of assertions reexported by a module!
-print_reexported_assertions_as_facts(Base,M) :-
-    ( exports(Base, F, A, _DefType, _Meta),
-      reexported_from(Base,M,F,A,MI),
-      functor(PD,F,A),
-      (  assertion_read(PD,MI,Status,Type,Body,Dict,S,LB,LE)
-      -> 
-         %% writeq(assertion_read(PD,M,Status,Type,Body,Dict,S,LB,LE)),
-         %% write(' .'), nl, 
-         fast_write(assertion_read(PD,M,Status,Type,Body,Dict,S,LB,LE))
-      ;  true
-         %% MH2 Actually, this seems to be working now
-         %% message(user, ['{In ',Base,'.pl']),
-         %% message(warning,['pending reexport for ',F,'/',A,' from ',MI]),
-         %% %% asserta_fact(pending_reexport(PD,Base,M,MI))
-         %% message(user, '}')
-      ),
-      fail
-    ; true ).
-
-%% Only one solution needed
-reexported_from(Base,M,F,A,MI) :- 
-    \+ defines_pred(Base, F, A),
-    imports(M, MI, F, A),
-    !.
 
 imports(M, MI, F, A):- imports(M, MI, F, A, _).
 
