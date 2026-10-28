@@ -22,9 +22,6 @@
 % TODO: With CIAOCCACHE (out-of-tree builds) enabled by default, the
 %  bootstrap system could be simplified to a (reduced?) toplevel.
 
-% TODO: Do not use a dummy file in gen_asr_files/1 (assrt_lib
-%   cannot document main modules!)
-
 :- use_module(library(lists), [member/2, append/3]).
 :- use_module(library(aggregates), [findall/3]).
 %
@@ -439,26 +436,17 @@ build_libs(Bundle, BaseDir) :-
       ; RelDir = BaseDir
       )
     ),
-    % (CompActions: list of compiler actions (gpo, gaf))
-    build_mod_actions(CompActions),
-    compile_modules(BaseDir, RelDir, CompActions).
+    compile_modules(BaseDir, RelDir).
 
 :- use_module(library(bundle/bundle_flags), [get_bundle_flag/2]).
-build_mod_actions(Actions) :-
-    ( yes = ~get_bundle_flag(builder:gen_asr) ->
-        % Generate 'asr' files during compilation
-        Actions = [do_gaf|Actions0]
-    ; Actions = Actions0
-    ),
-    Actions0 = [do_gpo].
 
 % TODO: is Filter needed now?
-compile_modules(BaseDir, RelDir, CompActions) :-
+compile_modules(BaseDir, RelDir) :-
     findall(m(Dir, File, FileName),
       compilable_modules(BaseDir, Dir, File, FileName), ModulesU),
     sort(ModulesU, Modules),
     show_duplicates(Modules),
-    compile_module_list(Modules, BaseDir, RelDir, CompActions).
+    compile_module_list(Modules, BaseDir, RelDir).
 
 compilable_modules(BaseDir, Dir, File, FileName) :-
     current_file_find(compilable_module, BaseDir, FileName),
@@ -493,8 +481,8 @@ sort_by_file_([m(Dir, File, FileName)|Modules],
 
 :- use_module(library(process), [process_join/1]).
 
-%:- export(compile_module_list/4).
-compile_module_list(Modules, BaseDir, RelDir, CompActions) :- 
+%:- export(compile_module_list/3).
+compile_module_list(Modules, BaseDir, RelDir) :- 
     build_workers(Workers),
     ( Modules = [] ->
         Groups = [] % (no worker process)
@@ -504,23 +492,72 @@ compile_module_list(Modules, BaseDir, RelDir, CompActions) :-
     ; Groups = [Modules]
     ),
     report_mode(Workers, ReportMode),
-    create_build_workers(Groups, BaseDir, RelDir, CompActions, ReportMode, Ps),
-    join_processes(Ps),
+    config_flag_opts(FlagOpts),
+    create_build_workers(Groups, FlagOpts, Ws),
+    join_build_workers(Ws, BaseDir, RelDir, ReportMode),
     display_summary(Modules, RelDir).
 
-create_build_workers([], _BaseDir, _RelDir, _CompActions, _ReportMode, []).
-create_build_workers([Modules|Groups], BaseDir, RelDir, CompActions, ReportMode, [P|Ps]) :-
-    invoke_ciaosh_batch([
-      % TODO: integrate ciaoc_batch_call.pl in ciaoc (or create another executable)
-      use_module(ciaobld(ciaoc_batch_call), [compile_mods/5]),
-      compile_mods(Modules, CompActions, BaseDir, RelDir, ReportMode)
-    ], [background(P)]),
-    create_build_workers(Groups, BaseDir, RelDir, CompActions, ReportMode, Ps).
+% A worker: `ciaoc -c --stdin`, which compiles the modules (in one
+% compiler session) and writes the name of each one when it starts with
+% it; errors are shown by ciaoc and do not stop the build.  Its stdout
+% is the only pipe (process_call/3 then sends the file list through a
+% temporary file, before the worker starts), so it cannot deadlock;
+% with several workers, one whose pipe is full waits until it is read
+% (see join_build_workers/4).
+create_build_workers([], _FlagOpts, []).
+create_build_workers([Modules|Groups], FlagOpts, [w(P, Out, N)|Ws]) :-
+    module_files(Modules, Files),
+    length(Files, N),
+    cpx_process_call(~ciaoc, ['-c', '--stdin'|FlagOpts],
+        [stdin(atmlist(Files)), stdout(pipe(Out)), status(_), background(P)]),
+    create_build_workers(Groups, FlagOpts, Ws).
 
-join_processes([]).
-join_processes([P|Ps]) :-
+module_files([], []).
+module_files([m(_, _, FileName)|Ms], [FileName|Fs]) :-
+    module_files(Ms, Fs).
+
+join_build_workers([], _BaseDir, _RelDir, _ReportMode).
+join_build_workers([w(P, Out, N)|Ws], BaseDir, RelDir, ReportMode) :-
+    show_progress(Out, BaseDir, RelDir, ReportMode, 1, N),
+    close(Out),
     process_join(P),
-    join_processes(Ps).
+    display_done(ReportMode),
+    join_build_workers(Ws, BaseDir, RelDir, ReportMode).
+
+:- use_module(library(stream_utils), [get_line/2]).
+
+show_progress(Out, BaseDir, RelDir, ReportMode, I, N) :-
+    get_line(Out, Line),
+    ( Line = end_of_file -> true
+    ; atom_codes(FileName, Line),
+      ( path_get_relative(BaseDir, FileName, File0) -> File = File0
+      ; File = FileName
+      ),
+      display_progress(ReportMode, RelDir, File, I, N),
+      I1 is I + 1,
+      show_progress(Out, BaseDir, RelDir, ReportMode, I1, N)
+    ).
+
+% Options for ciaoc that set the prolog flags of the configuration (as
+% the options of flag_based_option/4, see optparse_tr.pl)
+config_flag_opts(Opts) :-
+    set_prolog_flags_from_bundle_flags(Gs),
+    findall(Opt, ( member(set_prolog_flag(Flag, Value), Gs),
+                   flag_option(Flag, Value, Opt) ), Opts).
+
+flag_option(Flag, Value, Opt) :-
+    atom_codes(Flag, Cs0),
+    underscore_to_minus(Cs0, Cs),
+    ( ( Value = yes ; Value = on ) -> Suffix = ""
+    ; atom_codes(Value, Vs), Suffix = "-"||Vs
+    ),
+    append("--"||Cs, Suffix, OptCs),
+    atom_codes(Opt, OptCs).
+
+underscore_to_minus([], []).
+underscore_to_minus([C|Cs], [D|Ds]) :-
+    ( C = 0'_ -> D = 0'- ; D = C ),
+    underscore_to_minus(Cs, Ds).
 
 :- use_module(library(system), [get_numcores/1]).
 
@@ -530,7 +567,7 @@ build_workers(X) :-
     ; X = 1 % parallel builds disabled
     ).
 
-% Report mode for compile_mods/5
+% Report mode for the progress of the workers
 report_mode(Workers, repmode(Count,EraseLine)) :-
     % Do not show count when using >1 workers
     ( Workers = 1 -> MayCount = yes 
@@ -544,6 +581,25 @@ report_mode(Workers, repmode(Count,EraseLine)) :-
 display_summary(Modules, RelDir) :-
     length(Modules, N),
     normal_message("compiled ~w/ (~w modules)", [RelDir, N]).
+
+:- use_module(library(format), [format/3]).
+
+% TODO: it must have same format as normal_message, share code?
+
+display_progress(repmode(Count,EraseLine), RelDir, File, I, N) :-
+    ( I = 1 -> C = '' ; newline_code(EraseLine, C) ),
+    ( Count = yes ->
+        format(user_error, "~w   compiling [~w/~w] ~w/~w ", [C, I, N, RelDir, File])
+    ; format(user_error, "~w   compiling ~w/~w ", [C, RelDir, File])
+    ).
+
+display_done(repmode(_,EraseLine)) :-
+    newline_code(EraseLine, C),
+    format(user_error, "~w", [C]).
+
+% newline_code(EraseLine, Code)
+newline_code(yes, '\33\[2K\r'). % erase line and carriage-return 
+newline_code(no,  '\n').
 
 % ---------------------------------------------------------------------------
 
@@ -615,7 +671,7 @@ exists_and_compilable(Dir) :-
 :- use_module(ciaobld(builder_aux), [lookup_workspace/3]).
 :- use_module(engine(internals), [ciao_root/1]).
 :- use_module(library(sh_process), [sh_process_call/3]).
-:- use_module(engine(stream_basic), [fixed_absolute_file_name/3]).
+:- use_module(engine(stream_basic), [fixed_absolute_file_name/3, close/1]).
 :- use_module(library(system), [directory_files/2]).
 
 :- import(internals, [translate_base_2/2]).
@@ -681,10 +737,7 @@ cachedir_prefix(Dir, Prefix) :-
 
 :- export(clean_mods/1).
 % TODO: make safe version?
+clean_mods([]) :- !.
 clean_mods(Bases) :-
-    invoke_ciaosh_batch([
-      % TODO: integrate ciaoc_batch_call.pl in ciaoc (or create another executable)
-      use_module(ciaobld(ciaoc_batch_call), [clean_mods/1]),
-      clean_mods(Bases)
-    ]).
+    cpx_process_call(~ciaoc, ['--clean', '--stdin'], [stdin(atmlist(Bases))]).
 

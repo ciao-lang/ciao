@@ -48,13 +48,6 @@
     interactive([advanced])
 ]).
 
-:- bundle_flag(gen_asr, [
-    comment("Generate .asr files during compilation"),
-    valid_values([yes, no]),
-    %
-    rule_default(no) % (their readers generate the ones they need)
-]).
-
 :- bundle_flag(parallel, [
     comment("Enable parallel builds (experimental)"),
     valid_values([yes, no]),
