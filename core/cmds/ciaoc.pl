@@ -348,10 +348,17 @@ available when invoking @apl{ciaoc}:
 
 % ---------------------------------------------------------------------------
 
-:- use_module(engine(internals),        ['$bootversion'/0]).
+:- use_module(engine(internals),        ['$bootversion'/0,
+    po_filename/2, itf_filename/2, asr_filename/2, ast_filename/2,
+    docdecl_filename/2]).
+:- use_module(engine(stream_basic),     [fixed_absolute_file_name/3, flush_output/1]).
+:- use_module(engine(io_basic),         [display/2, nl/1]).
+:- use_module(library(system),          [file_exists/1, delete_file/1]).
+:- use_module(library(lists),           [append/3]).
+:- use_module(library(stream_utils),    [get_line/1]).
 :- use_module(engine(system_info), [get_platform/1]).
 :- use_module(library(libpaths),        [get_alias_path/0]).
-:- use_module(library(compiler),        [make_po/1, make_wam/1, use_module/3]).
+:- use_module(library(compiler),        [make_po/1, make_po_batch/2, make_wam/1, use_module/3]).
 :- use_module(library(compiler/c_itf), [opt_suffix/2, default_package/1]).
 :- use_module(library(read_from_string), [read_from_atom/2]).
 :- use_module(library(compiler/global_module_options)).
@@ -389,6 +396,7 @@ main(Args) :-
 
 :- data output_kind/1.
 :- data output_file/1.
+:- data read_stdin/0.
 
 :- simple_option(['-h', '--help'],
     usage,
@@ -419,6 +427,18 @@ main(Args) :-
     set_fact(output_kind(po)),
     "Generate .po objects for the input modules.",
     continue, Args, Args).
+%
+:- simple_option('--clean',
+    set_fact(output_kind(clean)),
+    "Delete the compilation outputs (.po, .itf, .asr, .ast, .docdecl) of \n\t" ||
+    "the input modules.",
+    continue, Args, Args).
+%
+:- simple_option('--stdin',
+    ( set_fact(read_stdin), read_input_files(Files), append(Args0, Files, Args) ),
+    "Read more input files from the standard input, one per line; with -c, \n\t" ||
+    "write the name of each one to the standard output when it is processed.",
+    continue, Args0, Args).
 %
 :- simple_option('-w',
     set_fact(output_kind(wam)),
@@ -553,12 +573,64 @@ run_ciaoc(Args) :-
     ; OutputName = _ % (fill it later)
     ),
     ( output_kind(po) ->
-        make_po(Args) % TODO: OutputName is ignored, show warning if nonvar?
+        % TODO: OutputName is ignored, show warning if nonvar?
+        ( Args = [_], \+ read_stdin -> make_po(Args)
+        ; make_po_batch_all(Args)
+        )
+    ; output_kind(clean) ->
+        clean_mods(Args)
     ; output_kind(wam) ->
         make_wam(Args) % TODO: OutputName is ignored, show warning if nonvar?
     ; % (default)
       make_exec(Args, OutputName)
     ).
+
+:- data batch_error/0.
+
+% All in one compiler session; a module with errors does not stop the
+% others (exit status 1 at the end)
+make_po_batch_all(Files) :-
+    retractall_fact(batch_error),
+    intercept(make_po_batch(Files, show_input),
+        compilation_error,
+        set_fact(batch_error)),
+    ( batch_error -> halt(1) ; true ).
+
+% (all of them before compiling, see --stdin)
+read_input_files(Files) :-
+    get_line(Line),
+    ( Line = end_of_file -> Files = []
+    ; Line = [] -> read_input_files(Files)
+    ; atom_codes(File, Line), Files = [File|Files0],
+      read_input_files(Files0)
+    ).
+
+% (for the progress of the caller, see --stdin)
+show_input(File) :-
+    ( read_stdin -> display(user_output, File), nl(user_output), flush_output(user_output)
+    ; true
+    ).
+
+% Delete the compilation outputs of Files, wherever this process
+% locates them (e.g., build/cache)
+clean_mods([]).
+clean_mods([File|Files]) :- clean_mod(File), clean_mods(Files).
+
+clean_mod(File) :-
+    fixed_absolute_file_name(File, '.', AbsFile),
+    ( atom_concat(Base, '.pl', AbsFile) -> true ; Base = AbsFile ),
+    ( output_filename(Base, Name),
+      file_exists(Name),
+        delete_file(Name),
+        fail
+    ; true
+    ).
+
+output_filename(Base, Name) :- po_filename(Base, Name).
+output_filename(Base, Name) :- itf_filename(Base, Name).
+output_filename(Base, Name) :- asr_filename(Base, Name).
+output_filename(Base, Name) :- ast_filename(Base, Name).
+output_filename(Base, Name) :- docdecl_filename(Base, Name).
 
 % ---------------------------------------------------------------------------
 % NOTE: base_message/2 is expanded as usage/0 and collects the help
