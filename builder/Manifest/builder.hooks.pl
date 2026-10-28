@@ -52,7 +52,7 @@
     comment("Generate .asr files during compilation"),
     valid_values([yes, no]),
     %
-    rule_default(yes)
+    rule_default(no) % (their readers generate the ones they need)
 ]).
 
 :- bundle_flag(parallel, [
