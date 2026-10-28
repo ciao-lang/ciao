@@ -1395,7 +1395,7 @@ void init_once(void) {
 #endif
 
   /* Predicate and module database initialization */
-  prolog_predicates = new_switch_on_key(2,NULL);
+  prolog_predicates = new_switch_on_key(2*PREDTABSIZE,NULL);
   prolog_modules = new_switch_on_key(2,NULL);
 
   define_functions();                  /* Uses builtintab up to number 17 */

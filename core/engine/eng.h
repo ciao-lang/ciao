@@ -125,7 +125,12 @@
 /* min. amount of trail/choice at try */
 #define CHOICEPAD (2*MAXPROCARITY1)
 
-#define ATMTABSIZE  (4*kCells)  /* size of global atom table  */
+/* Initial sizes of the atom and predicate tables, in entries; each
+   table has twice as many slots.  The runtime alone makes about 9,000
+   atoms and 4,500 predicates, so that neither table grows at start-up
+   or in small programs. */
+#define ATMTABSIZE  (16*kCells) /* size of global atom table  */
+#define PREDTABSIZE (8*kCells)  /* size of predicate table */
 #define QLOADSIZE   (2*kCells)  /* plenty at present */
 
 #if (defined(ANDPARALLEL) || defined(PARBACK))
