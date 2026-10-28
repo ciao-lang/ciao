@@ -1,7 +1,5 @@
 :- module(exemaker,
         [make_exec/2,
-         force_lazy/1,
-         undo_force_lazy/1,
          dynamic_search_path/1],
         [assertions, define_flag, datafacts]).
 
@@ -20,15 +18,12 @@
          cleanup_c_itf_data/0,
          processed/2,
          exports/5,
-         imports_pred/7,
-         def_multifile/4,
          decl/2]).
 :- use_module(library(compiler/file_buffer)).
 :- use_module(engine(stream_basic)).
 :- use_module(engine(io_basic)).
 :- use_module(engine(messages_basic), [message/2]).
 :- use_module(engine(runtime_control), [current_prolog_flag/2]).
-:- use_module(engine(meta_inc), [meta_inc_args/3]).
 :- use_module(engine(internals),
         [po_filename/2,
             so_filename/2,
@@ -44,7 +39,6 @@
 :- use_module(engine(system_info), [get_platform/1, get_os/1]).
 :- use_module(library(compiler/engine_path), [get_engine_file/2]).
 :- use_module(library(compiler/pl2wam)).
-:- use_module(library(lists), [member/2]).
 
 :- use_module(library(ctrlcclean), [delete_on_ctrlc/2]).
 :- use_module(engine(internals),   [module_concat/3]).
@@ -53,7 +47,7 @@
 % Extension for ciao executables in Win32
 :- include(win_exec_ext).
 
-define_flag(executables, [static, eagerload, lazyload], eagerload).
+define_flag(executables, [static, eagerload], eagerload).
 define_flag(check_libraries, [on, off], off).
 % The prefix of executables (before the bytecode): header (a script
 % that runs the engine on the executable), engine (the engine binary,
@@ -63,12 +57,6 @@ define_flag(exec_prefix, [header, engine, none], header).
 % The engine configuration for exec_prefix=engine
 % (see eng_defs:eng_cfg/2 for possible values)
 define_flag(exec_target, atom, none).
-
-:- data ok_lazy/1.
-
-force_lazy(Module) :- asserta_fact(ok_lazy(Module)).
-
-undo_force_lazy(Module) :- retractall_fact(ok_lazy(Module)).
 
 make_exec(Files, ExecName) :-
     catch(make_exec_prot(Files, ExecName), Error, handle_exc(Error)).
@@ -101,7 +89,7 @@ treat_file(Base) :-
 % Base or Base related files will not be treated if:
 %   Base is in /lib and not a module required for boot (see engine(internals))
 %   'check_libraries' flag is off
-%   'executables' flag is not static (dynamic or lazy)
+%   'executables' flag is not static
 stopOnlib(Base) :-
     current_prolog_flag(check_libraries, off),
     current_prolog_flag(executables,     Mode), Mode \== static,
@@ -216,26 +204,22 @@ create_interfaces :-
 
 compute_objects_loads(ExecMode, ExecFiles, InitLoads) :-
     findall(Base, processed(Base, po), Bases),
-    compute_load_types(ExecMode, Bases),
+    compute_load_types(ExecMode),
     compute_exec_data(Bases, ExecFiles, InitLoads).
 
 :- data load_type/2. % BASE should be loaded as TYPE, one of static,
-% dynamic, eager or lazy (dynamic is used if eagerload).
+% dynamic or eager (dynamic is used if eagerload).
 
-compute_load_types(_,      _) :- retractall_fact(load_type(_, _)), fail.
-compute_load_types(static, _) :-
+compute_load_types(_) :- retractall_fact(load_type(_, _)), fail.
+compute_load_types(static) :-
     assertz_fact(load_type(_Base, static)).
-compute_load_types(eagerload, _) :-
+compute_load_types(eagerload) :-
     (dynamic_search_path(_) -> Dyn_type = eager ; Dyn_type = dynamic),
     ( processed(Base, po),
         sta_or_dyn_type(Base, Dyn_type),
         fail
     ; true
     ).
-compute_load_types(lazyload, Bases) :-
-    retractall_fact(requires_file1(_, _)),
-    compute_load_deps(Bases),
-    sta_eager_lazy(Bases).
 
 base_is_sta(Base) :-
     boot_base(Base).
@@ -256,58 +240,6 @@ sta_or_dyn_type(Base, Dyn_type) :-
     ),
     asserta_fact(load_type(Base, Type)).
 
-:- data requires_file1/2. % MODULE1 needs MODULE2 to be loaded
-% (maybe transitively)
-
-compute_load_deps([]).
-compute_load_deps([Base|Bases]) :-
-    base_name(File, Base), !,
-    ( base_is_sta(Base) -> asserta_fact(load_type(Base, static))
-    ; file_is_dyn(File) -> true
-    ; dynamic_search_path(Fun), functor(File, Fun, _) -> true
-    ; asserta_fact(load_type(Base, static))
-    ),
-    compute_required(Base),
-    compute_load_deps(Bases).
-
-compute_required(Base) :-
-    requires_file(Base, Base1),
-    defines_module(Base1, M1),
-    \+ ok_lazy(M1),
-    add_requires_file1(Base, Base1),
-    fail.
-compute_required(_).
-
-requires_file(B, B1) :-
-    member(Dyn, [dynamic, data, concurrent]),
-    imports_pred(B, IF, _F, _A, Dyn, _, EF),
-    (EF = '.' -> base_name(IF, B1) ; base_name(EF, B1)).
-requires_file(B, B1) :-
-    def_multifile(B,  F, A, _),
-    def_multifile(B1, F, A, _),
-    B \== B1.
-
-add_requires_file1(B0, B1) :- % Keep relation transitive
-    (I = B0 ; requires_file1(I,  B0)),
-    (O = B1 ; requires_file1(B1, O)),
-    I \== O,
-    \+ current_fact(requires_file1(I, O)),
-    asserta_fact(requires_file1(I, O)),
-    fail.
-add_requires_file1(_, _).
-
-sta_eager_lazy([]).
-sta_eager_lazy([B|Bs]) :-
-    ( current_fact(load_type(B, static)) -> true
-    ; requires_file1(B0, B), load_type(B0, static) ->
-        defines_module(B, M),
-        message(note, ['module ', M, ' will be loaded eagerly.']),
-        asserta_fact(load_type(B, eager))
-    ; asserta_fact(load_type(B, lazy))
-    ),
-    sta_eager_lazy(Bs).
-
-
 %%% --- Compiling changed files, computing info to make executable --- %%%
 
 compute_exec_data([],           [],   'basiccontrol:fail').
@@ -327,9 +259,6 @@ compute_exec_data([Base|Bases], ExFs, Lds) :- % both .so and .po - JFMC
             ExFs = ExFs_, Lds = 'basiccontrol:,'('internals:load_so'(
                     Module, Base), 'basiccontrol:,'('internals:load_po'(
                         File), Lds_))
-        ; LdType = lazy ->
-            make_lo(Module, Base, LoName),
-            ExFs = [LoName|ExFs_], Lds = Lds_
         )
     ; ( LdType = static ->
             ExFs = [PoName|ExFs_], Lds = Lds_
@@ -339,9 +268,6 @@ compute_exec_data([Base|Bases], ExFs, Lds) :- % both .so and .po - JFMC
             base_name(File, Base),
             ExFs = ExFs_, Lds = 'basiccontrol:,'('internals:load_po'(File),
                 Lds_)
-        ; LdType = lazy ->
-            make_lo(Module, Base, LoName),
-            ExFs = [LoName|ExFs_], Lds = Lds_
         )
     ), !,
     compute_exec_data(Bases, ExFs_, Lds_).
@@ -350,52 +276,6 @@ really_has_so_file(Base) :-
     has_so_file(Base), !.
 really_has_so_file(Base) :-
     so_filename(Base, SoName), file_exists(SoName).
-
-%%% --- Making lazyload files --- %%%
-
-make_lo(Module, Base, LoFile) :-
-    base_name(File, Base), !,
-    verbose_message(['{Making lazyloader file for ', Module]),
-    compute_required_loads(Base, Loads0, Pred),
-    Loads = ('internals:load_lib_lazy'(Module, File), Loads0),
-    temp_filename(LoFile, Ref),
-    open(LoFile, write, Out),
-    Mode = ql(unprofiled),
-    reset_counter(Module),
-    set_compiler_mode_out(Mode, Out),
-    compile_stumps(Base, Module, Loads, Pred),
-    cleanup_compilation_data,
-    close(Out),
-    erase(Ref),
-    verbose_message('}').
-
-compute_required_loads(B0, Loads, Pred) :-
-    retract_fact(requires_file1(B0, B)), !,
-    defines_module(B, M),
-    base_name(File, B), !,
-    Loads = 'basiccontrol:,'('internals:load_lib_lazy'(M, File), Loads_),
-    compute_required_loads(B0, Loads_, Pred).
-compute_required_loads(_B0, Pred, Pred). % Incomplete structure
-
-compile_stumps(Base, Module, Loads, Pred) :-
-    define_stump_pred,
-    exports(Base, F, A, _Def, Meta),
-%% This prevents .so libraries to be lazyloaded
-%          Def \== implicit,
-    meta_inc_args(Meta, A, A1),
-    module_concat(Module, F, MF),
-    functor(Pred, MF, A1),
-    compile_clause('multifile:stump'(Module, Pred), 'basiccontrol:true'),
-    compile_clause(Pred,                            Loads),
-    fail.
-compile_stumps(_, _, _, _).
-
-define_stump_pred :-
-    proc_declaration(multifile, 'multifile:stump'(_, _),
-        'multifile:stump', 2),
-    proc_declaration(dynamic,   'multifile:stump'(_, _),
-        'multifile:stump', 2).
-
 
 %%% --- Making executable file --- %%%
 
@@ -415,7 +295,6 @@ create_init(Module, ExecMode, MainDef, Loads, TmpPoFile) :-
     verbose_message('}').
 
 compile_loads(static,   'basiccontrol:fail') :- !.
-compile_loads(lazyload, 'basiccontrol:fail') :- !.
 compile_loads(_,        _) :-
     proc_declaration(multifile, 'multifile:$load_libs',
         'multifile:$load_libs', 0),

@@ -1420,44 +1420,10 @@ load_lib(Module, File) :- % loads both .so and .po - JFMC
 
 ldlibs(X) :- '$ldlibs'(X).
 
-% (for lazy load)
-
-:- entry load_lib_lazy/2.
-load_lib_lazy(Module,_File) :-
-    '$current_module'(Module), !.
-load_lib_lazy(Module, File) :- % loads both .so and .po - JFMC
-    del_stumps(Module),
-    prolog_flag(fileerrors, OldFE, off),
-    ( find_po_filename(File, PoName),
-        poload(PoName),
-        fail
-    ; true
-    ),
-    ( find_so_filename(File, SoName),
-        dynlink(SoName, Module),
-%            assertz_fact(current_module(Module)),
-        fail
-    ; true
-    ),
-    set_prolog_flag(fileerrors, OldFE),
-    retractall_fact(initialized(Module)),
-    initialize_module(Module),
-    check_module_loaded(Module, File).
-
 check_module_loaded(Module,_File) :- '$current_module'(Module), !.
 check_module_loaded(_Module,File) :-
     message(error,['library ',File,' not found, exiting...']),
     halt(1).
-
-:- trust pred stump(A,B) => (atm(A), cgoal(B)).
-:- multifile stump/2.
-:- data stump/2.
-
-del_stumps(Module) :-
-    retract_fact(stump(Module, Pred)),
-    '$abolish'(Pred),
-    fail.
-del_stumps(_).
 
 % Low-level loading of objects (QL)
 poload(AbsName) :-

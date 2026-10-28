@@ -214,8 +214,7 @@ yes
     [make_po/1, unload/1,
      set_debug_mode/1, set_nodebug_mode/1]).
 :- reexport(library(compiler/exemaker),
-    [force_lazy/1, undo_force_lazy/1,
-     dynamic_search_path/1]).
+    [dynamic_search_path/1]).
 :- reexport(library(compiler/c_itf),
     [multifile/1]).
 :- use_module(library(debugger), []).
@@ -283,14 +282,6 @@ yes
 :- pred set_nodebug_mode(File) : sourcename
     # "Set the loading mode of @var{File} to @em{compile}. See
       @ref{The interactive debugger}.".
-
-:- pred force_lazy(Module) : atm
-    # "Force module of name @var{Module} to be loaded lazily in the
-      subsequent created executables.".
-
-:- pred undo_force_lazy(Module) :: atm
-    # "Disable a previous @pred{force_lazy/1} on module @var{Module}
-      (or, if it is uninstantiated, all previous @pred{force_lazy/1}).".
 
 :- pred dynamic_search_path(Name) : atm
     # "Asserting a fact to this data predicate, files using

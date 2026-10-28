@@ -258,19 +258,6 @@ startup time @cite{ciaoc-entcs}:
   is that such an executable will not be portable to other
   architectures without recompilation.}
 
-@item{Dynamic executables, with lazy loading:} @cindex{executables, lazy load}
-
-  Selecting the @tt{-l} option is very similar to the case of dynamic
-  executables above, except that the code in the library modules is
-  not loaded when the program is started but rather it is done during
-  execution, the first time a predicate defined in that file is
-  called. This is advantageous if a large application is composed of
-  many parts but is such that typically only some of the parts are
-  used in each invocation. An executable with lazy load has the
-  advantage that it starts fast, loading a minimal functionality on
-  startup, and then loads the different modules automatically as
-  needed.
-
 @item{Self-contained executables:} @cindex{executables, self-contained} 
 
   @em{Self-contained} executables are static executables (i.e., this
@@ -364,7 +351,7 @@ available when invoking @apl{ciaoc}:
 :- use_module(library(compiler/global_module_options)).
 
 :- use_module(library(compiler/exemaker),
-        [make_exec/2, force_lazy/1, dynamic_search_path/1]).
+        [make_exec/2, dynamic_search_path/1]).
 
 :- use_module(engine(runtime_control), [set_prolog_flag/2, current_prolog_flag/2]).
 
@@ -462,12 +449,6 @@ main(Args) :-
     "optionally debugging level) (see ciao_sysconf for valid values for Target), implies -s.",
     continue, [EngCfg|Args], Args).
 %
-:- simple_option('-ll',
-    ( set_prolog_flag(executables, lazyload),
-      force_lazy(Module) ),
-    "<Module> Force Module to be loaded lazily, implies -l.",
-    continue, [Module|Args], Args).
-%
 :- simple_option('-ac',
     ( read_from_atom(P0, P),
       glbmod_add_package(_, P) ),
@@ -516,9 +497,6 @@ main(Args) :-
 % NOTE: -e is redundant since it is already the default value -- EMM
 % :- flag_based_option(executables, eagerload, '-e',
 % "make executable with eager load of dynamic files at startup (default).").
-%
-:- flag_based_option(executables, lazyload, '-l',
-    "Idem with lazy load of dynamic files (except insecure cases).").
 %
 % TODO: Is this necessary?
 :- flag_based_option(use_global_module_options, no, '-np',
