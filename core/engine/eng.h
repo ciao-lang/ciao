@@ -1881,9 +1881,18 @@ struct try_node_ {
 #define SizeToMask(X) (((X)-1) * sizeof(hashtab_node_t))
 /* The home slot of KEY in a table of mask MASK (SizeToMask), as a byte
    offset: every probe of a hashtab_t starts there, the emulator's
-   included (absmach_def.pl, pred_enter_compactcode_indexed), but the
-   atom table's (atom_gethash: its keys are a string hash) */
-#define HASHTAB_HOME(KEY, MASK) ((KEY) & (MASK))
+   included (absmach_def.pl, pred_enter_compactcode_indexed).  A key's
+   lowest tagged__atm_offset bits never vary (an atom's index, a small
+   integer's value and a functor's name start above them), so the slot
+   is read from the bits above, the key scaled to node-sized offsets:
+   one lea or shifted and, as many instructions as the mask alone.
+   Consecutive atoms and consecutive integers take consecutive slots
+   (with the mask alone, four consecutive atoms would share a slot).
+   Every arity of a name still shares a home.  The atom table does not
+   use this (atom_gethash): its keys are a string hash, already above
+   the node bits. */
+#define HASHTAB_HOME(KEY, MASK) \
+  (((tagged_t)(KEY) * (sizeof(hashtab_node_t) >> tagged__atm_offset)) & (MASK))
 
 #if !defined(OPTIM_COMP)
 /* TODO: merge */
