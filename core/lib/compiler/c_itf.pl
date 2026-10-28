@@ -17,9 +17,6 @@
    as back-end) and basic support for dynamic module loading
    (@pred{use_mod/3}).").
 
-% itf sections: allow much faster dependecy checkings
-:- compilation_fact(itf_sections). % (comment out to disable)
-
 % TODO: If disabled, uncomment "#define ABSMACH_OPT__regmod2 1" in core/engine/eng.h
 % :- compilation_fact(use_renamed_multifile). % (old rename-based multifile handling)
 
@@ -921,13 +918,8 @@ itf_follow_reexports(Base) :-
     fail.
 itf_follow_reexports(_).
 
-:- if(defined(itf_sections)).
 get_file_deps(Base, Type) :-
     get_file_itf(0, Base, Type).
-:- else.
-get_file_deps(Base, Type) :-
-    get_file_itf(1, Base, Type). % load full itf
-:- endif.
 
 get_file_itf(ItfLevel, Base, _Type) :-
     already_have_itf(Base, ItfLevel0), !,
@@ -1880,33 +1872,17 @@ generate_module_data(_, _).
 % ---------------------------------------------------------------------------
 :- doc(section, "_Detect changes in dependencies").
 
-:- if(\+ defined(itf_sections)).
-% Fine-grained dependency changes
-%
-% Deftype not checked because is not exact in builtin modules
-changed_dependencies(Base, _) :-
-    imports_pred(Base, File, F, A,_DefType, Meta, EndFile),
-    base_name(File, BFile),
-    \+ exports_thru(BFile, F, A,_DefType2, Meta, EndFile).
-changed_dependencies(Base, _) :-
-    ( imports_all(Base, File); reexports_all(Base, File) ),
-    base_name(File, BFile),
-    ( direct_export(BFile, F, A, _, _)
-    ; indirect_export(BFile, F, A, _, _, _) ),
-    \+ imports_pred(Base, File, F, A, _, _, _).
-:- else.
 changed_dependencies(Base, ItfTime) :-
     % Assume that if any of the imported files have changed our
     % dependencies have potentially changed too (which is faster than
-    % the fine-grained method although it may raise some false
-    % positives)
+    % comparing the imported predicates with their exports, although it
+    % may raise some false positives)
     ( uses(Base, File)
     ; adds(Base, File)
     ),
     file_data(File, PlName, _),
     src_time(PlName, PlTime),
     PlTime > ItfTime.
-:- endif.
 changed_dependencies(Base, ItfTime) :-
     includes(Base, File),
     base_name(File, BFile),
