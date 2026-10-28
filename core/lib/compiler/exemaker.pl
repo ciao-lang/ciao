@@ -17,6 +17,7 @@
          defines_module/2,
          cleanup_c_itf_data/0,
          processed/2,
+         get_file_itf/3,
          exports/5,
          decl/2]).
 :- use_module(library(compiler/file_buffer)).
@@ -68,6 +69,7 @@ make_exec_prot(Files, ExecName) :-
     Files = [MainFile|_],
     base_name(MainFile, Base),
     defines_module(Base, Module),
+    get_file_itf(1, Base, any), % (its exports, see maingoal/4)
     compute_main_def(Module, Base, MainDef),
     current_prolog_flag(executables, ExecMode),
     compute_objects_loads(ExecMode, ExecFiles, InitLoads),

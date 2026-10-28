@@ -754,7 +754,10 @@ process_file_(Base, PlName, Dir, Mode, Type, TreatP, StopP, SkipP, RedoP) :-
     ; Check = static -> 
         % TODO: this may not work for all TreatP
         Status = static_mod
-    ; new_file_status(1, Base, PlName, Dir, Type, Status)
+    ; % (only the dependencies, to decide whether it is up to date; a
+      % file that is treated reads its source, and for one that is not
+      % the rest is read on demand, see get_file_itf/3)
+      new_file_status(0, Base, PlName, Dir, Type, Status)
     ),
     get_treat_action(Base, Status, Mode, StopP, SkipP, RedoP, Action),
     do_treat_action(Action, Base, PlName, Dir, Type, Mode, TreatP, NewStatus),
@@ -811,11 +814,14 @@ read_itf(ItfLevel, ItfName, ItfTime, Base, Dir, Type) :-
     ( current_fact(time_of_itf_data(Base, ItfDataTime, ItfLevel0)),
       ItfDataTime >= ItfTime ->
         ( ItfLevel0 < ItfLevel -> % needs reload
-            do_read_itf(ItfLevel, ItfName, Base, Dir, prev)
+            do_read_itf(ItfLevel, ItfName, Base, Dir, prev),
+            HaveLevel = ItfLevel
         ; % (no reload, just refresh base names)
-          base_names_in_itf(ItfName, Base, Dir)
+          base_names_in_itf(ItfName, Base, Dir),
+          HaveLevel = ItfLevel0 % (the data kept, maybe more than needed)
         )
-    ; do_read_itf(ItfLevel, ItfName, Base, Dir, itf)
+    ; do_read_itf(ItfLevel, ItfName, Base, Dir, itf),
+      HaveLevel = ItfLevel
     ),
     ( current_fact(itf_missing_file(Base, _)) ->
         % (the .itf names a file that does not exist: fail, so that the
@@ -826,7 +832,7 @@ read_itf(ItfLevel, ItfName, ItfTime, Base, Dir, Type) :-
         fail
     ; true
     ),
-    assertz_fact(already_have_itf(Base,ItfLevel)),
+    assertz_fact(already_have_itf(Base,HaveLevel)),
     defines_module(Base, M),
     ( M = user(_), Type == module ->
         warning_module_missing(_, _)
@@ -921,6 +927,10 @@ itf_follow_reexports(_).
 get_file_deps(Base, Type) :-
     get_file_itf(0, Base, Type).
 
+:- export(get_file_itf/3).
+% Read (at least) level ItfLevel of the itf data of Base (0: the
+% dependencies, 1: all); a file processed but not treated may have
+% only the dependencies (see process_file_/9)
 get_file_itf(ItfLevel, Base, _Type) :-
     already_have_itf(Base, ItfLevel0), !,
     ( ItfLevel0 < ItfLevel -> % needs reload
@@ -929,6 +939,7 @@ get_file_itf(ItfLevel, Base, _Type) :-
         retractall_fact(already_have_itf(Base,_)),
         retractall_fact(itf_missing_file(Base, _)),
         do_read_itf(ItfLevel, ItfName, Base, Dir, prev),
+        end_doing,
         ( retract_fact(itf_missing_file(Base, File)) -> % (as get_base_name/4)
             retractall_fact(itf_missing_file(Base, _)),
             throw(error(existence_error(source_sink,File), absolute_file_name/7-1))
@@ -3186,12 +3197,30 @@ foreign_dynlink(SoName, Module):-
 
 % Make foreign interface gluecode (if necessary)
 :- use_module(exemaker, [needs_interface/2]).
+% (the declarations come from the foreign_interface package and are in
+% the rest of the .itf; when only the dependencies were read, that is
+% read for the modules that include the package)
 make_gluecode(Base) :- % JFMC
-    findall(X, decl(Base, X), Decls),
-    ( do_interface(Decls) ->
-        assertz_fact(needs_interface(Base, Decls))
+    ( already_have_itf(Base, 0) ->
+        uses_foreign_interface(Base),
+        get_file_itf(1, Base, module)
     ; true
-    ).
+    ),
+    findall(X, decl(Base, X), Decls),
+    do_interface(Decls),
+    !,
+    assertz_fact(needs_interface(Base, Decls)).
+make_gluecode(_).
+
+uses_foreign_interface(Base) :-
+    includes(Base, File),
+    base_name(File, FileBase),
+    foreign_interface_base(FileBase), !.
+
+% (resolved, as includes/2 may name it otherwise)
+foreign_interface_base(FileBase) :-
+    get_base_name(library(foreign_interface), FileBase0, _, _), !,
+    FileBase = FileBase0.
 
 load_so(Base) :- % JFMC
     \+ current_fact(delayed_dynlink(Base, _, _)),
