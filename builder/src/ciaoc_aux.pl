@@ -22,7 +22,7 @@
 % TODO: With CIAOCCACHE (out-of-tree builds) enabled by default, the
 %  bootstrap system could be simplified to a (reduced?) toplevel.
 
-% TODO: Do not use a dummy file in gen_asr_file_main_rel/1 (assrt_lib
+% TODO: Do not use a dummy file in gen_asr_files/1 (assrt_lib
 %   cannot document main modules!)
 
 :- use_module(library(lists), [member/2, append/3]).

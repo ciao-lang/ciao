@@ -8,13 +8,14 @@
 % TODO: This (with some changes) may be part of ciaoc
 
 :- use_module(library(format), [format/3]).
-:- use_module(library(lists), [length/2, select/3]).
-:- use_module(library(system), [mktemp_in_tmp/2]).
+:- use_module(library(lists), [length/2, select/3, member/2]).
+:- use_module(library(aggregates), [findall/3]).
+:- use_module(library(system), [mktemp_in_tmp/2, file_exists/1]).
 :- use_module(library(system_extra), [del_file_nofail/1]).
 :- use_module(library(llists), [flatten/2]).
 :- use_module(engine(stream_basic)).
 :- use_module(library(stream_utils), [string_to_file/2]).
-:- use_module(library(pathnames), [path_get_relative/3]).
+:- use_module(library(pathnames), [path_get_relative/3, path_basename/2]).
 
 :- use_module(library(compiler), [make_po_batch/2]).
 :- use_module(library(compiler/c_itf), [cleanup_itf_cache/0]).
@@ -41,6 +42,7 @@ compile_mods(Modules, CompActions0, BaseDir, RelDir, ReportMode) :-
       Show = yes
     ),
     ( CompActions = [] -> true
+    ; CompActions = [do_gaf], Show = no -> gaf_all(Modules)
     ; compile_mods_(Modules, CompActions, Show, BaseDir, RelDir, ReportMode, 1, N)
     ),
     display_done(ReportMode).
@@ -63,46 +65,95 @@ do_comp_actions([Action|Actions], FileName) :-
 
 do_comp_action(do_gaf, FileName) :- gaf(FileName).
 
-% (after the .po files: as assrt_lib needs_processing/3, the .asr is
-% generated again when older than the .itf, which is written whenever
-% the module is compiled, e.g., when an included file changed)
+% The .asr files of Modules, after their .po files: one dummy module
+% imports all those not up to date, so that the modules they use are
+% read once, not again for each of them.  Modules whose name another
+% one of them has cannot be imported together, so these, and any left
+% if that fails, are done one by one (gaf/1).  Only modules with an
+% .itf are imported: one that did not compile is left to gaf/1, so
+% that its errors are not reported again.
+gaf_all(Modules) :-
+    module_files(Modules, Files),
+    findall(F, ( member(F, Files),
+                 \+ asr_up_to_date(F),
+                 has_itf(F) ),
+            Stale),
+    unique_mod_names(Stale, Batch),
+    ( Batch = [] -> true
+    ; gen_asr_files(Batch) -> true
+    ; true
+    ),
+    gaf_each(Files).
+
+gaf_each([]).
+gaf_each([F|Fs]) :-
+    gaf(F),
+    cleanup_itf_cache,
+    gaf_each(Fs).
+
+% Files whose module name (that of the file) no other one in Files has
+unique_mod_names(Files, Unique) :-
+    findall(F, ( member(F, Files),
+                 file_mod_name(F, M),
+                 \+ ( member(F2, Files), F2 \== F, file_mod_name(F2, M) ) ),
+            Unique).
+
+file_mod_name(FileName, M) :-
+    path_basename(FileName, Name),
+    atom_concat(M, '.pl', Name).
+
+has_itf(FileName) :-
+    get_base_name(FileName, FileBase),
+    itf_filename(FileBase, FileNameItf),
+    file_exists(FileNameItf).
+
 gaf(FileName0) :-
     % (absolute path needed in *_filename/2)
     absolute_file_name(FileName0, FileName),
+    ( asr_up_to_date(FileName) -> true
+    ; gen_asr_files([FileName])
+    ).
+
+% (after the .po files: as assrt_lib needs_processing/3, the .asr is
+% generated again when older than the .itf, which is written whenever
+% the module is compiled, e.g., when an included file changed)
+asr_up_to_date(FileName) :-
     get_base_name(FileName, FileBase),
     asr_filename(FileBase, FileNameAsr),
     itf_filename(FileBase, FileNameItf),
-    ( up_to_date(FileNameAsr, FileName),
-      up_to_date(FileNameAsr, FileNameItf) ->
-        true
-    ; gen_asr_file_main_rel(FileName)
-    ).
+    up_to_date(FileNameAsr, FileName),
+    up_to_date(FileNameAsr, FileNameItf).
 
-gen_asr_file_main_rel(FileName0) :-
-    absolute_file_name(FileName0, FileName),
-    gen_dummy_file(FileName, DummyBase, DummyPl),
-    gen_asr_file(DummyPl),
+% The .asr files of FileNames (absolute), as related files of a dummy
+% module that uses them (the caches are cleaned and the dummy files
+% removed also on failure, see gaf_all/1)
+gen_asr_files(FileNames) :-
+    gen_dummy_file(FileNames, DummyBase, DummyPl),
+    ( get_code_and_related_assertions(DummyPl, _M, _Base, _Suffix, _Dir) ->
+        Ok = yes
+    ; Ok = no
+    ),
+    cleanup_itf_cache,
+    cleanup_code_and_related_assertions,
     itf_filename(DummyBase, DummyItf),
     del_file_nofail(DummyPl),
     del_file_nofail(DummyItf),
-    del_file_nofail(DummyBase). % (created by mktemp_in_tmp/2)
+    del_file_nofail(DummyBase), % (created by mktemp_in_tmp/2)
+    Ok = yes.
 
-gen_asr_file(FileName) :-
-    get_code_and_related_assertions(FileName, _M, _Base, _Suffix, _Dir),
-    cleanup_itf_cache,
-    cleanup_code_and_related_assertions.
-
-gen_dummy_file(FileName, DummyBase, DummyPl) :-
+gen_dummy_file(FileNames, DummyBase, DummyPl) :-
     % (DummyBase must be an absolute path)
     mktemp_in_tmp('tmpciaoXXXXXX', DummyBase),
     atom_concat(DummyBase, '.pl', DummyPl),
-    atom_codes(FileName, SFileName),
-    flatten([
-            ":- module(_, _, [assertions]).\n" ||
-            ":- use_module(\'" || SFileName,
-            "\').\n" ||
-            "main."], Content),
+    dummy_uses(FileNames, Uses),
+    flatten([":- module(_, _, [assertions]).\n", Uses, "main."], Content),
     string_to_file(Content, DummyPl).
+
+% (importing nothing: two modules may export the same predicate)
+dummy_uses([], []).
+dummy_uses([FileName|FileNames], [":- use_module('", SFileName, "', []).\n"|Uses]) :-
+    atom_codes(FileName, SFileName),
+    dummy_uses(FileNames, Uses).
 
 % The .po files of Modules: make_po/1 of each (which decides what to
 % compile from the .itf dependencies, included files too), in one
