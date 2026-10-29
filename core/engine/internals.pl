@@ -1279,14 +1279,11 @@ translate_base_2([X|Xs0], [X|Xs]) :- !,
     translate_base_2(Xs0, Xs).
 translate_base_2([], []).
 
-% TODO: Rewrite in a way that does not need find_pl_filename (when CIAOCCACHE is enabled)
+% The .so and .po of a module are found from its source: in the cache
+% directory when the source is under a cache prefix (see
+% translate_base/2), next to the source otherwise.  A module without
+% source is not found.
 %:- export(find_so_filename/2).
-find_so_filename(File, Abs) :-
-    get_os_arch_suffix(OsArchSuffix),
-    get_so_ext(SOExt),
-    absolute_file_name_(File, OsArchSuffix, SOExt, '.', Abs, Base, _),
-    Abs \== Base,  % Has .so extension
-    !.
 find_so_filename(File, Abs) :-
     find_pl_filename(File, _PlName, Base, _Dir),
     so_filename(Base, Abs).
@@ -1297,13 +1294,7 @@ get_os_arch_suffix(OsArchSuffix) :-
     atom_concat(Os, Arch, OsArch),
     atom_concat('_', OsArch, OsArchSuffix).
 
-% TODO: Rewrite in a way that does not need find_pl_filename (when CIAOCCACHE is enabled)
 %:- export(find_po_filename/2).
-find_po_filename(File, Abs) :-
-    opt_suff(Opt),
-    absolute_file_name_(File, Opt, '.po', '.', Abs, Base, _),
-    Abs \== Base, % Has .po extension
-    !.
 find_po_filename(File, Abs) :-
     find_pl_filename(File, _PlName, Base, _Dir),
     po_filename(Base, Abs).
