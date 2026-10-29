@@ -5,6 +5,7 @@
 # External parameters:
 #   BLD_CDIR
 #   BLD_OBJDIR
+#   ENG_SRC_VPATH
 #   ENG_CFG_MK
 #   ENG_DEPLIBS, ENG_ADDOBJ
 # ---------------------------------------------------------------------------
@@ -17,9 +18,11 @@ include $(ENG_CFG_MK)
 
 # ---------------------------------------------------------------------------
 
-VPATH=$(BLD_CDIR):$(BLD_OBJDIR)
+# (the .c files of the engine sources are found in ENG_SRC_VPATH)
+VPATH=$(BLD_CDIR):$(BLD_OBJDIR):$(ENG_SRC_VPATH)
 
-INCLUDE =
+# (generated .c files included by sources, e.g., wamloop.c)
+INCLUDE = -iquote $(BLD_CDIR)
 
 # Engine info (ENG_CFILES, ENG_HFILES, etc.)
 include $(BLD_CDIR)/eng_info_mk
