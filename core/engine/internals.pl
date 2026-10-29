@@ -1194,16 +1194,22 @@ update_cache_dir :- % cachedir relative to the workspace
     ( % (failure-driven loop)
       ciao_wksp(Wksp, WkspBase),
         path_concat(Wksp, RelCacheDir, CacheDir),
-        ( % (in the monorepo root, an entry for its bndls/ catalog first,
-          % so that its bundles are named as those at the top level:
-          % <bundle>.<path in bundle>; then the root's own entry)
-          ciao_root(WkspBase),
-          path_concat(WkspBase, 'bndls', Bndls),
-          file_exists(Bndls, 0),
-          atom_concat(Bndls, '/', Prefix)
-        ; atom_concat(WkspBase, '/', Prefix)
+        wksp_bundle_dirs(Wksp, WkspBase, search(Ds, Main)),
+        atom_concat(CacheDir, '/', CacheBase0),
+        ( % (an entry for each directory of the bundle search path, so
+          % that the files of a bundle are named <bundle>.<path in
+          % bundle> wherever it is; then the bundle at the base of an
+          % implicit workspace, with its name)
+          member(D, Ds),
+            atom_concat(D, '/', Prefix),
+            CacheBase = CacheBase0
+        ; Main \== none,
+            '$bundle_srcdir'(Bundle, Main),
+            atom_concat(Main, '/', Prefix),
+            atom_concat(CacheBase0, Bundle, CacheBase1),
+            atom_concat(CacheBase1, '.', CacheBase)
         ),
-        assertz_fact(use_cache_dir(CacheDir, Prefix)),
+        assertz_fact(use_cache_dir(CacheBase, Prefix)),
         fail
     ; true
     ).
@@ -1254,22 +1260,52 @@ product_filename(Type, Base0, Name) :-
     true.
 
 :- data use_cache_dir/2.
+% use_cache_dir(CacheBase, Prefix): the source Prefix<path> is cached as
+% CacheBase<path with / as .> (CacheBase is the cache directory, with a
+% trailing /, and maybe a name prefix)
 
 % %TO DEACTIVATE
 % TODO: translate to C to avoid atom polution
 % TODO: detect the bundle of each base to create shorter and relocatable names
 %translate_base(Base, Base) :- display(user_error, trbase(Base)), nl(user_error), fail.
 translate_base(Base0, Base2) :-
-    use_cache_dir(CacheDir, Prefix),
+    use_cache_dir(CacheBase, Prefix),
     atom_concat(Prefix, Base, Base0),
     !,
     atom_codes(Base, Codes),
     translate_base_2(Codes, Codes1),
     atom_codes(Base1, Codes1),
-    path_concat(CacheDir, Base1, Base2).
+    atom_concat(CacheBase, Base1, Base2).
 %       display(user_error, Base), nl(user_error),
 %       display(user_error, Base2), nl(user_error).
 translate_base(Base, Base).
+
+:- export(dir_cache_name/2).
+% The cached files of the sources in directory Dir (an absolute path)
+% are named <Name>.* in its cache directory; fails if Dir is not under
+% a cache prefix or is a directory of a bundle search path (each
+% bundle in it has its own)
+dir_cache_name(Dir, Name) :-
+    atom_concat(Dir, '/', Dir1),
+    use_cache_dir(CacheBase, Prefix),
+    atom_concat(Prefix, Rel, Dir1),
+    !,
+    cache_name_prefix(CacheBase, NamePrefix),
+    ( Rel = '' ->
+        atom_concat(Name, '.', NamePrefix) % (fails for '')
+    ; atom_concat(Rel1, '/', Rel),
+      atom_codes(Rel1, Codes),
+      translate_base_2(Codes, Codes1),
+      atom_codes(Name1, Codes1),
+      atom_concat(NamePrefix, Name1, Name)
+    ).
+
+% NamePrefix is the name prefix of CacheBase (after its last /)
+cache_name_prefix(CacheBase, NamePrefix) :-
+    atom_concat(_, NamePrefix, CacheBase),
+    atom_codes(NamePrefix, Codes),
+    \+ member(0'/, Codes),
+    !.
 
 translate_base_2("."||Xs0, ".."||Xs) :- !, % (escape .)
     translate_base_2(Xs0, Xs).

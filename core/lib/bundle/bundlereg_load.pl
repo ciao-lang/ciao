@@ -98,75 +98,118 @@ reload_bundleregs :-
     ( % (failure-driven loop)
       ciao_wksp(Wksp, WkspBase),
         get_bundlereg_dir(Wksp, BundleRegDir),
-        reload_bundleregs_(BundleRegDir, WkspBase),
+        reload_bundleregs_(BundleRegDir, Wksp, WkspBase),
         fail
     ; true
     ).
 
-reload_bundleregs_(BundleRegDir, WkspBase) :-
+reload_bundleregs_(BundleRegDir, Wksp, WkspBase) :-
     ( file_exists(BundleRegDir, 0) ->
         directory_files(BundleRegDir, Files),
+        wksp_bundle_dirs(Wksp, WkspBase, Dirs),
         ( % (failure-driven loop)
           member(File, Files),
           atom_concat(_, '.bundlereg', File),
           path_concat(BundleRegDir, File, BundleRegFile),
-          load_bundlereg(BundleRegFile, WkspBase),
+          load_bundlereg(BundleRegFile, WkspBase, Dirs),
           fail
         ; true
         )
     ; true
     ).
 
+:- export(wksp_bundle_dirs/3).
+% Dirs is the bundle search path of the workspace Wksp with prefix
+% WkspBase (see wksp_base/2), as search(Ds, Main): a bundle is found
+% by name in the first directory of Ds that has it, which are the
+% bndls/ catalog of Wksp (if marked with BUNDLE_CATALOG) and Wksp
+% itself; in an implicit workspace (<WkspBase>/.wksp) a bundle that
+% is not there is Main, the bundle at WkspBase (Main = none otherwise)
+wksp_bundle_dirs(Wksp, WkspBase, search(Ds, Main)) :-
+    path_concat(Wksp, 'bndls', Bndls),
+    path_concat(Bndls, 'BUNDLE_CATALOG', Mark),
+    ( file_exists(Mark, 0) -> Ds = [Bndls, Wksp] ; Ds = [Wksp] ),
+    ( Wksp == WkspBase -> Main = none ; Main = WkspBase ).
+
+:- export(bundle_lookup/3).
+% BundleDir is the directory of Bundle in the bundle search path Dirs
+% (see wksp_bundle_dirs/3)
+bundle_lookup(search(Ds, Main), Bundle, BundleDir) :-
+    bundle_lookup_(Ds, Main, Bundle, BundleDir).
+
+bundle_lookup_([D], none, Bundle, BundleDir) :- !,
+    path_concat(D, Bundle, BundleDir).
+bundle_lookup_([D|Ds], Main, Bundle, BundleDir) :-
+    path_concat(D, Bundle, BundleDir0),
+    ( file_exists(BundleDir0, 0) ->
+        BundleDir = BundleDir0
+    ; bundle_lookup_(Ds, Main, Bundle, BundleDir)
+    ).
+bundle_lookup_([], Main, _, Main).
+
 % :- use_module(library(fastrw), [fast_read/1]).
 :- import(fastrw, [fast_read/1]).
 % :- use_module(engine(internals), ['$open'/3]).
 :- use_module(engine(stream_basic), [current_input/1, set_input/1, close/1]).
 
-:- export(load_bundlereg/2). % (exported for explicit loads)
+:- export(load_bundlereg/3). % (exported for explicit loads)
 % Load the bundlereg File of a workspace with prefix WkspBase (see
-% wksp_base/2), to which its paths are relative
-load_bundlereg(File, WkspBase) :-
+% wksp_base/2) and bundle search path Dirs (see wksp_bundle_dirs/3)
+load_bundlereg(File, WkspBase, Dirs) :-
     '$open'(File, r, Stream),
     current_input(OldIn),
     set_input(Stream),
-    ( catch(load_bundlereg_(File, WkspBase), E, true) -> true
-    ; E = error(load_bundlereg/2, unexpected_failure(File))
+    ( catch(load_bundlereg_(File, WkspBase, Dirs), E, true) -> true
+    ; E = error(load_bundlereg/3, unexpected_failure(File))
     ),
     close(Stream),
     set_input(OldIn),
     ( nonvar(E) -> throw(E) ; true ).
 
-load_bundlereg_(File, WkspBase) :-
+load_bundlereg_(File, WkspBase, Dirs) :-
     % Get version
     fast_read(Data),
     ( Data = bundlereg_version(Version) -> true
-    ; throw(error(load_bundlereg/2, not_a_bundlereg(File)))
+    ; throw(error(load_bundlereg/3, not_a_bundlereg(File)))
     ),
     % Load items
-    load_bundlereg_v(Version, File, WkspBase).
+    load_bundlereg_v(Version, File, WkspBase, Dirs).
 
-% (version 3: the same items with absolute paths, which
-% bundlereg_path/3 keeps, so that a registry written before version 4
-% is read until it is rewritten)
-load_bundlereg_v(Version, File, WkspBase) :- ( Version = 4 ; Version = 3 ), !,
-    fast_read(Data),
-    Data = bundle_id(Bundle),
-    ( '$bundle_id'(Bundle) -> 
-        % silently ignore if already loaded
-        true
-    ; assertz_fact('$bundle_id'(Bundle)),
-      assertz_fact('$bundle_regfile'(Bundle, File)),
-      load_bundlereg_loop(WkspBase)
+% (version 3: absolute paths and bundle_srcdir last, read until the
+% registry is rewritten)
+load_bundlereg_v(3, File, WkspBase, _) :- !,
+    ( new_bundlereg_id(File, _) ->
+        load_bundlereg_loop(WkspBase)
+    ; true
+    ).
+load_bundlereg_v(4, File, _, Dirs) :- !,
+    ( new_bundlereg_id(File, Bundle) ->
+        % (the bundle is found by name, its alias paths are relative
+        % to it)
+        bundle_lookup(Dirs, Bundle, BundleDir),
+        assertz_fact('$bundle_srcdir'(Bundle, BundleDir)),
+        load_bundlereg_loop(BundleDir)
+    ; true
     ).
 % load_bundlereg_v(2, _File) :- !,
 %       load_bundlereg_loop_v2.
-load_bundlereg_v(Version, File, _) :- !,
-    throw(error(load_bundlereg/2, bad_bundlereg_version(File, Version))).
+load_bundlereg_v(Version, File, _, _) :- !,
+    throw(error(load_bundlereg/3, bad_bundlereg_version(File, Version))).
 
-load_bundlereg_loop(WkspBase) :-
+% Read the bundle_id of File, fail if that bundle is already loaded
+% (silently ignored)
+new_bundlereg_id(File, Bundle) :-
+    fast_read(Data),
+    Data = bundle_id(Bundle),
+    \+ '$bundle_id'(Bundle),
+    assertz_fact('$bundle_id'(Bundle)),
+    assertz_fact('$bundle_regfile'(Bundle, File)).
+
+% (Base: the directory to which the paths of the items are relative)
+load_bundlereg_loop(Base) :-
     repeat,
     ( fast_read(Data) ->
-        process_bundlereg(Data, WkspBase),
+        process_bundlereg(Data, Base),
         fail % loop
     ; true % finish
     ),
@@ -174,20 +217,19 @@ load_bundlereg_loop(WkspBase) :-
 
 process_bundlereg(bundle_prop(Bundle, Prop), _) :- !,
     assertz_fact('$bundle_prop'(Bundle, Prop)).
-process_bundlereg(bundle_srcdir(Bundle, RelPath), WkspBase) :- !,
-    bundlereg_path(RelPath, WkspBase, Path),
+process_bundlereg(bundle_srcdir(Bundle, Path), _) :- !, % (version 3)
     assertz_fact('$bundle_srcdir'(Bundle, Path)).
-process_bundlereg(bundle_alias_path(Alias, Bundle, RelPath), WkspBase) :- !,
-    bundlereg_path(RelPath, WkspBase, Path),
+process_bundlereg(bundle_alias_path(Alias, Bundle, RelPath), Base) :- !,
+    bundlereg_path(RelPath, Base, Path),
     assertz_fact('$bundle_alias_path'(Alias, Bundle, Path)).
 process_bundlereg(X, _) :-
-    throw(error(load_bundlereg/2, unrecognized_data(X))).
+    throw(error(load_bundlereg/3, unrecognized_data(X))).
 
-% A path of a bundlereg: relative to its workspace, '.' for the
-% workspace itself, or absolute (outside it)
-bundlereg_path('.', WkspBase, Path) :- !, Path = WkspBase.
-bundlereg_path(RelPath, WkspBase, Path) :-
-    path_concat(WkspBase, RelPath, Path).
+% A path of a bundlereg: relative to Base, '.' for Base itself, or
+% absolute
+bundlereg_path('.', Base, Path) :- !, Path = Base.
+bundlereg_path(RelPath, Base, Path) :-
+    path_concat(Base, RelPath, Path).
 
 % load_bundlereg_loop_v2 :-
 %       repeat,

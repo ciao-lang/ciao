@@ -662,12 +662,10 @@ exists_and_compilable(Dir) :-
 % work even if ciaosh or the engine are not working properly.
 
 :- use_module(ciaobld(builder_aux), [lookup_workspace/3]).
-:- use_module(engine(internals), [ciao_root/1]).
+:- use_module(engine(internals), [ciao_root/1, dir_cache_name/2]).
 :- use_module(library(sh_process), [sh_process_call/3]).
 :- use_module(engine(stream_basic), [fixed_absolute_file_name/3, close/1]).
 :- use_module(library(system), [directory_files/2]).
-
-:- import(internals, [translate_base_2/2]).
 
 :- export(clean_tree/1).
 % Clean (compilation files in) a directory tree (recursively).
@@ -696,10 +694,11 @@ clean_cachedir_prefix(Prefix) :-
     path_split(Prefix, CacheDir, RelPrefix),
     clean_aux(clean_cachedir, [CacheDir, RelPrefix]).
 
-% The bndls/ catalog of the monorepo root (see cachedir_prefix/2)
+% The bndls/ catalog of a workspace (see internals:wksp_bundle_dirs/3)
 bndls_catalog(Dir) :-
-    ciao_root(Root),
-    path_concat(Root, 'bndls', Dir).
+    path_split(Dir, _, 'bndls'),
+    path_concat(Dir, 'BUNDLE_CATALOG', Mark),
+    file_exists(Mark).
 
 clean_aux(Command, Args) :-
     % TODO: reimplement in Prolog
@@ -707,26 +706,15 @@ clean_aux(Command, Args) :-
     path_concat(CiaoRoot, 'builder/sh_src/clean_aux.sh', Sh),
     sh_process_call(Sh, [Command|Args], []).
 
-% TODO: keep synchronized with internals:translate_base/2
-% TODO: fail if CIAOCCACHE=0?
 :- export(cachedir_prefix/2).
-% Ask prefix for out-of-tree builds (safe version). Dir must be an
-% absolute path name.
+% Ask prefix for out-of-tree builds (safe version, in build/cache).
+% Dir must be an absolute path name (fails if it has no prefix, see
+% internals:dir_cache_name/2).
 cachedir_prefix(Dir, Prefix) :-
-    lookup_workspace(Dir, Wksp, Rel0),
+    lookup_workspace(Dir, Wksp, _),
     path_concat(Wksp, 'build/cache', CacheDir),
-    % (as internals:update_cache_dir/0: no bndls/ in the monorepo root)
-    ( ciao_root(Wksp),
-      path_concat(Wksp, 'bndls', Bndls), file_exists(Bndls) ->
-        ( atom_concat('bndls/', Rel1, Rel0) -> Rel = Rel1
-        ; Rel0 \== 'bndls', Rel = Rel0 % (bndls/ itself has no prefix)
-        )
-    ; Rel = Rel0
-    ),
-    atom_codes(Rel, RelCs),
-    translate_base_2(RelCs, RelCs2),
-    atom_codes(Rel2, RelCs2),
-    path_concat(CacheDir, Rel2, Prefix).
+    dir_cache_name(Dir, Name),
+    path_concat(CacheDir, Name, Prefix).
 
 :- export(clean_mods/1).
 % TODO: make safe version?
