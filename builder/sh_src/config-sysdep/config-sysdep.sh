@@ -532,6 +532,7 @@ case "$CIAOOS$CIAOARCH" in
   \"_free\",\"_setenv\"]' \
 -s EXPORTED_RUNTIME_METHODS='[\
   \"FS\",\
+  \"NODEFS\",\
   \"FS_createPath\",\
   \"addRunDependency\",\
   \"removeRunDependency\",\
