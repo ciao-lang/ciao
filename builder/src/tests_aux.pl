@@ -7,7 +7,7 @@
 
 :- use_module(library(bundle/bundle_paths), [bundle_path/3]).
 :- use_module(library(process), [process_call/3]).
-:- use_module(library(pathnames), [path_split/3]).
+:- use_module(ciaobld(manifest_compiler), [manifest_bundle_name/2]).
 
 :- export(bundle_test/2).
 % Perform the bundle tests
@@ -25,7 +25,7 @@ test_action(save).
 test_action(bench).
 
 exec_aux(BundleDir, Args) :-
-    path_split(BundleDir, _, BundleName),
+    manifest_bundle_name(BundleDir, BundleName),
     exec_aux_(BundleDir, BundleName, Args).
     
 exec_aux_(BundleDir, BundleName, Args) :-

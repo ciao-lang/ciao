@@ -46,7 +46,7 @@ NOTE: Configuration flags and nested definitions must be defined in a
    optional dependencies with @tt{generate_config_auto/2} (see
    @lib{builder_aux}), and a host builds only its active fragments.
 
-   Use @pred{make_bundlereg/4} for processing of @tt{Manifest.pl}
+   Use @pred{make_bundlereg/3} for processing of @tt{Manifest.pl}
    files into bundle registry entries. Bundle registries are written
    using @lib{fastrw} so that the support code to load them is
    minimal. They include cheaper runtime meta-information (like
@@ -110,6 +110,24 @@ locate_manifest_file(BundleDir, ManifestFile) :-
     path_concat(BundleDir2, 'Manifest.pl', ManifestFile),
     file_exists(ManifestFile),
     !.
+
+:- export(manifest_bundle_name/2).
+:- pred manifest_bundle_name(BundleDir, Bundle) # "@var{Bundle} is
+   the name declared in the manifest of the bundle at
+   @var{BundleDir} (its first sentence, @tt{:- bundle(Bundle)}).
+   Fails with an error message if there is none.".
+
+manifest_bundle_name(BundleDir, Bundle) :-
+    locate_manifest_file(BundleDir, ManifestFile),
+    open(ManifestFile, read, S),
+    once_port_reify(read(S, Sent), Port),
+    close(S),
+    port_call(Port),
+    ( Sent = (:- bundle(Bundle0)), atom(Bundle0) ->
+        Bundle = Bundle0
+    ; error_message("Missing ':- bundle/1' declaration on ~w", [ManifestFile]),
+      fail
+    ).
 
 :- export(lookup_bundle_root/2).
 :- pred lookup_bundle_root(File, BundleDir) # "Detect the bundle root
@@ -255,7 +273,7 @@ load_manifest(Bundle, BundleDir) :-
     close(S),
     port_call(Port).
 
-% TODO: post process sentences here instead than in make_bundlereg/4?
+% TODO: post process sentences here instead than in make_bundlereg/3?
 read_manifest_(S, Bundle) :-
     check_manifest(S, Bundle),
     read_loop(S, Bundle).
@@ -397,23 +415,22 @@ target_is_bundle(Target) :-
 :- use_module(engine(internals), [bundlereg_version/1]).
 :- use_module(library(stream_utils), [open_output/2, close_output/1]).
 
-:- export(make_bundlereg/4).
-:- pred make_bundlereg(Bundle, BundleDir, FinalBundleDir, RegFile)
-   # "Generate a bundlereg @var{RegFile} for bundle @var{Bundle}
-      at @var{BundleDir}, where the final bundle directory is 
-      @var{FinalBundleDir}.".
+:- export(make_bundlereg/3).
+:- pred make_bundlereg(Bundle, BundleDir, RegFile)
+   # "Generate a bundlereg @var{RegFile} for bundle @var{Bundle} at
+      @var{BundleDir}. It has no path to the bundle, which is found
+      by name (see internals:bundle_lookup/3), and its alias paths
+      are relative to the bundle (as in the manifest), so that it
+      does not depend on where the workspace or the bundle is.".
 
 % TODO: code in a similar way to itf_data
-% TODO: use relative alias_path? process them in treat_sentence
-make_bundlereg(Bundle, BundleDir, FinalBundleDir, RegFile) :-
+make_bundlereg(Bundle, BundleDir, RegFile) :-
     load_manifest(Bundle, BundleDir),
     %
-    ( manifest_fact(Bundle, alias_paths(RelAliasPaths)) ->
+    ( manifest_fact(Bundle, alias_paths(AliasPaths)) ->
         true
-    ; RelAliasPaths = []
+    ; AliasPaths = []
     ),
-    %
-    abs_alias_paths(RelAliasPaths, FinalBundleDir, AliasPaths),
     %
     open_output(RegFile, UO),
     %
@@ -443,8 +460,6 @@ make_bundlereg(Bundle, BundleDir, FinalBundleDir, RegFile) :-
         fast_write(bundle_prop(Bundle, version(Ver)))
     ; true
     ),
-    % Source dir
-    fast_write(bundle_srcdir(Bundle, FinalBundleDir)),
     %
     close_output(UO).
 
@@ -452,22 +467,6 @@ write_alias_path(AliasName=AliasPath, Bundle) :- !,
     fast_write(bundle_alias_path(AliasName, Bundle, AliasPath)).
 write_alias_path(AliasPath, Bundle) :-
     fast_write(bundle_alias_path(library, Bundle, AliasPath)).
-
-% Compute absolute paths names for path aliases (add @var{Base} to the
-% beginning of each relative path alias).
-abs_alias_paths([], _, []).
-abs_alias_paths([RelAliasPath|RelAliasPaths], Base, [AliasPath|AliasPaths]) :-
-    abs_alias_path(RelAliasPath, Base, AliasPath),
-    abs_alias_paths(RelAliasPaths, Base, AliasPaths).
-
-abs_alias_path(X, Base, Y) :-
-    ( X = (AliasName=RelAliasPath) -> Y = (AliasName=AliasPath)
-    ; X = RelAliasPath, Y = AliasPath
-    ),
-    ( RelAliasPath = '.' ->
-        AliasPath = Base
-    ; path_concat(Base, RelAliasPath, AliasPath)
-    ).
 
 % ===========================================================================
 :- doc(section, "Display bundle info").

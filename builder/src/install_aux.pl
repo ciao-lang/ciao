@@ -184,27 +184,25 @@ uninstall_bin_dirs(Bundle) :-
 :- doc(section, "Installation/uninstallation of registry files").
 % Bundle registry and flags installation
 
-% (this rewrites bundlereg with updated paths)
+% (a bundlereg has no paths to the bundle, so the installed one is the
+% same as in the workspace; see manifest_compiler:make_bundlereg/3)
 
 :- use_module(engine(internals), [bundlereg_filename/3]).
 :- use_module(engine(internals), [get_bundlereg_dir/2]).
 :- use_module(library(bundle/bundle_flags),
     [bundle_flags_file/2, bundlecfg_filename/3]).
 
-:- use_module(ciaobld(manifest_compiler), [make_bundlereg/4]). % TODO: implement relocate?
+:- use_module(ciaobld(manifest_compiler), [make_bundlereg/3]).
 
 :- export(install_bundlereg/1).
 install_bundlereg(Bundle) :-
-    % Create a bundlereg for bundle at @var{BundleDir} pointing at
-    % @var{FinalBundleDir}
     BundleDir = ~bundle_path(Bundle, '.'),
-    FinalBundleDir = ~inst_bundle_path(Bundle, '.'),
     %
     BundleRegDir = ~inst_bundlereg_dir,
     instdir_install(dir(BundleRegDir)),
     %
     RegFile = ~bundlereg_filename(Bundle, BundleRegDir),
-    make_bundlereg(Bundle, BundleDir, FinalBundleDir, ~rootprefixed(RegFile)),
+    make_bundlereg(Bundle, BundleDir, ~rootprefixed(RegFile)),
     %
     CfgFile = ~bundle_flags_file(Bundle),
     InsCfgFile = ~bundlecfg_filename(Bundle, BundleRegDir),

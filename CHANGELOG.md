@@ -198,6 +198,13 @@ Builder and installation:
  - CHANGED: `configure` is incremental: the flags given are recorded for
    each bundle and given again in its next configurations; `--fresh`
    gives the previous behavior and `--unset <flag>` forgets one
+ - CHANGED: the bundle registry (`build/bundlereg`) stores no paths to
+   bundles: each workspace has a bundle search path (its `bndls/`
+   catalog, then its top level) where bundles are found by name, so a
+   built workspace can be moved (and a bundle moved between `bndls/`
+   and the top level) without a rescan; bundle names come from the
+   Manifest, and only `bndls/` at the top of a workspace is a catalog.
+   After updating, run `./ciao-boot.sh boot-rebuild` and then a build
  - CHANGED: `configure --set-flag` renamed to `--force-flag` (it sets
    the value without the configuration rules and without recording
    it; `configure --<bundle>:<flag>=<value>` is the normal way)

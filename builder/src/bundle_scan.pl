@@ -49,8 +49,8 @@ scan_bundles_at_path_(Path) :- % (requires find_bundles/2 data)
     % Create bundleregs
     ensure_bundlereg_dir(Path),
     ( % (failure-driven loop)
-      found_bundle(_Name, BundleDir),
-        create_bundlereg(BundleDir, Path),
+      found_bundle(Bundle, BundleDir),
+        create_bundlereg(Bundle, BundleDir, Path),
         fail
     ; true
     ),
@@ -96,15 +96,36 @@ ensure_bundlereg_dir(Wksp) :-
 % Find bundles at @var{Path} workspace using @pred{bundledirs_at_dir/3}.
 % Store them at @pred{found_bundle/2} data. Use @pred{cleanup_find_bundles/0}
 % when done.
+%
+% The name of a bundle is the one declared in its manifest. A bundle
+% is ignored (with a warning) if the bundle search path of the
+% workspace does not find it by that name (see
+% internals:bundle_lookup/3), since bundlereg files do not store
+% where bundles are.
+
+:- use_module(engine(internals),
+    [wksp_base/2, wksp_bundle_dirs/3, bundle_lookup/3]).
+:- use_module(ciaobld(manifest_compiler), [manifest_bundle_name/2]).
+:- use_module(library(messages), [warning_message/2]).
 
 find_bundles(Path) :-
     cleanup_find_bundles,
+    wksp_base(Path, WkspBase),
+    wksp_bundle_dirs(Path, WkspBase, Dirs),
     ( % (failure-driven loop)
       ( atom_concat(Dir, '/.wksp', Path), is_bundledir(Dir) % (support for implicit workspaces)
       ; bundledirs_at_dir(Path, no, Dir)
       ),
-        bundledir_to_name(Dir, Bundle),
-        assertz_fact(found_bundle(Bundle, Dir)),
+        manifest_bundle_name(Dir, Bundle),
+        bundle_lookup(Dirs, Bundle, Dir0),
+        ( Dir0 == Dir ->
+            assertz_fact(found_bundle(Bundle, Dir))
+        ; file_exists(Dir0) ->
+            warning_message("Bundle ~w at ~w ignored (the bundle search path finds ~w first)",
+                            [Bundle, Dir, Dir0])
+        ; warning_message("Bundle ~w at ~w ignored (its directory must be named ~w)",
+                          [Bundle, Dir, Bundle])
+        ),
         fail
     ; true
     ).
@@ -115,10 +136,11 @@ cleanup_find_bundles :- retractall_fact(found_bundle(_, _)).
 % If @var{Optional} is @tt{yes}, bundles require a @tt{ACTIVATE}
 % directory mark to be enabled.
 %
-% This search is non-recursive by default. If the directory contains a
-% file called BUNDLE_CATALOG, search goes into that directory. Bundles
-% in a BUNDLE_CATALOG are only recognized if they contain a file
-% called ACTIVATE.
+% This search is non-recursive by default. If the bndls/ directory at
+% the top of the workspace contains a file called BUNDLE_CATALOG,
+% search goes into that directory (other catalogs are ignored, with a
+% warning). Bundles in a BUNDLE_CATALOG are only recognized if they
+% contain a file called ACTIVATE.
 %
 % (nondet)
 bundledirs_at_dir(Src, Optional, BundleDir) :-
@@ -130,8 +152,13 @@ bundledirs_at_dir(Src, Optional, BundleDir) :-
     \+ directory_has_mark(nocompile, Dir), % TODO: not needed now?
     %
     ( directory_has_mark(bundle_catalog, Dir) ->
-        % search recursively on the catalog (only if ACTIVATE is set on the bundle)
-        bundledirs_at_dir(Dir, yes, BundleDir)
+        ( Optional = no, File = 'bndls' ->
+            % search on the catalog (only if ACTIVATE is set on the bundle)
+            bundledirs_at_dir(Dir, yes, BundleDir)
+        ; warning_message("Bundle catalog ~w ignored (only bndls/ at the top of a workspace is a catalog)",
+                          [Dir]),
+          fail
+        )
     ; is_bundledir(Dir) -> % a bundle
         ( Optional = yes -> directory_has_mark(activate, Dir) ; true ),
         BundleDir = Dir
@@ -154,24 +181,19 @@ directory_has_mark(activate, Dir) :-
 % ---------------------------------------------------------------------------
 
 :- doc(section, "Create/destroy bundleregs").
-% A bundlereg contains the processed manifest information and resolved
-% paths.
+% A bundlereg contains the processed manifest information (with no
+% path to the bundle, see find_bundles/1).
 
-:- use_module(library(pathnames), [path_split/3]).
-:- use_module(ciaobld(manifest_compiler), [make_bundlereg/4]).
+:- use_module(ciaobld(manifest_compiler), [make_bundlereg/3]).
 :- use_module(engine(internals), [bundlereg_filename/3]).
 
-% TODO: extract name from Manifest?
-bundledir_to_name(BundleDir, Bundle) :-
-    path_split(BundleDir, _, Bundle).
-
-:- export(create_bundlereg/2).
-% Create a bundlereg for bundle at @var{BundleDir} (for workspace Wksp)
-create_bundlereg(BundleDir, Wksp) :-
-    bundledir_to_name(BundleDir, Bundle), % bundle name from path
+:- export(create_bundlereg/3).
+% Create a bundlereg for bundle @var{Bundle} at @var{BundleDir} (for
+% workspace Wksp)
+create_bundlereg(Bundle, BundleDir, Wksp) :-
     get_bundlereg_dir(Wksp, BundleRegDir),
     bundlereg_filename(Bundle, BundleRegDir, RegFile),
-    make_bundlereg(Bundle, BundleDir, BundleDir, RegFile).
+    make_bundlereg(Bundle, BundleDir, RegFile).
 
 :- export(remove_bundlereg/2).
 % Remove the bundlereg for bundle @var{Bundle} (for workspace Wksp)

@@ -1266,7 +1266,6 @@ product_filename(Type, Base0, Name) :-
 
 % %TO DEACTIVATE
 % TODO: translate to C to avoid atom polution
-% TODO: detect the bundle of each base to create shorter and relocatable names
 %translate_base(Base, Base) :- display(user_error, trbase(Base)), nl(user_error), fail.
 translate_base(Base0, Base2) :-
     use_cache_dir(CacheBase, Prefix),
