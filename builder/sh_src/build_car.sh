@@ -193,9 +193,13 @@ EOF
 
 # Link or copy if newer (if $use_symlinks==no)
 # (Do nothing if file does not exist)
+# Links are relative when both the current directory and the target
+# are under the Ciao root (see linkhere_reldir), so that a moved tree
+# keeps them valid
 linkhere() {
     local i b
     local use_symlinks
+    local d lastd= reldir=""
     # Do not use symlinks in Windows
     case $CIAOOS in
         Win32) use_symlinks=no ;;
@@ -223,10 +227,40 @@ linkhere() {
                 # -f: `-e' is false for a DANGLING link too (a source moved or
                 # renamed since the last build), and plain `ln -s' would then
                 # fail on the stale link that is still there
-                ln -sf "$i" "$b"
+                d=${i%/*}
+                if [ x"$d" != x"$lastd" ]; then
+                    reldir=$(linkhere_reldir "$d"); lastd=$d
+                fi
+                if [ x"$reldir" = x"" ]; then
+                    ln -sf "$i" "$b"
+                else
+                    ln -sf "$reldir/$b" "$b"
+                fi
             fi
         done
     fi
+}
+
+# Path of directory $1 relative to the current directory, if both are
+# under the Ciao root (physical paths), otherwise empty
+linkhere_reldir() { # dir
+    local from to common up rest
+    if [ x"${ciaoroot_phys:-}" = x"" ]; then
+        ciaoroot_phys=$(cd "$ciaoroot" && pwd -P)
+    fi
+    from=$(pwd -P)
+    to=$(cd "$1" 2>/dev/null && pwd -P) || return 0
+    case "$from/" in "$ciaoroot_phys"/*) ;; *) return 0 ;; esac
+    case "$to/" in "$ciaoroot_phys"/*) ;; *) return 0 ;; esac
+    # (strip components of $from until it is a prefix of $to)
+    common=$from; up=
+    while :; do
+        case "$to/" in "$common"/*) break ;; esac
+        common=${common%/*}; up=../$up
+    done
+    rest=${to#"$common"}; rest=${rest#/}
+    up=$up$rest; up=${up%/}
+    printf '%s\n' "${up:-.}"
 }
 
 # Writes the input to FILE, only if contents are different (preserves timestamps)
