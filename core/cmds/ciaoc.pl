@@ -345,7 +345,7 @@ available when invoking @apl{ciaoc}:
 :- use_module(library(stream_utils),    [get_line/1]).
 :- use_module(engine(system_info), [get_platform/1]).
 :- use_module(library(libpaths),        [get_alias_path/0]).
-:- use_module(library(compiler),        [make_po/1, make_po_batch/2, make_wam/1, use_module/3]).
+:- use_module(library(compiler),        [make_po/1, make_po_batch/1, make_wam/1, use_module/3]).
 :- use_module(library(compiler/c_itf), [opt_suffix/2, default_package/1]).
 :- use_module(library(read_from_string), [read_from_atom/2]).
 :- use_module(library(compiler/global_module_options)).
@@ -569,7 +569,7 @@ run_ciaoc(Args) :-
 % others (exit status 1 at the end)
 make_po_batch_all(Files) :-
     retractall_fact(batch_error),
-    intercept(make_po_batch(Files, show_input),
+    intercept(make_po_batch(Files),
         compilation_error,
         set_fact(batch_error)),
     ( batch_error -> halt(1) ; true ).
@@ -583,11 +583,12 @@ read_input_files(Files) :-
       read_input_files(Files0)
     ).
 
-% (for the progress of the caller, see --stdin)
-show_input(File) :-
-    ( read_stdin -> display(user_output, File), nl(user_output), flush_output(user_output)
-    ; true
-    ).
+% (for the progress of the caller, see --stdin: the name of each module
+% when its compilation to .po starts, not of the modules that the
+% compiler loads for itself)
+:- multifile c_itf_event/3.
+c_itf_event(compile, po, File) :- read_stdin, !,
+    display(user_output, File), nl(user_output), flush_output(user_output).
 
 % Delete the compilation outputs of Files, wherever this process
 % locates them (e.g., build/cache)

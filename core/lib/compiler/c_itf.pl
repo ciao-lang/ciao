@@ -757,9 +757,12 @@ process_file_(Base, PlName, Dir, Mode, Type, TreatP, StopP, SkipP, RedoP) :-
     ; % (only the dependencies, to decide whether it is up to date; a
       % file that is treated reads its source, and for one that is not
       % the rest is read on demand, see get_file_itf/3)
-      new_file_status(0, Base, PlName, Dir, Type, Status)
+      itf_file_status(0, Base, PlName, Dir, Type, Status) -> true
+    ; event(compile, Mode, PlName),
+      source_file_status(Base, PlName, Dir, Type, Status)
     ),
     get_treat_action(Base, Status, Mode, StopP, SkipP, RedoP, Action),
+    treat_event(Action, Mode, PlName),
     do_treat_action(Action, Base, PlName, Dir, Type, Mode, TreatP, NewStatus),
     asserta_fact(status(Base, NewStatus)),
     asserta_fact(processed(Base, Mode)).
@@ -785,16 +788,41 @@ check_loop(Base, Check) :-
 check_loop(_, ok).
 
 new_file_status(ItfLevel, Base, PlName, Dir, Type, Status) :-
+    ( itf_file_status(ItfLevel, Base, PlName, Dir, Type, Status) -> true
+    ; source_file_status(Base, PlName, Dir, Type, Status)
+    ).
+
+% (fails if the .itf is older than the source or cannot be read)
+itf_file_status(ItfLevel, Base, PlName, Dir, Type, Status) :-
     itf_filename(Base, ItfName),
     modif_time0_us(ItfName, ItfTime),
     modif_time0_us(PlName, PlTime),
-    ( ItfTime >= PlTime,
-      read_itf(ItfLevel, ItfName, ItfTime, Base, Dir, Type) ->
-        Status = itf_read(ItfName,ItfTime)
-    ; read_record_file(PlName, Base, Dir, Type),
-      assertz_fact(already_have_itf(Base,1)),
-      Status = file_read(ItfName)
-    ).
+    ItfTime >= PlTime,
+    read_itf(ItfLevel, ItfName, ItfTime, Base, Dir, Type),
+    Status = itf_read(ItfName,ItfTime).
+
+source_file_status(Base, PlName, Dir, Type, Status) :-
+    itf_filename(Base, ItfName),
+    read_record_file(PlName, Base, Dir, Type),
+    assertz_fact(already_have_itf(Base,1)),
+    Status = file_read(ItfName).
+
+:- multifile c_itf_event/3.
+% c_itf_event(Event, Mode, PlName): a hook for the progress of a client;
+% Event is compile (the treatment of PlName starts, reading its source
+% if needed) or skip (PlName is up to date and not treated); Mode is
+% that of process_file_/9 (e.g., po for make_po/1, in, in$, ... for the
+% modules that the compiler loads for itself, see use_mod/3)
+
+event(Event, Mode, PlName) :-
+    ( c_itf_event(Event, Mode, PlName) -> true ; true ).
+
+% (a file read from source in process_file_/9 was reported there)
+treat_event(action_treat_file(read_record,_,_), Mode, PlName) :- !,
+    event(compile, Mode, PlName).
+treat_event(none, Mode, PlName) :- !,
+    event(skip, Mode, PlName).
+treat_event(_, _, _).
 
 :- export(old_file_extension/2).
 % TODO: JF: extension is not enough... 
