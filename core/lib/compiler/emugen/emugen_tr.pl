@@ -72,8 +72,9 @@ emugen_decl(Decl, M) :- !,
     exec_decl(Decl, M).
 
 % A source in a subdirectory of the engine's is named with it, and keeps
-% its bare name in the file lists: the build links the files of every
-% listed subdirectory (ENG_SRCDIRS) together with the others.
+% its bare name in the file lists: make finds the .c files of every
+% listed subdirectory (ENG_SRCDIRS) through VPATH.  Headers are named
+% as included after ciao/ (<src>/ciao/<File>).
 use_native_file(File, M, Kind) :-
     path_split(File, Dir, Base),
     assertz_fact(use_native(Base, M, Kind)),

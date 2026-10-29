@@ -17,7 +17,7 @@
    as back-end) and basic support for dynamic module loading
    (@pred{use_mod/3}).").
 
-% TODO: If disabled, uncomment "#define ABSMACH_OPT__regmod2 1" in core/engine/eng.h
+% TODO: If disabled, uncomment "#define ABSMACH_OPT__regmod2 1" in core/engine/ciao/eng.h
 % :- compilation_fact(use_renamed_multifile). % (old rename-based multifile handling)
 
 % ---------------------------------------------------------------------------

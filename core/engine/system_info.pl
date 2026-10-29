@@ -9,6 +9,7 @@
     get_so_ext/1,
     get_a_ext/1,
     ciao_c_headers_dir/1,
+    ciao_c_headers_path/1,
     eng_supports/1
     ],
     [assertions, nortchecks, isomodes]).
@@ -132,6 +133,15 @@ get_a_ext('.a'). % TODO: '.a' is fine for MinGW but this is typically '.lib' in 
     header C files (.h), typically used for interfacing Ciao and
     C.".
 :- impl_defined(ciao_c_headers_dir/1).
+
+:- trust pred ciao_c_headers_path(Path) => atm(Path) #
+    "@var{Path} is the search path for the Ciao header C files (.h),
+    as directories separated by @tt{:}: that of
+    @pred{ciao_c_headers_dir/1}, then the source directories of the
+    engine (whose headers are in their @tt{ciao/} subdirectory).  C
+    code that includes Ciao headers is compiled with an @tt{-I} option
+    for each of them.".
+:- impl_defined(ciao_c_headers_path/1).
 
 % ---------------------------------------------------------------------------
 

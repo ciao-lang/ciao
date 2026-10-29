@@ -1123,7 +1123,7 @@ CBOOL__PROTO(trie_gen_keys_nd_c) {
 #if defined(USE_ENG_TABLEDCC)
 /* the copying tabling store (tab_copy/): last, after everything of this file
    it uses. */
-#include <ciao/eng_tabledcc.h>
+#include <ciao/tab_copy/eng_tabledcc.h>
 #endif
 
 #endif /* USE_ENG_TRIE_STORE */

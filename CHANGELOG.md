@@ -205,6 +205,14 @@ Builder and installation:
    and the top level) without a rescan; bundle names come from the
    Manifest, and only `bndls/` at the top of a workspace is a catalog.
    After updating, run `./ciao-boot.sh boot-rebuild` and then a build
+ - CHANGED: the C headers of the engine are in the source tree, under
+   `core/engine/ciao/` (included as `<ciao/...>`), instead of symbolic
+   links in the build directory; foreign C code is compiled with an
+   `-I` for each directory of the new `ciao_c_headers_path/1` (the
+   engine's `include/`, with the generated headers, and `core/engine`).
+   `<ciao/ciao_prolog.h>` is no longer available: include
+   `<ciao_prolog.h>`.  After updating, run `./ciao-boot.sh
+   boot-rebuild` and then a build
  - CHANGED: `configure --set-flag` renamed to `--force-flag` (it sets
    the value without the configuration rules and without recording
    it; `configure --<bundle>:<flag>=<value>` is the normal way)

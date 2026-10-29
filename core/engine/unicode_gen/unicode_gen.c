@@ -165,7 +165,7 @@ int read_unicode_db() {
 /* --------------------------------------------------------------------------- */
 /* Classification for Ciao source code */
 
-/* Rune classes, keep synchronized with engine/rune.h! */
+/* Rune classes, keep synchronized with engine/ciao/rune.h! */
 #define RUNETY_LAYOUT 0 /* whitespace ("Z*" unicode category) */
 #define RUNETY_LOWERCASE 1 /* first char for atoms (XID_Start and not "Lu" category) */
 #define RUNETY_UPPERCASE 2 /* first char for variables (XID_Start and "Lu" category) */

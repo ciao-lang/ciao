@@ -26,8 +26,9 @@ Engine options:
 
 Sections at the engine build directory layout:
 @begin{verbatim}
-  hdir: C headers
-  cdir: C source files 
+  hdir: generated C headers (the headers of the sources are in
+        <src>/ciao/, included as <ciao/...>)
+  cdir: generated C source files (make finds the sources through VPATH)
   cfgdir: sysdep config files
   objdir: sysdep compiled object files
   engdir: root directory for engine build

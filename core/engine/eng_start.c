@@ -69,6 +69,7 @@ bool_t interactive_flag_bool = FALSE; /* Shared --- not really relevant? */
 
 char *ciaoroot_directory = NULL;
 char *c_headers_directory = NULL;
+char *c_headers_path = NULL;
 
 int eng_stub_length = 0; /* length of engine executable stub */
 bool_t quiet_flag_bool;
@@ -422,6 +423,33 @@ static void dirs_from_exec(const char *exec_path) {
 }
 #endif
 
+/* Search path for the C headers (directories separated by ':'): hdir,
+   then each directory of srcs (eng_src_include, relative to root unless
+   absolute), whose headers are in <dir>/ciao/ */
+static char *headers_path(const char *hdir, const char *srcs, const char *root) {
+  size_t nhdir = strlen(hdir), nroot = strlen(root);
+  size_t n = nhdir + 1;
+  const char *p, *e;
+  for (p = srcs; *p != '\0'; p = (*e == ':' ? e+1 : e)) {
+    e = strchr(p, ':');
+    if (e == NULL) e = p + strlen(p);
+    n += 1 + (e-p) + (*p != '/' ? nroot+1 : 0);
+  }
+  char *d = checkalloc_ARRAY(char, n);
+  char *q = d;
+  memcpy(q, hdir, nhdir); q += nhdir;
+  for (p = srcs; *p != '\0'; p = (*e == ':' ? e+1 : e)) {
+    e = strchr(p, ':');
+    if (e == NULL) e = p + strlen(p);
+    if (e == p) continue;
+    *q++ = ':';
+    if (*p != '/') { memcpy(q, root, nroot); q += nroot; *q++ = '/'; }
+    memcpy(q, p, e-p); q += e-p;
+  }
+  *q = '\0';
+  return d;
+}
+
 /* Find out CIAOROOT directory */
 void set_ciaoroot_directory(const char *boot_path, const char *exec_path) {
 #if !defined(Win32)
@@ -512,6 +540,8 @@ void set_ciaoroot_directory(const char *boot_path, const char *exec_path) {
     c_headers_directory = default_c_headers_dir;
 #endif
   }
+
+  c_headers_path = headers_path(c_headers_directory, eng_src_include, ciaoroot_directory);
 }
 
 char *c_paths_insert_new(const char *envpath, const char *path);

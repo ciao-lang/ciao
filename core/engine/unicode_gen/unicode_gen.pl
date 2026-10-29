@@ -92,7 +92,7 @@ prepare_tables :-
 :- pred gen # "Prepare tables and write @tt{unicode_tbl.h}".
 gen :-
     prepare_tables,
-    bundle_path(core, 'engine/unicode_tbl.h', TBL),
+    bundle_path(core, 'engine/ciao/unicode_tbl.h', TBL),
     print_tables(TBL, 1).
 
 % ---------------------------------------------------------------------------

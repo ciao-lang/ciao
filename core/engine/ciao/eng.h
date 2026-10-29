@@ -46,7 +46,7 @@
 
 /* Delimited continuations; the engine support is in conts/. */
 #if defined(CONTINUATIONS)
-#include <ciao/eng_cont_features.h>
+#include <ciao/conts/eng_cont_features.h>
 #endif
 
 #if defined(TERM_TRIES)
@@ -92,7 +92,7 @@
 
 /* COPYING tabling (experimental); the engine support is in tab_copy/. */
 #if defined(COPYING_TABLING)
-#include <ciao/eng_tab_copy_features.h>
+#include <ciao/tab_copy/eng_tab_copy_features.h>
 #endif
 
 /* (for some reason this makes the engine around 6% faster) */
@@ -2160,6 +2160,7 @@ extern bool_t in_abort_context;
 
 extern char *default_ciaoroot;
 extern char *default_c_headers_dir;
+extern char *eng_src_include;
 
  /* All atom & functor definitions are shared */
 
@@ -2216,6 +2217,7 @@ extern tagged_t atom_create;
 
 extern tagged_t atom_default_ciaoroot;
 extern tagged_t atom_default_c_headers_dir;
+extern tagged_t atom_c_headers_path;
 
 extern tagged_t atom_block;
 extern tagged_t atom_no_block;

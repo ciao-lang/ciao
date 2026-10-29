@@ -58,6 +58,7 @@ static CBOOL__PROTO(prolog_atom_mode);
 static definition_t *define_builtin(char *pname, int instr, int arity);
 static void classify_atom(atom_t *s);
 static CBOOL__PROTO(prolog_ciao_c_headers_dir);
+static CBOOL__PROTO(prolog_ciao_c_headers_path);
 static void deffunction(char *atom, int arity, void *proc, int funcno);
 
 statistics_t ciao_stats = {
@@ -216,6 +217,7 @@ tagged_t atom_att;             /* "att" */
 
 tagged_t atom_default_ciaoroot;
 tagged_t atom_default_c_headers_dir;
+tagged_t atom_c_headers_path;
 
 tagged_t atom_block;            /* "block" */
 tagged_t atom_no_block;         /* "no_block" */
@@ -743,6 +745,12 @@ static CBOOL__PROTO(prolog_ciao_c_headers_dir)
   CBOOL__LASTUNIFY(X(0), atom_default_c_headers_dir);
 }
 
+static CBOOL__PROTO(prolog_ciao_c_headers_path)
+{
+  DEREF(X(0),X(0));
+  CBOOL__LASTUNIFY(X(0), atom_c_headers_path);
+}
+
 static definition_t *define_builtin(char *pname, int instr, int arity) {
   definition_t *func;
   intmach_t current_mem = total_mem_count;
@@ -941,6 +949,7 @@ void init_locks(void){
 
 extern char *ciaoroot_directory;
 extern char *c_headers_directory;
+extern char *c_headers_path;
 
 tagged_t atm_var, atm_attv, atm_float, atm_int, atm_str, atm_atm, atm_lst;
 
@@ -1274,10 +1283,10 @@ CBOOL__PROTO(tabling_stats_c);
 #endif
 /* --------------------------------------------------------------------------- */
 #if defined(USE_ENG_WKL_RT)
-#include <ciao/eng_wkl_builtins.h>  /* tab_copy/ */
+#include <ciao/tab_copy/eng_wkl_builtins.h>
 #endif
 #if defined(USE_ENG_CONT_RT)
-#include <ciao/eng_cont_builtins.h>  /* conts/ */
+#include <ciao/conts/eng_cont_builtins.h>
 #endif
 #if defined(USE_ENG_TRIE_STORE)
 /* defined in eng_trie_store.c */
@@ -1310,7 +1319,7 @@ CBOOL__PROTO(trie_key_skel_insert_c);
 CBOOL__PROTO(trie_key_skel_enter_c);
 #endif
 #if defined(USE_ENG_TABLEDCC)
-#include <ciao/eng_tabledcc_builtins.h>  /* tab_copy/ */
+#include <ciao/tab_copy/eng_tabledcc_builtins.h>
 #endif
 
 static void define_functions(void)
@@ -1502,6 +1511,7 @@ void init_once(void) {
 
   atom_default_ciaoroot = GET_ATOM(ciaoroot_directory);
   atom_default_c_headers_dir = GET_ATOM(c_headers_directory);
+  atom_c_headers_path = GET_ATOM(c_headers_path);
 
   init_gc();
   current_unknown = atom_error;
@@ -1573,6 +1583,7 @@ void init_once(void) {
   define_c_mod_predicate("internals","$atom_mode",2,prolog_atom_mode);
   define_c_mod_predicate("internals","ciao_root",1,prolog_ciao_root);
   define_c_mod_predicate("system_info","ciao_c_headers_dir",1,prolog_ciao_c_headers_dir);
+  define_c_mod_predicate("system_info","ciao_c_headers_path",1,prolog_ciao_c_headers_path);
   define_c_mod_predicate("sort","$keysort_c",2,prolog_keysort_c); /* C sort prototype */
 #if defined(USE_ENG_TRIE_STORE)
   /* library(tries): the handle layer (eng_trie_store.c) */

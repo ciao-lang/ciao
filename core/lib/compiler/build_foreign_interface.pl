@@ -31,8 +31,9 @@
 :- use_module(library(llists), [flatten/2]).
 :- use_module(engine(stream_basic)).
 :- use_module(engine(system_info),
-    [get_platform/1, ciao_c_headers_dir/1, eng_is_sharedlib/0]).
-:- use_module(library(system), [modif_time0_us/2]).
+    [get_platform/1, ciao_c_headers_dir/1, ciao_c_headers_path/1,
+     eng_is_sharedlib/0]).
+:- use_module(library(system), [modif_time0_us/2, extract_paths/2]).
 :- use_module(library(process), [process_call/3]).
 :- use_module(library(messages), 
     [error_message/2,error_message/3,
@@ -586,8 +587,9 @@ append_osuffix([Base|Bases], [OFile|OFiles]) :-
 compile_foreign(Dir, Decls, ExtraOpts, CFiles, OFiles) :-
     compiler_to_use(Decls, Compiler, CompOpts), 
     Opts = ~append(CompOpts, Opts1), 
-    ciao_c_headers_dir(CiaoHDir),
-    Opts1 = [~atom_concat('-I', CiaoHDir)|Opts2],
+    ciao_c_headers_path(HPath),
+    extract_paths(HPath, HDirs),
+    Opts1 = ~append(~include_opts(HDirs), Opts2),
     ( member(use_foreign_gluecode_header(_), Decls) ->
         % TODO: Needed to locate header when .c is auto-generated (e.g., gluecode)
         Opts2 = [~atom_concat('-I', Dir)|Opts3]
@@ -595,6 +597,9 @@ compile_foreign(Dir, Decls, ExtraOpts, CFiles, OFiles) :-
     ),
     Opts3 = ExtraOpts,
     compile_foreign_2(Dir, Compiler, Opts, CFiles, OFiles).
+
+include_opts([]) := [].
+include_opts([D|Ds]) := [~atom_concat('-I', D)| ~include_opts(Ds)].
 
 compile_foreign_2(_, _, _, [], []) :- !.
 compile_foreign_2(Dir, Compiler, Opts, [CFile|CFiles], [OFile|OFiles]) :-

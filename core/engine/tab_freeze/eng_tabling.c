@@ -36,7 +36,7 @@
 
 #include <ciao/eng_frozen.h> /* freeze_segment, for freeze_stacks */
 
-#include <ciao/eng_tabling.h>
+#include <ciao/tab_freeze/eng_tabling.h>
 
 double trail_time;
 arena_t global_table_arena;   /* both declared in eng_tabling.h */
