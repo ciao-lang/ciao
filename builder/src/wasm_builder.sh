@@ -306,7 +306,7 @@ do_install() {
     ciao install --grade=wasm "$1"
     if command -v dist__"$1" >/dev/null 2>&1; then
         dist__"$1"
-    else # default
+    elif has_bundle "ciao_playground"; then # default
         # TODO: better way? this installs html files into the playground/ directory
         # TODO: both in builder/etc/deploy-bundle.sh and bndls/ciao_playground/build.sh
         ciao custom_run ciao_playground dist_playground "$1"
