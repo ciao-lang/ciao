@@ -31,6 +31,7 @@ workspace(X) :- atm(X).
 :- doc(section, "Updating and resolving targets").
 
 :- use_module(ciaobld(bundle_scan), [scan_bundles_at_path/1]).
+:- use_module(library(bundle/bundle_flags), [restore_missing_bundle_flags/0]).
 :- use_module(engine(internals),
     ['$bundle_id'/1,
      '$bundle_srcdir'/2]).
@@ -59,7 +60,8 @@ rescan_targets(Targets) :-
         fail
     ; true
     ),
-    retractall_fact(target_workspace(_)).
+    retractall_fact(target_workspace(_)),
+    restore_missing_bundle_flags.
 
 collect_workspace(Target) :-
     ( target_to_workspace(Target, Path) ->

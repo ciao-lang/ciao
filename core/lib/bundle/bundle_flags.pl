@@ -108,6 +108,19 @@ restore_all_bundle_flags :-
     ; true
     ).
 
+:- export(restore_missing_bundle_flags/0).
+:- pred restore_missing_bundle_flags # "Restore the bundle
+   configuration values of the registered bundles that have none
+   loaded (those registered after start-up, e.g., by a rescan)".
+
+restore_missing_bundle_flags :-
+    ( '$bundle_id'(Bundle),
+      \+ bundle_flag_(_, Bundle, _),
+        restore_bundle_flags(Bundle),
+        fail
+    ; true
+    ).
+
 restore_bundle_flags(Bundle) :-
     FlagsFile = ~bundle_flags_file(Bundle),
     ( file_exists(FlagsFile) ->
