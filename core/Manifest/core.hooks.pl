@@ -255,7 +255,7 @@ show_test_stats(Target) :-
 :- use_module(library(emacs/emacs_batch),
     [set_emacs_type/1, unset_emacs_type/0,
      set_emacs_path/1, unset_emacs_path/0]).
-:- use_module(ciaobld(bundle_configure), [config_set_flag/2]). % TODO: dangerous!
+:- use_module(ciaobld(bundle_configure), [config_force_flag/2]). % TODO: dangerous!
 :- use_module(engine(internals), ['$bundle_id'/1]).
 
 :- use_module(ciaobld(messages_aux), [normal_message/2]).
@@ -283,7 +283,7 @@ ciao_emacs_reinstall_win32(Args) :-
     ; true
     ),
     set_emacs_type('Win32'), % TODO: patch config instead?
-    config_set_flag(ciao_emacs:enabled, 'yes'), % TODO: dangerous!
+    config_force_flag(ciao_emacs:enabled, 'yes'), % TODO: dangerous!
     builder_cmd(build_bin, 'ciao_emacs.emacs_mode'), % TODO: needed?
     builder_cmd(install, 'ciao_emacs.emacs_mode'), % TODO: needed?
     % (put ciao-mode-init.el in place)

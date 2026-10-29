@@ -893,7 +893,7 @@ ask_promote_bootstrap(Eng) :-
 :- use_module(ciaobld(bundle_configure),
     [config_list_flags/1,
      config_describe_flag/1,
-     config_set_flag/2,
+     config_force_flag/2,
      config_get_flag/2,
      config_show_input/1]).
 
@@ -909,11 +909,11 @@ ask_promote_bootstrap(Eng) :-
     check_no_part(Target),
     config_describe_flag(Flag).
 
-'cmd.do.decl'(config_set_flag(_, _)).
-'cmd.do'(config_set_flag(Flag, Value), Target) :- !,
+'cmd.do.decl'(config_force_flag(_, _)).
+'cmd.do'(config_force_flag(Flag, Value), Target) :- !,
     check_no_workspace(Target),
     check_no_part(Target),
-    config_set_flag(Flag, Value).
+    config_force_flag(Flag, Value).
 
 'cmd.do.decl'(config_get_flag(_)).
 'cmd.do'(config_get_flag(Flag), Target) :- !,

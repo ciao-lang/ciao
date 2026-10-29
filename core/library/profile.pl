@@ -30,9 +30,9 @@
    builds the standard engine) you can do:
 
 @begin{verbatim}
-./ciao-boot.sh configure --set-flag core:debug_level=profile
+./ciao-boot.sh configure --core:debug_level=profile
 ./ciao-boot.sh build core.engine
-./ciao-boot.sh configure --set-flag core:debug_level=nodebug 
+./ciao-boot.sh configure --unset core:debug_level
 @end{verbatim}
 
    This will build the engine with profiling and leave the

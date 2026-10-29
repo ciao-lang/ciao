@@ -579,16 +579,15 @@ eval_op((\=), (>)).
 eval_op((\=), (<)).
 
 % ---------------------------------------------------------------------------
-% Set a configuration flag (dangerous!)
+% Force a configuration flag (dangerous!)
 
-% TODO: A better alternative is to load the original input, change the
-%   value and run again the configuration rules. This would catch
-%   inconsistencies. On the other hand, --set-flag may be useful for a
-%   '--force' command at least for debugging.
+% (the value is not checked by the configuration rules nor recorded
+% as input, see configure_input/4; a configure with the flag changes
+% it and runs the rules, --force-flag is for debugging)
 
-:- export(config_set_flag/2).
+:- export(config_force_flag/2).
 % Pre: flags loaded
-config_set_flag(Flag, Value) :-
+config_force_flag(Flag, Value) :-
     Flag = Bundle:_,
     BundleSet = set([Bundle]),
     %

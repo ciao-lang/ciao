@@ -198,6 +198,9 @@ Builder and installation:
  - CHANGED: `configure` is incremental: the flags given are recorded for
    each bundle and given again in its next configurations; `--fresh`
    gives the previous behavior and `--unset <flag>` forgets one
+ - CHANGED: `configure --set-flag` renamed to `--force-flag` (it sets
+   the value without the configuration rules and without recording
+   it; `configure --<bundle>:<flag>=<value>` is the normal way)
  - NEW: dependency properties `host` and `fragment`: a host and its
    fragments (extensions that must be available when the host is
    compiled) are configured and built together, in any order (all of

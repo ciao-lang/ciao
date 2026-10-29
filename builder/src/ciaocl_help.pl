@@ -209,7 +209,8 @@ cmd_details(configure, Text) :-
       "  --describe-flag <flag>  Describe the configuration flag",
       % TODO: Use this one with care (it does not use rules)
       "  --get-flag <flag>       Show value of the configuration flag",
-      "  --set-flag <flag>=<value> Force flag value (dangerous!)"|Text0],
+      "  --force-flag <flag>=<value> Force flag value, without rules nor",
+      "                          recording it (dangerous!)"|Text0],
     ( help_mode(_, boot) ->
         Text0 = [
           %2........................________________________________________________

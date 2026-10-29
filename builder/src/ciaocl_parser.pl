@@ -73,7 +73,7 @@ cmd_fmt(configure, [
              show_input,
              (describe_flag,f),
              (get_flag,f),
-             (set_flag,f=v)
+             (force_flag,f=v)
            ]),
        target_args,
        config_flags]).
@@ -100,9 +100,9 @@ cmd_rw(configure([]), Cmd2, Opts, Opts2, Args, Args2, CmdFmt2) :- !,
         Opts2 = Opts1,
         CmdFmt2 = [target_arg],
         Flag = Bundle:_, Args2 = [Bundle]
-    ; select(opt(set_flag, Flag=Value), Opts, Opts1) ->
+    ; select(opt(force_flag, Flag=Value), Opts, Opts1) ->
         Args = [],
-        Cmd2 = config_set_flag(Flag, Value),
+        Cmd2 = config_force_flag(Flag, Value),
         Opts2 = Opts1,
         CmdFmt2 = [target_arg],
         Flag = Bundle:_, Args2 = [Bundle]
