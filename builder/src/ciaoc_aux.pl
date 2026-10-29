@@ -491,23 +491,23 @@ compile_module_list(Modules, BaseDir, RelDir) :-
         split_k(Workers, Modules, Groups)
     ; Groups = [Modules]
     ),
-    report_mode(Workers, ReportMode),
+    report_mode(ReportMode),
     config_flag_opts(FlagOpts),
     create_build_workers(Groups, FlagOpts, Ws),
     join_build_workers(Ws, BaseDir, RelDir, ReportMode),
     display_summary(Modules, RelDir).
 
 % A worker: `ciaoc -c --stdin`, which compiles the modules (in one
-% compiler session) and writes the name of each one when it starts with
-% it; errors are shown by ciaoc and do not stop the build.  Its stdout
-% is the only pipe (process_call/3 then sends the file list through a
-% temporary file, before the worker starts), so it cannot deadlock;
+% compiler session) and writes the name of each one when it starts
+% compiling it (not of those up to date); errors are shown by ciaoc and
+% do not stop the build.  Its stdout is the only pipe (process_call/3
+% then sends the file list through a temporary file, before the worker
+% starts), so it cannot deadlock;
 % with several workers, one whose pipe is full waits until it is read
 % (see join_build_workers/4).
 create_build_workers([], _FlagOpts, []).
-create_build_workers([Modules|Groups], FlagOpts, [w(P, Out, N)|Ws]) :-
+create_build_workers([Modules|Groups], FlagOpts, [w(P, Out)|Ws]) :-
     module_files(Modules, Files),
-    length(Files, N),
     cpx_process_call(~ciaoc, ['-c', '--stdin'|FlagOpts],
         [stdin(atmlist(Files)), stdout(pipe(Out)), status(_), background(P)]),
     create_build_workers(Groups, FlagOpts, Ws).
@@ -517,25 +517,25 @@ module_files([m(_, _, FileName)|Ms], [FileName|Fs]) :-
     module_files(Ms, Fs).
 
 join_build_workers([], _BaseDir, _RelDir, _ReportMode).
-join_build_workers([w(P, Out, N)|Ws], BaseDir, RelDir, ReportMode) :-
-    show_progress(Out, BaseDir, RelDir, ReportMode, 1, N),
+join_build_workers([w(P, Out)|Ws], BaseDir, RelDir, ReportMode) :-
+    show_progress(Out, BaseDir, RelDir, ReportMode, first, Shown),
     close(Out),
     process_join(P),
-    display_done(ReportMode),
+    ( Shown = first -> true ; display_done(ReportMode) ),
     join_build_workers(Ws, BaseDir, RelDir, ReportMode).
 
 :- use_module(library(stream_utils), [get_line/2]).
 
-show_progress(Out, BaseDir, RelDir, ReportMode, I, N) :-
+% (Shown0/Shown: first until a line is shown)
+show_progress(Out, BaseDir, RelDir, ReportMode, Shown0, Shown) :-
     get_line(Out, Line),
-    ( Line = end_of_file -> true
+    ( Line = end_of_file -> Shown = Shown0
     ; atom_codes(FileName, Line),
       ( path_get_relative(BaseDir, FileName, File0) -> File = File0
       ; File = FileName
       ),
-      display_progress(ReportMode, RelDir, File, I, N),
-      I1 is I + 1,
-      show_progress(Out, BaseDir, RelDir, ReportMode, I1, N)
+      display_progress(ReportMode, RelDir, File, Shown0),
+      show_progress(Out, BaseDir, RelDir, ReportMode, next, Shown)
     ).
 
 % Options for ciaoc that set the prolog flags of the configuration (as
@@ -568,14 +568,10 @@ build_workers(X) :-
     ).
 
 % Report mode for the progress of the workers
-report_mode(Workers, repmode(Count,EraseLine)) :-
-    % Do not show count when using >1 workers
-    ( Workers = 1 -> MayCount = yes 
-    ; MayCount = no
-    ),
+report_mode(repmode(EraseLine)) :-
     % Erase lines when output is attached to a TTY
-    ( istty(1) -> Count = MayCount, EraseLine = yes
-    ; Count = no, EraseLine = no
+    ( istty(1) -> EraseLine = yes
+    ; EraseLine = no
     ).
 
 display_summary(Modules, RelDir) :-
@@ -586,14 +582,11 @@ display_summary(Modules, RelDir) :-
 
 % TODO: it must have same format as normal_message, share code?
 
-display_progress(repmode(Count,EraseLine), RelDir, File, I, N) :-
-    ( I = 1 -> C = '' ; newline_code(EraseLine, C) ),
-    ( Count = yes ->
-        format(user_error, "~w   compiling [~w/~w] ~w/~w ", [C, I, N, RelDir, File])
-    ; format(user_error, "~w   compiling ~w/~w ", [C, RelDir, File])
-    ).
+display_progress(repmode(EraseLine), RelDir, File, Shown) :-
+    ( Shown = first -> C = '' ; newline_code(EraseLine, C) ),
+    format(user_error, "~w   compiling ~w/~w ", [C, RelDir, File]).
 
-display_done(repmode(_,EraseLine)) :-
+display_done(repmode(EraseLine)) :-
     newline_code(EraseLine, C),
     format(user_error, "~w", [C]).
 
