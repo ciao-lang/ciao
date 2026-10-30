@@ -609,7 +609,6 @@ LDSHARED=$q$LDSHARED$q
 CFLAGS=$q$CFLAGS$q
 LDFLAGS=$(qflag "$q" "$LDFLAGS")
 LIBENG_CFLAGS=$q$LIBENG_CFLAGS$q
-LIBENG_COPTS=$q$LIBENG_COPTS$q
 LIBENG_LDFLAGS=$(qflag "$q" "$LIBENG_LDFLAGS")
 ENG_STUBMAIN_DYNAMIC=$q$ENG_STUBMAIN_DYNAMIC$q
 EOF
@@ -633,6 +632,8 @@ ENG_DYNLIB=$q$ENG_DYNLIB$q
 ENG_FIXSIZE=$q$ENG_FIXSIZE$q
 EOF
     dump_config_ccomp "$q"
+    # (for ciao-config, not for the engine Makefile)
+    printf "LIBENG_COPTS=%s\n" "$q$LIBENG_COPTS$q"
 }
 
 # Writes the input to FILE, only if contents are different (preserves
