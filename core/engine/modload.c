@@ -59,6 +59,17 @@ lobj_t *all_loaded_objects = NULL;                        /* Shared */
 
 
 
+/* Report an error of dynlink/2: fmt with up to three strings (the
+   message is sized to them: on macOS dlerror() lists every path that was
+   tried, often more than 1KB) */
+static void dynlink_failc(const char *fmt, const char *a, const char *b, const char *c) {
+  size_t len = strlen(fmt) + strlen(a) + strlen(b) + strlen(c) + 1;
+  char *msg = checkalloc_ARRAY(char, len);
+  snprintf(msg, len, fmt, a, b, c);
+  failc(msg);
+  checkdealloc_ARRAY(char, len, msg);
+}
+
 /* dynlink(+File, +Module): dynamically load the File .so library, and set
   the Prolog-accesible predicates to be loaded inside Module. We delete it
   from the list of loaded objects, if needed, and then we add it. */
@@ -72,7 +83,6 @@ CBOOL__PROTO(prolog_dynlink)
   void *lib_handle;
   void (*init_func)(char *);
   void (*end_func)(char *);
-  char errmsg[1024];
 
   /* Extract the module name */
 
@@ -86,9 +96,9 @@ CBOOL__PROTO(prolog_dynlink)
 
   DEREF(X(0), X(0));
   if (!TaggedIsATM(X(0))) {
-    sprintf(errmsg, "dynlink(_, %s): first argument must be an atom",
-            module_name);
-    USAGE_FAULT(errmsg);
+    dynlink_failc("dynlink(_, %s): first argument must be an atom",
+                  module_name, "", "");
+    return FALSE;
   }
   lib_name = (char *)GetString(X(0));
 
@@ -110,13 +120,13 @@ CBOOL__PROTO(prolog_dynlink)
 #endif
   if (lib_handle == NULL) {
 #if defined(_WIN32) || defined(_WIN64)
-    sprintf(errmsg, "dynlink(%s, %s): could not load library\n %s)",
-            lib_name, module_name, "unknown error"/*dlerror()*/);
+    dynlink_failc("dynlink(%s, %s): could not load library\n %s)",
+                  lib_name, module_name, "unknown error"/*dlerror()*/);
 #else
-    sprintf(errmsg, "dynlink(%s, %s): could not load library\n %s)",
-            lib_name, module_name, dlerror());
+    dynlink_failc("dynlink(%s, %s): could not load library\n %s)",
+                  lib_name, module_name, dlerror());
 #endif
-    USAGE_FAULT(errmsg);
+    return FALSE;
   }
 
 
@@ -134,9 +144,9 @@ CBOOL__PROTO(prolog_dynlink)
 #else
     dlclose(lib_handle);
 #endif
-    sprintf(errmsg, "dynlink(%s, %s): could not find initialization function",
-            lib_name, module_name);
-    USAGE_FAULT(errmsg);
+    dynlink_failc("dynlink(%s, %s): could not find initialization function",
+                  lib_name, module_name, "");
+    return FALSE;
   }
 
   /* JFMC: Get the address of the end_func */
