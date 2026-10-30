@@ -445,7 +445,7 @@ my_cleanup_c_itf_data. % (cleaned up by process_file/7)
 treat_one_file(IsMain, Rel, M, Opts, Base) :-
 %    message(inform, ['KKlog ', Base]),
     p_unit_log(['{Processing module ', Base, ' (main=', IsMain, ')']),
-    del_compiler_pass_data, % (mexpand_error/0, location/3, ...)
+    del_compiler_pass_data, % (mexpand_error/0, ...)
     set_fact(ciaopp_expansion_enabled), % TODO: deprecate; disabled at del_compiler_pass_data/0
     c_itf:defines_module(Base, M),
     ( processed_file(Base,_PrevRel) ->

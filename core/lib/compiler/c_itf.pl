@@ -1050,6 +1050,7 @@ cleanup_file_data :-
     delete_module_data(_),
     delete_assrtlib_data,
     delete_read_record_data,
+    retractall_fact(location(_,_,_)), % (left by an aborted treatment)
     retractall_fact(src_time_(_,_)).
 
 % (FS mapping)
@@ -2753,6 +2754,11 @@ location_t(loc(File, L1, L2)) :- atm(File), int(L1), int(L2).
 
 :- export(location/3).
 :- pred location/3 => atm * int * int.
+% A stack: each sentence, clause or declaration being treated pushes its
+% location (asserta_fact/2) and pops it by reference (erase/1).  Only
+% cleanup_file_data/0 removes the rest, since a reference to a fact
+% removed by someone else may erase another clause that reuses its
+% memory.
 :- data location/3.
 
 :- export(location/1).
@@ -2785,7 +2791,8 @@ del_compiler_pass_data :-
     retractall_fact(mexpand_error),
     retractall_fact(runtime_module_exp),
     retractall_fact(ciaopp_expansion_enabled), % (see TODO)
-    retractall_fact(location(_,_,_)),
+    % (not location/3: a compilation pass may be nested in the reading of
+    % another file, whose locations are still in use)
     retractall_fact(compiling_src(_)),
     retractall_fact(last_error_in_src(_)).
 
