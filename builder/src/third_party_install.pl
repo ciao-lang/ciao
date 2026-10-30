@@ -33,6 +33,7 @@
 :- doc(bug, "Easy import packages from other systems?").
 
 :- use_module(engine(system_info), [get_os/1, get_arch/1]).
+:- use_module(library(llists), [flatten/2]).
 :- use_module(engine(messages_basic), [message/2]).
 :- use_module(library(aggregates), [findall/3]).
 :- use_module(library(terms), [atom_concat/2]).
@@ -42,7 +43,7 @@
 :- use_module(library(http_get), [http_get/2]).
 :- use_module(library(md5sum), [md5sum/2]).
 :- use_module(library(pathnames),
-    [path_concat/3, path_split/3, path_splitext/3]).
+    [path_concat/3, path_split/3, path_splitext/3, path_basename/2]).
 :- use_module(library(process), [process_call/3]).
 :- use_module(library(system),
     [file_exists/1, directory_files/2, file_property/2, delete_file/1, getenvstr/2]).
@@ -374,7 +375,36 @@ install(Lib) :- Operation = "install",
     ; message(error, ['Unknown build system \'', BuildSystem, '\' for third-party \'', Lib, '\'']),
       fail
     ),
+    fix_install_names(Lib),
     message_end(Lib, Operation),!.
+
+% (macOS) The libraries of Lib are identified as @rpath/<name> (and so
+% are their references to each other), so that whatever links them
+% finds them through its rpaths (see builder_aux:add_rpath/3) and not
+% by their absolute install path; re-signed (ad hoc), since editing
+% them invalidates their signature
+fix_install_names(Lib) :-
+    get_os('DARWIN'), !,
+    third_party_path(private(Lib, libdir), LibDir),
+    directory_files(LibDir, Fs),
+    findall(F, ( member(F0, Fs), atom_concat(_, '.dylib', F0),
+                 path_concat(LibDir, F0, F),
+                 \+ file_property(F, linkto(_)) ), Libs),
+    findall(['-change', L, R], (member(L, Libs), rpath_name(L, R)), Changes0),
+    flatten(Changes0, Changes),
+    ( member(F, Libs),
+        rpath_name(F, Id),
+        append(['-id', Id|Changes], [F], Args),
+        process_call(path(install_name_tool), Args, [stderr(null), status(0)]),
+        process_call(path(codesign), ['-f', '-s', '-', F], [stderr(null), status(0)]),
+        fail
+    ; true
+    ).
+fix_install_names(_).
+
+rpath_name(F, Name) :-
+    path_basename(F, Base),
+    atom_concat('@rpath/', Base, Name).
 
 :- export(activated/1).
 % Lib is activated if there is at least one linked file (see activate/1)

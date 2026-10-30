@@ -275,22 +275,26 @@ update_file_from_string(String, Path, NewOrOld) :-
 % TODO: move to car_maker.pl?
 
 :- use_module(ciaobld(third_party_install), [third_party_path/2]).
-:- use_module(library(pathnames), [path_relocate/4]).
+:- use_module(library(pathnames), [path_dirname/2, path_split_list/2, path_concat_list/2]).
 :- use_module(library(lists), [append/3]).
+:- use_module(engine(internals), [so_filename/2]).
+:- use_module(engine(system_info), [get_os/1]).
 
 :- export(add_rpath/3).
 % Add rpaths (runtime search path for shared libraries)
-add_rpath(local_third_party, LinkerOpts0, LinkerOpts) :- !,
+add_rpath(local_third_party(Bundle), LinkerOpts0, LinkerOpts) :- !,
+    % (the third-party lib/ relative to the foreign libraries of Bundle,
+    % in its cache directory, so that the tree can be moved; macOS
+    % finds the third-party libraries through it by their @rpath ids,
+    % see third_party_install:install/1)
     third_party_path(libdir, LibDir),
-    % % TODO: better way to compute RelativeLibDir?
-    % % (for 'ciaoc_car.pl')
-    % ciao_root(CiaoRoot), % TODO: get workspace from bundle!
-    % path_relocate(CiaoRoot, '.', LibDir, RelativeLibDir),
-    % add_rpath_(RelativeLibDir, LinkerOpts0, LinkerOpts),
-    %
-    % NOTE: Not using relative rpath (it is troublesome);
-    % relocation may be needed if moving third-party
-    add_rpath_(LibDir, LinkerOpts0, LinkerOpts). 
+    path_dirname(~so_filename(~bundle_path(Bundle, 'Manifest/Manifest')), SoDir),
+    ( get_os('DARWIN') -> Origin = '@loader_path' ; Origin = '$ORIGIN' ),
+    add_rpath_(~path_concat(Origin, ~rel_path(SoDir, LibDir)), LinkerOpts0, LinkerOpts).
+add_rpath(local_third_party, LinkerOpts0, LinkerOpts) :- !,
+    % (absolute; for hooks not updated to local_third_party(Bundle))
+    third_party_path(libdir, LibDir),
+    add_rpath_(LibDir, LinkerOpts0, LinkerOpts).
 add_rpath(executable_path, LinkerOpts0, LinkerOpts) :- !,
     % (for 'ciaoc_sdyn')
     % (note: not quoted here since we pass args with process_call/3)
@@ -299,6 +303,20 @@ add_rpath(executable_path, LinkerOpts0, LinkerOpts) :- !,
 add_rpath_(Path, LinkerOpts0, LinkerOpts) :-
     Opt = ~atom_concat('-Wl,-rpath,', Path),
     LinkerOpts = [Opt|LinkerOpts0].
+
+% Path of To relative to the directory From (both absolute)
+rel_path(From, To) := Rel :-
+    path_split_list(From, Fs),
+    path_split_list(To, Ts),
+    drop_common(Fs, Ts, Fs1, Ts1),
+    append(~ups(Fs1), Ts1, Rs),
+    ( Rs = [] -> Rel = '.' ; path_concat_list(Rs, Rel) ).
+
+drop_common([X|Xs], [X|Ys], Xs1, Ys1) :- !, drop_common(Xs, Ys, Xs1, Ys1).
+drop_common(Xs, Ys, Xs, Ys).
+
+ups([]) := [].
+ups([_|Xs]) := ['..'| ~ups(Xs)].
 
 % ===========================================================================
 % Alternative hooks for installation of third-party code
