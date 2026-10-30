@@ -6,7 +6,6 @@
 #   BLD_CDIR
 #   BLD_OBJDIR
 #   ENG_SRC_VPATH
-#   ENG_SRC_INCLUDE
 #   ENG_CFG_MK
 #   ENG_DEPLIBS, ENG_ADDOBJ
 # ---------------------------------------------------------------------------
@@ -22,9 +21,8 @@ include $(ENG_CFG_MK)
 # (the .c files of the engine sources are found in ENG_SRC_VPATH)
 VPATH=$(BLD_CDIR):$(BLD_OBJDIR):$(ENG_SRC_VPATH)
 
-# (generated .c files included by sources, e.g., wamloop.c; the
-# headers of the engine sources, after the generated ones of CFLAGS)
-INCLUDE = -iquote $(BLD_CDIR) $(ENG_SRC_INCLUDE)
+# (generated .c files included by sources, e.g., wamloop.c)
+INCLUDE = -iquote $(BLD_CDIR)
 
 # Engine info (ENG_CFILES, ENG_SRCDIRS, etc.)
 include $(BLD_CDIR)/eng_info_mk

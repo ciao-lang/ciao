@@ -493,8 +493,14 @@ esac
 
 # ===========================================================================
 
-# Add engine include dir to search path for build
-CFLAGS="-I$bld_hdir $CFLAGS"
+# Add engine include dirs to search path for build (also for C code
+# that embeds the engine): the generated headers, then each source dir
+# with its headers in the ciao/ namespace (<src>/ciao/)
+src_include=
+for src in $eng_srcpath; do
+    [ -d "$src/ciao" ] && src_include="$src_include -I$src"
+done
+CFLAGS="-I$bld_hdir$src_include $CFLAGS"
 
 # ===========================================================================
 
