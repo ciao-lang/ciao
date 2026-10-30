@@ -287,33 +287,6 @@ add_rpath_(Path, LinkerOpts0, LinkerOpts) :-
     LinkerOpts = [Opt|LinkerOpts0].
 
 % ===========================================================================
-% Alternative hooks for installation of third-party code
-% TODO: merge with the Prolog version
-
-:- use_module(library(process), [process_call/3]).
-:- use_module(library(pathnames), [path_concat/3]).
-:- use_module(library(bundle/bundle_paths), [bundle_path/3]).
-:- use_module(library(bundle/bundle_flags), [get_bundle_flag/2]).
-:- use_module(ciaobld(third_party_install), [third_party_path/2]).
-
-% (will not work in Windows)
-third_party_aux_sh := ~bundle_path(builder, 'src/third_party_aux.bash').
-
-third_party_defs_sh(Bundle, ForeignName) := Path :-
-    Dir = ~bundle_path(Bundle, 'Manifest'),
-    DefsSh = ~atom_concat(ForeignName, '.defs.sh'),
-    Path = ~path_concat(Dir, DefsSh).
-
-:- export(third_party_aux/3).
-third_party_aux(Bundle, ForeignName, Args) :- 
-    DefsSh = ~third_party_defs_sh(Bundle, ForeignName),
-    OS = ~get_bundle_flag(core:os),
-    Arch = ~get_bundle_flag(core:arch),
-    third_party_path(prefix, ThirdParty), % TODO: add bundle to third_party_path/2
-    Env = ['CIAO_OS'=OS, 'CIAO_ARCH'=Arch, 'THIRDPARTY'=ThirdParty],
-    process_call(~third_party_aux_sh, [DefsSh|Args], [env(Env)]).
-
-% ===========================================================================
 
 :- use_module(ciaobld(eng_defs), [eng_path/3]).
 :- use_module(library(llists), [flatten/2]).
