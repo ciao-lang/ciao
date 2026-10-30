@@ -36,7 +36,7 @@
             mktemp_in_tmp/2,
             winpath/2,
             set_exec_mode/2]).
-:- use_module(engine(internals), [ciao_root/1]).
+:- use_module(engine(internals), [ciao_root/1, '$bundle_alias_path'/3]).
 :- use_module(engine(system_info), [get_platform/1, get_os/1]).
 :- use_module(library(compiler/engine_path), [get_engine_file/2]).
 :- use_module(library(compiler/pl2wam)).
@@ -251,9 +251,9 @@ compute_exec_data([Base|Bases], ExFs, Lds) :- % both .so and .po - JFMC
     po_filename(Base, PoName),
     ( really_has_so_file(Base) ->
         ( LdType = static ->
-            base_name(File, Base),
+            so_spec(Base, SoSpec),
             ExFs = [PoName|ExFs_], Lds = 'basiccontrol:,'(
-                'internals:load_so'(Module, Base), Lds_)
+                'internals:load_so'(Module, SoSpec), Lds_)
         ; LdType = dynamic ->
             ExFs = ExFs_, Lds = Lds_
         ; LdType = eager ->
@@ -273,6 +273,22 @@ compute_exec_data([Base|Bases], ExFs, Lds) :- % both .so and .po - JFMC
         )
     ), !,
     compute_exec_data(Bases, ExFs_, Lds_).
+
+% The spec by which the executable finds the .so of Base when it runs: a
+% spec through library/1, engine/1 or a bundle alias, if Base was loaded
+% by one (resolved in the Ciao tree that runs it, so that it can be
+% moved), else the absolute Base
+so_spec(Base, Spec) :-
+    base_name(File, Base), alias_spec(File), !,
+    Spec = File.
+so_spec(Base, Base).
+
+alias_spec(File) :-
+    functor(File, Alias, 1),
+    ( Alias = library -> true
+    ; Alias = engine -> true
+    ; '$bundle_alias_path'(Alias, _, _) -> true
+    ).
 
 really_has_so_file(Base) :-
     has_so_file(Base), !.
