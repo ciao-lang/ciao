@@ -767,6 +767,14 @@ Ciao emacs mode:
    ones, e.g., in language `ciao`, and `@@begin@{verbatim@}`, in doc
    strings and `%!` comments) are highlighted as the mode of their
    language does, as in documents, or as plain text if they give none
+ - NEW: the source debugger works on the blocks of Ciao code of
+   documents: `C-c d` and `C-c m` act on the module of the block's
+   file, and the lines the debugger is at are shown in the document
+   (breakpoints are not available there yet)
+ - FIXED: the steps of `C-c d` and `C-c m` that wait for the top level
+   ran in whatever buffer was current then; `C-c m` failed if the top
+   level was not running yet; `C-c d` to stop debugging a module took
+   its name from the buffer name
  - NEW: font-lock for internal documentation sections (titles starting
    with `_`)
  - FIXED: clicking a URL in Info follows the whole URL (long links were
