@@ -73,7 +73,7 @@ top_ciao_path(Dir) :-
 % (uses both ciao_path/1 and ciao_root/1, supports implicit workspaces)
 ciao_wksp(Wksp, WkspBase) :-
     ( ciao_path(Wksp)
-    ; ciao_root(Wksp)
+    ; ciao_root(Wksp), Wksp \== '' % (unknown root)
     ),
     wksp_base(Wksp, WkspBase).
 

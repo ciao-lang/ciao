@@ -187,15 +187,49 @@ EOF
     cd "$oldpwd"
 }
 
-# Source directories for VPATH (each of eng_srcpath and its ENG_SRCDIRS)
+# Path of $2 relative to the directory $1 (both absolute and physical);
+# $2 itself if they only share /
+relpath() {
+    local d="$1" up= r
+    while :; do
+        case "$2" in
+            "$d") r="${up%/}"; printf '%s' "${r:-.}"; return ;;
+            "$d"/*) printf '%s' "$up${2#"$d"/}"; return ;;
+        esac
+        if [ "$d" = / ] || [ -z "$d" ]; then printf '%s' "$2"; return; fi
+        d="${d%/*}"; [ -z "$d" ] && d=/
+        up="../$up"
+    done
+}
+
+# Physical path of the directory $1 (as is if it does not exist)
+physdir() {
+    (cd "$1" 2>/dev/null && pwd -P) || printf '%s' "$1"
+}
+
+# Source directories for VPATH (each of eng_srcpath and its ENG_SRCDIRS),
+# relative to the objects directory
 car_src_vpath() {
     local src d v=
     [ -n "${ENG_SRCDIRS+x}" ] || . "$bld_cdir/eng_info_sh" 2>/dev/null
     for src in $eng_srcpath; do
+        src=`relpath "$bld_objdir" "$(physdir "$src")"`
         v="$v:$src"
         for d in ${ENG_SRCDIRS:-}; do v="$v:$src/$d"; done
     done
     printf '%s' "${v#:}"
+}
+
+# -I options for the engine headers, relative to the objects directory:
+# the generated headers, then each source dir with its headers in the
+# ciao/ namespace (<src>/ciao/)
+car_include() {
+    local src v
+    v="-I`relpath "$bld_objdir" "$bld_hdir"`"
+    for src in $eng_srcpath; do
+        [ -d "$src/ciao" ] && v="$v -I`relpath "$bld_objdir" "$(physdir "$src")"`"
+    done
+    printf '%s' "$v"
 }
 
 # Link the files into the current directory (copy if newer in
@@ -675,6 +709,14 @@ car_emit_build_info() {
     done
     [ x"$oc_car" = x"yes" ] && eng_src_include=
     eng_src_include="${eng_src_include#:}"
+    # (a built-in root only on Windows, where the engine does not find its
+    # root from its own location yet; elsewhere the engine has no path of
+    # the tree, so that a moved tree needs no rebuild)
+    local default_dirs=
+    if [ x"$CIAOOS" = x"Win32" ]; then
+        default_dirs="char *default_ciaoroot = \"$eng_default_ciaoroot\";
+char *default_c_headers_dir = \"$bld_hdir\";"
+    fi
     update_file "$bld_objdir/eng_build_info.c" <<EOF
 char *eng_architecture = "$CIAOARCH";
 char *eng_os = "$CIAOOS";
@@ -686,8 +728,7 @@ char *eng_debug_level = "$core__DEBUG_LEVEL";
 int eng_is_sharedlib = $ENG_STUBMAIN_DYNAMIC;
 char *ciao_suffix = "$ciaosuffix";
 
-char *default_ciaoroot = "$eng_default_ciaoroot";
-char *default_c_headers_dir = "$bld_hdir";
+$default_dirs
 char *eng_src_include = "$eng_src_include";
 
 char *foreign_opts_cc = "$CC";
@@ -743,9 +784,10 @@ car_make() {
           -C "$bld_objdir" \
           -f "$_base/engine.mk" \
           "$@" \
-          BLD_CDIR="$bld_cdir" \
-          BLD_OBJDIR="$bld_objdir" \
+          BLD_CDIR="`relpath "$bld_objdir" "$bld_cdir"`" \
+          BLD_OBJDIR=. \
           ENG_SRC_VPATH="$(car_src_vpath)" \
+          ENG_INCLUDE="$(car_include)" \
           ENG_NAME="$eng_name" \
           ENG_CFG_MK="$bld_cfgdir/config_mk"
 }

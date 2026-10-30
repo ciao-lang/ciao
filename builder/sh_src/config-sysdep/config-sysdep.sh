@@ -493,15 +493,9 @@ esac
 
 # ===========================================================================
 
-# Add engine include dirs to search path for build (also for C code
-# that embeds the engine): the generated headers, then each source dir
-# with its headers in the ciao/ namespace (<src>/ciao/)
-src_include=
-for src in $eng_srcpath; do
-    [ -d "$src/ciao" ] && src_include="$src_include -I$src"
-done
-eng_include="-I$bld_hdir$src_include"
-CFLAGS="$eng_include $CFLAGS"
+# (no include dirs here: build_car.sh passes them to engine.mk relative
+# to the objects directory, and ciao-config computes them, so that this
+# configuration does not depend on where the tree is)
 
 # ===========================================================================
 
@@ -560,19 +554,10 @@ esac
 # ===========================================================================
 
 # Flags for using the engine as a library (LIBENG_CFLAGS, LIBENG_LDFLAGS)
+# (the engine executable is linked against libciaoengine only on Windows,
+# where the library is found next to it: no rpath)
 LIBENG_CFLAGS="$CFLAGS"
 LIBENG_LDFLAGS="$LDFLAGS"
-# (LIBENG_CFLAGS without the include dirs, which ciao-config adds from
-# where the Ciao tree is when it runs)
-LIBENG_COPTS="${LIBENG_CFLAGS#"$eng_include "}"
-
-# TODO: This hardwires a build path; use patchelf (Linux) or
-#   install_name_tool (macOS) to fix during installation
-LIBENG_RPATH="$bld_objdir"
-
-if [ x"$LIBENG_RPATH" != x ]; then
-    LIBENG_LDFLAGS="$LIBENG_LDFLAGS -Wl,-rpath -Wl,$LIBENG_RPATH"
-fi
 
 # ===========================================================================
 
@@ -632,8 +617,6 @@ ENG_DYNLIB=$q$ENG_DYNLIB$q
 ENG_FIXSIZE=$q$ENG_FIXSIZE$q
 EOF
     dump_config_ccomp "$q"
-    # (for ciao-config, not for the engine Makefile)
-    printf "LIBENG_COPTS=%s\n" "$q$LIBENG_COPTS$q"
 }
 
 # Writes the input to FILE, only if contents are different (preserves

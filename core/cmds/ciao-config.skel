@@ -49,7 +49,7 @@ fi
 cflags() {
     printf "%s" "-I$engdir/include"
     for d in $engsrcinclude; do printf " %s" "-I$ciaoroot/$d"; done
-    printf " %s" "$LIBENG_COPTS"
+    printf " %s" "$LIBENG_CFLAGS"
 }
 
 if [ $# = 0 ]; then usage >&2; exit 1; fi

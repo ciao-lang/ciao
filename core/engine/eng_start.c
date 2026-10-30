@@ -515,8 +515,10 @@ void set_ciaoroot_directory(const char *boot_path, const char *exec_path) {
       cygwin_conv_to_full_posix_path(aux, ciaoroot_directory);
 #endif
 #else
-      /* The root of this engine, or else the built-in default */
-      ciaoroot_directory = (exec_ciaoroot != NULL ? exec_ciaoroot : default_ciaoroot);
+      /* The root of this engine, or else unknown ("": no library
+         directories nor bundles of a root; programs that need them
+         outside the tree set CIAOROOT) */
+      ciaoroot_directory = (exec_ciaoroot != NULL ? exec_ciaoroot : "");
 #endif
 #if defined(Win32) && defined(USE_WINDOWS_REGISTRY)
     }
@@ -534,8 +536,8 @@ void set_ciaoroot_directory(const char *boot_path, const char *exec_path) {
 #endif
   } else { /* c_headers_directory == NULL */
 #if !defined(Win32)
-    /* Those of this engine, or else the built-in default */
-    c_headers_directory = (exec_c_headers_dir != NULL ? exec_c_headers_dir : default_c_headers_dir);
+    /* Those of this engine, or else unknown ("") */
+    c_headers_directory = (exec_c_headers_dir != NULL ? exec_c_headers_dir : "");
 #else
     c_headers_directory = default_c_headers_dir;
 #endif

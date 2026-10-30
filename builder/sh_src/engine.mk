@@ -6,8 +6,11 @@
 #   BLD_CDIR
 #   BLD_OBJDIR
 #   ENG_SRC_VPATH
+#   ENG_INCLUDE (-I options for the engine headers)
 #   ENG_CFG_MK
 #   ENG_DEPLIBS, ENG_ADDOBJ
+# (build_car.sh passes the paths relative to the objects directory, so
+# that the .P dependency files remain valid if the tree is moved)
 # ---------------------------------------------------------------------------
 
 # Load the engine config_mk file
@@ -22,7 +25,7 @@ include $(ENG_CFG_MK)
 VPATH=$(BLD_CDIR):$(BLD_OBJDIR):$(ENG_SRC_VPATH)
 
 # (generated .c files included by sources, e.g., wamloop.c)
-INCLUDE = -iquote $(BLD_CDIR)
+INCLUDE = -iquote $(BLD_CDIR) $(ENG_INCLUDE)
 
 # Engine info (ENG_CFILES, ENG_SRCDIRS, etc.)
 include $(BLD_CDIR)/eng_info_mk

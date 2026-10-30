@@ -1157,14 +1157,17 @@ slash_to_path(Spec, _Flat) :-
 % TODO:[oc-merge] 'store:setup_paths'
 :- else.
 setup_paths :-
-    % Setup default path aliases
+    % Setup default path aliases (none if the root is unknown, '', e.g.,
+    % an engine outside the tree without CIAOROOT)
     ciao_root(CiaoRoot),
-    path_concat(CiaoRoot, 'core/lib', LibPath),
-    assertz_fact(library_directory(LibPath)),
-    path_concat(CiaoRoot, 'core/library', LibraryPath),
-    assertz_fact(library_directory(LibraryPath)),
-    path_concat(CiaoRoot, 'core/engine', Engine),
-    assertz_fact(file_search_path(engine, Engine)),
+    ( CiaoRoot == '' -> true
+    ; path_concat(CiaoRoot, 'core/lib', LibPath),
+      assertz_fact(library_directory(LibPath)),
+      path_concat(CiaoRoot, 'core/library', LibraryPath),
+      assertz_fact(library_directory(LibraryPath)),
+      path_concat(CiaoRoot, 'core/engine', Engine),
+      assertz_fact(file_search_path(engine, Engine))
+    ),
     reload_wksps.
 
 :- export(reload_wksps/0).
