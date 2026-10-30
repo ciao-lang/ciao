@@ -812,6 +812,21 @@ int main(void) {
 }
 @end{verbatim}
 
+The command @tt{ciao-config} gives the C compiler and the flags to
+compile such a program and link it with the engine as a static
+library:
+
+@begin{verbatim}
+$ $(ciao-config --cc) -c $(ciao-config --cflags) main.c
+$ $(ciao-config --ld) $(ciao-config --ldflags) -o main main.o $(ciao-config --libs)
+@end{verbatim}
+
+where @tt{--cflags} gives the directories of the engine headers and
+the options the engine was compiled with, and @tt{--libs} the engine
+library and the system libraries that it needs.  The paths are those
+of the Ciao installation (or source tree) that contains the
+@tt{ciao-config} that runs, so they remain valid if it is moved.
+
 See the files at @tt{foreign_interface/embedding_example/} for a
 complete detailed example including a sample build script.  ").
 

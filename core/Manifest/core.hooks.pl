@@ -177,6 +177,35 @@ ciao_sysconf_sh := ~bundle_path(builder, 'sh_src/config-sysdep/ciao_sysconf').
     cmd_build_copy(core, shscript, ~ciao_sysconf_sh, 'ciao_sysconf').
 
 % ---------------------------------------------------------------------------
+% Command for the options of C code that embeds the engine
+
+:- use_module(library(aggregates), [findall/3]).
+:- use_module(library(pathnames), [path_concat/3]).
+:- use_module(library(terms), [atom_concat/2]).
+:- use_module(ciaobld(eng_defs), [eng_srcdirs/2]).
+
+'$builder_hook'(item_nested(ciao_config)).
+'$builder_hook'(ciao_config:cmd_raw(shscript, 'ciao-config', [])) :- !. % TODO: only for installation
+'$builder_hook'(ciao_config:build_bin) :- % (overrides build)
+    Eng = ~default_eng_def,
+    wr_template(as_cmd(core, shscript), ~bundle_path(core, 'cmds'), 'ciao-config', [
+        'EngMainMod' = ~eng_mainmod(Eng),
+        'EngSrcInclude' = ~eng_src_include(Eng)
+    ]).
+
+% The source dirs of Eng with headers (in <dir>/ciao/), relative to the
+% Ciao root and separated by blanks
+eng_src_include(Eng) := ~atom_concat(~blank_sep(Rels)) :-
+    Ds = ~eng_srcdirs(Eng),
+    findall(Rel, ( member(D, Ds),
+                   path_concat(D, 'ciao', H), file_exists(H),
+                   root_rel(D, Rel) ), Rels).
+
+blank_sep([]) := [].
+blank_sep([X]) := [X] :- !.
+blank_sep([X|Xs]) := [X, ' '|~blank_sep(Xs)].
+
+% ---------------------------------------------------------------------------
 % Engine
 
 '$builder_hook'(item_nested(engine)).

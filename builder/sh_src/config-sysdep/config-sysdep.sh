@@ -500,7 +500,8 @@ src_include=
 for src in $eng_srcpath; do
     [ -d "$src/ciao" ] && src_include="$src_include -I$src"
 done
-CFLAGS="-I$bld_hdir$src_include $CFLAGS"
+eng_include="-I$bld_hdir$src_include"
+CFLAGS="$eng_include $CFLAGS"
 
 # ===========================================================================
 
@@ -561,6 +562,9 @@ esac
 # Flags for using the engine as a library (LIBENG_CFLAGS, LIBENG_LDFLAGS)
 LIBENG_CFLAGS="$CFLAGS"
 LIBENG_LDFLAGS="$LDFLAGS"
+# (LIBENG_CFLAGS without the include dirs, which ciao-config adds from
+# where the Ciao tree is when it runs)
+LIBENG_COPTS="${LIBENG_CFLAGS#"$eng_include "}"
 
 # TODO: This hardwires a build path; use patchelf (Linux) or
 #   install_name_tool (macOS) to fix during installation
@@ -605,6 +609,7 @@ LDSHARED=$q$LDSHARED$q
 CFLAGS=$q$CFLAGS$q
 LDFLAGS=$(qflag "$q" "$LDFLAGS")
 LIBENG_CFLAGS=$q$LIBENG_CFLAGS$q
+LIBENG_COPTS=$q$LIBENG_COPTS$q
 LIBENG_LDFLAGS=$(qflag "$q" "$LIBENG_LDFLAGS")
 ENG_STUBMAIN_DYNAMIC=$q$ENG_STUBMAIN_DYNAMIC$q
 EOF

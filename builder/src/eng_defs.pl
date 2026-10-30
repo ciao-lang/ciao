@@ -67,7 +67,6 @@ src/*.c
 
 % TODO: store 'exec','exec_anyarch' section in some engine bindir?
 % TODO: section 'lib_so' is missing in installation
-% TODO: section 'lib_a' is missing in installation
 
 % NOTE: Synchronize with build_car.sh definitions for bootstrap
 
@@ -184,7 +183,7 @@ eng_path(D, Eng) := ~eng_path_(D, bld, Eng).
 :- export(inst_eng_path/3).
 % Engine directory layout in global installs
 %
-% TODO: Missing installation of lib_a, lib_so, and probably some of the configuration files?
+% TODO: Missing installation of lib_so
 %
 inst_eng_path(D, Eng) := ~eng_path_(D, inst, Eng).
 

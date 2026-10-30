@@ -1,0 +1,69 @@
+#!/bin/sh
+#
+#  ciao-config
+#
+#  C compiler and linker options for C code that embeds the Ciao
+#  engine, for the Ciao tree (or global installation) of this script
+#
+#  Copyright (C) 2026 Ciao Developer Team
+#
+
+# Physical directory where the script is located
+_base=$(e=$0;while test -L "$e";do d=$(dirname "$e");e=$(readlink "$e");\
+        cd "$d";done;cd "$(dirname "$e")";pwd -P)
+
+# The Ciao root (this script is in <root>/build/bin)
+case $_base in
+    */build/bin) ciaoroot=${_base%/build/bin} ;;
+    *) echo "ERROR: $0 is not in <ciaoroot>/build/bin (use a link to it)" >&2; exit 1 ;;
+esac
+# ({{Var}} filled from .hooks.pl)
+engmainmod={{EngMainMod}}
+# (source dirs with headers in <dir>/ciao/, relative to the root)
+engsrcinclude="{{EngSrcInclude}}"
+
+usage() {
+    cat <<EOF
+Usage: ciao-config OPTION...
+
+C compiler and linker options for C code that embeds the Ciao engine
+(see the foreign interface manual). Options:
+
+  --cc       C compiler
+  --ld       linker
+  --cflags   C compiler flags (include dirs and engine options)
+  --ldflags  linker flags
+  --libs     the engine as a static library and the system libraries
+EOF
+}
+
+osarch=$("$_base/ciao_sysconf" --osarch)
+engdir=$ciaoroot/build/eng/$engmainmod
+config=$engdir/cfg/$osarch/config_sh
+if ! [ -r "$config" ]; then
+    echo "ERROR: no engine configuration for $osarch ($config)" >&2
+    exit 1
+fi
+. "$config"
+
+cflags() {
+    printf "%s" "-I$engdir/include"
+    for d in $engsrcinclude; do printf " %s" "-I$ciaoroot/$d"; done
+    printf " %s" "$LIBENG_COPTS"
+}
+
+if [ $# = 0 ]; then usage >&2; exit 1; fi
+out=
+for opt in "$@"; do
+    case "$opt" in
+        --cc)      v=$CC ;;
+        --ld)      v=$LD ;;
+        --cflags)  v=$(cflags) ;;
+        --ldflags) v=$LDFLAGS ;;
+        --libs)    v="$engdir/objs/$osarch/lib$engmainmod.a $LIBS" ;;
+        --help)    usage; exit 0 ;;
+        *)         usage >&2; exit 1 ;;
+    esac
+    out="$out $v"
+done
+printf "%s\n" "${out# }"

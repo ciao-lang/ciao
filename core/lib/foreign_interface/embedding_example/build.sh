@@ -1,14 +1,10 @@
 #!/bin/sh
 
-osarch=$(ciao_sysconf --osarch)
-engdir=$(dirname $(which ciao_sysconf))/../eng/ciaoengine
-config=$engdir/cfg/$osarch/config_sh
-ciaolib=$engdir/objs/$osarch/libciaoengine.a
-
-. $config
+# (compiler, flags and libraries of the Ciao engine, see ciao-config)
+CC=$(ciao-config --cc)
+LD=$(ciao-config --ld)
 
 # ciaoc -c test.pl
 ciaoc -x -o test.cpx -s test.pl
-$CC -c $CFLAGS $CCSHARED test.c
-$LD $LDFLAGS -o test test.o $ciaolib $LIBS
-
+$CC -c $(ciao-config --cflags) test.c
+$LD $(ciao-config --ldflags) -o test test.o $(ciao-config --libs)

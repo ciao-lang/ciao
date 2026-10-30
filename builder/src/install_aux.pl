@@ -14,7 +14,7 @@
    It supports stagged installations to temporary locations (see
    @pred{rootprefix/1}).").
 
-:- use_module(library(pathnames), [path_concat/3]).
+:- use_module(library(pathnames), [path_concat/3, path_dirname/2]).
 :- use_module(library(bundle/bundle_paths), [bundle_path/3, bundle_path/4]).
 :- use_module(library(messages), [warning_message/2]).
 :- use_module(library(source_tree), [copy_file_tree/4, remove_glob/2]).
@@ -339,7 +339,6 @@ instdir_install(libcmd_copy(Kind, Bundle, File)) :-
     instdir_install(dir(~inst_builddir_path('libexec'))),
     install_bin_file(From, To).
 %
-% TODO: separate 'ciao-config' exec to get options for CC/LD?
 % TODO: control engine 'activation' operation?
 %
 instdir_install(eng_contents(Eng)) :- !,
@@ -355,7 +354,13 @@ instdir_install(eng_contents(Eng)) :- !,
     % Install headers
     HDir = ~eng_path(hdir, Eng),
     InstEngHDir = ~inst_eng_path(hdir, Eng),
-    instdir_install(src_dir_rec(HDir, InstEngHDir)).
+    instdir_install(src_dir_rec(HDir, InstEngHDir)),
+    % Install the engine as a static library and its configuration
+    % (for C code that embeds it, see ciao-config)
+    instdir_install(file(~eng_path(lib_a, Eng), ~inst_eng_path(lib_a, Eng))),
+    instdir_install(dir(~inst_eng_path(cfgdir, Eng))),
+    instdir_install(file(~path_concat(~eng_path(cfgdir, Eng), 'config_sh'),
+                         ~path_concat(~inst_eng_path(cfgdir, Eng), 'config_sh'))).
 instdir_install(eng_active(Eng)) :- !, % Activate engine (for multi-platform)
     eng_active_inst(Eng).
 
@@ -401,6 +406,12 @@ instdir_uninstall(eng_contents(Eng)) :- !,
     % Uninstall C headers
     InstEngHDir = ~inst_eng_path(hdir, Eng),
     instdir_uninstall(src_dir_rec(InstEngHDir)),
+    % Uninstall the static library and the configuration
+    instdir_uninstall(file(~inst_eng_path(lib_a, Eng))),
+    InstCfgDir = ~inst_eng_path(cfgdir, Eng),
+    instdir_uninstall(file(~path_concat(InstCfgDir, 'config_sh'))),
+    instdir_uninstall(dir_if_empty(InstCfgDir)),
+    instdir_uninstall(dir_if_empty(~path_dirname(InstCfgDir))),
     %
     instdir_uninstall(dir_if_empty(~inst_eng_path(objdir, Eng))),
     instdir_uninstall(dir_if_empty(~inst_eng_path(objdir_anyarch, Eng))),
