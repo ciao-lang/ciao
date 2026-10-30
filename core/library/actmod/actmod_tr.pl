@@ -93,7 +93,7 @@ decl_tr(dist_start(G), Cs, M) :- !, % Default startup goal (for a distributed no
 :- use_module(engine(stream_basic), [absolute_file_name/7]).
 
 decl_use_active_module(ModSpec, Imports, Opts, Cs, M) :-
-    lookup_actmod_files(ModSpec, DMod, StubPath),
+    lookup_actmod_files(ModSpec, DMod, StubPath, StubSpec),
     % (Assume that DMod is also an ActRef) % TODO: make it optional
     Cs = ['$static_named_actRef'(DMod, DMod)|Cs0],
     % Add registry protocol if needed
@@ -116,8 +116,8 @@ decl_use_active_module(ModSpec, Imports, Opts, Cs, M) :-
         %   - inline stub, duplicates info!
         %   - re-use lazy load to implement it?
         ( var(Imports) ->
-            Cs3 = [(:- use_module(StubPath))]
-        ; Cs3 = [(:- use_module(StubPath, Imports))]
+            Cs3 = [(:- use_module(StubSpec))]
+        ; Cs3 = [(:- use_module(StubSpec, Imports))]
         )
     ; ( var(Imports) ->
           mod_error(M, ['Import list cannot be free if stub file is not available']), % TODO: fix it
@@ -126,11 +126,29 @@ decl_use_active_module(ModSpec, Imports, Opts, Cs, M) :-
       )
     ).
 
-% lookup_actmod_files(+ModSpec, -DMod, -StubPath)
-lookup_actmod_files(ModSpec, DMod, StubPath) :-
+% lookup_actmod_files(+ModSpec, -DMod, -StubPath, -StubSpec)
+%   StubSpec is the stub as a spec like ModSpec (relative or by alias),
+%   so that the compiled module does not depend on the location of the
+%   tree; the absolute StubPath is used only if ModSpec has no such form.
+lookup_actmod_files(ModSpec, DMod, StubPath, StubSpec) :-
     absolute_file_name(ModSpec, '_opt', '.pl', '.', _FileName, FileBase, _AbsDir),
     module_from_base(FileBase, DMod),
-    stub_base(FileBase, StubPath).
+    stub_base(FileBase, StubPath),
+    ( stub_spec(ModSpec, StubSpec0) -> StubSpec = StubSpec0
+    ; StubSpec = StubPath
+    ).
+
+stub_spec(Spec, StubSpec) :- atom(Spec), !,
+    ( atom_concat(Base, '.pl', Spec) -> true ; Base = Spec ),
+    stub_base(Base, StubSpec).
+stub_spec(Dir/Name, Dir/StubName) :- !,
+    stub_spec(Name, StubName).
+stub_spec(Spec, StubSpec) :-
+    functor(Spec, Alias, 1),
+    arg(1, Spec, Path),
+    stub_spec(Path, StubPath),
+    functor(StubSpec, Alias, 1),
+    arg(1, StubSpec, StubPath).
 
 has_stub(StubPath) :-
     atom_concat(StubPath, '.pl', F),
