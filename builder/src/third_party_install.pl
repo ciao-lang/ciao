@@ -380,7 +380,7 @@ install(Lib) :- Operation = "install",
 
 % (macOS) The libraries of Lib are identified as @rpath/<name> (and so
 % are their references to each other), so that whatever links them
-% finds them through its rpaths (see builder_aux:add_rpath/3) and not
+% finds them through its rpaths (see use_foreign_library_dir/1) and not
 % by their absolute install path; re-signed (ad hoc), since editing
 % them invalidates their signature
 fix_install_names(Lib) :-

@@ -95,10 +95,14 @@ function fix_dylibs() {
         DARWIN)
             pkg_libpath="$storedir/$pkg_name/lib/$pkg_libfile"
             pkg_libpathAct="$storedir/$pkg_name/lib/$pkg_libfileAct"
-            install_name_tool -id "$pkg_libpath" "$pkg_libpath"
+            # (found through the rpaths of the foreign libraries, see
+            # use_foreign_library_dir/1; re-signed, since
+            # install_name_tool invalidates the signature)
+            install_name_tool -id "@rpath/$pkg_libfile" "$pkg_libpath"
+            codesign -f -s - "$pkg_libpath" 2>/dev/null
             # Link name without version
             if [ x"$pkg_libfileAct" != x"" ]; then
-                ln -sf "$pkg_libpath" "$pkg_libpathAct"
+                ln -sf "$pkg_libfile" "$pkg_libpathAct"
             fi
             ;;
     esac
@@ -110,7 +114,7 @@ function gen_config_auto() { # output
     local RPATH_OPTS=
     case "$CIAO_OS" in
         LINUX)
-            RPATH_OPTS="'-Wl,-rpath,$storedir/$pkg_name/lib,-rpath,\\'\$ORIGIN\\'',"
+            RPATH_OPTS="'-Wl,-rpath,\$ORIGIN'"
             ;;
     esac
     cat > "$1" <<EOF
@@ -120,9 +124,9 @@ function gen_config_auto() { # output
 :- extra_linker_opts(['-L.']).
 :- extra_linker_opts([
     $RPATH_OPTS
-    '-L$storedir/$pkg_name/lib'
    ]).
 
+:- use_foreign_library_dir(['$storedir/$pkg_name/lib']).
 :- use_foreign_library(['$pkg_lib']).
 EOF
 }
