@@ -655,7 +655,13 @@ libdir_opts([D0|Ds], Dir, SOFile) := [~atom_concat('-L', D)|Opts] :-
 rpath_opts(D, SOFile) := Opts :-
     ( get_os(OS), loader_origin(OS, Origin) ->
         path_dirname(SOFile, SODir),
-        Opts = [~atom_concat('-Wl,-rpath,', ~path_concat(Origin, ~rel_path(SODir, D)))]
+        Opt = ~atom_concat('-Wl,-rpath,', ~path_concat(Origin, ~rel_path(SODir, D))),
+        ( OS = 'DARWIN' ->
+            Opts = [Opt]
+        ; % (DT_RPATH, not DT_RUNPATH: also searched for the dependencies
+          % of the libraries in D, as macOS does with @rpath)
+          Opts = ['-Wl,--disable-new-dtags', Opt]
+        )
     ; Opts = [] % (no rpaths)
     ).
 
