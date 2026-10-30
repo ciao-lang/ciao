@@ -775,6 +775,14 @@ Ciao emacs mode:
    ran in whatever buffer was current then; `C-c m` failed if the top
    level was not running yet; `C-c d` to stop debugging a module took
    its name from the buffer name
+ - NEW: comments in documents: the commands on comments (`M-;`,
+   `C-x C-;`, `comment-region`, ...) use the comments of the language
+   in code blocks, and LPdoc's `@@comment@{...@}` in the text, around
+   whole lines and the code blocks in them, which are then no longer
+   blocks, as LPdoc does not show them; these comments are highlighted
+   as such, also in the documentation text of programs
+ - FIXED: HTML comments were highlighted as comments in documentation
+   text, but LPdoc shows them
  - NEW: font-lock for internal documentation sections (titles starting
    with `_`)
  - FIXED: clicking a URL in Info follows the whole URL (long links were
