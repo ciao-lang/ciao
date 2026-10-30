@@ -26,7 +26,7 @@ VPATH=$(BLD_CDIR):$(BLD_OBJDIR):$(ENG_SRC_VPATH)
 # headers of the engine sources, after the generated ones of CFLAGS)
 INCLUDE = -iquote $(BLD_CDIR) $(ENG_SRC_INCLUDE)
 
-# Engine info (ENG_CFILES, ENG_HFILES, etc.)
+# Engine info (ENG_CFILES, ENG_SRCDIRS, etc.)
 include $(BLD_CDIR)/eng_info_mk
 
 # ---------------------------------------------------------------------------

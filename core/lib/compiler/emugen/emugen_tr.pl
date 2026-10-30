@@ -46,12 +46,6 @@ emugen_sent(end_of_file, _, M) :- !,
 % Use .c file source in native code
 emugen_decl('$native_include_c_source'(File), M) :- !,
     use_native_file(File, M, c).
-% Declare a .h header for the corresponding native code (directly in include/ without any alias)
-emugen_decl('$native_include_c_header'(File, noalias), M) :- !,
-    assertz_fact(use_native(File, M, h_noalias)).
-% Declare a .h header for the corresponding native code (in include/H_ALIAS)
-emugen_decl('$native_include_c_header'(File), M) :- !,
-    use_native_file(File, M, h).
 % Export some item to native code
 emugen_decl(native_export(Item, File), M) :- !,
     assertz_fact(native_export(Item, M, File)).
@@ -73,8 +67,7 @@ emugen_decl(Decl, M) :- !,
 
 % A source in a subdirectory of the engine's is named with it, and keeps
 % its bare name in the file lists: make finds the .c files of every
-% listed subdirectory (ENG_SRCDIRS) through VPATH.  Headers are named
-% as included after ciao/ (<src>/ciao/<File>).
+% listed subdirectory (ENG_SRCDIRS) through VPATH.
 use_native_file(File, M, Kind) :-
     path_split(File, Dir, Base),
     assertz_fact(use_native(Base, M, Kind)),
@@ -295,8 +288,8 @@ emit_string([X|Xs]) --> [X], emit_string(Xs).
 % native_export(Item, M, File)
 :- data native_export/3.
 
-% use_native(File, M, Kind) (Kind = c, h, h_noalias, or srcdir for a
-% subdirectory File names)
+% use_native(File, M, Kind) (Kind = c, or srcdir for a subdirectory File
+% names)
 :- data use_native/3.
 
 % ftype_def(FType, M, Id, Format)

@@ -66,11 +66,11 @@
    extensively to emit C syntax, instruction dispatch code, and support
    tables.
 
-   @item @tt{:- '$native_include_c_header'(...).} and
-   @tt{:- '$native_include_c_source'(...).}
+   @item @tt{:- '$native_include_c_source'(...).}
 
-   Declare C headers and source files that become part of the engine
-   build together with the generated code.
+   Declares a C source file that becomes part of the engine build
+   together with the generated code (its headers are found in the
+   @tt{ciao/} subdirectory of the engine source directory).
 
    @item @tt{:- engine_opts(Opts).} and @tt{:- engine_stubmain(File).}
 
