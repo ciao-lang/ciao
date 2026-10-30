@@ -50,6 +50,9 @@ source file(s).
 @item @prop{use_foreign_library/1} specifies the external library(ies)
 to be linked with the foreign sources.
 
+@item @prop{use_foreign_library_dir/1} specifies the directories
+where those libraries are found when linking and when loading.
+
 @item @prop{use_foreign_gluecode_header/1} specifies custom header for
 the C gluecode file.
 
@@ -87,11 +90,13 @@ All the object files @tt{<ObjectFiles>} obtained by the compilation
 phase are linked together with the external libray(ies) into a dynamic library
 @tt{<SOLib>} by a command of the form:
 @begin{verbatim} 
-$ <Linker> <CompilerOpts> -o <SOLib> <ObjectFiles> <ExternalLibs> <ExtraLinkerOptions>
+$ <Linker> <CompilerOpts> -o <SOLib> <ObjectFiles> <LibDirOptions> <ExternalLibs> <ExtraLinkerOptions>
 @end{verbatim}
 where 
 @tt{<Linker>} is the linker command, 
 @tt{<LinkerOpts>} are some Ciao-specific linker options,
+@tt{<LibDirOptions>} are a @tt{-L} option and a search path for
+loading for each directory of @prop{use_foreign_library_dir/1},
 @tt{<ExternalLibs>} are the foreign libraries in order they are declared,
 and @tt{<ExtraLinkerOptions>} are the additional linker options 
 specified by the declaration(s) @prop{extra_linker_opts/1}.  

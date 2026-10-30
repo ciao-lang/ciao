@@ -31,7 +31,7 @@
 :- use_module(library(llists), [flatten/2]).
 :- use_module(engine(stream_basic)).
 :- use_module(engine(system_info),
-    [get_platform/1, ciao_c_headers_dir/1, ciao_c_headers_path/1,
+    [get_platform/1, get_os/1, ciao_c_headers_dir/1, ciao_c_headers_path/1,
      eng_is_sharedlib/0]).
 :- use_module(library(system), [modif_time0_us/2, extract_paths/2]).
 :- use_module(library(process), [process_call/3]).
@@ -53,7 +53,8 @@
     product_filename/3,
     find_pl_filename/4
     ]).
-:- use_module(library(pathnames), [path_splitext/3]).
+:- use_module(library(pathnames), [path_splitext/3, path_concat/3,
+    path_dirname/2, path_split_list/2, path_concat_list/2]).
 :- use_module(library(format), [format/3]). % (for tracing)
 
 :- use_module(library(compiler/foreign__gluecode)).
@@ -531,8 +532,9 @@ compile_and_link_2(Dir, Decls, CFiles, OFiles, SOFile, AFile) :-
     get_options(Decls, extra_compiler_opts, ExtraCompilerOpts), 
     compile_foreign(Dir, Decls, ExtraCompilerOpts, CFiles, OFiles), 
     get_options(Decls, extra_linker_opts, ExtraLinkerOpts), 
+    get_options(Decls, use_foreign_library_dir, LibDirs), 
     get_options(Decls, use_foreign_library, Libs), 
-    foreign_link_so(Dir, Decls, ExtraLinkerOpts, Libs, OFiles, SOFile), 
+    foreign_link_so(Dir, Decls, ExtraLinkerOpts, LibDirs, Libs, OFiles, SOFile), 
     foreign_link_a(OFiles, AFile),
     !.
 compile_and_link_2(_, _, _, OFiles, SOFile, AFile) :-
@@ -622,10 +624,11 @@ add_libciaoengine(L, ['-L', EngDir, LibOpt|L]) :-
     get_engine_dir(TargetEng, EngDir),
     LibOpt = ~atom_concat('-l', 'ciaoengine'). % TODO: use config_common:default_eng/1 (but avoid dependency to that module)
 
-foreign_link_so(Dir, Decls, ExtraOpts, Libs0, OFiles, SOFile) :-
+foreign_link_so(Dir, Decls, ExtraOpts, LibDirs, Libs0, OFiles, SOFile) :-
     ( member(OFile, OFiles), 
       has_changed(OFile, SOFile) ->
         linker_to_use(Decls, Linker, Opts),
+        LibDirOpts = ~libdir_opts(LibDirs, Dir, SOFile),
         Libs = ~add_libciaoengine_if_required(~append_prefix(Libs0, '-l')),
         % Note the order of linker options is important, in
         % pariticular for library archive. See the following links
@@ -635,11 +638,45 @@ foreign_link_so(Dir, Decls, ExtraOpts, Libs0, OFiles, SOFile) :-
         %
         % ExtraOpts is append at the end because it may contains libraries 
         % (e.g -lgmp that should be resolve last). 
-        flatten([Opts, ['-o', SOFile|OFiles], Libs, ExtraOpts], Args), !,
+        flatten([Opts, ['-o', SOFile|OFiles], LibDirOpts, Libs, ExtraOpts], Args), !,
         % format(user_error, "[trace-lf] ~w ~w~n", [Linker, Args]),
         process_call(path(Linker), Args, [cwd(Dir), status(0)])
     ; true
     ).
+
+% A -L option and an rpath for each directory in LibDirs (absolute, or
+% relative to Dir); the rpath names the directory relative to the one
+% of SOFile, so that the tree that holds both can be moved
+libdir_opts([], _, _) := [].
+libdir_opts([D0|Ds], Dir, SOFile) := [~atom_concat('-L', D)|Opts] :-
+    path_concat(Dir, D0, D),
+    Opts = ~append(~rpath_opts(D, SOFile), ~libdir_opts(Ds, Dir, SOFile)).
+
+rpath_opts(D, SOFile) := Opts :-
+    ( get_os(OS), loader_origin(OS, Origin) ->
+        path_dirname(SOFile, SODir),
+        Opts = [~atom_concat('-Wl,-rpath,', ~path_concat(Origin, ~rel_path(SODir, D)))]
+    ; Opts = [] % (no rpaths)
+    ).
+
+% (the directory of the shared library, in rpaths)
+loader_origin('DARWIN', '@loader_path') :- !.
+loader_origin('Win32', _) :- !, fail.
+loader_origin(_, '$ORIGIN').
+
+% Path of To relative to the directory From (both absolute)
+rel_path(From, To) := Rel :-
+    path_split_list(From, Fs),
+    path_split_list(To, Ts),
+    drop_common(Fs, Ts, Fs1, Ts1),
+    append(~ups(Fs1), Ts1, Rs),
+    ( Rs = [] -> Rel = '.' ; path_concat_list(Rs, Rel) ).
+
+drop_common([X|Xs], [X|Ys], Xs1, Ys1) :- !, drop_common(Xs, Ys, Xs1, Ys1).
+drop_common(Xs, Ys, Xs, Ys).
+
+ups([]) := [].
+ups([_|Xs]) := ['..'| ~ups(Xs)].
 
 foreign_link_a(OFiles, AFile) :-
     % TODO: Missing: output the library dependencies, for linking against this .a

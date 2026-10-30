@@ -18,6 +18,9 @@
 :- new_declaration(use_foreign_library/1, on).
 :- new_declaration(use_foreign_library/2, on).
 
+:- new_declaration(use_foreign_library_dir/1, on).
+:- new_declaration(use_foreign_library_dir/2, on).
+
 :- new_declaration(use_compiler/1, on).
 :- new_declaration(use_compiler/2, on).
 

@@ -63,6 +63,31 @@
 :- impl_defined(use_foreign_library/2).
 :- endif.
 
+:- doc(doinclude,use_foreign_library_dir/1).
+:- decl use_foreign_library_dir(Dirs) : atm_or_atm_list
+   # "@var{Dirs} is the (list of) directories where the libraries of
+   @pred{use_foreign_library/1} are found, both when linking and when
+   loading.  Each directory is absolute or relative to the directory
+   of the file.  The search path for loading names each directory
+   relative to the shared library of the foreign interface
+   (@tt{@@loader_path/...} on macOS, @tt{$ORIGIN/...} on other Unix
+   systems), so that they can be moved together.".
+:- if(defined(optim_comp)).
+:- '$props'(use_foreign_library_dir/1, [impnat=indefinable]).
+:- else.
+:- impl_defined(use_foreign_library_dir/1).
+:- endif.
+
+:- doc(doinclude,use_foreign_library_dir/2).
+:- decl use_foreign_library_dir(OsArch,Dirs) : atm * atm_or_atm_list
+   # "@var{Dirs} are the OS and architecture dependant library
+   directories.".
+:- if(defined(optim_comp)).
+:- '$props'(use_foreign_library_dir/2, [impnat=indefinable]).
+:- else.
+:- impl_defined(use_foreign_library_dir/2).
+:- endif.
+
 :- doc(doinclude,extra_compiler_opts/1).
 :- decl extra_compiler_opts(Opts) : atm_or_atm_list
    # "@var{Opts} is the list of additional compiler options (e.g.,
