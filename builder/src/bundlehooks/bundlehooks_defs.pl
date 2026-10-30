@@ -53,6 +53,8 @@
 :- multifile m_third_party_patch/2.
 :- discontiguous m_third_party_build_system/2.
 :- multifile m_third_party_build_system/2.
+:- discontiguous m_third_party_update_config_scripts/1.
+:- multifile m_third_party_update_config_scripts/1.
 :- discontiguous m_third_party_option1/2.
 :- multifile m_third_party_option1/2.
 :- discontiguous m_third_party_option2/3.

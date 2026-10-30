@@ -324,6 +324,7 @@ configure(Lib) :-
     get_env(Env),
     ( BuildSystem = gnu_build_system ->
         third_party_path(real_sourcedir(Lib), SrcDir),
+        update_config_scripts(Lib, SrcDir),
         path_concat(SrcDir, configure, ConfigurePath),
         ( file_exists(ConfigurePath) ->
             true
@@ -339,6 +340,26 @@ configure(Lib) :-
       fail
     ),
     message_end(Lib, Operation),!.
+
+% (property update_config_scripts) The config.guess and config.sub of
+% the sources are replaced by the ones of automake, since old copies do
+% not know newer platforms (e.g., arm64 macOS)
+update_config_scripts(Lib, SrcDir) :-
+    m_third_party_update_config_scripts(Lib), !,
+    ( catch(process_call(path(automake), ['--print-libdir'],
+                         [stdout(line(Cs)), stderr(null), status(0)]), _, fail) ->
+        atom_codes(AmDir, Cs)
+    ; message(error, ['automake is needed to update config.guess and config.sub of \'', Lib, '\'']),
+      fail
+    ),
+    ( member(Script, ['config.guess', 'config.sub']),
+        path_concat(AmDir, Script, NewScript),
+        process_call(path(find), [SrcDir, '-name', Script, '-exec', 'cp', NewScript, '{}', ';'],
+                     [status(0)]),
+        fail
+    ; true
+    ).
+update_config_scripts(_, _).
 
 :- export(build/1).
 build(Lib) :-
@@ -378,23 +399,25 @@ install(Lib) :- Operation = "install",
     fix_install_names(Lib),
     message_end(Lib, Operation),!.
 
-% (macOS) The libraries of Lib are identified as @rpath/<name> (and so
-% are their references to each other), so that whatever links them
-% finds them through its rpaths (see use_foreign_library_dir/1) and not
-% by their absolute install path; re-signed (ad hoc), since editing
-% them invalidates their signature
+% (macOS) The libraries of Lib are identified as @rpath/<name>, <name>
+% from their own install name (and so are their references to each
+% other), so that whatever links them finds them through its
+% rpaths (see use_foreign_library_dir/1) and not by their absolute
+% install path; re-signed (ad hoc), since editing them invalidates their
+% signature
 fix_install_names(Lib) :-
     get_os('DARWIN'), !,
     third_party_path(private(Lib, libdir), LibDir),
     directory_files(LibDir, Fs),
-    findall(F, ( member(F0, Fs), atom_concat(_, '.dylib', F0),
-                 path_concat(LibDir, F0, F),
-                 \+ file_property(F, linkto(_)) ), Libs),
-    findall(['-change', L, R], (member(L, Libs), rpath_name(L, R)), Changes0),
+    findall(F-Id, ( member(F0, Fs), atom_concat(_, '.dylib', F0),
+                    path_concat(LibDir, F0, F),
+                    \+ file_property(F, linkto(_)),
+                    install_name(F, Id) ), Libs),
+    findall(['-change', Id, R], (member(_-Id, Libs), rpath_name(Id, R)), Changes0),
     flatten(Changes0, Changes),
-    ( member(F, Libs),
-        rpath_name(F, Id),
-        append(['-id', Id|Changes], [F], Args),
+    ( member(F-Id, Libs),
+        rpath_name(Id, NewId),
+        append(['-id', NewId|Changes], [F], Args),
         process_call(path(install_name_tool), Args, [stderr(null), status(0)]),
         process_call(path(codesign), ['-f', '-s', '-', F], [stderr(null), status(0)]),
         fail
@@ -402,8 +425,15 @@ fix_install_names(Lib) :-
     ).
 fix_install_names(_).
 
-rpath_name(F, Name) :-
-    path_basename(F, Base),
+% Install name of the library F (otool -D prints "F:" and the name)
+install_name(F, Id) :-
+    process_call(path(otool), ['-D', F], [stdout(string(Cs)), status(0)]),
+    append(Cs1, "\n", Cs),
+    append(_, [0'\n|IdCs], Cs1), \+ member(0'\n, IdCs), !,
+    atom_codes(Id, IdCs).
+
+rpath_name(Id, Name) :-
+    path_basename(Id, Base),
     atom_concat('@rpath/', Base, Name).
 
 :- export(activated/1).
