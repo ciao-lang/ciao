@@ -34,7 +34,6 @@ cardir=$1
 eng_cfg=$2
 
 bld_cfgdir="$cardir/cfg/$eng_cfg"
-bld_srcdir="$cardir/src"
 bld_hdir="$cardir/include"
 bld_objdir="$cardir/objs/$eng_cfg"
 
@@ -503,10 +502,7 @@ CFLAGS="-I$bld_hdir $CFLAGS"
 
 case "$CIAOOS$CIAOARCH" in
     EMSCRIPTEN*)
-        # It needs source dir in the include path (probably a bug:
-        # emcc does not locate included files from some symlinked .c
-        # files)
-        CFLAGS="-I$bld_srcdir $CFLAGS" # TODO: Debug flags: -g -gsource-map
+        # TODO: Debug flags: -g -gsource-map
         # Optimization flags must be included during link
         LDFLAGS="$LDFLAGS $OPTIM_FLAGS"
         # Other hardwired options (see ciaowasm)
