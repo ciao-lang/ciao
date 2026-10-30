@@ -291,10 +291,6 @@ add_rpath(local_third_party(Bundle), LinkerOpts0, LinkerOpts) :- !,
     path_dirname(~so_filename(~bundle_path(Bundle, 'Manifest/Manifest')), SoDir),
     ( get_os('DARWIN') -> Origin = '@loader_path' ; Origin = '$ORIGIN' ),
     add_rpath_(~path_concat(Origin, ~rel_path(SoDir, LibDir)), LinkerOpts0, LinkerOpts).
-add_rpath(local_third_party, LinkerOpts0, LinkerOpts) :- !,
-    % (absolute; for hooks not updated to local_third_party(Bundle))
-    third_party_path(libdir, LibDir),
-    add_rpath_(LibDir, LinkerOpts0, LinkerOpts).
 add_rpath(executable_path, LinkerOpts0, LinkerOpts) :- !,
     % (for 'ciaoc_sdyn')
     % (note: not quoted here since we pass args with process_call/3)
