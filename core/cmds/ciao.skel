@@ -15,11 +15,15 @@ _base=$(e=$0;while test -L "$e";do d=$(dirname "$e");e=$(readlink "$e");\
 
 use_rlwrap=yes # TODO: Turn into an option
 
-# ({{Var}} filled from .hooks.pl)
-boot_ciaoroot={{boot_ciaoroot}}
-boot_bindir={{boot_bindir}}
-boot_ciaohdir={{boot_ciaohdir}}
-boot_ciaoengine={{boot_ciaoengine}}
+# The Ciao root (this script is in <root>/build/bin)
+# ({{Var}} filled from .hooks.pl; the boot_* paths relative to the root)
+case $_base in
+    */build/bin) boot_ciaoroot=${_base%/build/bin} ;;
+    *) echo "ERROR: $0 is not in <ciaoroot>/build/bin (use a link to it)" >&2; exit 1 ;;
+esac
+boot_bindir="$boot_ciaoroot"/{{boot_bindir}}
+boot_ciaohdir="$boot_ciaoroot"/{{boot_ciaohdir}}
+boot_ciaoengine="$boot_ciaoroot"/{{boot_ciaoengine}}
 
 ciao_builder_bin="$_base"/ciao_builder
 ciao_publish_bin="$_base"/ciao_publish

@@ -124,10 +124,9 @@ install_prolog_name := ~get_bundle_flag(core:install_prolog_name).
         % Access to boot builder
         % TODO: only used in local-install, global installation uses the builder exec (is it OK?)
         % TODO: (MinGW) is cmd.exe enough? (at least for bootstrap) consider PowerShell scripts for Windows?
-        'boot_ciaoroot' = ~ciao_root,
-        'boot_bindir' = ~bundle_path(core, bootbuilddir, 'bin'),
-        'boot_ciaohdir' = ~eng_path(hdir, BootEng),
-        'boot_ciaoengine' = ~eng_path(exec, BootEng)
+        'boot_bindir' = ~root_rel(~bundle_path(core, bootbuilddir, 'bin')),
+        'boot_ciaohdir' = ~root_rel(~eng_path(hdir, BootEng)),
+        'boot_ciaoengine' = ~root_rel(~eng_path(exec, BootEng))
     ]),
     ( install_prolog_name(yes) ->
         cmd_build_link(core, shscript, 'ciao', 'prolog')
@@ -138,6 +137,11 @@ install_prolog_name := ~get_bundle_flag(core:install_prolog_name).
 :- use_module(ciaobld(bundle_configure), [
     set_prolog_flags_from_bundle_flags/1
 ]).
+
+% Path relative to the Ciao root (Path is under it)
+root_rel(Path) := Rel :-
+    atom_concat(~ciao_root, '/', Root),
+    atom_concat(Root, Rel, Path).
 
 % TODO: store these flags during prepare_build_bin in a separate file, load them without need to rebuild the commands?
 ciao_extra_commands(ExtraCommands) :-
