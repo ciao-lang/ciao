@@ -49,6 +49,12 @@
 :- multifile m_third_party_source_url/2.
 :- discontiguous m_third_party_source_md5/2.
 :- multifile m_third_party_source_md5/2.
+:- discontiguous m_third_party_source_url/3.
+:- multifile m_third_party_source_url/3.
+:- discontiguous m_third_party_source_md5/3.
+:- multifile m_third_party_source_md5/3.
+:- discontiguous m_third_party_libdir/2.
+:- multifile m_third_party_libdir/2.
 :- discontiguous m_third_party_patch/2.
 :- multifile m_third_party_patch/2.
 :- discontiguous m_third_party_build_system/2.

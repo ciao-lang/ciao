@@ -32,7 +32,7 @@
 :- doc(bug, "Implement more build systems (see GNU Guix manual)").
 :- doc(bug, "Easy import packages from other systems?").
 
-:- use_module(engine(system_info), [get_os/1, get_arch/1]).
+:- use_module(engine(system_info), [get_os/1, get_arch/1, get_platform/1]).
 :- use_module(library(llists), [flatten/2]).
 :- use_module(engine(messages_basic), [message/2]).
 :- use_module(library(aggregates), [findall/3]).
@@ -79,11 +79,9 @@ env('PATH', Paths):-
 option1(Lib, Opt) :- m_third_party_option1(Lib, Opt).
 
 option2(Lib, Opt, Val) :- m_third_party_option2(Lib, Opt, Val).
-% TODO: check host triple for 64-bit mode
+% (32-bit builds, see env/2; native builds let configure guess the host)
 option2(_Lib, host, 'i386-apple-darwin') :-   get_os('DARWIN'), get_arch('i686').
-option2(_Lib, host, 'x86_64-apple-darwin') :- get_os('DARWIN'), get_arch('x86_64').
 option2(_Lib, host, 'i386-pc-linux') :-   get_os('LINUX'), get_arch('i686').
-option2(_Lib, host, 'x86_64-pc-linux') :- get_os('LINUX'), get_arch('x86_64').
 option2(Lib, prefix, Prefix) :- third_party_path(private(Lib, storedir), Prefix).
 
 :- doc(section, "Paths").
@@ -92,12 +90,36 @@ third_party_name_instance(Lib, Id) :-
     m_third_party_version(Lib, Version),
     atom_concat([Lib, -, Version], Id).
 
+% The source of Lib: source_url(Platform, TypedURL) for the current
+% platform if there is one, else source_url(TypedURL)
+source_url(Lib, TypedURL) :-
+    get_platform(Platform),
+    m_third_party_source_url(Lib, Platform, TypedURL0), !,
+    TypedURL = TypedURL0.
+source_url(Lib, TypedURL) :-
+    m_third_party_source_url(Lib, TypedURL0), !,
+    TypedURL = TypedURL0.
+source_url(Lib, _) :-
+    get_platform(Platform),
+    message(error, ['No source for third-party \'', Lib, '\' in platform ', Platform]),
+    fail.
+
+% (the same for the checksum)
+source_md5(Lib, Sum) :-
+    get_platform(Platform),
+    m_third_party_source_md5(Lib, Platform, Sum0), !,
+    Sum = Sum0.
+source_md5(Lib, Sum) :-
+    m_third_party_source_md5(Lib, Sum0), !,
+    Sum = Sum0.
+
 source_tar(Lib, File) :-
-    ( m_third_party_source_url(Lib, tar(URL)) ->
+    source_url(Lib, TypedURL),
+    ( ( TypedURL = tar(URL) ; TypedURL = zip(URL) ) ->
         path_split(URL, _Dir, File)
-    ; m_third_party_source_url(Lib, tar(_URL, File0)) ->
+    ; ( TypedURL = tar(_URL, File0) ; TypedURL = zip(_URL, File0) ) ->
         File = File0
-    ; m_third_party_source_url(Lib, git(_URL, Branch)) ->
+    ; TypedURL = git(_URL, Branch) ->
         atom_concat([Lib, '-', Branch, '.tgz'], File)
     ; throw(error(bad_third_party_source_url(Lib), third_party_install:source_tar/2))
     ).
@@ -151,8 +173,8 @@ third_party_path(private(Lib, DirId), Path) :- level3(DirId, DirId2), !,
     path_concat(Prefix, Base, Path).
 third_party_path(real_sourcedir(Lib), Path) :- !,
     % (get unique dir inside private(Lib, srcdir)),
-    m_third_party_source_url(Lib, TypedURL),
-    ( member(TypedURL, [tar(_), tar(_,_)]) ->
+    source_url(Lib, TypedURL),
+    ( member(TypedURL, [tar(_), tar(_,_), zip(_), zip(_,_)]) ->
         third_party_path(private(Lib, srcdir), PrivateSrcDir),
         directory_files(PrivateSrcDir, List),
         ( member(SourceDir, List), \+ dotdir(SourceDir) -> true
@@ -272,11 +294,10 @@ download(Lib) :-
     message_start(Lib, Operation),
     third_party_path(cachedir, CacheDir), mkdir(CacheDir),
     third_party_path(cachetar(Lib), TarPath),
-    ( ( m_third_party_source_url(Lib, tar(URL))
-      ; m_third_party_source_url(Lib, tar(URL,_))
-      ) ->
+    source_url(Lib, TypedURL),
+    ( member(TypedURL, [tar(URL), tar(URL,_), zip(URL), zip(URL,_)]) ->
         http_get(URL, file(TarPath))
-    ; m_third_party_source_url(Lib, git(URL, Ref)) ->
+    ; TypedURL = git(URL, Ref) ->
         process_call(path(git),
                      ['archive', '--format', 'tgz', '--remote', URL, '--output', TarPath, Ref],
                      [status(0)])
@@ -290,7 +311,11 @@ decompress_and_patch(Bundle, Lib) :-
     message_start(Lib, Operation),
     third_party_path(private(Lib, srcdir), SrcDir), mkdir(SrcDir),
     third_party_path(cachetar(Lib), TarPath),
-    process_call(path(tar), ['-x', '-f', TarPath], [cwd(SrcDir), status(0)]),
+    source_url(Lib, TypedURL),
+    ( member(TypedURL, [zip(_), zip(_,_)]) ->
+        process_call(path(unzip), ['-q', TarPath], [cwd(SrcDir), status(0)])
+    ; process_call(path(tar), ['-x', '-f', TarPath], [cwd(SrcDir), status(0)])
+    ),
     patch(Bundle, Lib),
     message_end(Lib, Operation),!.
 
@@ -308,7 +333,7 @@ patch(_, _).
 
 :- export(checksum/1).
 checksum(Lib) :-
-    m_third_party_source_md5(Lib, Sum), !,
+    source_md5(Lib, Sum), !,
     Operation = "verify tarball checksum",
     message_start(Lib, Operation),
     third_party_path(cachetar(Lib), TarPath),
@@ -334,6 +359,8 @@ configure(Lib) :-
         get_config_options(Lib, Options),
         process_call(ConfigurePath, Options,
           [cwd(SrcDir), env(Env), status(0)])
+    ; BuildSystem = prebuilt ->
+        true
     ; BuildSystem = custom ->
         m_third_party_custom_configure(Lib, Env)
     ; message(error, ['Unknown build system \'', BuildSystem, '\' for third-party \'', Lib, '\'']),
@@ -367,7 +394,9 @@ build(Lib) :-
     message_start(Lib, Operation),
     get_build_system(Lib, BuildSystem),
     ( BuildSystem = gnu_build_system ->
-        make(Lib, [all])
+        make(Lib, []) % (the default target, as in ./configure && make && make install)
+    ; BuildSystem = prebuilt ->
+        true
     ; BuildSystem = custom ->
         get_env(Env),
         m_third_party_custom_build(Lib, Env)
@@ -390,6 +419,8 @@ install(Lib) :- Operation = "install",
     get_build_system(Lib, BuildSystem),
     ( BuildSystem = gnu_build_system ->
         make(Lib, [install])
+    ; BuildSystem = prebuilt ->
+        install_prebuilt(Lib)
     ; BuildSystem = custom ->
         get_env(Env),
         m_third_party_custom_install(Lib, Env)
@@ -398,6 +429,22 @@ install(Lib) :- Operation = "install",
     ),
     fix_install_names(Lib),
     message_end(Lib, Operation),!.
+
+% (build_system(prebuilt)) The unpacked distribution is the package:
+% copied to the store; with the property libdir(Dir) its lib/ is a link
+% to Dir (e.g., bin); and the links to its shared libraries that an
+% installer would make are added (see shlib_links/1)
+install_prebuilt(Lib) :-
+    third_party_path(real_sourcedir(Lib), SrcDir),
+    third_party_path(private(Lib, storedir), StoreDir),
+    mkdir(StoreDir),
+    atom_concat(SrcDir, '/.', SrcDirContents), % (its contents, for cp -R)
+    process_call(path(cp), ['-R', SrcDirContents, StoreDir], [status(0)]),
+    ( m_third_party_libdir(Lib, Dir) ->
+        process_call(path(ln), ['-s', Dir, lib], [cwd(StoreDir), status(0)])
+    ; true
+    ),
+    shlib_links(Lib).
 
 % (macOS) The libraries of Lib are identified as @rpath/<name>, <name>
 % from their own install name (and so are their references to each
@@ -431,6 +478,50 @@ install_name(F, Id) :-
     append(Cs1, "\n", Cs),
     append(_, [0'\n|IdCs], Cs1), \+ member(0'\n, IdCs), !,
     atom_codes(Id, IdCs).
+
+% The links to the shared libraries of Lib that are missing, as an
+% installer (or ldconfig) makes them: the name that is loaded (the
+% install name on macOS, the soname otherwise) and the unversioned name
+% used when linking (lib<name>.dylib, lib<name>.so)
+shlib_links(Lib) :-
+    third_party_path(private(Lib, libdir), LibDir),
+    directory_files(LibDir, Fs),
+    ( member(F, Fs), shlib_file(F),
+        path_concat(LibDir, F, Path),
+        \+ file_property(Path, linkto(_)),
+        ( loaded_name(Path, Loaded) -> missing_link(LibDir, F, Loaded) ; true ),
+        dev_name(F, Dev),
+        missing_link(LibDir, F, Dev),
+        fail
+    ; true
+    ).
+
+shlib_file(F) :- get_os('DARWIN'), !, atom_concat(_, '.dylib', F).
+shlib_file(F) :- atom_concat(_, '.so', F), !.
+shlib_file(F) :- atom_codes(F, Cs), append(_, ".so."||_, Cs), !.
+
+loaded_name(Path, Name) :- get_os('DARWIN'), !,
+    install_name(Path, Id),
+    path_basename(Id, Name).
+loaded_name(Path, Name) :- % (soname, from readelf -d)
+    process_call(path(readelf), ['-d', Path], [stdout(string(Cs)), status(0)]),
+    append(_, "(SONAME)"||Cs1, Cs),
+    append(_, "["||Cs2, Cs1),
+    append(NameCs, "]"||_, Cs2), !,
+    atom_codes(Name, NameCs).
+
+dev_name(F, Dev) :-
+    atom_codes(F, Cs),
+    append(BaseCs, "."||_, Cs), \+ member(0'., BaseCs), !,
+    atom_codes(Base, BaseCs),
+    ( get_os('DARWIN') -> Ext = '.dylib' ; Ext = '.so' ),
+    atom_concat(Base, Ext, Dev).
+
+missing_link(Dir, Target, Name) :-
+    ( Name = Target -> true
+    ; path_concat(Dir, Name, Path), file_exists(Path) -> true
+    ; process_call(path(ln), ['-s', Target, Name], [cwd(Dir), status(0)])
+    ).
 
 rpath_name(Id, Name) :-
     path_basename(Id, Base),
