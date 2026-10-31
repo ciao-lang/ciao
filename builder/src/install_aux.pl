@@ -431,7 +431,7 @@ instdir_uninstall(src_dir_rec(Dir)) :-
 %
 instdir_uninstall(dir_prefix(Prefix, Dir)) :-
     Glob = ~atom_concat(Prefix, '.*'), % (e.g., lpdoc.*)
-    remove_glob(Dir, Glob).
+    remove_glob(~rootprefixed(Dir), Glob).
 %
 instdir_uninstall(dir(Dir)) :-
     warn_on_nosuccess(delete_directory(~rootprefixed(Dir))).
