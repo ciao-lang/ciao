@@ -339,7 +339,8 @@ number_to_atm2(X, Y) :-
 % TODO: native .exe stubs for win32?
 eng_exec_header := ~bundle_path(core, 'lib/compiler/header').
 
-:- use_module(library(system), [winpath/2]).
+:- use_module(library(system_extra), [relpath/3]).
+:- use_module(library(pathnames), [path_dirname/2]).
 :- use_module(library(stream_utils), [open_output/2, close_output/1]).
 :- use_module(ciaobld(eng_defs), [eng_path/3]).
 
@@ -349,24 +350,38 @@ eng_exec_header := ~bundle_path(core, 'lib/compiler/header').
 % Create a .bat exec header for executing OrigCmd (for Windows)
 %   Opts: extra arguments for OrigCmd
 %   EngExecOpts: extra arguments for the engine executableitself
+% The engine and OrigCmd are given relative to the directory of the
+% .bat file (%~dp0, with a trailing \\), so that the tree can be moved.
 create_windows_bat(Eng, BatCmd, Opts, EngExecOpts, OrigBundle, OrigCmd) :-
-    EngBin = ~eng_path(exec, Eng), % TODO: why not the installed path?
+    EngBin = ~eng_path(exec, Eng),
     %
     BatFile = ~cmd_path(OrigBundle, ext('.bat'), BatCmd),
     OrigFile = ~cmd_path(OrigBundle, plexe, OrigCmd),
+    path_dirname(BatFile, BatDir),
     %
     open_output(BatFile, Out),
     % TODO: missing quotation (e.g., of \")
-    display('@"'), display(~winpath(EngBin)), display('"'),
+    display('@"%~dp0'), display(~win_relpath(BatDir, EngBin)), display('"'),
     display(' %* '),
     ( Opts = '' -> true ; display(Opts), display(' ') ),
     display('-C '),
     ( EngExecOpts = '' -> true ; display(EngExecOpts), display(' ') ),
-    display('-b \"'),
-    display(OrigFile),
+    display('-b \"%~dp0'),
+    display(~win_relpath(BatDir, OrigFile)),
     display('\"'),
     nl,
     close_output(Out).
+
+% Path of File relative to Dir, with \\ as separator
+win_relpath(Dir, File) := Rel :-
+    relpath(Dir, File, Rel0),
+    atom_codes(Rel0, Cs0),
+    win_seps(Cs0, Cs),
+    atom_codes(Rel, Cs).
+
+win_seps([], []).
+win_seps([0'/|Cs0], [0'\\|Cs]) :- !, win_seps(Cs0, Cs).
+win_seps([C|Cs0], [C|Cs]) :- win_seps(Cs0, Cs).
 
 % ===========================================================================
 :- doc(section, "Batch compilation of sets of modules").
