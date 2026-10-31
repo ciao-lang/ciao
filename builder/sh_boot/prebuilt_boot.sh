@@ -37,26 +37,6 @@ EOF
     exit 1
 fi
 
-fix_symlinks() {
-    # normal_message "relocating symbolic links..."
-    # Fix some symbolic links in build/ directory
-    cd "$ciaoroot"
-    # TODO: meta_sh, etc. are not patched
-    . "$ciaoroot/build/eng/ciaoengine/cfg/$cfg/meta_sh" # (for eng_srcpath)
-    local old=$eng_srcpath # old srcpath at build host
-    # TODO:[optim_comp] fix path
-    local new="$ciaoroot/core/engine" # new srcpath at this host
-    local i f g
-    for i in $(find "$ciaoroot/build" -type l); do
-        f=$(readlink "$i")
-        g=$(printf "%s" "$f" | sed -e "s;^$old;$new;")
-        if [ "$f" != "$g" ]; then
-            unlink "$i"
-            ln -s "$g" "$i"
-        fi
-    done
-}
-
 # Rebuild some usermods to fix absolute paths
 # TODO: avoid absolute paths in usermods
 fix_usermods() {
@@ -97,6 +77,5 @@ cd "$ciaoroot" # (needed for installation)
 "$ciaoroot"/builder/sh_boot/builder_boot.sh rescan-bundles # (fix paths)
 "$ciaoroot"/builder/sh_boot/builder_boot.sh configure "$@"
 fix_ciao_env
-fix_symlinks
 fix_usermods
 exec "$ciaoroot"/builder/sh_boot/builder_boot.sh "$cmd"

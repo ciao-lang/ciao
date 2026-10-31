@@ -15,9 +15,9 @@
 :- use_module(library(lists), [member/2]).
 :- use_module(library(terms), [atom_concat/2]).
 :- use_module(library(system), [file_exists/1]).
-:- use_module(library(system_extra), [del_file_nofail/1]).
+:- use_module(library(system_extra), [del_file_nofail/1, relpath/3]).
 %
-:- use_module(library(pathnames), [path_concat/3, path_split/3]).
+:- use_module(library(pathnames), [path_concat/3, path_split/3, path_get_relative/3]).
 :- use_module(library(bundle/bundle_paths), [bundle_path/3]).
 %
 :- use_module(library(sh_process), [sh_process_call/3]).
@@ -192,13 +192,30 @@ config_sysdep_sh := ~bundle_path(builder, 'sh_src/config-sysdep/config-sysdep.sh
 %   form).
 
 create_eng_meta_sh(Eng, CfgInput, EngMetaSh) :-
-    eng_meta_sh(Eng, CfgInput, Text, []),
+    path_dirname(EngMetaSh, CfgDir),
+    eng_meta_sh(Eng, CfgDir, CfgInput, Text, []),
     mkpath_and_update(Text, EngMetaSh).
 
+% Paths in meta_sh are relative to its directory CfgDir when both are
+% in the Ciao root, as $bld_cfgdir/<path> ($bld_cfgdir is defined where
+% meta_sh is loaded, in build_car.sh and config-sysdep.sh), so that a
+% moved tree needs no new configuration
+meta_sh_path(CfgDir, Path) := RelPath :-
+    ciao_root(Root),
+    path_get_relative(Root, CfgDir, _),
+    ( Path = Root -> true ; path_get_relative(Root, Path, _) ),
+    !,
+    relpath(CfgDir, Path, RelPath0),
+    path_concat('$bld_cfgdir', RelPath0, RelPath).
+meta_sh_path(_, Path) := Path.
+
+meta_sh_paths([], _) := [].
+meta_sh_paths([P|Ps], CfgDir) := [~meta_sh_path(CfgDir, P)| ~meta_sh_paths(Ps, CfgDir)].
+
 % TODO: Document: many dirs with .c and .h are "materalized" into a single code view during build_car.sh
-eng_meta_sh(Eng, CfgInput) -->
+eng_meta_sh(Eng, CfgDir, CfgInput) -->
     { EngMainMod = ~eng_mainmod(Eng) },
-    { EngSrcDirs = ~eng_srcdirs(Eng) },
+    { EngSrcDirs = ~meta_sh_paths(~eng_srcdirs(Eng), CfgDir) },
     { EngOpts = ~eng_opts(Eng) },
     % engine name
     sh_def('eng_name', EngMainMod),
@@ -223,23 +240,23 @@ eng_meta_sh(Eng, CfgInput) -->
     % default built-in CIAOROOT
     % TODO: add also directories for patching paths for so/dylibs?
     ( { member(default_ciaoroot(DefCiaoRoot), EngOpts) } ->
-        sh_def('eng_default_ciaoroot', DefCiaoRoot)
+        sh_def('eng_default_ciaoroot', ~meta_sh_path(CfgDir, DefCiaoRoot))
     ; []
     ),
     % static .a for foreign code
     { member(static_objs(AddObjs0), EngOpts) ->
-        AddObjs = ~atom_concat_with_blanks(AddObjs0)
+        AddObjs = ~atom_concat_with_blanks(~meta_sh_paths(AddObjs0, CfgDir))
     ; AddObjs = ''
     },
     sh_def('eng_addobj', AddObjs),
     % extra configuration (config_sh) for static foreign code
     { member(static_cfgs(AddCfgs0), EngOpts) ->
-        AddCfgs = ~atom_concat_with_blanks(~cfgdirs(AddCfgs0))
+        AddCfgs = ~atom_concat_with_blanks(~meta_sh_paths(~cfgdirs(AddCfgs0), CfgDir))
     ; AddCfgs = ''
     },
     sh_def('eng_addcfg', AddCfgs),
     % Input for configuration
-    sh_def('eng_core_config', CfgInput).
+    sh_def('eng_core_config', ~meta_sh_path(CfgDir, CfgInput)).
 
 cfgdirs([], []).
 cfgdirs([at_bundle(B, Spec)|Xs], [Y|Ys]) :-

@@ -38,7 +38,7 @@ bld_hdir="$cardir/include"
 bld_objdir="$cardir/objs/$eng_cfg"
 
 # Load meta_sh (defines variables: eng_name, eng_core_config, etc.)
-. "$bld_cfgdir/meta_sh"
+. "$bld_cfgdir/meta_sh" # (paths relative to $bld_cfgdir)
 
 # Load configuration parameters
 . "$eng_core_config"

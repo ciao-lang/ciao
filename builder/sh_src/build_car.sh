@@ -37,7 +37,7 @@ ensure_config_loaded() {
         echo "ERROR: no $eng_cfg configuration found for $cardir" >&2
         exit 1
     fi
-    . "$bld_cfgdir/meta_sh"
+    . "$bld_cfgdir/meta_sh" # (paths relative to $bld_cfgdir)
     . "$bld_cfgdir/config_sh"
     config_loaded_p=yes # Mark as loaded
 }
@@ -529,16 +529,17 @@ core__PROFILE_BLOCKFREQ="$opt__PROFILE_BLOCKFREQ"
 core__PROFILE_STATS="$opt__PROFILE_STATS"
 EOF
 
-    # Create a predefined 'meta_sh'
+    # Create a predefined 'meta_sh' (paths relative to $bld_cfgdir, which
+    # is defined where it is loaded, see car_maker:eng_meta_sh)
     update_file "$bld_cfgdir/meta_sh" <<EOF
 eng_name="$eng_name"
 eng_h_alias="$eng_h_alias"
-eng_srcpath="$eng_srcpath"
+eng_srcpath="\$bld_cfgdir/`relpath "$bld_cfgdir" "$(physdir "$eng_srcpath")"`"
 eng_use_stat_libs=no
-eng_default_ciaoroot="$ciaoroot"
+eng_default_ciaoroot="\$bld_cfgdir/`relpath "$bld_cfgdir" "$ciaoroot"`"
 eng_addobj=
 eng_addcfg=
-eng_core_config="$bld_cfgdir/core.bundlecfg_sh"
+eng_core_config="\$bld_cfgdir/core.bundlecfg_sh"
 EOF
 
     # Do sysdep configuration
@@ -702,6 +703,7 @@ car_emit_build_info() {
     # to the Ciao root when under it, see eng_start.c headers_path)
     local src eng_src_include=
     for src in $eng_srcpath; do
+        src=`physdir "$src"`
         case "$src" in
             "$ciaoroot"/*) eng_src_include="$eng_src_include:${src#"$ciaoroot"/}" ;;
             *) eng_src_include="$eng_src_include:$src" ;;
@@ -714,7 +716,7 @@ car_emit_build_info() {
     # the tree, so that a moved tree needs no rebuild)
     local default_dirs=
     if [ x"$CIAOOS" = x"Win32" ]; then
-        default_dirs="char *default_ciaoroot = \"$eng_default_ciaoroot\";
+        default_dirs="char *default_ciaoroot = \"`physdir "$eng_default_ciaoroot"`\";
 char *default_c_headers_dir = \"$bld_hdir\";"
     fi
     update_file "$bld_objdir/eng_build_info.c" <<EOF
