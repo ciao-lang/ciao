@@ -305,10 +305,10 @@ opts_def() {
     o__with_docs="no yes"
     a__with_docs="" # (empty if not specified, use system default)
     #
-    m__update_shell="Update shell profiles"
-    q__update_shell="Update shell profiles (.bashrc, .cshrc, .zshrc) [yes,no] (yes)? "
-    o__update_shell="yes no"
-    a__update_shell="" # (empty if not specified, use system default)
+    m__register_shell="Register in the shell profiles"
+    q__register_shell="Register in the shell profiles (.bashrc, .cshrc, .zshrc) [yes,no] (yes)? "
+    o__register_shell="yes no"
+    a__register_shell="" # (empty if not specified, use system default)
 }
 
 opts_reset() {
@@ -317,7 +317,7 @@ opts_reset() {
     v__prebuilt_bin=
     v__prebuilt_docs=
     v__with_docs= # (use default)
-    v__update_shell= # (use default)
+    v__register_shell= # (use default)
 }
 
 # Get parameters from arguments
@@ -360,7 +360,7 @@ opts_select() {
     opt_select "prebuilt_bin"
     opt_select "prebuilt_docs"
     opt_select "with_docs"
-    opt_select "update_shell"
+    opt_select "register_shell"
     # (step 3)
     # TODO: allow custom 'cfg' and 'ciaoroot'?
     if [ "$v__prebuilt_bin" = yes ]; then cfg="$os$arch"; else cfg="source"; fi
@@ -378,14 +378,14 @@ opts_summary() {
     opt_summary "prebuilt_bin"
     opt_summary "prebuilt_docs"
     opt_summary "with_docs"
-    opt_summary "update_shell"
+    opt_summary "register_shell"
     errmsg "   Installation root... $ciaoroot"
     errmsg ""
 }
 
 # (once installation finishes)
 opts_cheers() {
-    if [ "$v__update_shell" = "no" ]; then
+    if [ "$v__register_shell" = "no" ]; then
         errcat <<EOF
 This installation is not enabled by default.
 Please enable it manually with (bash, zsh):
@@ -423,7 +423,7 @@ bootargs_peek() {
             get) if [ "$2" = devenv ]; then v__devenv=yes; fi; break ;;
             local-install) v__devenv=no; break ;;
             --builder:with_docs=*) v__with_docs=${1#--builder:with_docs=}; shift ;;
-            --core:update_shell=*) v__update_shell=${1#--core:update_shell=}; shift ;;
+            --core:register_shell=*) v__register_shell=${1#--core:register_shell=}; shift ;;
             *) shift ;;
         esac
         shift
@@ -438,8 +438,8 @@ bootargs_set() {
     else
         bootargs="$bootargs local-install"
     fi
-    if [ "$v__update_shell" = "no" ]; then
-        bootargs="$bootargs --core:update_shell=no"
+    if [ "$v__register_shell" = "no" ]; then
+        bootargs="$bootargs --core:register_shell=no"
     fi # (otherwise use default)
     if [ "$v__with_docs" = "no" ]; then
         bootargs="$bootargs --builder:with_docs=no"

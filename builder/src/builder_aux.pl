@@ -145,6 +145,21 @@ wr_template(as_cmd(Bundle, Kind), Dir, File, Subst) :-
 
 kind_exec_perms(shscript).
 
+:- use_module(library(system), [copy_file/3]).
+
+:- export(copy_as_cmd/4).
+% Copy the (static) file Dir/File as the command File of Bundle, of
+% kind Kind (like wr_template(as_cmd(Bundle, Kind), Dir, File, _) for
+% a file without template variables)
+copy_as_cmd(Bundle, Kind, Dir, File) :-
+    In = ~path_concat(Dir, File),
+    Out = ~cmd_path(Bundle, Kind, File),
+    copy_file(In, Out, [overwrite]),
+    ( kind_exec_perms(Kind) ->
+        warn_on_nosuccess(set_exec_perms(Out, perms(rwX, rwX, rX)))
+    ; true
+    ).
+
 % ---------------------------------------------------------------------------
 
 % TODO: Add a version package instead?

@@ -57,6 +57,10 @@ set_opt(opt(grade, Value)) :- !,
 %   set_builder_flag(recursive, false).
 set_opt(opt(no_lock)) :- !,
     set_builder_flag(no_lock, true).
+set_opt(opt(register)) :- !,
+    set_builder_flag(register, yes).
+set_opt(opt(no_register)) :- !,
+    set_builder_flag(register, no).
 set_opt(opt(src)) :- !,
     set_builder_flag(info_src, true).
 set_opt(opt(r)) :- !,
@@ -164,7 +168,7 @@ builder_cmd_nobndl(clean_mod(Base)) :- !,
 :- use_module(library(lists), [member/2, reverse/2]).
 
 :- use_module(ciaobld(messages_aux), [cmd_message/3, dmc_message/3]).
-:- use_module(ciaobld(install_aux), [instype/1]).
+:- use_module(ciaobld(install_aux), [inst_prefix/1]).
 :- use_module(ciaobld(manifest_compiler), [
     ensure_load_manifest/1,
     manifest_call/2,
@@ -248,8 +252,8 @@ builder_cmd_(Cmd, _Target) :-
     % Skip this command (grade is not enabled)
     true.
 builder_cmd_(Cmd, _Target) :-
-    'cmd.only_global_instype'(Cmd), \+ ~instype = global, !,
-    % Skip this command (needs global installation)
+    'cmd.needs_inst_prefix'(Cmd), \+ inst_prefix(_), !,
+    % Skip this command (needs an installation prefix)
     true.
 builder_cmd_(Cmd, Target) :-
     % Prepare special targets for grades (e.g., ciaoc, lpdoc)
@@ -984,10 +988,24 @@ ask_promote_bootstrap(Eng) :-
 %'cmd.recursive'(install, forward). % TODO: enable?
 'cmd.do.decl'(install).
 'cmd.do'(install, Target) :- !,
-    % (for all enabled grades -- except special ones like 'none', etc.)
+    % (with --prefix, copy for all enabled grades -- except special
+    % ones like 'none', etc.; without it, install in place: nothing
+    % to copy, see 'cmd.needs_inst_prefix')
     Grades = ~findall(Grade, use_grade(Grade)),
     builder_cmd_for_grades(install, Grades, Target),
-    builder_cmd(register, Target).
+    ( install_registers -> builder_cmd(register, Target) ; true ).
+
+:- use_module(library(bundle/bundle_flags), [get_bundle_flag/2]).
+
+% install registers (for the user): the --register/--no-register
+% option, else no for a copy to a prefix (e.g., root installing to
+% /usr/local), else the auto_register flag
+install_registers :-
+    ( get_builder_flag(register, Value) -> true
+    ; inst_prefix(_) -> Value = no
+    ; Value = ~get_bundle_flag(builder:auto_register)
+    ),
+    Value = yes.
 
 %'cmd.recursive'(uninstall, backward). % TODO: enable?
 'cmd.do.decl'(uninstall).

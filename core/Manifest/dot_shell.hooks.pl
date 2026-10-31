@@ -13,32 +13,26 @@
 :- use_module(library(pathnames), [path_concat/3]).
 :- use_module(library(system), [file_exists/1, get_home/1]).
 
-:- bundle_flag(update_shell, [
-    comment("Update dot shell initialization files"),
+:- bundle_flag(register_shell, [
+    comment("Register in the shell startup files"),
     details(
       % .....................................................................
-      "Enable automatically this Ciao installation in bash/zsh/csh shells."),
+      "Make 'register' add this Ciao (its ciao-env) to the user's\n"||
+      "bash/zsh/csh startup files."),
     valid_values(['yes', 'no']),
     %
-    rule_default(DefValue, (
-      flag(builder:registration_type(SysregType)),
-      get_update_shell(SysregType, DefValue))),
+    rule_default('yes'),
     %
     interactive
 ]).
-
-get_update_shell('all',  'no').
-get_update_shell('user', 'yes').
 
 :- bundle_flag(dotbashrc, [
     comment("Shell initialization file for bash"),
     details(
       % .....................................................................
       "Initialization file for bash that will be updated."),
-    needed_if(flag(update_shell(yes))),
-    rule_default(DefValue, (
-      flag(builder:registration_type(SysregType)),
-      locate_rc(SysregType, bash, DefValue))),
+    needed_if(flag(register_shell(yes))),
+    rule_default(DefValue, locate_rc(bash, DefValue)),
     %
     interactive
 ]).
@@ -47,10 +41,8 @@ get_update_shell('user', 'yes').
     details(
       % .....................................................................
       "Initialization file for zsh that will be updated."),
-    needed_if(flag(update_shell(yes))),
-    rule_default(DefValue, (
-      flag(builder:registration_type(SysregType)),
-      locate_rc(SysregType, zsh, DefValue))),
+    needed_if(flag(register_shell(yes))),
+    rule_default(DefValue, locate_rc(zsh, DefValue)),
     %
     interactive
 ]).
@@ -59,37 +51,32 @@ get_update_shell('user', 'yes').
     details(
       % .....................................................................
       "Initialization file for csh/tcsh that will be updated."),
-    needed_if(flag(update_shell(yes))),
-    rule_default(DefValue, (
-      flag(builder:registration_type(SysregType)),
-      locate_rc(SysregType, csh, DefValue))),
+    needed_if(flag(register_shell(yes))),
+    rule_default(DefValue, locate_rc(csh, DefValue)),
     %
     interactive
 ]).
 
-locate_rc(SysregType, Sh) := F :-
-    ( F= ~rcfile(SysregType, Sh),
+% (only the user's startup files: integration for all users, e.g., a
+% /etc/profile.d file, belongs to system packaging)
+locate_rc(Sh) := F :-
+    ( F= ~rcfile(Sh),
       file_exists(F) -> % first that exists
         true
     ; % or just first
-      F0 = ~rcfile(SysregType, Sh), !,
+      F0 = ~rcfile(Sh), !,
       F = F0
     ).
 
-rcfile(all, bash) := '/etc/bash.bashrc'.
-rcfile(all, bash) := '/etc/bashrc'.
-rcfile(all, zsh) := '/etc/zshrc'.
-rcfile(all, csh) := '/etc/csh.cshrc'.
-rcfile(all, csh) := '/etc/tcsh.tcshrc'.
-rcfile(user, bash) := ~path_concat(~get_home, '.bashrc').
-rcfile(user, zsh) := ~path_concat(~get_home, '.zshrc').
-rcfile(user, csh) := ~path_concat(~get_home, '.cshrc').
-rcfile(user, csh) := ~path_concat(~get_home, '.tcshrc').
+rcfile(bash) := ~path_concat(~get_home, '.bashrc').
+rcfile(zsh) := ~path_concat(~get_home, '.zshrc').
+rcfile(csh) := ~path_concat(~get_home, '.cshrc').
+rcfile(csh) := ~path_concat(~get_home, '.tcshrc').
 
 % ===========================================================================
 % The ciao-env commmand (setups the environment for a given shell)
 
-:- use_module(ciaobld(builder_aux), [wr_template/4]).
+:- use_module(ciaobld(builder_aux), [copy_as_cmd/4]).
 :- use_module(library(bundle/bundle_paths), [bundle_path/3, bundle_path/4]).
 
 '$builder_hook'(item_nested(ciao_env)).
@@ -98,7 +85,7 @@ rcfile(user, csh) := ~path_concat(~get_home, '.tcshrc').
 %'$builder_hook'(ciao_env:cmd('ciao_env', [main='NONE_AUTOGEN', shscript])). % TODO: only for installation
 '$builder_hook'(ciao_env:cmd_raw(shscript, 'ciao-env', [])) :- !. % TODO: only for installation
 '$builder_hook'(ciao_env:build_bin) :- % (overrides build)
-    wr_template(as_cmd(core, shscript), ~bundle_path(core, 'cmds'), 'ciao-env', []).
+    copy_as_cmd(core, shscript, ~bundle_path(core, 'cmds'), 'ciao-env').
 
 % ---------------------------------------------------------------------------
 % Register in shell
@@ -114,21 +101,21 @@ rcfile(user, csh) := ~path_concat(~get_home, '.tcshrc').
 :- use_module(library(bundle/bundle_flags), [get_bundle_flag/2]).
 :- use_module(library(lists), [append/3]).
 
-update_shell := ~get_bundle_flag(core:update_shell).
+register_shell := ~get_bundle_flag(core:register_shell).
 
 dotshell(bash) := ~get_bundle_flag(core:dotbashrc).
 dotshell(zsh) := ~get_bundle_flag(core:dotzshrc).
 dotshell(csh) := ~get_bundle_flag(core:dotcshrc).
 
 '$builder_hook'(dot_shell:register) :-
-    ( update_shell(yes) ->
+    ( register_shell(yes) ->
         register_shell(bash),
         register_shell(zsh),
         register_shell(csh)
     ; true
     ).
 '$builder_hook'(dot_shell:unregister) :-
-    ( update_shell(yes) ->
+    ( register_shell(yes) ->
         unregister_shell(bash),
         unregister_shell(zsh),
         unregister_shell(csh)

@@ -21,7 +21,7 @@
 :- use_module(library(system_extra), [mkpath/2, create_rel_link/2]).
 :- use_module(library(system_extra), [ignore_nosuccess/1, warn_on_nosuccess/1]).
 :- use_module(library(system), [delete_directory/1, file_exists/1, directory_files/2]).
-:- use_module(library(lists), [member/2]).
+:- use_module(library(lists), [member/2, append/3]).
 
 :- use_module(ciaobld(builder_aux), [remove_dir_nofail/1]). % TODO: system?
 :- use_module(ciaobld(builder_aux), [lookup_workspace/3]).
@@ -31,22 +31,21 @@
 :- doc(section, "Paths for installation").
 
 :- use_module(engine(internals), ['$bundle_prop'/2]).
-:- use_module(library(bundle/bundle_flags), [get_bundle_flag/2]).
 
 :- export(perms/1).
 % Define this to be the permissions for installed execs/dirs and data files:
 perms(perms(rwX, rwX, rX)).
 
-:- export(instype/1).
-instype := ~get_bundle_flag(builder:instype).
+:- export(inst_prefix/1).
+% The prefix of the installation: the --prefix option of the
+% (un)install command; fails if none (install in place: no copy)
+inst_prefix := Prefix :-
+    get_builder_flag(prefix, Prefix),
+    \+ Prefix = ''.
 
 %:- export(inst_ciao_root_base/1).
-% Base directory for CIAOROOT in global installation
-% (default <prefix>/ciao)
-inst_ciao_root_base := ~notnull(~get_bundle_flag(builder:install_ciaoroot_base)).
-
-notnull('') := _ :- !, throw(bug_invalid_null_atom).
-notnull(X) := X.
+% Base directory for CIAOROOT in global installation (<prefix>/ciao)
+inst_ciao_root_base := ~path_concat(~inst_prefix, 'ciao').
 
 % TODO: allow customization!
 % TODO: cache?
@@ -104,36 +103,29 @@ inst_libcmd_path(_Bundle, Kind, File) := Path :-
     Path = ~path_concat(BinDir, ~concat_ext(Kind, File)).
 
 % ===========================================================================
-:- doc(section, "Final paths (depending on instype value)").
-
-:- use_module(engine(internals), [ciao_root/1]).
-
-:- export(final_ciao_root/1).
-final_ciao_root := Path :-
-    ( instype(local) ->
-        Path = ~ciao_root
-    ; Path = ~inst_ciao_root
-    ).
+:- doc(section, "Final paths (the installation, if any, else the tree)").
+% (for registration: the installed copy when there is an installation
+% prefix, see inst_prefix/1)
 
 :- export(final_cmd_path/4).
 final_cmd_path(Bundle, Kind, File) := Path :-
-    ( instype(local) ->
-        Path = ~cmd_path(Bundle, Kind, File)
-    ; Path = ~inst_cmd_path(Bundle, Kind, File)
+    ( inst_prefix(_) ->
+        Path = ~inst_cmd_path(Bundle, Kind, File)
+    ; Path = ~cmd_path(Bundle, Kind, File)
     ).
 
 :- export(final_bundle_path/3).
 final_bundle_path(Bundle, Rel) := Path :-
-    ( instype(local) ->
-        Path = ~bundle_path(Bundle, Rel)
-    ; Path = ~inst_bundle_path(Bundle, Rel)
+    ( inst_prefix(_) ->
+        Path = ~inst_bundle_path(Bundle, Rel)
+    ; Path = ~bundle_path(Bundle, Rel)
     ).
 
 :- export(final_builddir_path/3).
 final_builddir_path(Bundle, Rel) := Path :-
-    ( instype(local) ->
-        Path = ~bundle_path(Bundle, builddir, Rel)
-    ; Path = ~inst_builddir_path(Rel) % TODO: Bundle ignored! This may be a problem if we have a global installation that installs bundles locally
+    ( inst_prefix(_) ->
+        Path = ~inst_builddir_path(Rel) % TODO: Bundle ignored! This may be a problem if we have a global installation that installs bundles locally
+    ; Path = ~bundle_path(Bundle, builddir, Rel)
     ).
 
 % ===========================================================================
@@ -142,12 +134,12 @@ final_builddir_path(Bundle, Rel) := Path :-
 :- export(active_bindir/1).
 % Directory for activation of binaries
 % (default <prefix>/bin)
-active_bindir := ~notnull(~get_bundle_flag(builder:bindir)).
+active_bindir := ~path_concat(~inst_prefix, 'bin').
 
 :- export(active_docdir/2).
 % Paths for doc activation
-active_docdir(manl) := ~notnull(~get_bundle_flag(builder:mandir)).
-active_docdir(info) := ~notnull(~get_bundle_flag(builder:infodir)).
+active_docdir(manl) := ~path_concat(~inst_prefix, 'share/man').
+active_docdir(info) := ~path_concat(~inst_prefix, 'share/info').
 % (other docs are kept in builddir, see link_docformat/1)
 
 :- export(active_cmd_path/3).
@@ -219,8 +211,38 @@ uninstall_catalog_if_empty :-
 uninstall_bin_dirs(Bundle) :-
     instdir_uninstall(dir_rec(~inst_bundle_path(Bundle, '.'))),
     uninstall_catalog_if_empty,
+    uninstall_builddir_if_empty,
     instdir_uninstall(dir_if_empty(~inst_ciao_root)),
     instdir_uninstall(dir_if_empty(~inst_ciao_root_base)).
+
+% The build directory of the installation, once no bundle is left
+% (each of its subdirectories if empty, and the Info 'dir' file of
+% build/doc if it has no entries)
+uninstall_builddir_if_empty :-
+    BuildDir = ~inst_builddir_path('.'),
+    InfoDirFile = ~path_concat(~inst_builddir_path('doc'), 'dir'),
+    ( info_dir_file_without_entries(~rootprefixed(InfoDirFile)) ->
+        instdir_uninstall(file(InfoDirFile))
+    ; true
+    ),
+    ( file_exists(~rootprefixed(BuildDir)) ->
+        directory_files(~rootprefixed(BuildDir), Fs),
+        ( member(F, Fs), \+ F = '.', \+ F = '..',
+            instdir_uninstall(dir_if_empty(~path_concat(BuildDir, F))),
+            fail
+        ; true
+        ),
+        instdir_uninstall(dir_if_empty(BuildDir))
+    ; true
+    ).
+
+:- use_module(library(stream_utils), [file_to_string/2]).
+
+% File is an Info 'dir' file whose menu has no entries
+info_dir_file_without_entries(File) :-
+    file_exists(File),
+    file_to_string(File, Str),
+    \+ ( append(_, "\n* "||Rest, Str), \+ append("Menu:", _, Rest) ).
 
 % ===========================================================================
 :- doc(section, "Installation/uninstallation of registry files").
@@ -259,7 +281,7 @@ uninstall_bundlereg(Bundle) :-
     instdir_uninstall(file(InsCfgFile)).
 
 %:- export(inst_bundlereg_dir/1).
-% bundlereg dir for global instype
+% bundlereg dir of the installation
 inst_bundlereg_dir(BundleRegDir) :-
     inst_ciao_root(Wksp),
     get_bundlereg_dir(Wksp, BundleRegDir).
@@ -618,10 +640,16 @@ link_docformat(info).
 % Uninstall manual `ManualBase` (name and version) from given `Bundle`
 % and format `DocFormat`. Do nothing if manual is not generated.
 uninstall_doc(Bundle, ManualBase, DocFormat) :-
-    ActTarget = ~rootprefixed(~act_manual_path(Bundle, ManualBase, DocFormat)),
-    ( link_docformat(DocFormat), file_exists(ActTarget) ->
-        % Unregister
-        unregister_doc(DocFormat, ActTarget)
+    % (only formats with activation links have an activation path)
+    ( link_docformat(DocFormat) ->
+        ActTarget = ~rootprefixed(~act_manual_path(Bundle, ManualBase, DocFormat)),
+        ( file_exists(ActTarget) ->
+            % Unregister and remove the activation link
+            unregister_doc(DocFormat, ActTarget),
+            unlink_doc_images(DocFormat, ActTarget),
+            del_file_nofail(ActTarget)
+        ; true
+        )
     ; true
     ),
     %
@@ -630,9 +658,20 @@ uninstall_doc(Bundle, ManualBase, DocFormat) :-
         % Unregister Target (it has a different Info 'dir' file)
         unregister_doc(DocFormat, Target),
         % Remove if needed
+        uninstall_doc_images(DocFormat, Target),
         remove_file_or_dir(Target)
     ; true
     ).
+
+% (undo install_doc_images/3 and link_doc_images/3)
+uninstall_doc_images(info, Target) :- !,
+    ImgTarget = ~manual_img_dir(Target),
+    ( file_exists(ImgTarget) -> remove_file_or_dir(ImgTarget) ; true ).
+uninstall_doc_images(_, _).
+
+unlink_doc_images(info, ActTarget) :- !,
+    del_file_nofail(~manual_img_dir(ActTarget)).
+unlink_doc_images(_, _).
 
 :- use_module(ciaobld(info_installer)).
 

@@ -96,46 +96,29 @@ You can configure and customize your Ciao installation with the command:
 ./ciao-boot.sh configure
 ```
 
-By default, it will perform a default configuration, where the system
-will be configured to run from the sources directly, and configured in
-the user's home directory (recommended for Ciao developers or users
-without admin rights).
+Configuration does not depend on where the system will be installed:
+a built system can be moved, and it is used from where it is.
+`./ciao-boot.sh install` makes it available in place: it registers it
+in your shell and Emacs startup files (see the `auto_register`,
+`core:register_shell` and `ciao_emacs:register_emacs` flags).
+`./ciao-boot.sh install --prefix=DIR` copies it to `DIR/ciao/<vers>`,
+with links in `DIR/bin`, `DIR/share/man` and `DIR/share/info` (like
+`make install`; add `--register` to also register it for you); the
+`<vers>` directory allows several Ciao versions installed under the
+same prefix. `uninstall` and `uninstall --prefix=DIR` undo them.
+`./ciao-boot.sh global-install` configures, builds, and installs to
+`/usr/local` (or `--prefix=DIR`), typically as the system
+administrator.
 
-The option `--instype=global` will prepare Ciao to be installed as
-the system administrator (`root`) in a standard directory available
-for all users in the machine (e.g., `/usr/local`).
+Registration only changes the startup files of the user who runs it.
+Making an installation available to all users is left to system
+packaging: `DIR/bin` must be in the `PATH`, and the Ciao Emacs mode is
+enabled by loading `DIR/ciao/<vers>/bndls/ciao_emacs/elisp/ciao-site-file.el`
+(e.g., from a `site-start.d` file).
 
 For 32-bit builds in 64-bit architectures use the `--core:m32=yes`
-configuration flag.
-
-In case you want to install elsewhere, or change any of the
-installation options, you can use a customized configuration
-procedure (see `./ciao-boot.sh help` for more information). The
-meaning of some important options is as follows:
-
- - `--prefix`: prefix for the default values of installation
-   directories (`<prefix>/bin`, `<prefix>/lib`, etc).
-
- - `--bindir`: directory where the Ciao commands will be
-   installed. For example, if `--bindir` is set to `/usr/local/bin`,
-   then the Ciao @concept{compiler} (@apl{ciaoc}) will be stored at
-   `/usr/local/bin/ciaoc`. Actually, it will be a link to
-   `ciaoc-`*VersionNumber*. This applies also to other executables
-   below and is done so that several versions of Ciao can coexist on
-   the same machine.  Note that the *version installed latest* will
-   be the one started by default when typing `ciao`, `ciaoc`, etc.
-   @cindex{binary directory}
-
- - The Ciao installation procedure will create a new subdirectory
-   `ciao/<vers>` denoted `INSTALL_CIAOROOT` below `--prefix`. The
-   `<vers>` directory indicate the Ciao system version. It allows
-   having several Ciao versions installed simultaneously.
-
- - `--mandir`: directory where the @concept{manuals} in @apl{man}
-   format will be installed.
-
- - `--infodir`: directory where the @concept{manuals} in @apl{info}
-   format will be installed.
+configuration flag. See `./ciao-boot.sh help` for other configuration
+options.
 
 @comment{
 2. **Build Ciao:** At the ciao top level directory type

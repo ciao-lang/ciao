@@ -13,8 +13,8 @@
 :- multifile 'cmd.grade'/2. % grade, needed when when 'cmd.do'/2 is not defined
 :- discontiguous('cmd.grade'/2).
 %
-:- multifile 'cmd.only_global_instype'/1. % disable if \+instype(global)
-:- discontiguous('cmd.only_global_instype'/1).
+:- multifile 'cmd.needs_inst_prefix'/1. % disable if no installation prefix (see install_aux:inst_prefix/1)
+:- discontiguous('cmd.needs_inst_prefix'/1).
 % TODO: can it be simpler to express the negation instead?
 :- multifile 'cmd.needs_update_builder'/1. % needs an up-to-date builder
 :- discontiguous('cmd.needs_update_builder'/1).

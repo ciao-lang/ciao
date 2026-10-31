@@ -157,12 +157,7 @@ environment with a unique set of features:
 %build
 
 ./ciao-boot.sh configure \
-   --instype=global --prefix=%{_prefix} \
-   --core:update_shell=no \
-   --ciao_emacs:enabled=yes --ciao_emacs:update_dotemacs=no \
-   --ciao_emacs:emacs_site_start=%{emacs_sitestart_dir} \
-   --ciao_emacs:emacsinitfile=%{emacs_sitestart_filename} \
-   --mandir=%{_mandir} --infodir=%{_infodir} \
+   --ciao_emacs:enabled=yes \
    --core:pillow_base_htmldir=/tmp \
    --core:install_prolog_name=no \
    --execmode=755 --datamode=644
@@ -170,7 +165,17 @@ environment with a unique set of features:
 
 %install
 rm -rf %{buildroot}
-./ciao-boot.sh install --destdir=%{buildroot}
+./ciao-boot.sh install --prefix=%{_prefix} --destdir=%{buildroot}
+
+# Emacs integration for all users (the builder only registers in a
+# user's init file)
+mkdir -p %{buildroot}%{emacs_sitestart_dir}
+ciaositefile=%{_prefix}/ciao/%{version}/bndls/ciao_emacs/elisp/ciao-site-file.el
+cat > %{buildroot}%{emacs_sitestart_dir}/%{emacs_sitestart_filename} <<EOF
+(setq ciao-registered-command "%{_bindir}/ciao")
+(if (file-exists-p "$ciaositefile")
+  (load-file "$ciaositefile"))
+EOF
 
 # These are unnecessary in an RPM package:
 rm -rf %{buildroot}/tmp # Pillow Web images

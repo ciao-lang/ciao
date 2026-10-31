@@ -41,22 +41,23 @@ cmd_fmt(boot_promote, [target_args]).
 
 cmd_fmt(local_install, [opts([interactive]), target_args, config_flags]).
 cmd_rw(local_install(Flags), Cmd2, Opts, Opts2, Args, Args2, CmdFmt2) :- !,
-    Flags2 = [flag(builder:instype, 'local')|Flags],
-    Cmd2 = full_install(Flags2),
+    Cmd2 = full_install(Flags),
     Opts2 = Opts, Args2 = Args,
     CmdFmt2 = [target_args].
 %
-cmd_fmt(global_install, [opts([interactive]), target_args, config_flags]).
+cmd_fmt(global_install, [opts([interactive, prefix=v]), target_args, config_flags]).
 cmd_rw(global_install(Flags), Cmd2, Opts, Opts2, Args, Args2, CmdFmt2) :- !,
-    Flags2 = [flag(builder:instype, 'global')|Flags],
-    Cmd2 = full_install(Flags2),
-    Opts2 = Opts, Args2 = Args,
+    % (a system-wide prefix by default)
+    Cmd2 = full_install(Flags),
+    ( member(opt(prefix, _), Opts) -> Opts2 = Opts
+    ; Opts2 = [opt(prefix, '/usr/local')|Opts]
+    ),
+    Args2 = Args,
     CmdFmt2 = [target_args].
 %
 cmd_fmt(local_install_paranoid, [opts([interactive]), target_args, config_flags]).
 cmd_rw(local_install_paranoid(Flags), Cmd2, Opts, Opts2, Args, Args2, CmdFmt2) :- !,
-    Flags2 = [flag(builder:instype, 'local')
-              /*,flag(builder:unused_pred_warnings, 'yes')*/|Flags], % TODO: enable lints, style checks, analysis, etc.?
+    Flags2 = [/*flag(builder:unused_pred_warnings, 'yes')|*/Flags], % TODO: enable lints, style checks, analysis, etc.?
     Cmd2 = full_install(Flags2),
     Opts2 = Opts, Args2 = Args,
     CmdFmt2 = [target_args].
@@ -123,11 +124,12 @@ cmd_fmt(distclean, [target_args]).
 cmd_fmt(configclean, [target_args]).
 
 install_opts([
+  prefix=v, % --prefix=Dir: copy to Dir (none: install in place)
   destdir=v % --destdir=Dir: prepend to each final installation dir
         % (do not confuse with 'prefix')
 |Opts]) :- common_opts(Opts).
 
-cmd_fmt(install, [opts(Opts), target_args]) :- install_opts(Opts).
+cmd_fmt(install, [opts([register, no_register|Opts]), target_args]) :- install_opts(Opts).
 cmd_fmt(uninstall, [opts(Opts), target_args]) :- install_opts(Opts).
 cmd_fmt(register, [target_args]).
 cmd_fmt(unregister, [target_args]).

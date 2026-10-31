@@ -9,8 +9,8 @@
 :- use_module(ciaobld(pbundle_generator)).
 
 % TODO: Make sure that this works both as a mechanism to distribute
-%   compiled workspaces (and instype=local) and installed bundles with
-%   a destdir (instype=global)
+%   compiled workspaces (used in place) and installed bundles with a
+%   destdir (install --prefix)
 
 % (hooks for gen_pbundle)
 :- include(ciaobld(pbundle_gen_hookdefs)).

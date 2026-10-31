@@ -70,16 +70,20 @@ grp_def(quickstart, "Quick start commands") :-
 cmd_grp(local_install, quickstart).
 cmd_usage(local_install, "[<opts>] [<targets>] [<flags>]", [
     %1_______________________________________________
-    "Configure, build, and install locally (in your home directory)"
+    "Configure, build, and install in place (use the",
+    "system from where it is built)"
 ]).
 %
 cmd_grp(global_install, quickstart).
 cmd_usage(global_install, "[<opts>] [<targets>] [<flags>]", [
     %1_______________________________________________
-    "Configure, build, and install globally (system wide)"
+    "Configure, build, and install to a prefix (system",
+    "wide, not registered)"
 ]).
 cmd_details(global_install, [
     %2........................________________________________________________
+    "  --prefix=PREFIX        Install under PREFIX (default /usr/local)",
+    "",
     "See 'configure' for accepted configuration flags."
 ]).
 %
@@ -338,19 +342,28 @@ grp_def(install_grp, "Installation").
 cmd_grp(install, install_grp).
 cmd_usage(install, "[<opts>] [<targets>]", [
     %1_______________________________________________
-    "Install libraries, binaries, and documentation"
+    "Make the system available: register it in place,",
+    "or copy it to a prefix (--prefix) first"
 ]).
 %
 cmd_grp(uninstall, install_grp).
 cmd_usage(uninstall, "[<opts>] [<targets>]", [
     %1_______________________________________________
-    "Uninstall libraries, binaries, and documentation"
+    "Undo install (unregister, and remove the copy",
+    "from a prefix with --prefix)"
 ]).
 %
 grp_details(install_grp, [
     %2........................________________________________________________
-    "Install and uninstall accepts the options:",
+    "Install and uninstall accept the options:",
     "",
+    "  --prefix=PREFIX        Copy to (remove from) PREFIX/ciao/<version>,",
+    "                         with links in PREFIX/bin, PREFIX/share/man",
+    "                         and PREFIX/share/info (without it, install",
+    "                         in place: nothing is copied)",
+    "  --register             (install) Register for this user (default:",
+    "  --no-register          the auto_register flag in place, no with",
+    "                         --prefix)",
     "  --destdir=DESTDIR      Prepend DESTDIR to each (un)install target",
     "                         (for staged installations)",
     ""|

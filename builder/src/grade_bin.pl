@@ -79,7 +79,7 @@ do_clean_bundle(Bundle) :-
 
 'cmd.comment'(install_bin, ["installing [bin]", "installed [bin]"]).
 'cmd.grade'(install_bin, bin).
-'cmd.only_global_instype'(install_bin).
+'cmd.needs_inst_prefix'(install_bin).
 %'cmd.needs_update_builder'(install_bin).
 'cmd.needs_rescan'(install_bin).
 'cmd.recursive'(install_bin, forward).
@@ -102,7 +102,7 @@ do_clean_bundle(Bundle) :-
 
 'cmd.comment'(uninstall_bin, ["uninstalling [bin]", "uninstalled [bin]"]).
 'cmd.grade'(uninstall_bin, bin).
-'cmd.only_global_instype'(uninstall_bin).
+'cmd.needs_inst_prefix'(uninstall_bin).
 'cmd.recursive'(uninstall_bin, backward).
 'cmd.do_before.decl'(uninstall_bin).
 'cmd.do_before'(uninstall_bin, Target) :- !,
@@ -146,7 +146,8 @@ do_clean_bundle(Bundle) :-
 'grade.prim_do'(bin, Prim, Bundle, Cmd) :- !,
     prim(Prim, Bundle, Cmd).
 
-% NOTE: install_bin and uninstall_bin require ~instype=global!
+% NOTE: install_bin and uninstall_bin need an installation prefix
+% (see install_aux:inst_prefix/1)
 
 % Commands with no default action in bin grade
 prim(_, _, prebuild_bin) :- !. % (default is nop)

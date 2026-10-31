@@ -57,117 +57,30 @@
 
 % ---------------------------------------------------------------------------
 
-:- doc(section, "Installation and registration type").
+:- doc(section, "Registration").
+% (the destination of an installation is not configured: it is the
+% --prefix option of install, see install_aux:inst_prefix/1)
 
-:- bundle_flag(instype, [
-    comment("Installation type"),
-    details(
-      % .....................................................................
-      "Select the type of installation:\n\n"||
-      "    local  -- The system will be compiled in, and run from the \n"||
-      "              sources (this is specially useful for developers).\n"||
-      "    global -- Install the system in a separate location from the\n"||
-      "              sources and set up things to use the installed version.\n"||
-      "              The system will not require the sources to run, and \n"||
-      "              they can be erased after installation.\n"),
-    valid_values(['local', 'global']),
-    %
-    rule_default('local'),
-    %
-    interactive
-]).
-
-% TODO: make use of default value (simplify scripts)
-% TODO: rename 'all' and 'user'? (e.g. global and local too?)
 % TODO: include here other access methods like menus, and desktop icons 
 
-:- bundle_flag(registration_type, [
-    comment("Registration type"),
+:- bundle_flag(auto_register, [
+    comment("Register on install"),
     details(
       % .....................................................................
-      "Registration type:\n\n"||
-      "    all  --  Make the system available to all users. Typically you\n"||
-      "             you will need to complete the installation as root.\n"||
-      "    user --  Make the system available only for the current user\n"||
-      "             (configure it in the user\'s home directory)."),
-    valid_values(['all', 'user']),
+      "Whether install in place (also local-install and get) registers\n"||
+      "the system in the user's shell and Emacs startup files (see\n"||
+      "'register'); install --prefix does not register by default; the\n"||
+      "install options --register and --no-register override both."),
+    valid_values(['yes', 'no']),
     %
-    rule_default(SysregType, (
-      flag(instype(InsType)),
-      def_registration_type(InsType, SysregType))),
+    rule_default('yes'),
     %
     interactive
 ]).
-
-def_registration_type(global, all).
-def_registration_type(local, user).
 
 % ---------------------------------------------------------------------------
 
-:- doc(section, "Paths and permissions for global installation").
-% (binaries, libraries, documentation, etc.)
-
-:- use_module(library(pathnames), [path_concat/3]).
-:- use_module(library(bundle/bundle_paths), [bundle_path/4]).
-
-% Prefix for installation
-
-:- bundle_flag(prefix, [
-    comment("Prefix for installation directories"),
-    details(
-      % .....................................................................
-      "Specify the directory to perform the installation."),
-    rule_set_value(Value, (
-      flag(instype(InsType)),
-      InsType == 'local', Value = '')), % (none)
-    rule_default(DefValue, (
-      flag(instype(InsType)),
-      get_prefix(InsType, DefValue))),
-    %
-    interactive
-]).
-
-get_prefix(global, '/usr/local').
-
-concat_if_not_null('', _, '') :- !.
-concat_if_not_null(Prefix, Rel, Path) :- path_concat(Prefix, Rel, Path).
-
-% Base for CIAOROOT (installation goes another directory with the
-% system version will be stored)
-
-:- bundle_flag(install_ciaoroot_base, [
-    comment("Base for system installation"),
-    details(
-      % .....................................................................
-      "Base directory for installing (multiple) Ciao versions"),
-    rule_set_value(Value, (
-      flag(prefix(Prefix)),
-      concat_if_not_null(Prefix, 'ciao', Value)))
-]).
-
-% Standard Unix-like default directories (for 'activation')
-
-:- bundle_flag(bindir, [
-    comment("Installation directory for executables"),
-    rule_set_value(Value, (
-      flag(prefix(Prefix)),
-      concat_if_not_null(Prefix, 'bin', Value)))
-]).
-
-:- bundle_flag(mandir, [
-    comment("Installation directory for 'man' pages"),
-    rule_set_value(Value, (
-      flag(prefix(Prefix)),
-      concat_if_not_null(Prefix, 'share/man', Value)))
-]).
-
-:- bundle_flag(infodir, [
-    comment("Installation directory for 'info' files"),
-    rule_default(''),
-    rule_set_value(Value, (
-      flag(prefix(Prefix)),
-      concat_if_not_null(Prefix, 'share/info', Value)))
-]).
+:- doc(section, "Permissions for installation").
 
 % Permissions and groups
 
