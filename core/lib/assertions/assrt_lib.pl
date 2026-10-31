@@ -61,6 +61,9 @@ library @lib{compiler/c_itf}.
 :- use_module(library(terms_io), [term_write/1]).
 :- use_module(engine(messages_basic), [message/2]).
 :- use_module(engine(internals), [asr_filename/2, docdecl_filename/2]).
+:- use_module(engine(internals), [ciao_wksp/2]).
+:- use_module(library(pathnames), [path_dirname/2, path_concat/3, path_norm/2,
+    path_is_absolute/1, path_get_relative/3, path_split_list/2, path_concat_list/2]).
 :- use_module(library(fastrw)).
 :- use_module(library(assertions/assrt_write), [write_assertion/6]).
 :- use_module(library(compiler/c_itf), [
@@ -91,7 +94,7 @@ library @lib{compiler/c_itf}.
    the @tt{.asr} files incompatible, since this forces recomputation
    of all such files.".
 
-asr_version('1.3.2').
+asr_version('1.3.3').
 
 %% ---------------------------------------------------------------------------
 :- pred check_code_and_assrt_syntax(in(I)) :: filename
@@ -278,7 +281,7 @@ read_asr_file_(Base,Verb) :-
     ),
 %%        working_directory(OldDir, Dir),
     verb_message(Verb,['{Reading ',AsrName]),
-    read_asr_data_loop(Verb),
+    read_asr_data_loop(Base,Verb),
     set_input(CI),
     close(Stream),
     verb_message(Verb,'}').
@@ -295,12 +298,17 @@ read_asr_file_(Base,Verb) :-
 %%        fail ).
 
 %% fast_read/1 version (just fails at end of file)
-read_asr_data_loop(Verb) :-
-    (  fast_read(X)
-    -> assertz_fact(X), % asserts clauses of assertion_read/9
+read_asr_data_loop(Base,Verb) :-
+    path_dirname(Base, Dir),
+    read_asr_data_loop_(Dir,Verb).
+
+read_asr_data_loop_(Dir,Verb) :-
+    (  fast_read(X0)
+    -> asr_fact_in(Dir, X0, X),
+       assertz_fact(X), % asserts clauses of assertion_read/9
                         % ...and now also rel_data/1 (PBC)
        % verb_message(Verb,[ 'Asserted: ',X]),
-       read_asr_data_loop(Verb)
+       read_asr_data_loop_(Dir,Verb)
     ;  true ).
 
 %% ---------------------------------------------------------------------------
@@ -470,7 +478,7 @@ write_doc_decls(Base,_M) :-
     ; true ).
 
 write_doc_decl(Base,P,CBody,VNs,S,L0,L1) :-
-    fast_write(clause_read(Base,0,doc(P,CBody),VNs,S,L0,L1)),
+    asr_fast_write(Base, clause_read(Base,0,doc(P,CBody),VNs,S,L0,L1)),
     assertz_fact(clause_read(Base,0,doc(P,CBody),VNs,S,L0,L1)).
 
 :- export(ensure_docdecls/1).
@@ -512,7 +520,7 @@ read_docdecl_file_(Base,Verb) :-
       fail
     ),
     verb_message(Verb,['{Reading ',DocName]),
-    read_asr_data_loop(Verb),
+    read_asr_data_loop(Base,Verb),
     set_input(CI),
     close(Stream),
     verb_message(Verb,'}').
@@ -527,12 +535,12 @@ write_rel_data:-
 write_rel_data.
 
 %% user files: all assertions exported
-print_exported_assertions_as_facts(_Base,user(F),_Component) :-
+print_exported_assertions_as_facts(Base,user(F),_Component) :-
     !,
     ( assertion_read(PD,user(F),Status,Type,Body,Dict,S,LB,LE),
 %%        writeq(assertion_read(PD,user(F),Status,Type,Body,Dict,S,LB,LE)),
 %%        write(' .'), nl,
-      fast_write(assertion_read(PD,user(F),Status,Type,Body,Dict,S,LB,LE)),
+      asr_fast_write(Base, assertion_read(PD,user(F),Status,Type,Body,Dict,S,LB,LE)),
       fail
     ; true ).
 %% else, module: check for exports
@@ -543,7 +551,7 @@ print_exported_assertions_as_facts(Base,M,Component) :-
       ->
 %%        writeq(assertion_read(PD,M,Status,Type,Body,Dict,S,LB,LE)),
 %%        write(' .'), nl,
-         fast_write(assertion_read(PD,M,Status,Type,Body,Dict,S,LB,LE))
+         asr_fast_write(Base, assertion_read(PD,M,Status,Type,Body,Dict,S,LB,LE))
        ; delete_assertion_if_not_main_file(Component,
                      assertion_read(PD,M,Status,Type,Body,Dict,S,LB,LE))
       ),
@@ -589,9 +597,85 @@ collect_prop_defs(Base,M,Component):-
     (  Component = main
     -> true 
     ;  assertz_fact(clause_read(Base,PD,Body,Dict,S,LB,LE)) ),
-    fast_write(clause_read(Base,PD,Body,Dict,S,LB,LE)),
+    asr_fast_write(Base, clause_read(Base,PD,Body,Dict,S,LB,LE)),
     fail.
 collect_prop_defs(_Base,_M,_Component). 
+
+% ---------------------------------------------------------------------------
+% Paths in .asr and .docdecl files (and CiaoPP's .ast): a path in the
+% workspace of the module is saved relative to the directory of the
+% module, as '$rel'(Path), so that the files stay valid when the tree
+% is moved
+
+asr_fast_write(Base, X) :-
+    path_dirname(Base, Dir),
+    asr_fact_out(Dir, X, Y),
+    fast_write(Y).
+
+:- export(asr_fact_out/3).
+% Y is the fact X to save for a module in directory Dir
+asr_fact_out(Dir, X, Y) :- asr_fact(X, Ps, Y, Ps2), !, asr_paths_out(Ps, Dir, Ps2).
+asr_fact_out(_, X, X).
+
+:- export(asr_fact_in/3).
+% X is the fact saved as Y for a module in directory Dir
+asr_fact_in(Dir, Y, X) :- asr_fact(Y, Ps2, X, Ps), !, asr_paths_in(Ps2, Dir, Ps).
+asr_fact_in(_, Y, Y).
+
+% The paths Ps of fact X, and the fact X2 with paths Ps2
+asr_fact(clause_read(B,H,Bd,VN,S,L0,L1), [B,S],
+         clause_read(B2,H,Bd,VN,S2,L0,L1), [B2,S2]).
+asr_fact(assertion_read(PD,M,St,T,Bd,D,S,L0,L1), [MP,S],
+         assertion_read(PD,M2,St,T,Bd,D,S2,L0,L1), [MP2,S2]) :-
+    asr_mod(M, MP, M2, MP2).
+asr_fact(prop_clause_read(M,H,Bd,VN,S,L0,L1), [MP,S],
+         prop_clause_read(M2,H,Bd,VN,S2,L0,L1), [MP2,S2]) :-
+    asr_mod(M, MP, M2, MP2).
+asr_fact(defines(M,B), [MP,B], defines(M2,B2), [MP2,B2]) :-
+    asr_mod(M, MP, M2, MP2).
+asr_fact(mod_related_file(M,F), [MP,F], mod_related_file(M2,F2), [MP2,F2]) :-
+    asr_mod(M, MP, M2, MP2).
+
+% (the module name of a user file contains its path)
+asr_mod(M, MP, M2, MP2) :-
+    ( nonvar(M), M = user(MP) -> M2 = user(MP2) ; MP = M, MP2 = M2 ).
+
+asr_paths_out([], _, []).
+asr_paths_out([P|Ps], Dir, [Q|Qs]) :- asr_path_out(Dir, P, Q), asr_paths_out(Ps, Dir, Qs).
+
+asr_paths_in([], _, []).
+asr_paths_in([Q|Qs], Dir, [P|Ps]) :- asr_path_in(Dir, Q, P), asr_paths_in(Qs, Dir, Ps).
+
+asr_path_out(Dir, P, Q) :-
+    atom(P), path_is_absolute(P), same_wksp(Dir, P), !,
+    relpath(Dir, P, R),
+    Q = '$rel'(R).
+asr_path_out(_, P, P).
+
+asr_path_in(Dir, Q, P) :-
+    nonvar(Q), Q = '$rel'(R), !,
+    path_concat(Dir, R, P0),
+    path_norm(P0, P).
+asr_path_in(_, P, P).
+
+same_wksp(A, B) :-
+    ciao_wksp(_, Wksp),
+    path_get_relative(Wksp, A, _),
+    path_get_relative(Wksp, B, _),
+    !.
+
+% R is a path to B relative to the directory A (both absolute)
+relpath(A, B, R) :-
+    path_split_list(A, ['/'|As]),
+    path_split_list(B, ['/'|Bs]),
+    relpath_(As, Bs, Rs),
+    path_concat_list(Rs, R).
+
+relpath_([X|As], [X|Bs], Rs) :- !, relpath_(As, Bs, Rs).
+relpath_(As, Bs, Rs) :- ups(As, Bs, Rs).
+
+ups([], Bs, Bs).
+ups([_|As], Bs, ['..'|Rs]) :- ups(As, Bs, Rs).
 
 % ===========================================================================
 % Assertion normalization

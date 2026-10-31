@@ -461,7 +461,7 @@ treat_one_file(IsMain, Rel, M, Opts, Base) :-
     % .ast file
     ( IsMain = no ->
         get_module_filename(asr, Base, AsrName),
-        open_asr_to_write(AsrName),
+        open_asr_to_write(AsrName, Base),
         write_asr_fact(defines(M, Base))
         % save_itf_of_to_asr(Base, M) % TODO: moved (JF)
     ; true
@@ -519,7 +519,7 @@ asr_readable(no, Rel, M, Opts, Base) :- % (related)
     file_up_to_date(AsrName, PlName),
     % display('Reading asr file '), display(AsrName), nl,
     assertz_fact(processed_file(Base,Rel)),
-    read_asr_file(AsrName),
+    read_asr_file(AsrName, Base),
     c_itf:defines_module(Base, M),
     assert_itf(defines_module, M, _, _, Base),
     %
@@ -1163,7 +1163,7 @@ unexpand_control(A, A).
    the @tt{.ast} files incompatible, since this forces recomputation
    of all such files.".
 
-ast_version('6.0').
+ast_version('6.1').
 
 % Note: use `ciaodump` to show .ast files (fastrw format)
 
@@ -1172,15 +1172,18 @@ ast_version('6.0').
 :- use_module(library(read), [read/2]).
 :- use_module(engine(runtime_control), [module_split/3]).
 :- use_module(library(fastrw), [fast_read/2, fast_write/2]).
+:- use_module(library(pathnames), [path_dirname/2]).
+:- use_module(library(assertions/assrt_lib), [asr_fact_in/3, asr_fact_out/3]).
 
-read_asr_file(AsrName) :-
+read_asr_file(AsrName, Base) :-
     catch(open(AsrName, read, Stream), error(_,_), fail),
     (
         ast_version(V),
         read(Stream, v(V)),
         !,
         p_unit_log(['{Reading ', AsrName]),
-        read_asr_data_loop(AsrName, Stream),
+        path_dirname(Base, Dir),
+        read_asr_data_loop(AsrName, Dir, Stream),
         close(Stream),
         p_unit_log(['}'])
     ;
@@ -1190,12 +1193,14 @@ read_asr_file(AsrName) :-
     ).
 
 %% fast_read/1 version (just fails at end of file)
-read_asr_data_loop(F, Stream) :-
-    ( fast_read(Stream, X) ->
+% (paths relative to the directory Dir of the module, see asr_fact_in/3)
+read_asr_data_loop(F, Dir, Stream) :-
+    ( fast_read(Stream, X0) ->
+        asr_fact_in(Dir, X0, X),
         ( read_asr_data_loop__action(X) -> true
         ; error_message("ERROR PROCESSING FACT ~w from ast file ~w", [X, F])
         ),
-        read_asr_data_loop(F, Stream)
+        read_asr_data_loop(F, Dir, Stream)
     ; true
     ).
 
@@ -1230,7 +1235,7 @@ read_asr_data_loop__action(X) :- X = prop_clause_read(A1, A2, A3, A4, A5, A6, A7
 %         true
 %     ).
 
-:- data asr_stream/1. % (enable asr write)
+:- data asr_stream/2. % (enable asr write; directory of the module)
 
 write_asr_header(S) :-
     ast_version(V),
@@ -1238,22 +1243,25 @@ write_asr_header(S) :-
     display(S, ' .\n').
 
 % (Note: not saved for main file)
-write_asr_fact(X) :- current_fact(asr_stream(S)), !,
-    fast_write(S, X).
+% (paths relative to the directory of the module, see asr_fact_out/3)
+write_asr_fact(X) :- current_fact(asr_stream(S, Dir)), !,
+    asr_fact_out(Dir, X, Y),
+    fast_write(S, Y).
 write_asr_fact(_).
 
-open_asr_to_write(AsrName) :-
-    retractall_fact(asr_stream(_)),
+open_asr_to_write(AsrName, Base) :-
+    retractall_fact(asr_stream(_, _)),
     ( catch(open(AsrName, write, Stream), error(_,_), fail) ->
-        set_fact(asr_stream(Stream)),
+        path_dirname(Base, Dir),
+        set_fact(asr_stream(Stream, Dir)),
         write_asr_header(Stream)
     ; true % (asr storate silently disabled if file cannot be opened)
     ).
 
 close_asr_to_write :-
-    ( current_fact(asr_stream(Stream)) ->
+    ( current_fact(asr_stream(Stream, _)) ->
         close(Stream),
-        retractall_fact(asr_stream(_))
+        retractall_fact(asr_stream(_, _))
     ; true
     ).
 
