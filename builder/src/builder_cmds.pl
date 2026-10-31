@@ -200,7 +200,9 @@ builder_cleanup :-
 builder_cmd_on_set(Cmd, Targets) :-
     ( % (failure-driven loop)
       member(Target, Targets),
-        builder_cmd(Cmd, Target),
+        ( builder_cmd(Cmd, Target) -> true
+        ; throw(error(failed(Cmd,Target), builder_cmd/2))
+        ),
         fail
     ; true
     ).

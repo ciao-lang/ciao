@@ -267,7 +267,9 @@ hooks_file(Bundle, BundleDir) := File :-
 %   (shows an error message if bundle name does not coincide).
 load_manifest(Bundle, BundleDir) :-
     retractall_fact(manifest_fact(Bundle, _)),
-    locate_manifest_file(BundleDir, ManifestFile),
+    ( locate_manifest_file(BundleDir, ManifestFile) -> true
+    ; throw(error_msg("no Manifest.pl for bundle `~w' at ~w", [Bundle, BundleDir]))
+    ),
     open(ManifestFile, read, S),
     once_port_reify(read_manifest_(S, Bundle), Port),
     close(S),
