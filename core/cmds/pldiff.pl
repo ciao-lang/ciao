@@ -1,7 +1,7 @@
 #!/usr/bin/env ciao-shell
 % -*- mode: ciao; -*-
 
-:- use_package([assertions]).
+:- module(_, [main/1, pldiff/2], [assertions]).
 
 :- use_module(engine(stream_basic)).
 :- use_module(library(read), [read_term/3]).
