@@ -14,7 +14,7 @@
 
 :- use_module(library(pathnames), [path_basename/2, path_splitext/3]).
 :- use_module(library(compiler/p_unit/p_unit_db), [current_itf/3]).
-:- use_module(engine(internals), [ast_filename/2]).
+:- use_module(engine(internals), [ast_filename/2, user_module_name/2]).
 :- use_module(engine(stream_basic), [absolute_file_name/7]).
 
 :- doc(bug,"the get_module_filename/3 predicate name does not
@@ -67,7 +67,7 @@ just_module_name(IM0,IM):-
     IM = user(F0),
     !,
     path_splitext(IM0,Base,_),
-    path_splitext(F0,Base,_).
+    user_module_name(Base,F0).
 just_module_name(IM0,IM):-
     atom(IM0),
     path_splitext(IM0,IM1,_),

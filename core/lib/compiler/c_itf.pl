@@ -63,6 +63,7 @@
     % Used by mexpand
     module_concat/3, term_to_meta/2]).
 :- use_module(engine(internals), [ciao_root/1]).
+:- use_module(engine(internals), [user_module_name/2]).
 :- use_module(library(system), [
     modif_time0_us/2, modif_time_us/2, fmode/2, chmod/2,
     working_directory/2, file_exists/1]).
@@ -1302,8 +1303,10 @@ normalize_module_decl(PackageDecl, Base, module(Module, Exports, Package)) :-
     ; Package = Package0
     ).
 
-% Module is user(_) if has not module declaration
-user_module_decl(Base, Packages, module(user(Base), [], Packages)).
+% Module is user(_) if has not module declaration (named by its cache
+% name, see user_module_name/2)
+user_module_decl(Base, Packages, module(user(Name), [], Packages)) :-
+    user_module_name(Base, Name).
 
 expand_term_to_list(Data0, M, VNs, Data) :-
     do_expand_term(Data0, M, VNs, Data1),

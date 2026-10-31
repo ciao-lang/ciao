@@ -1309,6 +1309,23 @@ cache_name_prefix(CacheBase, NamePrefix) :-
     \+ member(0'/, Codes),
     !.
 
+:- export(user_module_name/2).
+% Name is the name of the module of a file without module declaration
+% (user(Name)) with base Base: the name of its cached files (e.g.,
+% core.library.toplevel.toplevel_scope, see translate_base/2) when it
+% is under a cache prefix, so that the name has no path of the tree;
+% Base otherwise
+user_module_name(Base, Name) :-
+    use_cache_dir(CacheBase, Prefix),
+    atom_concat(Prefix, Rel, Base),
+    !,
+    cache_name_prefix(CacheBase, NamePrefix),
+    atom_codes(Rel, Codes),
+    translate_base_2(Codes, Codes1),
+    atom_codes(Name1, Codes1),
+    atom_concat(NamePrefix, Name1, Name).
+user_module_name(Base, Base).
+
 translate_base_2("."||Xs0, ".."||Xs) :- !, % (escape .)
     translate_base_2(Xs0, Xs).
 translate_base_2("/"||Xs0, "."||Xs) :- !,
