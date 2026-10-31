@@ -372,7 +372,6 @@ int engine_start(int argc, char **argv) {
 
 bool_t using_windows(void); /* system.c */
 
-#if !defined(Win32)
 /* The Ciao root and the C headers directory of this engine, from the
    location of its executable when it follows the layout
    <root>/<builddir>/eng/<eng>/objs/<arch>/<exec> (that of the build
@@ -391,10 +390,25 @@ static char *prefix_dup(const char *p, size_t n, const char *suffix) {
   return d;
 }
 
+/* Absolute path of p, with / as separator (allocated with malloc), or
+   NULL */
+static char *abs_exec_path(const char *p) {
+#if defined(_WIN32) || defined(_WIN64) /* MinGW */
+  char *r = _fullpath(NULL, p, 0);
+  if (r != NULL) {
+    char *c;
+    for (c = r; *c != '\0'; c++) if (*c == '\\') *c = '/';
+  }
+  return r;
+#else
+  return realpath(p, NULL);
+#endif
+}
+
 static void dirs_from_exec(const char *exec_path) {
   char *p = get_execpath();
   if (p == NULL && exec_path == NULL) return;
-  char *r = realpath(p != NULL ? p : exec_path, NULL);
+  char *r = abs_exec_path(p != NULL ? p : exec_path);
   free(p);
   if (r == NULL) return;
   /* s[i]: the (i+1)-th slash from the end; the components after them
@@ -421,7 +435,6 @@ static void dirs_from_exec(const char *exec_path) {
   }
   free(r);
 }
-#endif
 
 /* Search path for the C headers (directories separated by ':'): hdir,
    then each directory of srcs (eng_src_include, relative to root unless
@@ -452,9 +465,7 @@ static char *headers_path(const char *hdir, const char *srcs, const char *root) 
 
 /* Find out CIAOROOT directory */
 void set_ciaoroot_directory(const char *boot_path, const char *exec_path) {
-#if !defined(Win32)
   dirs_from_exec(exec_path);
-#endif
   /* Use CIAOROOT variable from the environment */
   ciaoroot_directory = getenv("CIAOROOT");
   if (ciaoroot_directory != NULL) {
@@ -505,15 +516,20 @@ void set_ciaoroot_directory(const char *boot_path, const char *exec_path) {
       guess_win32_env(boot_path, exec_path);
     } else {
 #endif
-      /* Revert to installation-defined library directory otherwise */
 #if defined(Win32)
-      const char *aux = default_ciaoroot;
+      /* The root of this engine, or else the installation-defined one */
+      if (exec_ciaoroot != NULL) {
+        ciaoroot_directory = exec_ciaoroot;
+      } else {
+        const char *aux = default_ciaoroot;
+        ciaoroot_directory = checkalloc_ARRAY(char, MAXPATHLEN);
 #if defined(_WIN32) || defined(_WIN64)
 #warning "TODO(MinGW): check that normalize path of ciaoroot_directory is ok"
-      expand_file_name(aux,TRUE,ciaoroot_directory);
+        expand_file_name(aux,TRUE,ciaoroot_directory);
 #else
-      cygwin_conv_to_full_posix_path(aux, ciaoroot_directory);
+        cygwin_conv_to_full_posix_path(aux, ciaoroot_directory);
 #endif
+      }
 #else
       /* The root of this engine, or else unknown ("": no library
          directories nor bundles of a root; programs that need them
@@ -539,7 +555,8 @@ void set_ciaoroot_directory(const char *boot_path, const char *exec_path) {
     /* Those of this engine, or else unknown ("") */
     c_headers_directory = (exec_c_headers_dir != NULL ? exec_c_headers_dir : "");
 #else
-    c_headers_directory = default_c_headers_dir;
+    /* Those of this engine, or else the installation-defined ones */
+    c_headers_directory = (exec_c_headers_dir != NULL ? exec_c_headers_dir : default_c_headers_dir);
 #endif
   }
 
