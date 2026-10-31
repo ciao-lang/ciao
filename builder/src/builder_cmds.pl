@@ -61,6 +61,8 @@ set_opt(opt(register)) :- !,
     set_builder_flag(register, yes).
 set_opt(opt(no_register)) :- !,
     set_builder_flag(register, no).
+set_opt(opt(no_activate)) :- !,
+    set_builder_flag(activate, no).
 set_opt(opt(src)) :- !,
     set_builder_flag(info_src, true).
 set_opt(opt(r)) :- !,
@@ -168,7 +170,9 @@ builder_cmd_nobndl(clean_mod(Base)) :- !,
 :- use_module(library(lists), [member/2, reverse/2]).
 
 :- use_module(ciaobld(messages_aux), [cmd_message/3, dmc_message/3]).
-:- use_module(ciaobld(install_aux), [inst_prefix/1]).
+:- use_module(ciaobld(install_aux), [inst_prefix/1,
+    activation_prefix/0, activate_inst/0, deactivate_inst/0,
+    inst_is_active/0, inst_has_cmds/0]).
 :- use_module(ciaobld(manifest_compiler), [
     ensure_load_manifest/1,
     manifest_call/2,
@@ -993,6 +997,10 @@ ask_promote_bootstrap(Eng) :-
     % to copy, see 'cmd.needs_inst_prefix')
     Grades = ~findall(Grade, use_grade(Grade)),
     builder_cmd_for_grades(install, Grades, Target),
+    ( inst_prefix(_), \+ get_builder_flag(activate, no) ->
+        activate_inst
+    ; true
+    ),
     ( install_registers -> builder_cmd(register, Target) ; true ).
 
 :- use_module(library(bundle/bundle_flags), [get_bundle_flag/2]).
@@ -1010,10 +1018,28 @@ install_registers :-
 %'cmd.recursive'(uninstall, backward). % TODO: enable?
 'cmd.do.decl'(uninstall).
 'cmd.do'(uninstall, Target) :- !,
-    builder_cmd(unregister, Target),
+    % (unregister when install would register)
+    ( install_registers -> builder_cmd(unregister, Target) ; true ),
+    ( inst_prefix(_), inst_is_active ->
+        WasActive = yes,
+        deactivate_inst
+    ; WasActive = no
+    ),
     % (reverse order of grades)
     Grades = ~reverse(~findall(Grade, use_grade(Grade))),
-    builder_cmd_for_grades(uninstall, Grades, Target).
+    builder_cmd_for_grades(uninstall, Grades, Target),
+    % (what is left of an active installation stays active)
+    ( WasActive = yes, inst_has_cmds -> activate_inst ; true ).
+
+% ---------------------------------------------------------------------------
+% activate/deactivate (an installed version at a prefix)
+
+builder_cmd_nobndl(activate) :- !,
+    activation_prefix,
+    activate_inst.
+builder_cmd_nobndl(deactivate) :- !,
+    activation_prefix,
+    deactivate_inst.
 
 % ---------------------------------------------------------------------------
 % register/unregister

@@ -186,17 +186,17 @@ prim(assets(_, _), _Bundle, uninstall_bin) :- !.
 prim(cmd_raw(_K, _File, _Props), _Bundle, build_bin) :- !.
 prim(cmd_raw(_K, _File, _Props), _Bundle, clean_bin) :- !.
 prim(cmd_raw(K, File, Props), Bundle, install_bin) :- !,
-    instdir_install(cmd_copy_and_link(K, Bundle, File)),
+    instdir_install(cmd_copy(K, Bundle, File)),
     ( member(link_as(Link), Props) ->
-        instdir_install(cmd_link_as(K, Bundle, File, Link))
+        instdir_install(cmd_alias(K, Bundle, File, Link))
     ; true
     ).
 prim(cmd_raw(K, File, Props), Bundle, uninstall_bin) :- !,
     ( member(link_as(Link), Props) ->
-        instdir_uninstall(cmd_link(K, Link))
+        instdir_uninstall(cmd_alias(K, Bundle, File, Link))
     ; true
     ),
-    instdir_uninstall(cmd_copy_and_link(K, Bundle, File)).
+    instdir_uninstall(cmd_copy(K, Bundle, File)).
 % cmd/1: executable commands
 prim(cmd(Path), Bundle, Cmd) :- atom(Path), !,
     path_split(Path, _, Name0),
@@ -214,7 +214,7 @@ prim(cmd(Name, Opts), Bundle, install_bin) :- !,
         normal_message("installing ~w (libexec)", [Name]),
         instdir_install(libcmd_copy(K, Bundle, Name))
     ; normal_message("installing ~w (command)", [Name]),
-      instdir_install(cmd_copy_and_link(K, Bundle, Name))
+      instdir_install(cmd_copy(K, Bundle, Name))
     ).
 prim(cmd(Name, Opts), Bundle, uninstall_bin) :- !,
     % TODO: show the same kind of messages that are used when compiling libraries
@@ -223,7 +223,7 @@ prim(cmd(Name, Opts), Bundle, uninstall_bin) :- !,
         normal_message("uninstalling ~w (libexec)", [Name]),
         instdir_uninstall(libcmd_copy(K, Bundle, Name))
     ; normal_message("uninstalling ~w (command)", [Name]),
-      instdir_uninstall(cmd_copy_and_link(K, Bundle, Name))
+      instdir_uninstall(cmd_copy(K, Bundle, Name))
     ).
 % eng/2: engines
 % TODO: mimic 'cmd'! (this is a very similar case)

@@ -142,7 +142,11 @@ active_bindir := ~path_concat(~inst_prefix, 'bin').
 % Paths for doc activation
 active_docdir(manl) := ~path_concat(~inst_prefix, 'share/man').
 active_docdir(info) := ~path_concat(~inst_prefix, 'share/info').
-% (other docs are kept in builddir, see link_docformat/1)
+% (other docs are kept in builddir, see activate_inst/0)
+
+:- export(emacs_site_link/1).
+% Activation link for the Ciao Emacs mode (relative to the prefix)
+emacs_site_link := 'share/emacs/site-lisp/ciao-site-file.el'.
 
 :- export(active_lib_path/2).
 % Activation link of an installed file used from outside the
@@ -386,22 +390,17 @@ instdir_install(lib_file(Bundle, Path)) :-
     To = ~rootprefixed(~inst_bundle_path(Bundle, Path)),
     install_file(From, To).
 %
-instdir_install(cmd_copy_and_link(Kind, Bundle, File)) :-
-    % install a copy and an activation link
-    instdir_install(cmd_copy(Kind, Bundle, File)),
-    instdir_install(cmd_link_as(Kind, Bundle, File, File)).
-%
 instdir_install(cmd_copy(Kind, Bundle, File)) :-
     From = ~cmd_path(Bundle, Kind, File),
     To = ~rootprefixed(~inst_cmd_path(Bundle, Kind, File)),
     instdir_install(dir(~inst_builddir_path('bin'))),
     install_bin_file(From, To).
 %
-instdir_install(cmd_link_as(Kind, Bundle, Src, Dest)) :-
-    % TODO: move to 'activation' operation?
+instdir_install(cmd_alias(Kind, Bundle, Src, Dest)) :-
+    % another name for an installed command (in the installed
+    % build/bin, so that activation links it too)
     From = ~rootprefixed(~inst_cmd_path(Bundle, Kind, Src)),
-    To = ~rootprefixed(~active_cmd_path(Kind, Dest)),
-    instdir_install(dir(~active_bindir)),
+    To = ~rootprefixed(~inst_cmd_path(Bundle, Kind, Dest)),
     ignore_nosuccess(create_rel_link(From, To)).
 %
 instdir_install(lib_link(Bundle, Path, ActRel)) :-
@@ -445,12 +444,8 @@ instdir_install(eng_active(Eng)) :- !, % Activate engine (for multi-platform)
     eng_active_inst(Eng).
 
 :- export(instdir_uninstall/1).
-instdir_uninstall(cmd_copy_and_link(Kind, Bundle, File)) :-
-    instdir_uninstall(cmd_link(Kind, File)),
-    instdir_uninstall(cmd_copy(Kind, Bundle, File)).
-%
-instdir_uninstall(cmd_link(Kind, File)) :-
-    instdir_uninstall(file(~active_cmd_path(Kind, File))).
+instdir_uninstall(cmd_alias(Kind, Bundle, _Src, Dest)) :-
+    instdir_uninstall(file(~inst_cmd_path(Bundle, Kind, Dest))).
 %
 instdir_uninstall(cmd_copy(Kind, Bundle, File)) :-
     instdir_uninstall(file(~inst_cmd_path(Bundle, Kind, File))).
@@ -576,7 +571,6 @@ install_bin_file(From, To) :-
 
 :- use_module(ciaobld(lpdoc_aux),
     [bld_manual_path/4,
-     act_manual_path/4,
      inst_manual_path/4]).
 
 % % TODO: (not needed)
@@ -608,17 +602,7 @@ install_doc(Bundle, ManualBase, DocFormat) :-
         mkpath(TargetDir, ~perms),
         copy_file_or_dir(From, TargetDir), % Assumes that filename is the same!
         install_doc_images(DocFormat, From, Target),
-        ( link_docformat(DocFormat) ->
-            ActTarget = ~rootprefixed(~act_manual_path(Bundle, ManualBase, DocFormat)),
-            % Create activation symlink
-            path_split(ActTarget, ActTargetDir, _),
-            mkpath(ActTargetDir, ~perms),
-            ignore_nosuccess(create_rel_link(Target, ActTarget)),
-            link_doc_images(DocFormat, Target, ActTarget),
-            % Register
-            register_doc(DocFormat, ActTarget)
-        ; true
-        ),
+        % (the activation links are made by activate_inst/0)
         % Register Target (it has a different Info 'dir' file)
         register_doc(DocFormat, Target)
     ; true % message(warning, ['File ', From, ' not generated yet. Skipping copy'])
@@ -652,26 +636,11 @@ manual_img_dir(ManualPath) := ImgDir :-
     path_splitext(ManualPath, Base, _),
     ImgDir = ~atom_concat(Base, '-figs').
 
-link_docformat(manl).
-link_docformat(info).
-
 :- export(uninstall_doc/3).
 % Uninstall manual `ManualBase` (name and version) from given `Bundle`
 % and format `DocFormat`. Do nothing if manual is not generated.
 uninstall_doc(Bundle, ManualBase, DocFormat) :-
-    % (only formats with activation links have an activation path)
-    ( link_docformat(DocFormat) ->
-        ActTarget = ~rootprefixed(~act_manual_path(Bundle, ManualBase, DocFormat)),
-        ( file_exists(ActTarget) ->
-            % Unregister and remove the activation link
-            unregister_doc(DocFormat, ActTarget),
-            unlink_doc_images(DocFormat, ActTarget),
-            del_file_nofail(ActTarget)
-        ; true
-        )
-    ; true
-    ),
-    %
+    % (the activation links are removed by deactivate_inst/0)
     Target = ~rootprefixed(~inst_manual_path(Bundle, ManualBase, DocFormat)),
     ( file_exists(Target) ->
         % Unregister Target (it has a different Info 'dir' file)
@@ -688,10 +657,6 @@ uninstall_doc_images(info, Target) :- !,
     ( file_exists(ImgTarget) -> remove_file_or_dir(ImgTarget) ; true ).
 uninstall_doc_images(_, _).
 
-unlink_doc_images(info, ActTarget) :- !,
-    del_file_nofail(~manual_img_dir(ActTarget)).
-unlink_doc_images(_, _).
-
 :- use_module(ciaobld(info_installer)).
 
 register_doc(info, Target) :- !,
@@ -706,3 +671,133 @@ unregister_doc(info, Target) :- !,
     dirfile_uninstall_info(Target, TargetDir).
 unregister_doc(_, _).
 
+% ===========================================================================
+:- doc(section, "Activation").
+% The installed version Root = <prefix>/ciao/<vers> is the active one
+% at <prefix> through links into it: <prefix>/bin (each entry of
+% Root/build/bin), <prefix>/share/man and <prefix>/share/info (the man
+% and info manuals of Root/build/doc; info ones with their figures and
+% an entry in the Info 'dir' file) and the Emacs mode (see
+% emacs_site_link/1). Registration names these links, so it does not
+% change when another version is activated.
+
+:- use_module(library(system), [file_property/2]).
+:- use_module(library(pathnames), [path_norm/2, path_is_absolute/1]).
+:- use_module(engine(internals), ['$bundle_id'/1]).
+
+:- export(activate_inst/0).
+% Activate the installation of this version at inst_prefix/1 (the
+% links into other versions at that prefix are removed first)
+activate_inst :-
+    remove_links_into(~inst_ciao_root_base),
+    Root = ~inst_ciao_root,
+    link_entries(~path_concat(Root, 'build/bin'), ~active_bindir, ''),
+    DocDir = ~path_concat(Root, 'build/doc'),
+    link_entries(DocDir, ~active_docdir(manl), '.manl'),
+    link_entries(DocDir, ~active_docdir(info), '.info'),
+    ( '$bundle_id'(ciao_emacs),
+      file_exists(~rootprefixed(~inst_bundle_path(ciao_emacs, 'elisp/ciao-site-file.el'))) ->
+        instdir_install(lib_link(ciao_emacs, 'elisp/ciao-site-file.el', ~emacs_site_link))
+    ; true
+    ).
+
+:- export(activation_prefix/0).
+% Ensure an installation prefix for activate/deactivate: the --prefix
+% option, else the prefix of the running system when it is an
+% installation (<prefix>/ciao/<vers>); the installation of this version
+% must exist there
+activation_prefix :-
+    ( inst_prefix(_) -> true
+    ; ciao_root(Root),
+      path_split(Root, D, _),
+      path_split(D, Prefix, 'ciao') ->
+        set_builder_flag(prefix, Prefix)
+    ; throw(error_msg("This system is not an installation (use --prefix=DIR)", []))
+    ),
+    ( file_exists(~rootprefixed(~inst_ciao_root)) -> true
+    ; throw(error_msg("No installation of this version at ~w", [~inst_prefix]))
+    ).
+
+:- use_module(engine(internals), [ciao_root/1]).
+:- use_module(ciaobld(builder_flags), [set_builder_flag/2]).
+
+:- export(inst_has_cmds/0).
+% The installation of this version at inst_prefix/1 has commands
+% (e.g., left after uninstalling some of its bundles)
+inst_has_cmds :-
+    Dir = ~rootprefixed(~inst_builddir_path('bin')),
+    file_exists(Dir),
+    directory_files(Dir, Fs),
+    member(F, Fs), \+ F = '.', \+ F = '..',
+    !.
+
+:- export(deactivate_inst/0).
+% Remove the activation links into the installation of this version
+% at inst_prefix/1 (if it is the active one)
+deactivate_inst :-
+    remove_links_into(~inst_ciao_root).
+
+:- export(inst_is_active/0).
+% The installation of this version at inst_prefix/1 is the active one
+inst_is_active :-
+    Dir = ~rootprefixed(~active_bindir),
+    file_exists(Dir),
+    directory_files(Dir, Fs),
+    member(F, Fs),
+    link_into(~path_concat(Dir, F), ~rootprefixed(~inst_ciao_root)),
+    !.
+
+% Link each entry of FromDir with suffix Ext ('' for all) into ToDir
+link_entries(FromDir0, ToDir0, Ext) :-
+    FromDir = ~rootprefixed(FromDir0),
+    ToDir = ~rootprefixed(ToDir0),
+    ( file_exists(FromDir) ->
+        directory_files(FromDir, Fs),
+        ( member(F, Fs), \+ F = '.', \+ F = '..',
+          atom_concat(_, Ext, F),
+            mkpath(ToDir, ~perms),
+            From = ~path_concat(FromDir, F),
+            To = ~path_concat(ToDir, F),
+            ignore_nosuccess(create_rel_link(From, To)),
+            ( Ext = '.info' ->
+                link_doc_images(info, From, To),
+                register_doc(info, To)
+            ; true
+            ),
+            fail
+        ; true
+        )
+    ; true
+    ).
+
+% Remove the activation links that point into Dir (and their Info
+% 'dir' entries)
+remove_links_into(Dir0) :-
+    Dir = ~rootprefixed(Dir0),
+    ( ( ActDir0 = ~active_bindir
+      ; ActDir0 = ~active_docdir(manl)
+      ; ActDir0 = ~active_docdir(info)
+      ; ActDir0 = ~path_dirname(~active_lib_path(~emacs_site_link))
+      ),
+      ActDir = ~rootprefixed(ActDir0),
+      file_exists(ActDir),
+      directory_files(ActDir, Fs),
+      member(F, Fs),
+        Link = ~path_concat(ActDir, F),
+        link_into(Link, Dir),
+        ( atom_concat(_, '.info', F) -> unregister_doc(info, Link) ; true ),
+        del_file_nofail(Link),
+        fail
+    ; true
+    ).
+
+% Link is a symbolic link to a path under Dir
+link_into(Link, Dir) :-
+    file_property(Link, linkto(Target0)),
+    ( path_is_absolute(Target0) -> Target1 = Target0
+    ; Target1 = ~path_concat(~path_dirname(Link), Target0)
+    ),
+    path_norm(Target1, Target),
+    atom_concat(Dir, Rest, Target),
+    ( Rest = '' -> true ; atom_concat('/', _, Rest) ),
+    !.

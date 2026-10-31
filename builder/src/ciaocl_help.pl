@@ -346,6 +346,20 @@ cmd_usage(install, "[<opts>] [<targets>]", [
     "or copy it to a prefix (--prefix) first"
 ]).
 %
+cmd_grp(activate, install_grp).
+cmd_usage(activate, "[--prefix=PREFIX]", [
+    %1_______________________________________________
+    "Make this installed version the one linked from",
+    "PREFIX/bin, etc. (PREFIX: that of this",
+    "installation, or --prefix)"
+]).
+%
+cmd_grp(deactivate, install_grp).
+cmd_usage(deactivate, "[--prefix=PREFIX]", [
+    %1_______________________________________________
+    "Remove the links of 'activate'"
+]).
+%
 cmd_grp(uninstall, install_grp).
 cmd_usage(uninstall, "[<opts>] [<targets>]", [
     %1_______________________________________________
@@ -361,6 +375,8 @@ grp_details(install_grp, [
     "                         with links in PREFIX/bin, PREFIX/share/man",
     "                         and PREFIX/share/info (without it, install",
     "                         in place: nothing is copied)",
+    "  --no-activate          (install) Do not activate the copy (see",
+    "                         'activate')",
     "  --register             (install) Register for this user (default:",
     "  --no-register          the auto_register flag in place, no with",
     "                         --prefix)",
