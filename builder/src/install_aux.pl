@@ -108,9 +108,11 @@ inst_libcmd_path(_Bundle, Kind, File) := Path :-
 % prefix, see inst_prefix/1)
 
 :- export(final_cmd_path/4).
+% (for an installation, its activation link, which does not change
+% when another version is activated)
 final_cmd_path(Bundle, Kind, File) := Path :-
     ( inst_prefix(_) ->
-        Path = ~inst_cmd_path(Bundle, Kind, File)
+        Path = ~active_cmd_path(Kind, File)
     ; Path = ~cmd_path(Bundle, Kind, File)
     ).
 
@@ -141,6 +143,11 @@ active_bindir := ~path_concat(~inst_prefix, 'bin').
 active_docdir(manl) := ~path_concat(~inst_prefix, 'share/man').
 active_docdir(info) := ~path_concat(~inst_prefix, 'share/info').
 % (other docs are kept in builddir, see link_docformat/1)
+
+:- export(active_lib_path/2).
+% Activation link of an installed file used from outside the
+% installation (e.g., <prefix>/share/emacs/site-lisp/ciao-site-file.el)
+active_lib_path(Rel) := ~path_concat(~inst_prefix, Rel).
 
 :- export(active_cmd_path/3).
 % Executable path in global installations for the active version
@@ -397,6 +404,15 @@ instdir_install(cmd_link_as(Kind, Bundle, Src, Dest)) :-
     instdir_install(dir(~active_bindir)),
     ignore_nosuccess(create_rel_link(From, To)).
 %
+instdir_install(lib_link(Bundle, Path, ActRel)) :-
+    % activation link ActRel (under the prefix) to the installed Path of
+    % Bundle
+    From = ~rootprefixed(~inst_bundle_path(Bundle, Path)),
+    To = ~rootprefixed(~active_lib_path(ActRel)),
+    path_split(To, ToDir, _),
+    mkpath(ToDir, ~perms),
+    ignore_nosuccess(create_rel_link(From, To)).
+%
 instdir_install(libcmd_copy(Kind, Bundle, File)) :-
     From = ~libcmd_path(Bundle, Kind, File),
     To = ~rootprefixed(~inst_libcmd_path(Bundle, Kind, File)),
@@ -438,6 +454,9 @@ instdir_uninstall(cmd_link(Kind, File)) :-
 %
 instdir_uninstall(cmd_copy(Kind, Bundle, File)) :-
     instdir_uninstall(file(~inst_cmd_path(Bundle, Kind, File))).
+%
+instdir_uninstall(lib_link(_Bundle, _Path, ActRel)) :-
+    instdir_uninstall(file(~active_lib_path(ActRel))).
 %
 instdir_uninstall(libcmd_copy(Kind, Bundle, File)) :-
     instdir_uninstall(file(~inst_libcmd_path(Bundle, Kind, File))).
