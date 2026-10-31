@@ -182,7 +182,7 @@ ciao_sysconf_sh := ~bundle_path(builder, 'sh_src/config-sysdep/ciao_sysconf').
 :- use_module(library(aggregates), [findall/3]).
 :- use_module(library(pathnames), [path_concat/3]).
 :- use_module(library(terms), [atom_concat/2]).
-:- use_module(ciaobld(eng_defs), [eng_srcdirs/2]).
+:- use_module(ciaobld(eng_defs), [eng_srcdirs/2, eng_mainmod/2]).
 
 '$builder_hook'(item_nested(ciao_config)).
 '$builder_hook'(ciao_config:cmd_raw(shscript, 'ciao-config', [])) :- !. % TODO: only for installation
