@@ -149,7 +149,7 @@ bytecode_disassemble_1 :-
       ( '$qread'(Goal), \+ Goal = e(_) ->
           ( Goal = b(Bytecode, f(Bits, Key)) ->
               write('bits='), writeq(Bits),
-              ( functor(Key, N, A) ->
+              ( nonvar(Key), functor(Key, N, A) -> % (Key may be unbound)
                   write(' key='), writeq(N/A)
               ; write(' nokey')
               ),
