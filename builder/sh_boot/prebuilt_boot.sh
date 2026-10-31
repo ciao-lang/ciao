@@ -9,10 +9,6 @@
 
 # TODO: allow more valid commands (only local-install and install are supported)
 # TODO: check that re-configuration is consistent w.r.t. prebuilt sources
-# TODO: improve relocation
-#  - patch binaries instead?
-#  - prebuild in a better default location?
-#  - use a single CIAOROOT env var (instead of CIAOENGINE,CIAOHDIR,...)
 # TODO: touch all po,itf so that no recompilation happens
 # TODO: mingw version?
 # TODO: create exec stub (turn into static + lib)
@@ -37,18 +33,6 @@ EOF
     exit 1
 fi
 
-# Rebuild ciao-env and patch it to enable relocation (explicit
-# definitions for CIAOENGINE,CIAOHDIR,CIAOROOT)
-# TODO: a single CIAOROOT should be enough (or patching binaries)
-fix_ciao_env() {
-    "$ciaoroot"/builder/sh_boot/builder_boot.sh build core.ciao_env
-    f="$ciaoroot"/build/bin/ciao-env
-    mv "$f" "$f".bak
-    cat "$f".bak | sed '-e' 's;^reloc=no$;reloc=yes;' > "$f"
-    chmod a+x "$f"
-    rm -f "$f".bak
-}
-
 # Check that this is a valid command for a prebuilt distribution
 case $1 in
     local-install) shift; cmd=install ;;
@@ -64,8 +48,7 @@ EOF
        ;;
 esac
 
+# (the prebuilt tree works wherever it is: no paths to fix)
 cd "$ciaoroot" # (needed for installation)
-"$ciaoroot"/builder/sh_boot/builder_boot.sh rescan-bundles # (fix paths)
 "$ciaoroot"/builder/sh_boot/builder_boot.sh configure "$@"
-fix_ciao_env
 exec "$ciaoroot"/builder/sh_boot/builder_boot.sh "$cmd"

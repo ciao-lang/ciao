@@ -89,10 +89,8 @@ rcfile(user, csh) := ~path_concat(~get_home, '.tcshrc').
 % ===========================================================================
 % The ciao-env commmand (setups the environment for a given shell)
 
-:- use_module(ciaobld(config_common), [default_eng_def/1]).
 :- use_module(ciaobld(builder_aux), [wr_template/4]).
 :- use_module(library(bundle/bundle_paths), [bundle_path/3, bundle_path/4]).
-:- use_module(ciaobld(eng_defs), [eng_mainmod/2]).
 
 '$builder_hook'(item_nested(ciao_env)).
 % (definition for installation)
@@ -100,10 +98,7 @@ rcfile(user, csh) := ~path_concat(~get_home, '.tcshrc').
 %'$builder_hook'(ciao_env:cmd('ciao_env', [main='NONE_AUTOGEN', shscript])). % TODO: only for installation
 '$builder_hook'(ciao_env:cmd_raw(shscript, 'ciao-env', [])) :- !. % TODO: only for installation
 '$builder_hook'(ciao_env:build_bin) :- % (overrides build)
-    Eng = ~default_eng_def,
-    wr_template(as_cmd(core, shscript), ~bundle_path(core, 'cmds'), 'ciao-env', [
-        'EngMainMod' = ~eng_mainmod(Eng)
-    ]).
+    wr_template(as_cmd(core, shscript), ~bundle_path(core, 'cmds'), 'ciao-env', []).
 
 % ---------------------------------------------------------------------------
 % Register in shell

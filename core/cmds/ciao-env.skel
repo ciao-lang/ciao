@@ -18,15 +18,10 @@ _base=$(e=$0;while test -L "$e";do d=$(dirname "$e");e=$(readlink "$e");\
 # Paths for CIAOROOT
 
 # The Ciao root (this script is in <root>/build/bin)
-# ({{Var}} filled from .hooks.pl)
 case $_base in
     */build/bin) ciaoroot=${_base%/build/bin} ;;
     *) echo "ERROR: $0 is not in <ciaoroot>/build/bin (use a link to it)" >&2; exit 1 ;;
 esac
-engmainmod={{EngMainMod}}
-
-# (do not change the following line! see prebuilt_boot.sh)
-reloc=no
 
 # ---------------------------------------------------------------------------
 # Add paths
@@ -148,11 +143,6 @@ gen_env() { # tgtshell
     env_"$1" PATH "$PATH"
     env_"$1" MANPATH "$MANPATH"
     env_"$1" INFOPATH "$INFOPATH"
-    if [ $reloc = yes ]; then
-	env_"$1" CIAOENGINE "$ciaoroot/build/eng/$engmainmod/objs/$engmainmod"
-	env_"$1" CIAOHDIR "$ciaoroot/build/eng/$engmainmod/include"
-	env_"$1" CIAOROOT "$ciaoroot"
-    fi
     epilogue_"$1"
 }
 
