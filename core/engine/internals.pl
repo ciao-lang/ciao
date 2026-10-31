@@ -1058,9 +1058,6 @@ pred_property(wait).
 
 %! ## Bundle registry
 
-:- if(defined(optim_comp)).
-% TODO:[oc-merge] port to OC
-:- else.
 % Database
 :- include(library(bundle/bundlereg_db)).
 % Loading code
@@ -1068,6 +1065,10 @@ pred_property(wait).
 
 :- export(ciao_root/1).
 % The CIAOROOT directory
+:- if(defined(optim_comp)).
+:- use_module(engine(system_info), [ciao_lib_dir/1]).
+ciao_root(Root) :- ciao_lib_dir(Root).
+:- else.
 :- impl_defined([ciao_root/1]).
 :- endif.
 
@@ -1158,7 +1159,13 @@ slash_to_path(Spec, _Flat) :-
 %! ## Path initialization
 
 :- if(defined(optim_comp)).
-% TODO:[oc-merge] 'store:setup_paths'
+% (the alias paths are set up in store:setup_paths, from the
+% bundleregs loaded here)
+:- export(reload_wksps/0).
+% (Re)load the workspace data (when CIAOPATH or bundles changes)
+reload_wksps :-
+    get_ciaopath, % fill ciao_path/1 from CIAOPATH
+    reload_bundleregs. % (re)load bundleregs
 :- else.
 setup_paths :-
     % Setup default path aliases (none if the root is unknown, '', e.g.,

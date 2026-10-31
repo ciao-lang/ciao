@@ -151,6 +151,9 @@ bundle_lookup_([], Main, _, Main).
 :- import(fastrw, [fast_read/1]).
 % :- use_module(engine(internals), ['$open'/3]).
 :- use_module(engine(stream_basic), [current_input/1, set_input/1, close/1]).
+:- if(defined(optim_comp)).
+:- import(stream_basic, ['$open'/3]).
+:- endif.
 
 :- export(load_bundlereg/2). % (exported for explicit loads)
 % Load the bundlereg File of a workspace with bundle search path Dirs
