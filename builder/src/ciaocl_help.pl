@@ -390,9 +390,9 @@ grp_details(install_grp, [
     "                         in place: nothing is copied)",
     "  --no-activate          (install) Do not activate the copy (see",
     "                         'activate')",
-    "  --register             (install) Register for this user (default:",
-    "  --no-register          the auto-register flag in place, no with",
-    "                         --prefix)",
+    "  --register             Register (uninstall: unregister) for this",
+    "  --no-register          user (default: the auto-register flag in",
+    "                         place, no with --prefix)",
     ""|
     ~common_opts_details
 ]).

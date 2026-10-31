@@ -130,7 +130,7 @@ install_opts([
 cmd_fmt(install, [opts([register, no_register, no_activate|Opts]), target_args]) :- install_opts(Opts).
 cmd_fmt(activate, [opts([prefix=v])]).
 cmd_fmt(deactivate, [opts([prefix=v])]).
-cmd_fmt(uninstall, [opts(Opts), target_args]) :- install_opts(Opts).
+cmd_fmt(uninstall, [opts([register, no_register|Opts]), target_args]) :- install_opts(Opts).
 cmd_fmt(register, [target_args]).
 cmd_fmt(unregister, [target_args]).
 cmd_fmt(bench, [target_args]).
