@@ -666,8 +666,10 @@ Test and benchmark runner:
 Available test actions:
 
   Compiler and full tests:
-    full                  Full tests (comp+inccomp+(build-all)+runexec+check)
-    comp                  Compiler check
+    full                  Full tests (comp+postbuild)
+    comp                  Compiler check (build-comp, loader, commands)
+    postbuild             Tests after oc:build (comparison, inccomp, comp-js,
+                          runexec, check)
     inccomp               Incremental compiler check
 
   The following are only possible after performing build-all:

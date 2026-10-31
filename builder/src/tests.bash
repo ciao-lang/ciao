@@ -22,41 +22,50 @@ trap 'exit -1' SIGINT
 
 # ---------------------------------------------------------------------------
 
+# (a failure of a build is a failure of the tests; the tests after the
+# build run all, and fail if any fails)
 fulltests() {
-    testcomp
-    testinccomp
-    "$bin_dir"/ciao oc:build-all || return 0
-    "$bin_dir"/ciao oc:build-comp-js || return 0 # for testing JS backend
-    do_tests runexec runexec
-    do_common check
+    testcomp || return 1
+    postbuildtests
+}
+
+# The tests that need a built system (oc:build)
+postbuildtests() {
+    local rc=0
+    "$bin_dir"/ciao oc:bench briefcompareemu || rc=1
+    testinccomp || rc=1
+    "$bin_dir"/ciao oc:build-comp-js || rc=1 # for testing JS backend
+    do_tests runexec runexec || rc=1
+    do_common check || rc=1
+    return $rc
 }
 
 testinccomp() {
-    "$bin_dir"/ciao --stats oc:inc || return 0
+    "$bin_dir"/ciao --stats oc:inc
 }
 
 testcomp() {
-    "$bin_dir"/ciao --stats oc:build-comp || return 0
+    "$bin_dir"/ciao --stats oc:build-comp || return 1
     # Next is for ciaodump-oc, required in oc:bench
-    "$bin_dir"/ciao oc:build-loader || return 0
-    "$bin_dir"/ciao oc:build-cmds || return 0
-    #
-    "$bin_dir"/ciao oc:bench briefcompareemu
+    "$bin_dir"/ciao oc:build-loader || return 1
+    "$bin_dir"/ciao oc:build-cmds || return 1
 }
 
 do_common() {
     local ACTION=$1
+    local rc=0
     case ${ACTION} in
         check) ;;
         eval) ;;
-        *) "$bin_dir"/ciao oc:bench ${ACTION}emu ;;
+        *) "$bin_dir"/ciao oc:bench ${ACTION}emu || rc=1 ;;
     esac
-    do_tests checkexec ${ACTION}exec
-    do_tests checkmod ${ACTION}mod
-    do_tests mtsys mtsys-${ACTION}mod-ciao2
-    do_tests mtsys mtsys-${ACTION}mod-ciao3
-    do_tests_improlog ${ACTION}-all
-    do_tests_js_backend ${ACTION}-all
+    do_tests checkexec ${ACTION}exec || rc=1
+    do_tests checkmod ${ACTION}mod || rc=1
+    do_tests mtsys mtsys-${ACTION}mod-ciao2 || rc=1
+    do_tests mtsys mtsys-${ACTION}mod-ciao3 || rc=1
+    do_tests_improlog ${ACTION}-all || rc=1
+    do_tests_js_backend ${ACTION}-all || rc=1
+    return $rc
 }
 
 # ---------------------------------------------------------------------------
@@ -110,6 +119,7 @@ do_tests() {
     local i
     local what
     local action
+    local rc=0
     what=$1
     action=$2
     pushd "$ciaoroot"/bndls/testsuite/suite > /dev/null
@@ -117,10 +127,11 @@ do_tests() {
         test -d $i || continue
         has_prop ${what} ${i}/PROPS || continue
         pushd ${i} > /dev/null
-        "$bin_dir"/ciao oc:bench ${action} ${i}
+        "$bin_dir"/ciao oc:bench ${action} ${i} || rc=1
         popd > /dev/null
     done
     popd > /dev/null
+    return $rc
 }
 
 # ImProlog tests/benchmarks (based on the shoot-out game)
@@ -382,6 +393,7 @@ Where ACTION is one of:
 
     full
     comp
+    postbuild
     inccomp
     runexecs
     check
@@ -408,6 +420,7 @@ EOF
 case ${action} in
     full) fulltests ;;
     comp) testcomp ;;
+    postbuild) postbuildtests ;;
     inccomp) testinccomp ;;
 #
     runexecs) do_tests runexec runexec ;;
