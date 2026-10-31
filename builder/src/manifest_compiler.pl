@@ -476,6 +476,14 @@ write_alias_path(AliasPath, Bundle) :-
 :- use_module(library(bundle/bundle_info), [bundle_version/2]).
 :- use_module(library(format)).
 
+:- export(bundle_info_src/1).
+:- pred bundle_info_src(Bundle) # "Show the source directory of @var{Bundle}
+   (one line, for tools)".
+bundle_info_src(Bundle) :-
+    check_known_bundle(Bundle),
+    '$bundle_srcdir'(Bundle, SrcDir),
+    format("~w\n", [SrcDir]).
+
 % TODO: Merge with code in autodoc:get_last_version/3
 % TODO: customize format (e.g., like in 'git log')
 

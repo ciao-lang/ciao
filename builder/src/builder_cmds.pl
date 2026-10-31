@@ -57,6 +57,8 @@ set_opt(opt(grade, Value)) :- !,
 %   set_builder_flag(recursive, false).
 set_opt(opt(no_lock)) :- !,
     set_builder_flag(no_lock, true).
+set_opt(opt(src)) :- !,
+    set_builder_flag(info_src, true).
 set_opt(opt(r)) :- !,
     set_builder_flag(recursive, same_workspace).
 set_opt(opt(x)) :- !,
@@ -1097,13 +1099,16 @@ ask_promote_bootstrap(Eng) :-
 % ---------------------------------------------------------------------------
 % Show bundle info
 
-:- use_module(ciaobld(manifest_compiler), [bundle_info/1]).
+:- use_module(ciaobld(manifest_compiler), [bundle_info/1, bundle_info_src/1]).
 
 'cmd.do.decl'(info).
 'cmd.do'(info, Target) :- !,
     check_no_workspace(Target),
     check_no_part(Target),
-    bundle_info(Target).
+    ( get_builder_flag(info_src, true) ->
+        bundle_info_src(Target)
+    ; bundle_info(Target)
+    ).
 
 % ---------------------------------------------------------------------------
 % Show bundle documentation

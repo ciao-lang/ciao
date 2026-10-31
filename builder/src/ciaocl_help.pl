@@ -137,9 +137,10 @@ cmd_usage(list, "", [
 ]).
 %
 cmd_grp(info, management).
-cmd_usage(info, "[<bundle>]", [
+cmd_usage(info, "[--src] [<bundle>]", [
     %1_______________________________________________
-    "Info on specified bundle"
+    "Info on specified bundle (--src: only its source",
+    "directory, as one line)"
 ]).
 %
 cmd_grp(fetch, management).

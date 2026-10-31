@@ -136,7 +136,9 @@ cmd_fmt(test, [target_args]).
 cmd_fmt(analyze, [target_args]).
 
 cmd_fmt(list, []). % (list bundles)
-cmd_fmt(info, [target_args]). % (info on bundle)
+cmd_fmt(info, [opts([
+  src % --src: only the source directory of the bundle
+]), target_args]). % (info on bundle)
 
 fetch_opts([
   no_lock, % --no-lock: use no lock file (fetch the master branch)
