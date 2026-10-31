@@ -367,6 +367,19 @@ cmd_usage(uninstall, "[<opts>] [<targets>]", [
     "from a prefix with --prefix)"
 ]).
 %
+cmd_grp(register, install_grp).
+cmd_usage(register, "[<targets>]", [
+    %1_______________________________________________
+    "Register this system for your user (shell and",
+    "Emacs startup files)"
+]).
+%
+cmd_grp(unregister, install_grp).
+cmd_usage(unregister, "[<targets>]", [
+    %1_______________________________________________
+    "Remove the registration of this system"
+]).
+%
 grp_details(install_grp, [
     %2........................________________________________________________
     "Install and uninstall accept the options:",
@@ -378,7 +391,7 @@ grp_details(install_grp, [
     "  --no-activate          (install) Do not activate the copy (see",
     "                         'activate')",
     "  --register             (install) Register for this user (default:",
-    "  --no-register          the auto_register flag in place, no with",
+    "  --no-register          the auto-register flag in place, no with",
     "                         --prefix)",
     ""|
     ~common_opts_details

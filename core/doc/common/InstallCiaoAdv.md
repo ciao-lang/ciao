@@ -49,44 +49,145 @@ Ciao build system.
    components required for the development environment. This step is
    not needed when compiling Ciao from the *monorepository*.
 
-2. Type `./ciao-boot.sh build`. This will build executables, compile
+3. Type `./ciao-boot.sh build`. This will build executables, compile
    libraries, and generate the documentation.
 
-3. Type `./ciao-boot.sh install`. This will install everything in
-   the specified directories.
+4. Type `./ciao-boot.sh install`. This makes the system available
+   from where it was built (see @ref{Using Ciao from where it is
+   built}), or, with `--prefix=DIR`, copies it to `DIR` first (see
+   @ref{Installing to a prefix}).
 
 Alternatively, `ciao-boot.sh` provides shorthands to perform
 configure, build, and install in a single command:
 
-1. Type `./ciao-boot.sh local-install`. This will do a user-local
-   installation (that will be accessible just for your user).
+1. Type `./ciao-boot.sh local-install`. The system is used from
+   where it is built, for your user.
 
-2. Type `./ciao-boot.sh global-install`. This will do a system-wide
-   installation (e.g., as administrator or `root` user).
+2. Type `./ciao-boot.sh global-install`. The system is installed to
+   `/usr/local` (or `--prefix=DIR`), e.g., as administrator or `root`
+   user.
 
 3. Type `./ciao-boot.sh get devenv` to fetch, configure, and install
    the full environment ([devenv](https://github.com/ciao-lang/devenv)
    bundle).
 
-The system will include appropriate code at the end of your startup
-scripts. This will make the documentation and executables accessible,
-make sure the correct mode is set when opening Ciao source files in
-@apl{emacs}, etc.
+A built Ciao tree does not depend on its location: it can be moved
+or copied anywhere and keeps working, with no rebuild. The same holds
+for an installation.
 
-## Cleaning up the source directory
+# Using Ciao from where it is built
+@cindex{installation, local}
 
-After a **global installation**, the source directory can be cleaned
-up using `./ciao-boot.sh realclean`, leaves the distribution is its
-original form, throwing away any intermediate files (as well as any
-unneeded files left behind by the Ciao developers), while still
-allowing recompilation.
+`./ciao-boot.sh install` (without `--prefix`) makes the system
+available from where it was built: nothing is copied, and the system
+is **registered** for your user, i.e., your shell and @apl{emacs}
+startup files are updated so that the executables, the manuals and
+the Ciao @apl{emacs} mode are found.
 
-## Uninstalling
+Registration adds to @file{~/.bashrc} and @file{~/.zshrc} (for
+@apl{sh}-like shells):
+```
+if [ -x <DIR>/ciao-env ] ; then
+  eval "$(<DIR>/ciao-env --sh)"
+fi
+```
+to @file{~/.cshrc} or @file{~/.tcshrc} (for @apl{csh}-like shells):
+```
+if ( -x <DIR>/ciao-env ) then
+  eval `<DIR>/ciao-env --csh`
+endif
+```
+and to your @apl{emacs} init file (e.g., @file{~/.emacs.d/init.el}):
+```
+(setq ciao-registered-command "<DIR>/ciao")
+(if (file-exists-p "<SITEFILE>")
+  (load-file (file-truename "<SITEFILE>")))
+```
+where `<DIR>` is the `build/bin` directory of the tree and
+`<SITEFILE>` is `elisp/ciao-site-file.el` in the source of the
+`ciao_emacs` bundle. Each block is marked, and registering again
+(e.g., another tree, or the same tree after moving it) replaces it.
+Depending on your shell, *you may have to log out and back in* for the
+changes to take effect.
 
-Type `./ciao-boot.sh uninstall` in the top directory to *uninstall*
-the system. To ensure that this process works, configuration should
-have not changed since installation, so that the same directories are
-cleaned.
+Registration is controlled by these configuration flags:
+
+ - `--auto-register=no`: `install` does not register (the `install`
+   options `--register` and `--no-register` override it for one
+   command).
+ - `--core:register-shell=no`: do not update the shell startup files.
+ - `--core:dotbashrc=FILE`, `--core:dotzshrc=FILE`,
+   `--core:dotcshrc=FILE`: the shell startup files to update.
+ - `--ciao_emacs:register-emacs=no`: do not update the @apl{emacs}
+   init file.
+ - `--ciao_emacs:dotemacs=FILE`: the @apl{emacs} init file to update.
+
+`./ciao-boot.sh register` and `./ciao-boot.sh unregister` add and
+remove the registration of the system you run.
+
+# Installing to a prefix
+@cindex{installation, global}
+
+`./ciao-boot.sh install --prefix=DIR` copies the built system to
+`DIR/ciao/<vers>` (like `make install`) and **activates** it: links in
+`DIR/bin` to its commands, in `DIR/share/man` and `DIR/share/info` to
+its manuals (with entries in the Info `dir` file, when
+@apl{install-info} is available), and
+`DIR/share/emacs/site-lisp/ciao-site-file.el` to its @apl{emacs} mode.
+Nothing is rebuilt. `DIR/bin` must be in the `PATH` of the users
+(e.g., `/usr/local/bin`).
+
+An installation to a prefix is not registered by default (e.g., root
+installing to `/usr/local` should not change the startup files of
+root); add `--register` to register it for your user, which names the
+links in `DIR` (e.g., `DIR/bin/ciao-env`), not the installed version.
+
+Several versions can be installed under the same prefix, since each
+goes to its own `DIR/ciao/<vers>`. `install` activates the version
+being installed (`--no-activate` does not), and the active one can be
+changed later with the `activate` command of the installed version:
+```
+DIR/ciao/<vers>/build/bin/ciao activate
+```
+(or `ciao activate --prefix=DIR` from a tree of the same version).
+`deactivate` removes the links. A registration names the links, so it
+is not affected.
+
+Once installed, the source tree is no longer needed by the
+installation, and it can be cleaned up with `./ciao-boot.sh
+realclean`.
+
+# Uninstalling
+
+`./ciao-boot.sh uninstall` (without `--prefix`) unregisters the
+system. `./ciao-boot.sh uninstall --prefix=DIR` removes the copy of
+this version from `DIR` (and its links, if it is the active one); no
+other version is activated in its place. Both accept bundle names, to
+uninstall only some bundles.
+
+# Packaging Ciao
+
+Ciao only registers the system for the user who runs it: making it
+available to all users of a machine is left to system packaging
+(e.g., RPM, Debian, Homebrew, MacPorts).
+
+A package is made from a staged installation:
+```
+./ciao-boot.sh install --prefix=<STAGE>/usr --no-register
+```
+which produces exactly the files of an installation to `/usr`, since
+an installation has no paths of its location. The package then
+provides, e.g., in post-installation scripts:
+
+ - The commands in `/usr/bin` (already in the `PATH`).
+ - The Info `dir` entries of the manuals in `/usr/share/info` (e.g.,
+   with @apl{install-info}).
+ - The @apl{emacs} mode for all users, e.g., a `site-start.d` file
+   with:
+   ```
+   (if (file-exists-p "/usr/share/emacs/site-lisp/ciao-site-file.el")
+     (load-file (file-truename "/usr/share/emacs/site-lisp/ciao-site-file.el")))
+   ```
 
 # Customize your installation
 @cindex{installation, configuration}
@@ -96,143 +197,10 @@ You can configure and customize your Ciao installation with the command:
 ./ciao-boot.sh configure
 ```
 
-Configuration does not depend on where the system will be installed:
-a built system can be moved, and it is used from where it is.
-`./ciao-boot.sh install` makes it available in place: it registers it
-in your shell and Emacs startup files (see the `auto_register`,
-`core:register_shell` and `ciao_emacs:register_emacs` flags).
-`./ciao-boot.sh install --prefix=DIR` copies it to `DIR/ciao/<vers>`,
-with links in `DIR/bin`, `DIR/share/man` and `DIR/share/info` (like
-`make install`; add `--register` to also register it for you); the
-`<vers>` directory allows several Ciao versions installed under the
-same prefix. `uninstall` and `uninstall --prefix=DIR` undo them.
-`./ciao-boot.sh global-install` configures, builds, and installs to
-`/usr/local` (or `--prefix=DIR`), typically as the system
-administrator.
-
-Registration only changes the startup files of the user who runs it.
-Making an installation available to all users is left to system
-packaging: `DIR/bin` must be in the `PATH`, and the Ciao Emacs mode is
-enabled by loading `DIR/ciao/<vers>/bndls/ciao_emacs/elisp/ciao-site-file.el`
-(e.g., from a `site-start.d` file).
-
-For 32-bit builds in 64-bit architectures use the `--core:m32=yes`
-configuration flag. See `./ciao-boot.sh help` for other configuration
-options.
-
-@comment{
-2. **Build Ciao:** At the ciao top level directory type
-   `./ciao-boot.sh build`.
-
-   This will:
-
-    - Build an @concept{engine}. The engine is the actual
-      interpreter of the low level code into which Ciao programs
-      are compiled.
-
-    - Build a new Ciao @concept{standalone compiler}
-      (@apl{ciaoc}), with the default paths set for your local
-      configuration (nonetheless, these can be overridden by
-      environment variables, as described below).
-
-    - Compile a toplevel @concept{Ciao shell} and a shell for
-      @concept{Ciao scripts}, @cindex{scripts} under the
-      `<CIAOSRC>/shell` directory.
-
-    - Compile auxiliary applications (documented in the part of
-      the manual on 'Miscellaneous Standalone Utilities').
-
-    - Precompile all the libraries using this compiler.
-
-    - Generate the manuals.
-
-   **Check compilation:** If the above steps have been satisfactorily
-   finished, the compiler has compiled itself and all the distribution
-   modules, and very probably everything is fine.
-}
-
-Once configured, the `./ciao-boot.sh build` command and
-`./ciao-boot.sh install` command will build and install Ciao,
-respectively, using the selected configuration options. This will:
-
- - Install the executables of the Ciao @concept{program development
-   tools} (i.e., the general driver/top-level @apl{ciao}, the
-   standalone compiler @apl{ciaoc}, the script interpreter
-   @apl{ciao-shell}, miscellaneous utilities, etc.) in the selected
-   binary directory. In order to use these tools, make sure that
-   the `PATH` @cindex{PATH} @concept{environment variable} contains
-   such path.
-
- - Install the Ciao libraries under `INSTALL_CIAOROOT` (these will
-   be automatically found).
-
- - Install the Ciao manuals in several formats (such as GNU `info`,
-   `html`, `pdf`, etc.) under `INSTALL_CIAOROOT` and other
-   documentation-specific paths. In order for these manuals to be
-   found when typing `M-x info` within @apl{emacs}, or by the
-   standalone @apl{info} and @apl{man} commands, the `MANPATH`
-   @cindex{MANPATH} and `INFOPATH` @cindex{INFOPATH}
-   @concept{environment variables} of users both need to contain
-   the path specified at `--mandir` and `--infodir`. Documentation
-   in other formats can be accesed with the `ciao doc` command.
-
- - Install under `INSTALL_CIAOROOT` the Ciao interface with GNU
-   @apl{emacs} (which provides an interactive interface to the Ciao
-   program development tools, as well as some other auxiliary
-   files).
-
-Finally, the installation will modify the user startup files
-automatically by default to **set up user environments**. If you
-disable this option in the configuration or you wish to switch between
-different installations, it would be necessary to modify the startup
-files manually.
-
-The installation process generates a @apl{ciao-env} command to update
-the environments for @apl{sh}-like and @apl{csh}like shells. It also
-generates a `INSTALL_CIAOROOT/ciao-mode-init` (for emacs) with
-appropriate definitions which will take care of all needed
-@concept{environment variable definitions} and @concept{emacs mode
-setup}.
-
- - For users a @index{csh-compatible shell} (@apl{csh}, @apl{tcsh}, ...),
-   add to @file{~/.cshrc}:
-   ```
-   if ( -x <prefix>/bin/ciao-env ) then
-      eval `<prefix>/bin/ciao-env --csh`
-   endif
-   ```
- - For users of an @index{sh-compatible shell} (@apl{sh},
-   @apl{bash}, ...), the installer will add to @file{~/.bashrc} the
-   next lines:
-   ```
-   if [ -x <prefix>/bin/ciao-env ]; then
-      eval "$(<prefix>/bin/ciao-env --sh)"
-   fi
-   ```
- - For users of an @apl{zsh} shell, the same lines will be added to
-   @file{~/.zshrc}.
-
-   This will set up things so that the Ciao executables are found
-   and you can access the Ciao system manuals using the @apl{info}
-   command. Note that, depending on your shell, *you may have to
-   log out and back in* for the changes to take effect.
-
- - Also, if you use @apl{emacs} (highly recommended) the install
-   will add the next line to your @file{~/.emacs} file:
-   ```
-   (load-file "INSTALL_CIAOROOT/ciao-site-file.el")
-   (if (file-exists-p "INSTALL_CIAOROOT/ciao-site-file.el")
-     (load-file "INSTALL_CIAOROOT/ciao-site-file.el")
-   )
-   ```
-
-If you are installing Ciao globally in a multi-user machine, make
-sure that you instruct all users that to do the same.  If you are
-the system administrator, the previous steps can be done once and
-for all, and globally for all users by including the lines above in
-the central startup scripts (e.g., in Linux @file{/etc/bashrc},
-@file{/etc/csh.login}, @file{/etc/csh.cshrc}, @file{/etc/skel},
-@file{/usr/share/emacs/.../lisp/site-init.pl}, etc.).
+Configuration does not depend on where the system will be used or
+installed (see above). For 32-bit builds in 64-bit architectures use
+the `--core:m32=yes` configuration flag. See `./ciao-boot.sh help` for
+other configuration options; an unknown flag is an error.
 
 # Checking for correct installation
 @cindex{installation, checking the}
@@ -252,41 +220,17 @@ Finally, if @apl{emacs} is installed, after starting it (typing
 
 # Environment variables used by Ciao executables
 
-The executables generated by the Ciao compiler (including the ciao
-development tools themselves) locate automatically where the Ciao
-engine and libraries have been installed, since those paths are stored
-as defaults in the engine and compiler at installation time. Thus,
-there is no need for setting any environment variables in order to
-*run* Ciao executables (on a single architecture -- see
-@ref{Multiarchitecture installation} for running on multiple
-architectures).
+The Ciao executables (including the Ciao development tools themselves)
+find the Ciao engine and libraries from their own location, so there
+is no need to set any environment variable in order to *run* them.
 
-However, the default paths can be overridden by using the environment
-variable `CIAOROOT`, which tell the Ciao executables where to look
-for engines and system libraries.
+The environment variable `CIAOROOT` overrides the root of the system
+for the executables, and `CIAOPATH` sets the workspaces where bundles
+are looked for (by default @file{~/.ciao}, where `ciao get` places
+bundles).
 
 # Multiarchitecture installation
 @cindex{multiarchitecture installation}
-
-@comment{
-    For network-based installations, @cindex{installation, network
-    based} it is of *utmost importance* that the configured paths
-    be reachable in all the networked machines.  Different machines
-    with different architectures can share the same physical source
-    directory during installation, since compilations for different
-    architectures take place in dedicated subdirectories. Also,
-    different machines/architectures can share the same
-    `INSTALL_CIAOROOT` directory. This saves space since the
-    architecture-independent libraries will be shared. See
-    @ref{Multiarchitecture installation} below.
-
-    Only the engine and some small parts of the libraries (those
-    written in @concept{C}) differ from one architecture to the other.
-    Standard Ciao code compiles into @concept{bytecode object files}
-    (`.po`) and/or @concept{executables} which are portable among
-    machines of different architecture, provided there is an
-    executable engine accessible in every such machine.
-}
 
 In order to perform a multi-architecture installation, it is possible
 to repeat successively the build and installation process for several
@@ -300,55 +244,3 @@ interface).  Portable Ciao applications (i.e., except self-contained
 standalone executables) can run on several machines with different
 architectures without any need for recompiling, provided the Ciao
 engine and libraries are correctly installed.
-
-@comment{Ciao applications (including the compiler and the top level)
-can run on several machines with different architectures without any
-need for recompiling, provided the Ciao engine (compiled for the
-corresponding architecture) accessible in each machine. Also, the Ciao
-libraries (installed in `INSTALL_CIAOROOT`, which contain also the
-engines) and the actual binaries (installed in the directory specified
-by `--bindir`) can themselves be shared on several machines with
-different architectures.}  @comment{, saving disk space.}
-
-@comment{
-For example, assume that the compiler is installed as:
-
-`/usr/local/share/bin/ciaoc`
-
-and the libraries are installed under
-
-`/usr/local/share/lib`
-
-Assume also that the `/usr/local/share` directory is mounted on,
-say, a number of (physical or virtual) @concept{Linux} and a number of
-@concept{Solaris} boxes. In order for `ciaoc` to run correctly on
-both types of machines, the following is needed:
-
- - Make sure you that have done `./ciao-boot.sh install` on one
-   machine of each architecture (once for Linux and once for Solaris
-   in our example).  This recompiles and installs a new engine and any
-   architecture-dependent parts of the libraries for each
-   architecture. The engines will have names such as
-   `ciaoengine.<CIAOOS><CIAOARCH>`.
-
- - In multi-architecture environments it is even more important to
-   make sure that users make the modifications to their startup
-   scripts. The selection of the engine (and architecture-dependent
-   parts of libraries) is done by setting the environment variables
-   `CIAOOS` and `CIAOARCH`, using the values given by the
-   `ciao_sysconf` command, which is installed automatically when
-   installing Ciao.
-
-   However, note that this is not strictly necessary if running on
-   only one architecture: if `CIAOOS` and `CIAOARCH` are not set
-   (i.e., undefined), the Ciao executables will look simply for
-   `ciaoengine`, which is always a link to the latest engine installed
-   in the libraries. But including the initialization files provided
-   has the advantage of setting also paths for the manuals, etc.
-}
-
-@comment{Although Ciao
-implements its own build system, the @concept{GNU} implementation of
-the @concept{make} command is (still) used internally. If any of the
-installation steps stop right away with @apl{make} error messages, you
-probably need to install `gmake`.}
