@@ -36,14 +36,22 @@
    an error.").
 
 :- trust pred fast_read/1.
+:- if(defined(optim_comp)).
+:- '$props'(fast_read/1, [impnat=cbool(prolog_fast_read_in_c)]).
+:- else.
 :- impl_defined(fast_read/1). % engine/io_basic.c
+:- endif.
 
 :- doc(fast_write(Term),"Output @var{Term} in a way that
    @pred{fast_read/1} and @pred{fast_read/2} will be able to read it
    back.").
 
 :- trust pred fast_write/1.
+:- if(defined(optim_comp)).
+:- '$props'(fast_write/1, [impnat=cbool(prolog_fast_write_in_c)]).
+:- else.
 :- impl_defined(fast_write/1). % engine/io_basic.c
+:- endif.
 
 :- doc(fast_write(Stream, Term), "Output @var{Term} to @var{Stream} in
    a way that @pred{fast_read/1} and @pred{fast_read/2} will be able

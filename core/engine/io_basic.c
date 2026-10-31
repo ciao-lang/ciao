@@ -1294,7 +1294,6 @@ CBOOL__PROTO(prolog_displayq2) {
 /* ------------------------------------------------------------------------- */
 /* fastrw */
 
-#if !defined(OPTIM_COMP)
 /* TODO: this code needs serious changes (JF)          */
 /*  - see arithmetic.c for code that keep roots for GC */
 /*  - do not limit number of variables */
@@ -1305,6 +1304,9 @@ CBOOL__PROTO(prolog_displayq2) {
 #define FASTRW_MAX_VARS 1024
 
 #define SPACE_FACTOR 64  /* kludge to ensure more heap space before reading */
+#if defined(OPTIM_COMP)
+#define kCells 1024
+#endif
 
 /* The byte source of fast_read/1.  A file stream is read with its lock
    held for the whole term (one flockfile() instead of the two locked
@@ -1413,7 +1415,7 @@ CBOOL__PROTO(prolog_fast_read_in_c) {
 }
 
 #define CHECK_HEAP_SPACE                                        \
-  if (HeapCharDifference(w->heap_top,Heap_End) < CONTPAD) { \
+  if (HeapCharDifference(G->heap_top,Heap_End) < CONTPAD) { \
     fprintf(stderr, "Out of heap space in fast_read()\n");      \
   }
 
@@ -1431,8 +1433,8 @@ static CFUN__PROTO(fast_read_aux, int, fr_src_t *src, tagged_t *out,
     CFUN__PROCEED(FR_OK);
   case '[':
     {
-      tagged_t *h = w->heap_top;
-      w->heap_top += 2;
+      tagged_t *h = G->heap_top;
+      G->heap_top += 2;
       FR_CALL(h);
       FR_CALL(h+1);
       *out = Tagp(LST,h);
@@ -1454,9 +1456,9 @@ static CFUN__PROTO(fast_read_aux, int, fr_src_t *src, tagged_t *out,
     switch (k) {
     case '_':
       {
-        tagged_t *h = w->heap_top;
+        tagged_t *h = G->heap_top;
         if ((i = atoi(Atom_Buffer)) == *lastvar)
-          *h = vars[(*lastvar)++] = Tagp(HVA,w->heap_top++);
+          *h = vars[(*lastvar)++] = Tagp(HVA,G->heap_top++);
         *out = vars[i];
       }
       CHECK_HEAP_SPACE;
@@ -1475,7 +1477,7 @@ static CFUN__PROTO(fast_read_aux, int, fr_src_t *src, tagged_t *out,
       CFUN__PROCEED(FR_OK);
     case '"':
       {
-        tagged_t *h = w->heap_top;
+        tagged_t *h = G->heap_top;
         i--;
         /* ENSURE_HEAP_LST(i, 1); */
         while (i--) {
@@ -1488,11 +1490,11 @@ static CFUN__PROTO(fast_read_aux, int, fr_src_t *src, tagged_t *out,
     case 'S':
       FR_READ(i);
       {
-        tagged_t *h = w->heap_top;
+        tagged_t *h = G->heap_top;
         /* TEST_HEAP_OVERFLOW(h, (i+1)*sizeof(tagged_t)+CONTPAD, 1); */
         *h = SetArity(GET_ATOM(Atom_Buffer),i);
         *out = Tagp(STR,h++);
-        w->heap_top += i+1;
+        G->heap_top += i+1;
         while(i--) {
           FR_CALL(h++);
         }
@@ -1570,7 +1572,9 @@ CVOID__PROTO(prolog_fast_write_in_c_aux,
     CVOID__CALL(prolog_fast_write_in_c_aux,term,vars,lastvar);
     CVOID__CALL(prolog_fast_write_in_c_aux,in,vars,lastvar);
     return;
+#if !defined(OPTIM_COMP)
   case UBV:
+#endif
   case SVA:
   case HVA:
   case CVA:
@@ -1617,7 +1621,6 @@ CVOID__PROTO(prolog_fast_write_in_c_aux,
     return;
   }
 }
-#endif
 
 /* ------------------------------------------------------------------------- */
 
