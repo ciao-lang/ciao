@@ -20,9 +20,11 @@
 :- use_module(library(source_tree), [copy_file_tree/4, remove_glob/2]).
 :- use_module(library(system_extra), [mkpath/2, create_rel_link/2]).
 :- use_module(library(system_extra), [ignore_nosuccess/1, warn_on_nosuccess/1]).
-:- use_module(library(system), [delete_directory/1]).
+:- use_module(library(system), [delete_directory/1, file_exists/1, directory_files/2]).
+:- use_module(library(lists), [member/2]).
 
 :- use_module(ciaobld(builder_aux), [remove_dir_nofail/1]). % TODO: system?
+:- use_module(ciaobld(builder_aux), [lookup_workspace/3]).
 :- use_module(ciaobld(config_common), [concat_ext/3, cmd_path/4, libcmd_path/4]).
 
 % ===========================================================================
@@ -61,12 +63,21 @@ inst_ciao_root := Path :-
     ).
 
 :- export(inst_bundle_path/3).
-% (like bundle_path/3 but relative to INST_CIAOROOT)
+% (like bundle_path/3 but relative to INST_CIAOROOT, with the layout
+% of the workspace of the bundle, e.g., core, bndls/lpdoc)
 inst_bundle_path(Bundle, Rel) := R :-
-    R0 = ~path_concat(~inst_ciao_root, Bundle),
+    R0 = ~path_concat(~inst_ciao_root, ~bundle_wksp_relpath(Bundle)),
     ( Rel = '.' ->
         R = R0
     ; R = ~path_concat(R0, Rel)
+    ).
+
+% Path of the directory of Bundle in its workspace
+bundle_wksp_relpath(Bundle) := RelPath :-
+    ( lookup_workspace(~bundle_path(Bundle, '.'), _, RelPath0),
+      \+ RelPath0 = '' ->
+        RelPath = RelPath0
+    ; RelPath = Bundle
     ).
 
 :- export(inst_builddir_path/2).
@@ -174,9 +185,40 @@ install_bin_dirs(Bundle) :-
     instdir_install(dir(~inst_ciao_root)),
     instdir_install(dir(~inst_bundle_path(Bundle, '.'))).
 
+% The files of Bundle, with the layout of its workspace: all that is
+% installable (sources, Manifest, compiled files of an in-tree build,
+% assets; also NODISTRIBUTE parts, which the built system may use),
+% and the bundle catalog mark if the bundle is in one (see
+% wksp_bundle_dirs/3)
+:- export(install_bundle_tree/1).
+install_bundle_tree(Bundle) :-
+    BundleDir = ~bundle_path(Bundle, '.'),
+    instdir_install(dir_rec(BundleDir, ~inst_bundle_path(Bundle, '.'))),
+    ( path_split(BundleDir, CatalogDir, _),
+      path_split(CatalogDir, _, 'bndls'),
+      Mark = ~path_concat(CatalogDir, 'BUNDLE_CATALOG'),
+      file_exists(Mark) ->
+        InstMark = ~path_concat(~path_concat(~inst_ciao_root, 'bndls'), 'BUNDLE_CATALOG'),
+        instdir_install(file(Mark, InstMark))
+    ; true
+    ).
+
+% The bundle catalog mark (see install_bundle_tree/1), once no bundle
+% is left in the catalog
+uninstall_catalog_if_empty :-
+    Bndls = ~path_concat(~inst_ciao_root, 'bndls'),
+    ( file_exists(~rootprefixed(Bndls)),
+      directory_files(~rootprefixed(Bndls), Fs),
+      \+ ( member(F, Fs), \+ F = '.', \+ F = '..', \+ F = 'BUNDLE_CATALOG' ) ->
+        instdir_uninstall(file(~path_concat(Bndls, 'BUNDLE_CATALOG'))),
+        instdir_uninstall(dir_if_empty(Bndls))
+    ; true
+    ).
+
 :- export(uninstall_bin_dirs/1).
 uninstall_bin_dirs(Bundle) :-
     instdir_uninstall(dir_rec(~inst_bundle_path(Bundle, '.'))),
+    uninstall_catalog_if_empty,
     instdir_uninstall(dir_if_empty(~inst_ciao_root)),
     instdir_uninstall(dir_if_empty(~inst_ciao_root_base)).
 

@@ -69,6 +69,7 @@ do_clean_bundle(Bundle) :-
 
 :- use_module(ciaobld(install_aux), [
   install_bin_dirs/1, uninstall_bin_dirs/1,
+  install_bundle_tree/1,
   install_bundlereg/1, uninstall_bundlereg/1,
   install_cachedir/1, uninstall_cachedir/1
 ]).
@@ -85,7 +86,9 @@ do_clean_bundle(Bundle) :-
 'cmd.do_before.decl'(install_bin).
 'cmd.do_before'(install_bin, Target) :- !,
     ( target_is_workspace(Target) -> true
-    ; target_is_bundle(Target) -> install_bin_dirs(Target)
+    ; target_is_bundle(Target) ->
+        install_bin_dirs(Target),
+        install_bundle_tree(Target)
     ; true
     ).
 'cmd.do_after.decl'(install_bin).
@@ -137,7 +140,6 @@ do_clean_bundle(Bundle) :-
     eng_active_bld/1,
     instdir_install/1,
     instdir_uninstall/1,
-    inst_bundle_path/3,
     final_ciao_root/1
 ]).
 
@@ -155,16 +157,10 @@ prim(_, _, unregister) :- !. % (default is nop)
 prim(lib(Path), Bundle, build_bin) :- !,
     build_libs(Bundle, ~bundle_path(Bundle, Path)).
 prim(lib(_), _Bundle, clean_bin) :- !.
-prim(lib(Path), Bundle, install_bin) :- !,
-    % Install the module collection under Path (along compiled files)
-    normal_message("installing ~w/", [Path]),
-    From = ~bundle_path(Bundle, Path),
-    To = ~inst_bundle_path(Bundle, Path),
-    instdir_install(dir_rec(From, To)). % TODO: make it work with CIAOCACHE
-prim(lib(Path), Bundle, uninstall_bin) :- !,
-    % Uninstall the previously installed module collection Path
-    To = ~inst_bundle_path(Bundle, Path),
-    instdir_uninstall(dir_rec(To)). % TODO: make it work with CIAOCACHE
+% (lib/1, src/1, assets/1,2 are installed and uninstalled with the
+% bundle directory, see install_bundle_tree/1 and uninstall_bin_dirs/1)
+prim(lib(_), _Bundle, install_bin) :- !.
+prim(lib(_), _Bundle, uninstall_bin) :- !.
 % lib_force_build/1
 prim(lib_force_build(Path), Bundle, build_bin) :- !, % TODO: hack for library/clpq, library/clpr (see core bundle)
     build_libs(Bundle, ~bundle_path(Bundle, Path)).
@@ -174,36 +170,18 @@ prim(lib_force_build(_), _Bundle, uninstall_bin) :- !. % TODO: assume installed 
 % src/1
 prim(src(_Path), _Bundle, build_bin) :- !. % (only for install_bin)
 prim(src(_Path), _Bundle, clean_bin) :- !.
-prim(src(Path), Bundle, install_bin) :- !,
-    % Install the module collection under Path (just source, e.g., for examples)
-    normal_message("installing ~w (source)", [Path]),
-    instdir_install(src_dir_rec(~bundle_path(Bundle, Path), ~inst_bundle_path(Bundle, Path))).
-prim(src(Path), Bundle, uninstall_bin) :- !,
-    % Uninstall the previously installed source-only module collection Path
-    instdir_uninstall(src_dir_rec(~inst_bundle_path(Bundle, Path))).
+prim(src(_), _Bundle, install_bin) :- !.
+prim(src(_), _Bundle, uninstall_bin) :- !.
 % assets/1
 prim(assets(_Path), _Bundle, build_bin) :- !.
 prim(assets(_Path), _Bundle, clean_bin) :- !.
-prim(assets(Path), Bundle, install_bin) :- !,
-    % Copy all files from Path
-    From = ~bundle_path(Bundle, Path),
-    To = ~inst_bundle_path(Bundle, Path),
-    instdir_install(dir(To)),
-    instdir_install(dir_rec(From, To)).
-prim(assets(Path), Bundle, uninstall_bin) :- !,
-    % on uninstall, remove contents recursively
-    % TODO: remove also the directory?
-    To = ~inst_bundle_path(Bundle, Path),
-    instdir_uninstall(dir_rec(To)).
+prim(assets(_), _Bundle, install_bin) :- !.
+prim(assets(_), _Bundle, uninstall_bin) :- !.
 % assets/2
 prim(assets(_Path, _List), _Bundle, build_bin) :- !.
 prim(assets(_Path, _List), _Bundle, clean_bin) :- !.
-prim(assets(Path, List), Bundle, install_bin) :- !,
-    instdir_install(dir(~inst_bundle_path(Bundle, Path))),
-    assets_files_do(List, Bundle, Path, install_bin).
-prim(assets(Path, List), Bundle, uninstall_bin) :- !,
-    assets_files_do(List, Bundle, Path, uninstall_bin),
-    instdir_uninstall(dir(~inst_bundle_path(Bundle, Path))).
+prim(assets(_, _), _Bundle, install_bin) :- !.
+prim(assets(_, _), _Bundle, uninstall_bin) :- !.
 % cmd_raw/3
 prim(cmd_raw(_K, _File, _Props), _Bundle, build_bin) :- !.
 prim(cmd_raw(_K, _File, _Props), _Bundle, clean_bin) :- !.
@@ -270,17 +248,6 @@ prim(eng(EngMainSpec, EngOpts), Bundle, uninstall_bin) :- !,
 prim(X, _Bundle, Cmd) :-
     throw(error(unknown_primitive_target(X, Cmd), prim/3)).
 
-% TODO: simplify
-assets_files_do([], _Bundle, _Path, _Cmd).
-assets_files_do([X|Xs], Bundle, Path, Cmd) :-
-    assets_file_do(X, Bundle, Path, Cmd),
-    assets_files_do(Xs, Bundle, Path, Cmd).
-
-assets_file_do(File, Bundle, Path, install_bin) :- !,
-    instdir_install(lib_file(Bundle, ~path_concat(Path, File))).
-assets_file_do(File, Bundle, Path, uninstall_bin) :- !,
-    instdir_uninstall(lib_file(Bundle, ~path_concat(Path, File))).
-    
 get_cmd_def(Bundle, Name, Opts) := Def :-
     ( AbsPath = ~main_file_path(Bundle, Opts) -> true
     ; throw(cmd_requires_main(Name, Opts))
