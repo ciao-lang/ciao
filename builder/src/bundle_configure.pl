@@ -474,7 +474,9 @@ touppercode(C, C).
 
 % ---------------------------------------------------------------------------
 % Verify that all user provided options (from the command-line)
-% corresponds to configuration settings (m_bundle_config_entry/3)
+% corresponds to configuration settings (m_bundle_config_entry/3); an
+% error otherwise (a mistyped or removed flag; recorded flags that are
+% no longer known are only ignored, see known_recorded_flag/2)
 
 check_bundle_params(BundleSet) :-
     ( in_bundleset(BundleSet, Bundle),
@@ -484,7 +486,7 @@ check_bundle_params(BundleSet) :-
             true
         ; m_bundle_config_entry(Bundle, Name, _ParamDef) ->
             true
-        ; show_message(warning, "Unknown configuration flag `~w:~w'", [Bundle, Name])
+        ; throw(error_msg("Unknown configuration flag `~w:~w'", [Bundle, Name]))
         ),
         fail
     ; true
