@@ -13,7 +13,9 @@
 %
 % Comment out the fact below to fall back to the pure-Prolog merge
 % sort by Richard A. O'Keefe.
+:- if(\+ defined(optim_comp)). % (no $sort_c/$keysort_c in the optim-comp engine)
 :- compilation_fact(use_c_sort).
+:- endif.
 
 :- if(defined(use_c_sort)).
 :- impl_defined('$sort_c'/2).

@@ -1109,6 +1109,10 @@ file_search_path(.,.).
 absolute_file_name_(Spec, Opt, Suffix, CurrDir, AbsFile, AbsBase, AbsDir) :-
     absolute_file_name_in(Spec, Opt, Suffix, CurrDir, '.', AbsFile, AbsBase, AbsDir).
 
+% TODO: move preds here and reexport/wrap from pathnames
+% (copy of pathnames that can be used before modules are initialized)
+:- include(library(pathnames_boot)).
+
 % (a relative search path of an alias, e.g., file_search_path(.,.), is
 % relative to AliasDir)
 absolute_file_name_in(Spec, Opt, Suffix, _CurrDir, AliasDir, AbsFile, AbsBase, AbsDir) :-
@@ -1420,11 +1424,6 @@ glue_suffix(gluecode_so, '').
 
 :- export(opt_suff/1).
 opt_suff('_opt').
-
-% TODO: move preds here and reexport/wrap from pathnames
-% (copy of pathnames that can be used before modules are initialized)
-:- include(library(pathnames_boot)).
-% :- use_module(library(pathnames), [path_concat/3]).
 
 :- endif.
 
