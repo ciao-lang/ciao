@@ -139,8 +139,7 @@ do_clean_bundle(Bundle) :-
 :- use_module(ciaobld(install_aux), [
     eng_active_bld/1,
     instdir_install/1,
-    instdir_uninstall/1,
-    final_ciao_root/1
+    instdir_uninstall/1
 ]).
 
 'grade.prim_kind'(bin, bin) :- !.
@@ -228,9 +227,7 @@ prim(cmd(Name, Opts), Bundle, uninstall_bin) :- !,
 % eng/2: engines
 % TODO: mimic 'cmd'! (this is a very similar case)
 prim(eng(EngMainSpec, EngOpts), Bundle, build_bin) :- !,
-    FinalCiaoRoot = ~final_ciao_root,
-    EngOpts2 = [default_ciaoroot(FinalCiaoRoot)|EngOpts],
-    Eng = eng_def(Bundle, EngMainSpec, EngOpts2),
+    Eng = eng_def(Bundle, EngMainSpec, EngOpts),
     eng_build(Eng),
     % Activate
     eng_active_bld(Eng).

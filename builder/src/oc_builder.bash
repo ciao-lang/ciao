@@ -560,15 +560,15 @@ build_cmds() {
         build_cmd "core" ${cmd}
     done
 
-    # Post update cmds operations
-    pushd "$cache_bin_dir" > /dev/null
+    # Post update cmds operations (relative links, so that a moved tree
+    # needs no rebuild; $bin_dir and $cache_bin_dir are build/bin and
+    # build/oc-cache/bin)
     rm -f "$bin_dir"/ciaodump-oc${versuf}
-    ln -s "$cache_bin_dir"/ciaodump-oc${versuf} "$bin_dir"/ciaodump-oc${versuf}
+    ln -s ../oc-cache/bin/ciaodump-oc${versuf} "$bin_dir"/ciaodump-oc${versuf}
     rm -f "$bin_dir"/ciao-shell-oc${versuf}
-    ln -s "$cache_bin_dir"/ciao-shell${versuf} "$bin_dir"/ciao-shell-oc${versuf}
+    ln -s ../oc-cache/bin/ciao-shell${versuf} "$bin_dir"/ciao-shell-oc${versuf}
     rm -f "$bin_dir"/ciaosh-oc${versuf}
-    ln -s "$cache_bin_dir"/ciaosh${versuf} "$bin_dir"/ciaosh-oc${versuf}
-    popd > /dev/null
+    ln -s ../oc-cache/bin/ciaosh${versuf} "$bin_dir"/ciaosh-oc${versuf}
 }
 
 # ---------------------------------------------------------------------------

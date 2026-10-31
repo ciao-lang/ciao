@@ -237,12 +237,6 @@ eng_meta_sh(Eng, CfgDir, CfgInput) -->
         sh_def('eng_cross_arch', CrossArch)
     ; []
     ),
-    % default built-in CIAOROOT
-    % TODO: add also directories for patching paths for so/dylibs?
-    ( { member(default_ciaoroot(DefCiaoRoot), EngOpts) } ->
-        sh_def('eng_default_ciaoroot', ~meta_sh_path(CfgDir, DefCiaoRoot))
-    ; []
-    ),
     % static .a for foreign code
     { member(static_objs(AddObjs0), EngOpts) ->
         AddObjs = ~atom_concat_with_blanks(~meta_sh_paths(AddObjs0, CfgDir))

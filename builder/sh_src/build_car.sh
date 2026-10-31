@@ -454,9 +454,8 @@ car_config() { # (configure options)
     fi
 
     if [ x"$oc_car" = x"yes" ]; then
-        H_PATH="-I$bld_hdir -I$bld_cfgdir" # TODO: better way?
         COMPILER_VERSION=`cat "$cardir"/compiler_version`
-        opt__EXTRA_CFLAGS="-Werror -DWITH_COMPILER_VERSION=$COMPILER_VERSION $H_PATH $opt__EXTRA_CFLAGS"
+        opt__EXTRA_CFLAGS="-Werror -DWITH_COMPILER_VERSION=$COMPILER_VERSION $opt__EXTRA_CFLAGS"
         REQUIRE64=`cat "$cardir"/require64`
         if test x"${REQUIRE64}" = x"yes"; then
             opt__M64=yes
@@ -536,7 +535,6 @@ eng_name="$eng_name"
 eng_h_alias="$eng_h_alias"
 eng_srcpath="\$bld_cfgdir/`relpath "$bld_cfgdir" "$(physdir "$eng_srcpath")"`"
 eng_use_stat_libs=no
-eng_default_ciaoroot="\$bld_cfgdir/`relpath "$bld_cfgdir" "$ciaoroot"`"
 eng_addobj=
 eng_addcfg=
 eng_core_config="\$bld_cfgdir/core.bundlecfg_sh"
@@ -666,6 +664,11 @@ car_build() { # cardir
 # TODO:[optim_comp] merge
 # TODO: ENG_CFG=DEFAULT hardwired
 car_header_oc() {
+    local root=`relpath "$(physdir "$cardir")" "$(physdir "$ciaoroot")"`
+    case "$root" in
+        /*) root="\"$root\"" ;;
+        *) root="\$(cd \"\$_base/$root\" && pwd -P)" ;;
+    esac
     update_file "$cardir"/run <<EOF
 #!/bin/sh
 # Run executable (.car archive)
@@ -673,8 +676,9 @@ car_header_oc() {
 # Physical directory where the script is located
 _base=\$(e=\$0;while test -L "\$e";do d=\$(dirname "\$e");e=\$(readlink "\$e");\\
         cd "\$d";done;cd "\$(dirname "\$e")";pwd -P)
-# Make sure that CIAOROOT and CIAOCACHE are defined
-r=\${CIAOROOT:-"$CIAOROOT"}
+# Make sure that CIAOROOT and CIAOCACHE are defined (the root relative
+# to this script, so that a moved tree needs no rebuild)
+r=\${CIAOROOT:-$root}
 c="\$r/build/oc-cache"
 c=\${CIAOCACHE:-\$c}
 CIAOROOT="\$r" CIAOCACHE="\$c" CIAOCCONFIG=\${_base}/cfg/DEFAULT \${_base}/objs/$eng_name "\$@" -C \${_base}/noarch \${CIAORTOPTS}
@@ -711,13 +715,6 @@ car_emit_build_info() {
     done
     [ x"$oc_car" = x"yes" ] && eng_src_include=
     eng_src_include="${eng_src_include#:}"
-    # (a built-in root only for the optim-comp engine, which does not
-    # find its root from its own location; the engine has no path of the
-    # tree, so that a moved tree needs no rebuild)
-    local default_dirs=
-    if [ x"$oc_car" = x"yes" ]; then
-        default_dirs="char *default_ciaoroot = \"`physdir "$eng_default_ciaoroot"`\";"
-    fi
     update_file "$bld_objdir/eng_build_info.c" <<EOF
 char *eng_architecture = "$CIAOARCH";
 char *eng_os = "$CIAOOS";
@@ -729,7 +726,6 @@ char *eng_debug_level = "$core__DEBUG_LEVEL";
 int eng_is_sharedlib = $ENG_STUBMAIN_DYNAMIC;
 char *ciao_suffix = "$ciaosuffix";
 
-$default_dirs
 char *eng_src_include = "$eng_src_include";
 
 char *foreign_opts_cc = "$CC";
