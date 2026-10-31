@@ -161,10 +161,11 @@ gen_pbundle__pkg(Target) :-
 
 % (also used in Portfile.skel)
 % TODO: WRONG! Do not use a process
-% (installed at /usr/local, staged in DestDir)
+% (a staged installation for /usr/local: to DestDir/usr/local, not
+% registered)
 install_to_destdir(DestDir) :-
     process_call('./ciao-boot.sh',
-           ['install', '--prefix=/usr/local', ~atom_concat('--destdir=', DestDir)], []).
+           ['install', ~atom_concat(['--prefix=', DestDir, '/usr/local']), '--no-register'], []).
 
 :- pred package_pkg(Target, DestPath, TmpDir, PPath, Name, Version, PName)
    # "Create a MacOS pkg package assuming that @var{DestPath} is the

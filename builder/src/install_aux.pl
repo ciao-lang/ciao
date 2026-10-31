@@ -11,8 +11,9 @@
    activation symbolic links from standard installation directories
    (e.g., @tt{/usr/local/bin}).
 
-   It supports stagged installations to temporary locations (see
-   @pred{rootprefix/1}).").
+   A staged installation (e.g., for a package) is an installation to
+   the staging directory (@tt{--prefix}), without registration: the
+   installation has no paths of its location.").
 
 :- use_module(library(pathnames), [path_concat/3, path_dirname/2]).
 :- use_module(library(bundle/bundle_paths), [bundle_path/3, bundle_path/4]).
@@ -210,8 +211,8 @@ install_bundle_tree(Bundle) :-
 % is left in the catalog
 uninstall_catalog_if_empty :-
     Bndls = ~path_concat(~inst_ciao_root, 'bndls'),
-    ( file_exists(~rootprefixed(Bndls)),
-      directory_files(~rootprefixed(Bndls), Fs),
+    ( file_exists(Bndls),
+      directory_files(Bndls, Fs),
       \+ ( member(F, Fs), \+ F = '.', \+ F = '..', \+ F = 'BUNDLE_CATALOG' ) ->
         instdir_uninstall(file(~path_concat(Bndls, 'BUNDLE_CATALOG'))),
         instdir_uninstall(dir_if_empty(Bndls))
@@ -232,12 +233,12 @@ uninstall_bin_dirs(Bundle) :-
 uninstall_builddir_if_empty :-
     BuildDir = ~inst_builddir_path('.'),
     InfoDirFile = ~path_concat(~inst_builddir_path('doc'), 'dir'),
-    ( info_dir_file_without_entries(~rootprefixed(InfoDirFile)) ->
+    ( info_dir_file_without_entries(InfoDirFile) ->
         instdir_uninstall(file(InfoDirFile))
     ; true
     ),
-    ( file_exists(~rootprefixed(BuildDir)) ->
-        directory_files(~rootprefixed(BuildDir), Fs),
+    ( file_exists(BuildDir) ->
+        directory_files(BuildDir, Fs),
         ( member(F, Fs), \+ F = '.', \+ F = '..',
             instdir_uninstall(dir_if_empty(~path_concat(BuildDir, F))),
             fail
@@ -277,7 +278,7 @@ install_bundlereg(Bundle) :-
     instdir_install(dir(BundleRegDir)),
     %
     RegFile = ~bundlereg_filename(Bundle, BundleRegDir),
-    make_bundlereg(Bundle, BundleDir, ~rootprefixed(RegFile)),
+    make_bundlereg(Bundle, BundleDir, RegFile),
     %
     CfgFile = ~bundle_flags_file(Bundle),
     InsCfgFile = ~bundlecfg_filename(Bundle, BundleRegDir),
@@ -338,28 +339,9 @@ inst_cachedir(CacheDir) :-
 
 :- use_module(ciaobld(builder_flags), [get_builder_flag/2]).
 
-:- export(rootprefix/1).
-:- pred rootprefix(DestDir) # "@var{DestDir} is the prefix that is
-   prepended to each (un)install target (useful for packaged bundle
-   creation)".
-
-% TODO: rename to install_destdir
-rootprefix(R) :-
-    ( get_builder_flag(destdir, Value) ->
-        R = Value
-    ; R = ''
-    ).
-
-%:- export(rootprefixed/2).
-% Add rootprefix (flag 'destdir') to the given path (for installation)
-rootprefixed(Path0) := Path :-
-    % (note: Path0 is an absolute path, do not use path_concat/3)
-    Path = ~atom_concat(~rootprefix, Path0).
-
 :- export(instdir_install/1).
 % Creates a directory in the installation area
-instdir_install(dir(Dir0)) :-
-    Dir = ~rootprefixed(Dir0),
+instdir_install(dir(Dir)) :-
     ( mkpath(Dir, ~perms) -> % TODO: owner?
         true
     ; throw(error_msg("Could not create ~w", [Dir]))
@@ -367,54 +349,52 @@ instdir_install(dir(Dir0)) :-
 % (copy all)
 instdir_install(dir_rec(FromDir, ToDir)) :-
     copy_file_tree(installable_precomp(full),
-                   FromDir, ~rootprefixed(ToDir), ~perms).
+                   FromDir, ToDir, ~perms).
 % (copy all except .po and .itf)
 instdir_install(src_dir_rec(FromDir, ToDir)) :-
     copy_file_tree(installable_precomp(src),
-                   FromDir, ~rootprefixed(ToDir), ~perms).
+                   FromDir, ToDir, ~perms).
 % (copy all matching a glob pattern)
 instdir_install(dir_prefix(FromDir, Glob, ToDir)) :-
     copy_file_tree([file_p-match(name, glob(Glob))],
-                   FromDir, ~rootprefixed(ToDir), ~perms).
+                   FromDir, ToDir, ~perms).
 %
-instdir_install(bin_file(From, To0)) :-
-    To = ~rootprefixed(To0),
+instdir_install(bin_file(From, To)) :-
     install_bin_file(From, To).
 %
-instdir_install(file(From, To0)) :-
-    To = ~rootprefixed(To0),
+instdir_install(file(From, To)) :-
     install_file(From, To).
 %
 instdir_install(lib_file(Bundle, Path)) :-
     From = ~bundle_path(Bundle, Path),
-    To = ~rootprefixed(~inst_bundle_path(Bundle, Path)),
+    To = ~inst_bundle_path(Bundle, Path),
     install_file(From, To).
 %
 instdir_install(cmd_copy(Kind, Bundle, File)) :-
     From = ~cmd_path(Bundle, Kind, File),
-    To = ~rootprefixed(~inst_cmd_path(Bundle, Kind, File)),
+    To = ~inst_cmd_path(Bundle, Kind, File),
     instdir_install(dir(~inst_builddir_path('bin'))),
     install_bin_file(From, To).
 %
 instdir_install(cmd_alias(Kind, Bundle, Src, Dest)) :-
     % another name for an installed command (in the installed
     % build/bin, so that activation links it too)
-    From = ~rootprefixed(~inst_cmd_path(Bundle, Kind, Src)),
-    To = ~rootprefixed(~inst_cmd_path(Bundle, Kind, Dest)),
+    From = ~inst_cmd_path(Bundle, Kind, Src),
+    To = ~inst_cmd_path(Bundle, Kind, Dest),
     ignore_nosuccess(create_rel_link(From, To)).
 %
 instdir_install(lib_link(Bundle, Path, ActRel)) :-
     % activation link ActRel (under the prefix) to the installed Path of
     % Bundle
-    From = ~rootprefixed(~inst_bundle_path(Bundle, Path)),
-    To = ~rootprefixed(~active_lib_path(ActRel)),
+    From = ~inst_bundle_path(Bundle, Path),
+    To = ~active_lib_path(ActRel),
     path_split(To, ToDir, _),
     mkpath(ToDir, ~perms),
     ignore_nosuccess(create_rel_link(From, To)).
 %
 instdir_install(libcmd_copy(Kind, Bundle, File)) :-
     From = ~libcmd_path(Bundle, Kind, File),
-    To = ~rootprefixed(~inst_libcmd_path(Bundle, Kind, File)),
+    To = ~inst_libcmd_path(Bundle, Kind, File),
     instdir_install(dir(~inst_builddir_path('libexec'))),
     install_bin_file(From, To).
 %
@@ -457,7 +437,7 @@ instdir_uninstall(libcmd_copy(Kind, Bundle, File)) :-
     instdir_uninstall(file(~inst_libcmd_path(Bundle, Kind, File))).
 %
 instdir_uninstall(file(File)) :-
-    del_file_nofail(~rootprefixed(File)).
+    del_file_nofail(File).
 %
 instdir_uninstall(dir_rec(Dir)) :-
     safe_remove_dir_nofail(Dir).
@@ -467,13 +447,13 @@ instdir_uninstall(src_dir_rec(Dir)) :-
 %
 instdir_uninstall(dir_prefix(Prefix, Dir)) :-
     Glob = ~atom_concat(Prefix, '.*'), % (e.g., lpdoc.*)
-    remove_glob(~rootprefixed(Dir), Glob).
+    remove_glob(Dir, Glob).
 %
 instdir_uninstall(dir(Dir)) :-
-    warn_on_nosuccess(delete_directory(~rootprefixed(Dir))).
+    warn_on_nosuccess(delete_directory(Dir)).
 %
 instdir_uninstall(dir_if_empty(Dir)) :-
-    ignore_nosuccess(delete_directory(~rootprefixed(Dir))).
+    ignore_nosuccess(delete_directory(Dir)).
 %
 instdir_uninstall(lib_file(Bundle, Path)) :-
     To = ~inst_bundle_path(Bundle, Path),
@@ -505,7 +485,7 @@ instdir_uninstall(eng_active(Eng)) :- !,
 safe_remove_dir_nofail(Dir) :-
     ( path_get_relative(~inst_ciao_root, Dir, _) ->
         % Inside inst_ciao_root
-        remove_dir_nofail(~rootprefixed(Dir))
+        remove_dir_nofail(Dir)
     ; % TODO: use a install_manifest.txt file (common practice)
       warning_message("Refusing to remove directories recursively outside the Ciao installation base: ~w", [Dir])
     ).
@@ -526,11 +506,11 @@ eng_active_bld(Eng) :-
 % Like eng_active_bld/1, but for installed engines
 eng_active_inst(Eng) :-
     % Link for active exec (E.g., ciaoengine.<OSARCH> -> ciaoengine-1.15/objs/<OSARCH>/ciaoengine) % TODO: 'activation' as a different operation?
-    A = ~rootprefixed(~inst_eng_path(exec, Eng)),
-    B = ~rootprefixed(~active_inst_eng_path(exec, Eng)),
+    A = ~inst_eng_path(exec, Eng),
+    B = ~active_inst_eng_path(exec, Eng),
     ignore_nosuccess(create_rel_link(A, B)),
     % Link for active exec_anyarch (E.g., ciaoengine -> ciaoengine.<OSARCH>)
-    C = ~rootprefixed(~active_inst_eng_path(exec_anyarch, Eng)),
+    C = ~active_inst_eng_path(exec_anyarch, Eng),
     ignore_nosuccess(create_rel_link(B, C)).
 
 % ---------------------------------------------------------------------------
@@ -597,7 +577,7 @@ install_doc(Bundle, ManualBase, DocFormat) :-
     From = ~bld_manual_path(Bundle, ManualBase, DocFormat),
     ( file_exists(From) ->
         % Copy
-        Target = ~rootprefixed(~inst_manual_path(Bundle, ManualBase, DocFormat)),
+        Target = ~inst_manual_path(Bundle, ManualBase, DocFormat),
         path_split(Target, TargetDir, _),
         mkpath(TargetDir, ~perms),
         copy_file_or_dir(From, TargetDir), % Assumes that filename is the same!
@@ -641,7 +621,7 @@ manual_img_dir(ManualPath) := ImgDir :-
 % and format `DocFormat`. Do nothing if manual is not generated.
 uninstall_doc(Bundle, ManualBase, DocFormat) :-
     % (the activation links are removed by deactivate_inst/0)
-    Target = ~rootprefixed(~inst_manual_path(Bundle, ManualBase, DocFormat)),
+    Target = ~inst_manual_path(Bundle, ManualBase, DocFormat),
     ( file_exists(Target) ->
         % Unregister Target (it has a different Info 'dir' file)
         unregister_doc(DocFormat, Target),
@@ -696,7 +676,7 @@ activate_inst :-
     link_entries(DocDir, ~active_docdir(manl), '.manl'),
     link_entries(DocDir, ~active_docdir(info), '.info'),
     ( '$bundle_id'(ciao_emacs),
-      file_exists(~rootprefixed(~inst_bundle_path(ciao_emacs, 'elisp/ciao-site-file.el'))) ->
+      file_exists(~inst_bundle_path(ciao_emacs, 'elisp/ciao-site-file.el')) ->
         instdir_install(lib_link(ciao_emacs, 'elisp/ciao-site-file.el', ~emacs_site_link))
     ; true
     ).
@@ -714,7 +694,7 @@ activation_prefix :-
         set_builder_flag(prefix, Prefix)
     ; throw(error_msg("This system is not an installation (use --prefix=DIR)", []))
     ),
-    ( file_exists(~rootprefixed(~inst_ciao_root)) -> true
+    ( file_exists(~inst_ciao_root) -> true
     ; throw(error_msg("No installation of this version at ~w", [~inst_prefix]))
     ).
 
@@ -725,7 +705,7 @@ activation_prefix :-
 % The installation of this version at inst_prefix/1 has commands
 % (e.g., left after uninstalling some of its bundles)
 inst_has_cmds :-
-    Dir = ~rootprefixed(~inst_builddir_path('bin')),
+    Dir = ~inst_builddir_path('bin'),
     file_exists(Dir),
     directory_files(Dir, Fs),
     member(F, Fs), \+ F = '.', \+ F = '..',
@@ -740,17 +720,15 @@ deactivate_inst :-
 :- export(inst_is_active/0).
 % The installation of this version at inst_prefix/1 is the active one
 inst_is_active :-
-    Dir = ~rootprefixed(~active_bindir),
+    Dir = ~active_bindir,
     file_exists(Dir),
     directory_files(Dir, Fs),
     member(F, Fs),
-    link_into(~path_concat(Dir, F), ~rootprefixed(~inst_ciao_root)),
+    link_into(~path_concat(Dir, F), ~inst_ciao_root),
     !.
 
 % Link each entry of FromDir with suffix Ext ('' for all) into ToDir
-link_entries(FromDir0, ToDir0, Ext) :-
-    FromDir = ~rootprefixed(FromDir0),
-    ToDir = ~rootprefixed(ToDir0),
+link_entries(FromDir, ToDir, Ext) :-
     ( file_exists(FromDir) ->
         directory_files(FromDir, Fs),
         ( member(F, Fs), \+ F = '.', \+ F = '..',
@@ -772,14 +750,12 @@ link_entries(FromDir0, ToDir0, Ext) :-
 
 % Remove the activation links that point into Dir (and their Info
 % 'dir' entries)
-remove_links_into(Dir0) :-
-    Dir = ~rootprefixed(Dir0),
-    ( ( ActDir0 = ~active_bindir
-      ; ActDir0 = ~active_docdir(manl)
-      ; ActDir0 = ~active_docdir(info)
-      ; ActDir0 = ~path_dirname(~active_lib_path(~emacs_site_link))
+remove_links_into(Dir) :-
+    ( ( ActDir = ~active_bindir
+      ; ActDir = ~active_docdir(manl)
+      ; ActDir = ~active_docdir(info)
+      ; ActDir = ~path_dirname(~active_lib_path(~emacs_site_link))
       ),
-      ActDir = ~rootprefixed(ActDir0),
       file_exists(ActDir),
       directory_files(ActDir, Fs),
       member(F, Fs),

@@ -124,14 +124,12 @@ cmd_fmt(distclean, [target_args]).
 cmd_fmt(configclean, [target_args]).
 
 install_opts([
-  prefix=v, % --prefix=Dir: copy to Dir (none: install in place)
-  destdir=v % --destdir=Dir: prepend to each final installation dir
-        % (do not confuse with 'prefix')
+  prefix=v % --prefix=Dir: copy to Dir (none: install in place)
 |Opts]) :- common_opts(Opts).
 
 cmd_fmt(install, [opts([register, no_register, no_activate|Opts]), target_args]) :- install_opts(Opts).
-cmd_fmt(activate, [opts([prefix=v, destdir=v])]).
-cmd_fmt(deactivate, [opts([prefix=v, destdir=v])]).
+cmd_fmt(activate, [opts([prefix=v])]).
+cmd_fmt(deactivate, [opts([prefix=v])]).
 cmd_fmt(uninstall, [opts(Opts), target_args]) :- install_opts(Opts).
 cmd_fmt(register, [target_args]).
 cmd_fmt(unregister, [target_args]).

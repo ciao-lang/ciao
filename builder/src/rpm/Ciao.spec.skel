@@ -165,7 +165,7 @@ environment with a unique set of features:
 
 %install
 rm -rf %{buildroot}
-./ciao-boot.sh install --prefix=%{_prefix} --destdir=%{buildroot}
+./ciao-boot.sh install --prefix=%{buildroot}%{_prefix} --no-register
 
 # Emacs integration for all users (the builder only registers in a
 # user's init file)

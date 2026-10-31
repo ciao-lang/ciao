@@ -21,6 +21,6 @@ build.cmd           ./ciao-boot.sh
 build.target        build
 
 destroot.target     install
-destroot.destdir    --destdir=${destroot}
+destroot.destdir    --prefix=${destroot}${prefix} --no-register
 
 

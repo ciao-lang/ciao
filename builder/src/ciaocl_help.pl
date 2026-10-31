@@ -380,8 +380,6 @@ grp_details(install_grp, [
     "  --register             (install) Register for this user (default:",
     "  --no-register          the auto_register flag in place, no with",
     "                         --prefix)",
-    "  --destdir=DESTDIR      Prepend DESTDIR to each (un)install target",
-    "                         (for staged installations)",
     ""|
     ~common_opts_details
 ]).
