@@ -2158,8 +2158,6 @@ extern SLOCK    ops_counter_l;
 /* Non-shared? --- set by each worker to decide whether re-initialize or exit after a failure */
 extern bool_t in_abort_context;
 
-extern char *default_ciaoroot;
-extern char *default_c_headers_dir;
 extern char *eng_src_include;
 
  /* All atom & functor definitions are shared */

@@ -516,26 +516,10 @@ void set_ciaoroot_directory(const char *boot_path, const char *exec_path) {
       guess_win32_env(boot_path, exec_path);
     } else {
 #endif
-#if defined(Win32)
-      /* The root of this engine, or else the installation-defined one */
-      if (exec_ciaoroot != NULL) {
-        ciaoroot_directory = exec_ciaoroot;
-      } else {
-        const char *aux = default_ciaoroot;
-        ciaoroot_directory = checkalloc_ARRAY(char, MAXPATHLEN);
-#if defined(_WIN32) || defined(_WIN64)
-#warning "TODO(MinGW): check that normalize path of ciaoroot_directory is ok"
-        expand_file_name(aux,TRUE,ciaoroot_directory);
-#else
-        cygwin_conv_to_full_posix_path(aux, ciaoroot_directory);
-#endif
-      }
-#else
       /* The root of this engine, or else unknown ("": no library
          directories nor bundles of a root; programs that need them
          outside the tree set CIAOROOT) */
       ciaoroot_directory = (exec_ciaoroot != NULL ? exec_ciaoroot : "");
-#endif
 #if defined(Win32) && defined(USE_WINDOWS_REGISTRY)
     }
 #endif
@@ -551,13 +535,8 @@ void set_ciaoroot_directory(const char *boot_path, const char *exec_path) {
     expand_file_name(aux,TRUE,c_headers_directory);
 #endif
   } else { /* c_headers_directory == NULL */
-#if !defined(Win32)
     /* Those of this engine, or else unknown ("") */
     c_headers_directory = (exec_c_headers_dir != NULL ? exec_c_headers_dir : "");
-#else
-    /* Those of this engine, or else the installation-defined ones */
-    c_headers_directory = (exec_c_headers_dir != NULL ? exec_c_headers_dir : default_c_headers_dir);
-#endif
   }
 
   c_headers_path = headers_path(c_headers_directory, eng_src_include, ciaoroot_directory);

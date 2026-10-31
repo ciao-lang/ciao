@@ -711,13 +711,12 @@ car_emit_build_info() {
     done
     [ x"$oc_car" = x"yes" ] && eng_src_include=
     eng_src_include="${eng_src_include#:}"
-    # (a built-in root only on Windows, where the engine does not find its
-    # root from its own location yet; elsewhere the engine has no path of
-    # the tree, so that a moved tree needs no rebuild)
+    # (a built-in root only for the optim-comp engine, which does not
+    # find its root from its own location; the engine has no path of the
+    # tree, so that a moved tree needs no rebuild)
     local default_dirs=
-    if [ x"$CIAOOS" = x"Win32" ]; then
-        default_dirs="char *default_ciaoroot = \"`physdir "$eng_default_ciaoroot"`\";
-char *default_c_headers_dir = \"$bld_hdir\";"
+    if [ x"$oc_car" = x"yes" ]; then
+        default_dirs="char *default_ciaoroot = \"`physdir "$eng_default_ciaoroot"`\";"
     fi
     update_file "$bld_objdir/eng_build_info.c" <<EOF
 char *eng_architecture = "$CIAOARCH";
