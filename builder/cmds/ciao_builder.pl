@@ -109,18 +109,19 @@ force the recompilation and cleaning of that part (see
 its @em{configuration flags}, which select optional parts and give the
 paths of external tools and libraries (e.g., the C compiler, or
 @apl{emacs}). Each flag has a rule that computes its value, usually by
-detecting it in the system; the configuration is stored in
-@tt{build/bundlereg/B.bundlecfg}. A bundle that is built without being
-configured gets these default values, so @tt{configure} is only needed
-to change them.
+detecting it in the system; the configuration is stored in the
+workspace of the bundle (see @ref{ciao:Layout of the build
+directory}). A bundle that is built without being configured gets
+these default values, so @tt{configure} is only needed to change
+them.
 
 Flags are given on the command line as @tt{--B:flag=value} (bundle
 @tt{B}; @tt{builder} flags can omit the bundle name), e.g.,
 @tt{ciao configure --core:optim-level=normal}. An unknown flag is an
-error. The flags given for a bundle are @em{recorded}
-(@tt{build/bundlereg/B.bundlecfg_input}) and given again in its next
-configurations, while the other values are computed again (e.g., after
-installing an external tool). Some options of @tt{configure}:
+error. The flags given for a bundle are @em{recorded} and given again
+in its next configurations, while the other values are computed again
+(e.g., after installing an external tool). Some options of
+@tt{configure}:
 
 @begin{itemize}
 @item @tt{--interactive}: ask the value of the main flags
@@ -139,9 +140,9 @@ installing an external tool). Some options of @tt{configure}:
 @tt{build} compiles, for the targets and the selected grades:
 
 @begin{itemize}
-@item grade @tt{bin}: the modules of the @tt{lib} directories (into
-  @tt{build/cache}), the commands (@tt{build/bin}), and the engines and
-  foreign code that the bundle hooks define;
+@item grade @tt{bin}: the modules of the @tt{lib} directories, the
+  commands (@tt{build/bin}), and the engines and foreign code that the
+  bundle hooks define;
 @item grade @tt{docs}: the manuals (@tt{build/doc}).
 @end{itemize}
 

@@ -123,7 +123,178 @@ intermediate and final results of compilation (@tt{build/bin/}) and
 documentation generation (@tt{build/doc/}). Compilation is
 out-of-tree: all the outputs of the bundles of a workspace, including
 the intermediate compiler output, are kept there, never next to the
-sources:
+sources (see @ref{Layout of the build directory}).
+
+A built workspace (or a whole Ciao root) does not depend on its
+location: it can be moved or copied, and it keeps working without
+rebuilding.
+
+@bf{Bundle catalogs:} workspaces may contain directories holding
+bundles. Such directories must be marked with an empty
+@tt{BUNDLE_CATALOG} file (only @tt{bndls/} at the top of a workspace
+is used as a catalog; other catalogs are ignored with a warning). In
+that case, bundles are visible only if they are marked with an empty
+@tt{ACTIVATE} file. This mecanism is useful to implement catalogs of
+bundles.
+
+@section{Bundle hooks}
+
+@begin{note}
+This is advanced usage: most bundles are described by their manifest
+alone, and they do not need hooks.
+@end{note}
+
+The manifest declares what a bundle contains (modules, commands,
+manuals). A bundle whose build needs more than that defines it in
+Prolog, in the @em{hooks} module @tt{Manifest/<bundle>.hooks.pl}.
+Typical cases are configuration flags, engines and other C code,
+bindings to third-party libraries, and custom steps. The module uses
+the @tt{ciaobld(bundlehooks)} package:
+
+@begin{verbatim}
+:- module(_, [], [ciaobld(bundlehooks)]).
+@end{verbatim}
+
+Hooks are clauses of @tt{'$builder_hook'/1}. A hook
+@tt{'$builder_hook'(H)} applies to the bundle, and
+@tt{'$builder_hook'(I:H)} to its item @tt{I}; a hook can have a body
+(@tt{'$builder_hook'(H) :- Body}), which is run when the builder uses
+it. The hooks module can also declare configuration flags and
+third-party code (see below), and import any module (e.g., from
+@tt{ciaobld(_)}, the builder libraries).
+
+@subsection{Items}
+
+A bundle is organized as a tree of @em{items}, which can be built,
+installed, or cleaned separately (as the target @tt{B.I} of builder
+commands). An item is declared with @tt{'$builder_hook'(item_nested(I))},
+and its contents with hooks @tt{I:T}, where @tt{T} is one of the
+targets of the manifest or one of these:
+
+@begin{itemize}
+@item @tt{cmd_raw(Kind, File, Props)}: a command that is not compiled
+  from Prolog (e.g., a shell script);
+@item @tt{eng(Main, Opts)}: an engine (C code), from its main module;
+@item @tt{assets(Dir)}: data files of the bundle;
+@item @tt{item_dep(I2)}: another item that must be built first.
+@end{itemize}
+
+E.g., @tt{ciaowasm} defines an engine for WebAssembly as an item:
+
+@begin{verbatim}
+'$builder_hook'(item_nested(engwasm32)).
+'$builder_hook'(engwasm32:eng('src/ciaoengwasm', [
+  usepath(at_bundle(core, 'engine')),
+  cross('EMSCRIPTEN', wasm32)
+])).
+@end{verbatim}
+
+@subsection{Build steps}
+
+Each builder command runs some @em{steps} on the bundle and its items:
+@tt{prepare_build_bin} and @tt{build_bin} (for @tt{build}, grade
+@tt{bin}), @tt{prepare_build_docs} and @tt{build_docs} (grade
+@tt{docs}), @tt{clean_bin}, @tt{register} and @tt{unregister},
+@tt{test}, @tt{bench}, and @tt{analyze}. By default a step does what
+the targets of the item say (e.g., @tt{build_bin} compiles its
+@tt{lib} and @tt{cmd} targets). A hook for a step replaces that
+default for the item; @tt{prepare_build_bin} and
+@tt{prepare_build_docs} only add work before the build (e.g., checking
+or generating files). E.g., the @tt{core} bundle generates its
+@apl{ciao-env} command with:
+
+@begin{verbatim}
+'$builder_hook'(ciao_env:build_bin) :-
+    copy_as_cmd(core, shscript, ~bundle_path(core, 'cmds'), 'ciao-env').
+@end{verbatim}
+
+A bundle can also define its own commands, run with @tt{ciao
+custom_run B Name Args}, with hooks @tt{custom_run(Name, Args)}.
+
+@subsection{Configuration flags}
+
+A configuration flag of the bundle (see @tt{ciao configure}) is
+declared with @tt{:- bundle_flag(Name, Opts)}. @tt{Name} must match
+@tt{[a-z][0-9a-z_]*}. The options are:
+
+@begin{itemize}
+@item @tt{comment(Text)}, @tt{details(Text)}: a short and a long
+  description;
+@item @tt{valid_values(Vs)}: the allowed values;
+@item @tt{rule_default(V)}, or @tt{rule_default(V, Goal)}: the default
+  value, which the user can change; @tt{Goal} computes it, and may
+  read other flags with @tt{flag(F(V2))} (of this bundle) or
+  @tt{flag(B:F(V2))};
+@item @tt{rule_set_value(V, Goal)}: a value computed by @tt{Goal},
+  which the user does not choose;
+@item @tt{needed_if(Cond)}: the flag only applies when @tt{Cond} holds
+  (e.g., @tt{flag(register_shell(yes))});
+@item @tt{interactive}, or @tt{interactive([advanced])}: asked by
+  @tt{configure --interactive} (in the advanced mode only);
+@item @tt{default_value_comment(V, Text)}: why the default is @tt{V};
+@item @tt{config_prolog_flag(Flag, Vs, V)}: the builder sets the
+  Prolog flag @tt{Flag} to the value of this flag (when it is not
+  @tt{V}) in the compilations it runs.
+@end{itemize}
+
+The value of a flag is read with @tt{get_bundle_flag(B:Name)} (from
+@lib{bundle/bundle_flags}). E.g., from the @tt{core} bundle:
+
+@begin{verbatim}
+:- bundle_flag(register_shell, [
+    comment(\"Register in the shell startup files\"),
+    valid_values(['yes', 'no']),
+    rule_default('yes'),
+    interactive
+]).
+@end{verbatim}
+
+@subsection{Foreign dependencies and third-party code}
+
+External tools needed by a bundle are declared with facts
+@tt{m_bundle_foreign_dep(B, Kind, Name, Description)}: a command
+(@tt{Kind = cmd}) that must be available, or an @apl{npm} package
+(@tt{Kind = npm}) that is installed in the @tt{third-party/}
+directory of the root, both by @pred{third_party_custom_install/1}
+(from @lib{ciaobld(third_party_custom)}), usually called from a
+hook. A bundle that binds a third-party library declares:
+
+@begin{itemize}
+@item @tt{:- third_party_flags(Props)}: the configuration flags
+  @tt{preinstalled} (use the library installed in the system),
+  @tt{enabled}, and @tt{auto_install} (download and build it), as
+  allowed by @tt{Props} (@tt{allow_auto_install}, @tt{allow_dummy}
+  for bindings that work without the library);
+@item @tt{:- def_third_party(Name, Props)}: how to download and build
+  the library (@tt{version/1}, @tt{source_url/1},
+  @tt{source_md5/1}, @tt{build_system/1}, ...), used by
+  @pred{auto_install/2} (from @lib{ciaobld(third_party_install)});
+@item @tt{m_bundle_foreign_config_tool(B, Lib, Tool)}: the
+  configuration tool of the library (e.g., @tt{gsl-config}), for its
+  compiler and linker options.
+@end{itemize}
+
+E.g., from the @tt{ciao_gsl} bundle:
+
+@begin{verbatim}
+:- third_party_flags([
+    name(\"GSL (third party)\"),
+    bindings_name(\"GSL bindings\"),
+    allow_auto_install,
+    allow_dummy
+]).
+@end{verbatim}
+
+@section{Layout of the build directory}
+
+@begin{note}
+This section describes the current layout of the @tt{build/}
+directory of a workspace, for reference. It is internal to the build
+system and it may change between versions: only the commands and
+options of the builder are a stable interface (and the @tt{build/bin}
+and @tt{build/doc} directories, where commands and manuals are). It
+can be skipped.
+@end{note}
 
 @begin{description}
 @item{@tt{build/bin}} the commands of the bundles
@@ -141,18 +312,6 @@ sources:
 @item{@tt{build/doc}} the manuals
 @item{@tt{build-boot}} the bootstrap build (only at the root)
 @end{description}
-
-A built workspace (or a whole Ciao root) does not depend on its
-location: it can be moved or copied, and it keeps working without
-rebuilding.
-
-@bf{Bundle catalogs:} workspaces may contain directories holding
-bundles. Such directories must be marked with an empty
-@tt{BUNDLE_CATALOG} file (only @tt{bndls/} at the top of a workspace
-is used as a catalog; other catalogs are ignored with a warning). In
-that case, bundles are visible only if they are marked with an empty
-@tt{ACTIVATE} file. This mecanism is useful to implement catalogs of
-bundles.
 ").
 
 % TODO: Missing licensing and authorship metadata.
