@@ -48,6 +48,7 @@ alias_paths([
 lib(<RelPath>).
 cmd(<CmdName>, [main=<RelPathMainMod>, ...]).
 manual(<ManName>, [main=<RelPathDocCfg>, ...]).
+readme(<OutName>, [main=<RelPathSrc>, ...]).
 @end{verbatim}
 
 where:
@@ -58,6 +59,7 @@ where:
 @item (multiple) @tt{lib/1} declares directories containing compilable modules.
 @item (multiple) @tt{cmd/2} declares entry points for commands (executables).
 @item (multiple) @tt{manual/2} declares entry points for manuals.
+@item (multiple) @tt{readme/2} declares generated readme files.
 @end{itemize}
 
 @bf{Versioning:} Versions are specified as atoms (see
@@ -92,15 +94,65 @@ build/           (Generated automatically)
 <bundleN>/
 @end{verbatim}
 
+The bundles that are visible are those of two kinds of workspaces:
+
+@begin{itemize}
+@item the Ciao root, which contains the system bundles (@tt{core},
+  @tt{builder}, ...); Ciao executables locate it from their own
+  location, so no variable needs to be set (@tt{CIAOROOT} can
+  override it);
+@item the user workspaces given in @tt{CIAOPATH} (a colon-separated
+  list, @tt{~/.ciao} by default); the first one is where @tt{ciao get}
+  downloads new bundles.
+@end{itemize}
+
+Within a workspace @tt{W}, bundle @tt{B} is:
+
+@begin{itemize}
+@item @tt{W/bndls/B}, when @tt{W/bndls} is a bundle catalog (see
+  below);
+@item @tt{W/B}, otherwise.
+@end{itemize}
+
+A bundle can also be a workspace by itself: a directory @tt{B/.wksp}
+makes @tt{B} a workspace with the single bundle @tt{B} and its outputs
+under @tt{B/.wksp/}.
+
 Each workspace directory contains a @tt{build/} directory with
 intermediate and final results of compilation (@tt{build/bin/}) and
-documentation generation (@tt{build/doc/}).
+documentation generation (@tt{build/doc/}). Compilation is
+out-of-tree: all the outputs of the bundles of a workspace, including
+the intermediate compiler output, are kept there, never next to the
+sources:
+
+@begin{description}
+@item{@tt{build/bin}} the commands of the bundles
+@item{@tt{build/libexec}} auxiliary commands
+@item{@tt{build/cache}} compiled modules (@tt{.po}, @tt{.itf}, ...),
+  named after their bundle and their path in it
+  (@tt{<bundle>.<path>}), so that the name does not depend on where
+  the bundle is
+@item{@tt{build/eng/<eng>/objs/<OS><ARCH>}} the engines, one
+  directory per platform
+@item{@tt{build/bundlereg}} the registry of each bundle
+  (@tt{B.bundlereg}: its alias paths, relative to the bundle), its
+  configuration (@tt{B.bundlecfg}) and the configuration flags given
+  by the user (@tt{B.bundlecfg_input})
+@item{@tt{build/doc}} the manuals
+@item{@tt{build-boot}} the bootstrap build (only at the root)
+@end{description}
+
+A built workspace (or a whole Ciao root) does not depend on its
+location: it can be moved or copied, and it keeps working without
+rebuilding.
 
 @bf{Bundle catalogs:} workspaces may contain directories holding
 bundles. Such directories must be marked with an empty
-@tt{BUNDLE_CATALOG} file. In that case, bundles are visible only if
-they are marked with an empty @tt{ACTIVE} file. This mecanism is
-useful to implement catalogs of bundles.
+@tt{BUNDLE_CATALOG} file (only @tt{bndls/} at the top of a workspace
+is used as a catalog; other catalogs are ignored with a warning). In
+that case, bundles are visible only if they are marked with an empty
+@tt{ACTIVATE} file. This mecanism is useful to implement catalogs of
+bundles.
 ").
 
 % TODO: Missing licensing and authorship metadata.

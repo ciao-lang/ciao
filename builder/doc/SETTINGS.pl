@@ -19,9 +19,7 @@ doc_structure :=
         'ciaocl_parser', % TODO: This is for internals
         'ciaocl_help' % TODO: This is for internals
       ],
-      'manifest_compiler'-[
-        'bundlehooks_holder'
-      ],
+      'manifest_compiler',
       % Command driver and definitions
       'builder_cmds'-[
         % Grades (default)

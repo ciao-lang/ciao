@@ -8,6 +8,8 @@ $ ciao build -r [<tgts>] # Build, including dependencies
 $ ciao fetch [<tgts>]    # Fetch all dependencies of a bundle
 $ ciao get [<tgts>]      # Fetch, build, and install a bundle
 $ ciao rm [<tgts>]       # Remove a bundle
+$ ciao install [<tgts>]  # Make bundles available (see below)
+$ ciao update            # Update the downloaded bundles
 @end{verbatim}
 
 Most commands accept one ore more targets (workspace paths, bundle
@@ -26,22 +28,25 @@ Execute @tt{ciao help} to obtain a detailed list of commands.
 
 @section{Setting up workspaces}
 
+(See @ref{Bundles and workspaces} for what bundles and workspaces are,
+and how bundles are found in a workspace.)
+
 Ciao locates bundles by looking at one or more workspaces, given by the
 following (optional) environment variables:
 
 @begin{itemize}
 @item @tt{CIAOPATH}: colon-separated list of paths to individual
   workspaces
-@item @tt{CIAOROOT}: the root directory of this Ciao installation
-  (either in binary or source form)
+@item @tt{CIAOROOT}: the root directory of this Ciao system (either
+  in binary or source form)
 @end{itemize}
 
 Workspaces from @tt{CIAOPATH} are consulted from left to right. If
 @tt{CIAOPATH} is undefined, a default value of @tt{~/.ciao} will be
 used. The first encountered workspace directory is denoted as the
-@em{top} workspace. The variable @tt{CIAOROOT} is usually not needed,
-except when the binaries is being relocated on the
-filesystem.
+@em{top} workspace. The variable @tt{CIAOROOT} is not needed: the Ciao
+executables find the root from their own location (the variable
+overrides it).
 
 @begin{note}
 @bf{Note:} @tt{CIAOPATH} should not point to @tt{CIAOROOT} (it is not
@@ -110,6 +115,28 @@ ciao rm chat80
 @end{verbatim}
 removes the bundle (to prevent accidental data losses, only iff it has
 been marked as @em{downloaded}).
+
+@section{Installing and updating}
+
+A built system is made available with @tt{ciao install}:
+
+@begin{itemize}
+@item @tt{ciao install}: in place; it registers the system for your
+  user (your shell and @apl{emacs} startup files), so that its
+  commands, manuals and @apl{emacs} mode are found;
+@item @tt{ciao install --prefix=DIR}: copies it to
+  @tt{DIR/ciao/<version>} and links it from @tt{DIR/bin},
+  @tt{DIR/share/man}, etc. (several versions can be installed under the
+  same @tt{DIR}; @tt{ciao activate} selects the linked one).
+@end{itemize}
+
+@tt{ciao uninstall} (with the same @tt{--prefix}) undoes it. The
+downloaded bundles are updated with @tt{ciao update}, and Ciao itself
+(a git clone) with @tt{./ciao-boot.sh update} (optionally to a branch,
+snapshot or release: @tt{./ciao-boot.sh update REF}). The
+@apl{ciao_builder} manual describes the details:
+@ref{ciao_builder:Configuration}, @ref{ciao_builder:Build},
+@ref{ciao_builder:Installation}, and @ref{ciao_builder:Updating}.
 
 @section{Workspaces during Ciao bootstrap}
 
@@ -201,14 +228,20 @@ find_asset('spaceship.png', Sprite)
 
 @section{Troubleshooting}
 
-@bf{Q:} Changing the (workspace) directory of a bundle.
+@bf{Q:} Moving a Ciao tree, a workspace, or a bundle.
 
-@bf{A:} It would be enough to rescan bundles and configure (clean and
-build is recommended too). Go to the workspace and type the following:
+@bf{A:} A built Ciao tree or workspace can be moved or copied
+anywhere: it keeps working with no rebuild. If it was registered
+(see @tt{ciao install}), register it again from its new location
+(@tt{ciao register}), so that the startup files point to it. A bundle
+moved to another workspace has to be found, configured, and built again
+there (its registry, configuration, and compiled files stay in the
+@tt{build/} of the old workspace); go to the new workspace and type:
 
 @begin{verbatim}
 ciao rescan-bundles
 ciao configure [<configuration-options>]
+ciao build
 @end{verbatim}
 
 @bf{Q:} Compilation of some module complains about missing

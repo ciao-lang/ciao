@@ -151,7 +151,7 @@ DIR/ciao/<vers>/build/bin/ciao activate
 ```
 (or `ciao activate --prefix=DIR` from a tree of the same version).
 `deactivate` removes the links. A registration names the links, so it
-is not affected.
+is not affected. See @ref{ciao_builder:Installation} for the details.
 
 Once installed, the source tree is no longer needed by the
 installation, and it can be cleaned up with `./ciao-boot.sh

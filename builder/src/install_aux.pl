@@ -6,10 +6,12 @@
 :- doc(module, "This module implements basic operations for installing
    and uninstalling the contents of a bundle (source and binaries).
 
-   The installation copy files from the build area to the installation
-   area (@tt{inst_ciao_root}) and (optionally and if needed) creates
-   activation symbolic links from standard installation directories
-   (e.g., @tt{/usr/local/bin}).
+   An installation to a prefix copies files from the build area to the
+   installation area (@tt{inst_ciao_root}, i.e.,
+   @tt{<prefix>/ciao/<version>}); activation (a separate operation,
+   see @pred{activate_inst/0}) creates the symbolic links to it from
+   the standard directories of the prefix (e.g.,
+   @tt{/usr/local/bin}).
 
    A staged installation (e.g., for a package) is an installation to
    the staging directory (@tt{--prefix}), without registration: the
