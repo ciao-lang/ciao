@@ -16,8 +16,8 @@
 :- multifile 'cmd.needs_inst_prefix'/1. % disable if no installation prefix (see install_aux:inst_prefix/1)
 :- discontiguous('cmd.needs_inst_prefix'/1).
 % TODO: can it be simpler to express the negation instead?
-:- multifile 'cmd.needs_update_builder'/1. % needs the tools of its grade (see ensure_grade_ready/2)
-:- discontiguous('cmd.needs_update_builder'/1).
+:- multifile 'cmd.needs_grade_ready'/1. % needs the tools of its grade (see ensure_grade_ready/2)
+:- discontiguous('cmd.needs_grade_ready'/1).
 :- multifile 'cmd.needs_rescan'/1. % needs rescanned bundles
 :- discontiguous('cmd.needs_rescan'/1).
 :- multifile 'cmd.needs_config'/1. % needs a configuration

@@ -255,7 +255,7 @@ builder_cmd_(Cmd, _Target) :-
     true.
 builder_cmd_(Cmd, Target) :-
     % Prepare special targets for grades (e.g., ciaoc, lpdoc)
-    ( 'cmd.needs_update_builder'(Cmd) ->
+    ( 'cmd.needs_grade_ready'(Cmd) ->
         cmd_grade(Cmd, Grade),
         ensure_grade_ready(Grade, Target)
     ; true
@@ -747,7 +747,6 @@ docstgt(manual(_,_)).
 % ---------------------------------------------------------------------------
 
 % Do nothing (it just needs rescan -- done by ciao_builder.pl)
-'cmd.needs_update_builder'(rescan_bundles).
 'cmd.needs_rescan'(rescan_bundles).
 'cmd.no_manifest_load'(rescan_bundles).
 'cmd.do.decl'(rescan_bundles).
@@ -759,7 +758,6 @@ docstgt(manual(_,_)).
 :- use_module(ciaobld(bundle_fetch), [bundle_fetch/2, bundle_rm/1]).
 
 % Fetch the given bundle
-'cmd.needs_update_builder'(fetch).
 'cmd.needs_rescan'(fetch).
 'cmd.allow_unknown_targets'(fetch).
 'cmd.no_manifest_load'(fetch).
@@ -780,7 +778,6 @@ docstgt(manual(_,_)).
 % ---------------------------------------------------------------------------
 % get (fetch+full_install)
 
-'cmd.needs_update_builder'(get(_)).
 'cmd.needs_rescan'(get(_)).
 'cmd.allow_unknown_targets'(get(_)).
 'cmd.no_manifest_load'(get(_)).
@@ -811,7 +808,6 @@ docstgt(manual(_,_)).
 
 % ---------------------------------------------------------------------------
 
-'cmd.needs_update_builder'(full_install(_)).
 'cmd.needs_rescan'(full_install(_)).
 'cmd.no_manifest_load'(full_install(_)).
 'cmd.do.decl'(full_install(_)).
@@ -866,7 +862,6 @@ ask_promote_bootstrap(Eng) :-
 :- use_module(ciaobld(bundle_configure), [bundleset_configure/2]).
 
 'cmd.comment'(configure(_), ["configuring", "configured"]).
-'cmd.needs_update_builder'(configure(_)).
 'cmd.needs_rescan'(configure(_)).
 'cmd.no_manifest_load'(configure(_)).
 'cmd.do.decl'(configure(_)).
@@ -946,7 +941,6 @@ ask_promote_bootstrap(Eng) :-
 % ---------------------------------------------------------------------------
 % build/clean
 
-'cmd.needs_update_builder'(build).
 'cmd.needs_rescan'(build).
 %'cmd.needs_config'(build).
 %'cmd.recursive'(build, forward). % TODO: enable?
@@ -987,7 +981,7 @@ ask_promote_bootstrap(Eng) :-
 % ---------------------------------------------------------------------------
 % install/uninstall
 
-%'cmd.needs_update_builder'(install).
+%'cmd.needs_grade_ready'(install).
 'cmd.needs_rescan'(install).
 %'cmd.recursive'(install, forward). % TODO: enable?
 'cmd.do.decl'(install).

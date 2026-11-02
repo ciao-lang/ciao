@@ -29,7 +29,7 @@
 
 'cmd.comment'(build_docs, ["building [docs]", "built [docs]"]).
 'cmd.grade'(build_docs, docs).
-'cmd.needs_update_builder'(build_docs).
+'cmd.needs_grade_ready'(build_docs).
 'cmd.needs_rescan'(build_docs).
 'cmd.needs_config'(build_docs).
 'cmd.recursive'(build_docs, forward).
@@ -63,7 +63,7 @@
 'cmd.comment'(install_docs, ["installing [docs]", "installed [docs]"]).
 'cmd.grade'(install_docs, docs).
 'cmd.needs_inst_prefix'(install_docs).
-%'cmd.needs_update_builder'(install_docs).
+%'cmd.needs_grade_ready'(install_docs).
 'cmd.needs_rescan'(install_docs).
 'cmd.recursive'(install_docs, forward).
 

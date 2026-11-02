@@ -20,7 +20,7 @@
 
 'cmd.comment'(analyze_, ["analyzing", "analyzed"]).
 'cmd.grade'(analyze_, analyze).
-'cmd.needs_update_builder'(analyze_).
+'cmd.needs_grade_ready'(analyze_).
 'cmd.needs_rescan'(analyze_).
 'cmd.needs_config'(analyze_).
 'cmd.recursive'(analyze_, forward).

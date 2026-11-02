@@ -28,7 +28,7 @@
 
 'cmd.comment'(build_bin, ["building [bin]", "built [bin]"]).
 'cmd.grade'(build_bin, bin).
-'cmd.needs_update_builder'(build_bin).
+'cmd.needs_grade_ready'(build_bin).
 'cmd.needs_rescan'(build_bin).
 'cmd.needs_config'(build_bin).
 'cmd.recursive'(build_bin, forward).
@@ -80,7 +80,7 @@ do_clean_bundle(Bundle) :-
 'cmd.comment'(install_bin, ["installing [bin]", "installed [bin]"]).
 'cmd.grade'(install_bin, bin).
 'cmd.needs_inst_prefix'(install_bin).
-%'cmd.needs_update_builder'(install_bin).
+%'cmd.needs_grade_ready'(install_bin).
 'cmd.needs_rescan'(install_bin).
 'cmd.recursive'(install_bin, forward).
 'cmd.do_before.decl'(install_bin).
