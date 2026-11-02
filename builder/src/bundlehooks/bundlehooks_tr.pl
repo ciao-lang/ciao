@@ -23,18 +23,22 @@ defdep(('$builder_hook'(ItemCmd) :- Body), Clauses, Mod) :-
     nonvar(ItemCmd),
     !,
     get_bundle_name(Mod, Bundle),
-    ( ItemCmd = Item0:Cmd0 -> true
-    ; Item0 = '', Cmd0 = ItemCmd
-    ),
-    % Hooks are indexed by the full target of the item (e.g.,
-    % 'core.engine'), and each item is nested in its parent
-    item_target(Bundle, Item0, Item),
-    gen_nested(Item, Mod, Clauses, Clauses0),
-    full_item_names(Cmd0, Bundle, Item, Cmd),
-    ( Cmd = item_nested(Item2), Body == true ->
-        % (as the implicit one, if not seen before)
-        gen_nested(Item2, Mod, Clauses0, [])
-    ; gen_clause_target(Cmd, Item, Body, Clauses0, Mod)
+    ( ItemCmd = _:_ ->
+        message(error, ['Invalid bundle hook \'', ItemCmd, '\' at \'', Bundle, '\' (use Item.Hook for an item)']),
+        Clauses = []
+    ; ( ItemCmd = '\6\dot'(Path, Cmd0), path_name(Path, Item0) -> true
+      ; Item0 = '', Cmd0 = ItemCmd
+      ),
+      % Hooks are indexed by the full target of the item (e.g.,
+      % 'core.engine'), and each item is nested in its parent
+      item_target(Bundle, Item0, Item),
+      gen_nested(Item, Mod, Clauses, Clauses0),
+      full_item_names(Cmd0, Bundle, Item, Cmd),
+      ( Cmd = item_nested(Item2), Body == true ->
+          % (as the implicit one, if not seen before)
+          gen_nested(Item2, Mod, Clauses0, [])
+      ; gen_clause_target(Cmd, Item, Body, Clauses0, Mod)
+      )
     ).
 defdep((:- def_third_party(Name, Props)), Clauses, Mod) :- !,
     gen_third_party(Name, Props, Clauses, Mod).
@@ -104,16 +108,23 @@ item_target(Bundle, Item, Target) :-
     atom_concat(Bundle, '.', Target0),
     atom_concat(Target0, Item, Target).
 
+% Name for an item path, relative to the bundle (e.g., foo.bar ->
+% 'foo.bar')
+path_name(Name, Name) :- atom(Name), !.
+path_name('\6\dot'(Path, Name), PathName) :- atom(Name),
+    path_name(Path, PathName0),
+    item_target(PathName0, Name, PathName).
+
 % Full targets for item names in Cmd: item_nested/1 relative to Item,
 % item_dep/1 and item_alias/1 relative to the bundle
-full_item_names(item_nested(X), _Bundle, Item, Cmd) :- atom(X), !,
-    item_target(Item, X, Y),
+full_item_names(item_nested(X), _Bundle, Item, Cmd) :- path_name(X, N), !,
+    item_target(Item, N, Y),
     Cmd = item_nested(Y).
-full_item_names(item_dep(X), Bundle, _Item, Cmd) :- atom(X), !,
-    item_target(Bundle, X, Y),
+full_item_names(item_dep(X), Bundle, _Item, Cmd) :- path_name(X, N), !,
+    item_target(Bundle, N, Y),
     Cmd = item_dep(Y).
-full_item_names(item_alias(X), Bundle, _Item, Cmd) :- atom(X), !,
-    item_target(Bundle, X, Y),
+full_item_names(item_alias(X), Bundle, _Item, Cmd) :- path_name(X, N), !,
+    item_target(Bundle, N, Y),
     Cmd = item_alias(Y).
 full_item_names(Cmd, _Bundle, _Item, Cmd).
 
@@ -154,12 +165,10 @@ get_multifile_preds(Clauses, M) :-
     % (one pair for each item, indexed by its target)
     findall(Item, hook_decl(_, Item, M), Items0),
     sort(Items0, Items),
-    findall(Clause, ( member(Item, Items),
-                      ( Clause = ( m_bundlehook_do(Item, A) :-
-                                     M:'$bundlehook_do'(A, Item) )
-                      ; Clause = ( m_bundlehook_decl(Item, A) :-
-                                     M:'$bundlehook_decl'(A, Item) )
-                      ) ), Clauses, Clauses2),
+    findall(( m_bundlehook_do(Item, A) :- M:'$bundlehook_do'(A, Item) ),
+            member(Item, Items), Clauses, Clauses1),
+    findall(( m_bundlehook_decl(Item, A) :- M:'$bundlehook_decl'(A, Item) ),
+            member(Item, Items), Clauses1, Clauses2),
     retractall_fact(hook_decl(_, _, M)),
     retractall_fact(item_seen(_, M)),
     %

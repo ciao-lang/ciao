@@ -204,9 +204,9 @@ exists_bundle_path(Bundle, Rel) :-
 % ciaoengine_common.pl.  Written before any engine is built, and rewritten
 % only when its contents change, so that a flag change recompiles the engine
 % and nothing else.
-'$builder_hook'(engine:prepare_build_bin) :-  % (the engine item: built first,
+'$builder_hook'(engine.prepare_build_bin) :-  % (the engine item: built first,
     create_engine_config.                     %  as its own target core.engine)
-'$builder_hook'(static_engine:prepare_build_bin) :-
+'$builder_hook'(static_engine.prepare_build_bin) :-
     create_engine_config.
 
 create_engine_config :-
@@ -306,8 +306,8 @@ create_engine_config :-
 
 % NOTE: experimental (see options)
 % DO NOT BUILD BY DEFAULT!
-'$builder_hook'(static_engine:explicit_only).
-'$builder_hook'(static_engine:eng('engine/ciaoengine', [
+'$builder_hook'(static_engine.explicit_only).
+'$builder_hook'(static_engine.eng('engine/ciaoengine', [
   % TODO: Uses bootstrap ciaoc (see car_maker.pl) -- allow configuration here
   add_stat_libs, % link statically against C system libraries
   static_mods([library(random),

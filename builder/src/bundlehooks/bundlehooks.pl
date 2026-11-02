@@ -8,6 +8,10 @@
 :- use_package(isomodes).
 
 :- load_compilation_module(ciaobld(bundlehooks/bundlehooks_tr)).
+% Infix dot for item paths (e.g., '$builder_hook'(engine.build_bin)),
+% as in Manifest.pl
+:- op(40, yfx, [(.)]).
+:- set_prolog_flag(read_infix_dot, on).
 :- add_sentence_trans(bundlehooks_tr:defdep/3, 320).
 
 :- discontiguous '$bundlehook_decl'/2.

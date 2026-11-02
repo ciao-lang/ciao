@@ -44,28 +44,28 @@
 
 % (engine needs bootstrap ciaoc)
 '$builder_hook'(item_nested(ciaobase)). % (Enforced by the builder for any build_bin command)
-'$builder_hook'(ciaobase:item_dep(engine)). % (needs bootstrap ciaoc)
-'$builder_hook'(ciaobase:item_dep(ciaoc_)). % (depends on engine)
-'$builder_hook'(ciaobase:item_dep(shell_)).
+'$builder_hook'(ciaobase.item_dep(engine)). % (needs bootstrap ciaoc)
+'$builder_hook'(ciaobase.item_dep(ciaoc_)). % (depends on engine)
+'$builder_hook'(ciaobase.item_dep(shell_)).
 %
-'$builder_hook'(ciaoc_:explicit_only).
-'$builder_hook'(ciaoc_:item_alias(ciaoc)).
-'$builder_hook'(ciaoc_:item_dep(engine)).
+'$builder_hook'(ciaoc_.explicit_only).
+'$builder_hook'(ciaoc_.item_alias(ciaoc)).
+'$builder_hook'(ciaoc_.item_dep(engine)).
 %
-'$builder_hook'(shell_:explicit_only).
-'$builder_hook'(shell_:item_alias(shell)).
-'$builder_hook'(shell_:item_dep(ciaoc_)).
+'$builder_hook'(shell_.explicit_only).
+'$builder_hook'(shell_.item_alias(shell)).
+'$builder_hook'(shell_.item_dep(ciaoc_)).
 
 % ---------------------------------------------------------------------------
 % Enumeration of the standalone utilities in */cmds/
 
 '$builder_hook'(item_nested(core_cmds)).
-'$builder_hook'(core_cmds:cmd('cmds/ciaodump')).
-'$builder_hook'(core_cmds:cmd('cmds/pldiff')).
-'$builder_hook'(core_cmds:cmd('cmds/ciaoc_sdyn')).
-'$builder_hook'(core_cmds:cmd('cmds/ciao-serve/ciao-serve')).
+'$builder_hook'(core_cmds.cmd('cmds/ciaodump')).
+'$builder_hook'(core_cmds.cmd('cmds/pldiff')).
+'$builder_hook'(core_cmds.cmd('cmds/ciaoc_sdyn')).
+'$builder_hook'(core_cmds.cmd('cmds/ciao-serve/ciao-serve')).
 % TODO: temporary, see rundaemon.pl TODOs
-'$builder_hook'(core_cmds:cmd(rundaemon, [main='library/actmod/rundaemon', libexec])).
+'$builder_hook'(core_cmds.cmd(rundaemon, [main='library/actmod/rundaemon', libexec])).
 
 % ---------------------------------------------------------------------------
 % Standalone compiler
@@ -77,8 +77,8 @@
 % Interactive toplevel (ciaosh) and ciao-script runtime (ciao-shell)
 
 '$builder_hook'(item_nested(shell)).
-'$builder_hook'(shell:cmd('ciaosh', [main='cmds/ciaosh'])).
-'$builder_hook'(shell:cmd('ciao-shell', [main='cmds/ciao-shell', static])).
+'$builder_hook'(shell.cmd('ciaosh', [main='cmds/ciaosh'])).
+'$builder_hook'(shell.cmd('ciao-shell', [main='cmds/ciao-shell', static])).
 
 % ---------------------------------------------------------------------------
 % The 'ciao' super-command
@@ -113,13 +113,13 @@ install_prolog_name := ~get_bundle_flag(core:install_prolog_name).
 '$builder_hook'(item_nested(ciaocl)).
 % (definition for installation)
 % (merge below?)
-%'$builder_hook'(ciaocl:cmd('ciao', [main='NONE_AUTOGEN', shscript])). % TODO: only for installation
-'$builder_hook'(ciaocl:cmd_raw(shscript, 'ciao', Opts)) :- % TODO: only for installation
+%'$builder_hook'(ciaocl.cmd('ciao', [main='NONE_AUTOGEN', shscript])). % TODO: only for installation
+'$builder_hook'(ciaocl.cmd_raw(shscript, 'ciao', Opts)) :- % TODO: only for installation
     ( install_prolog_name(yes) ->
         Opts = [link_as('prolog')]
     ; Opts = []
     ).
-'$builder_hook'(ciaocl:build_bin) :- % (overrides build)
+'$builder_hook'(ciaocl.build_bin) :- % (overrides build)
     BootEng = ~boot_eng_def,
     wr_template(as_cmd(core, shscript), ~bundle_path(core, 'cmds'), 'ciao', [
         'ExtraCommands' = ~ciao_extra_commands, % (for toplevel)
@@ -174,8 +174,8 @@ ciao_sysconf_sh := ~bundle_path(builder, 'sh_src/config-sysdep/ciao_sysconf').
 
 % TODO: strange target, only for installation, define in another way?
 '$builder_hook'(item_nested(ciao_sysconf)).
-'$builder_hook'(ciao_sysconf:cmd('ciao_sysconf', [main='NONE_AUTOGEN', shscript])).
-'$builder_hook'(ciao_sysconf:build_bin) :- % (override build)
+'$builder_hook'(ciao_sysconf.cmd('ciao_sysconf', [main='NONE_AUTOGEN', shscript])).
+'$builder_hook'(ciao_sysconf.build_bin) :- % (override build)
     % (we just copy the script from the builder)
     cmd_build_copy(core, shscript, ~ciao_sysconf_sh, 'ciao_sysconf').
 
@@ -188,8 +188,8 @@ ciao_sysconf_sh := ~bundle_path(builder, 'sh_src/config-sysdep/ciao_sysconf').
 :- use_module(ciaobld(eng_defs), [eng_srcdirs/2, eng_mainmod/2]).
 
 '$builder_hook'(item_nested(ciao_config)).
-'$builder_hook'(ciao_config:cmd_raw(shscript, 'ciao-config', [])) :- !. % TODO: only for installation
-'$builder_hook'(ciao_config:build_bin) :- % (overrides build)
+'$builder_hook'(ciao_config.cmd_raw(shscript, 'ciao-config', [])) :- !. % TODO: only for installation
+'$builder_hook'(ciao_config.build_bin) :- % (overrides build)
     Eng = ~default_eng_def,
     wr_template(as_cmd(core, shscript), ~bundle_path(core, 'cmds'), 'ciao-config', [
         'EngMainMod' = ~eng_mainmod(Eng),

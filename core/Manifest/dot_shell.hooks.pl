@@ -82,9 +82,9 @@ rcfile(csh) := ~path_concat(~get_home, '.tcshrc').
 '$builder_hook'(item_nested(ciao_env)).
 % (definition for installation)
 % (merge below?)
-%'$builder_hook'(ciao_env:cmd('ciao_env', [main='NONE_AUTOGEN', shscript])). % TODO: only for installation
-'$builder_hook'(ciao_env:cmd_raw(shscript, 'ciao-env', [])) :- !. % TODO: only for installation
-'$builder_hook'(ciao_env:build_bin) :- % (overrides build)
+%'$builder_hook'(ciao_env.cmd('ciao_env', [main='NONE_AUTOGEN', shscript])). % TODO: only for installation
+'$builder_hook'(ciao_env.cmd_raw(shscript, 'ciao-env', [])) :- !. % TODO: only for installation
+'$builder_hook'(ciao_env.build_bin) :- % (overrides build)
     copy_as_cmd(core, shscript, ~bundle_path(core, 'cmds'), 'ciao-env').
 
 % ---------------------------------------------------------------------------
@@ -107,14 +107,14 @@ dotshell(bash) := ~get_bundle_flag(core:dotbashrc).
 dotshell(zsh) := ~get_bundle_flag(core:dotzshrc).
 dotshell(csh) := ~get_bundle_flag(core:dotcshrc).
 
-'$builder_hook'(dot_shell:register) :-
+'$builder_hook'(dot_shell.register) :-
     ( register_shell(yes) ->
         register_shell(bash),
         register_shell(zsh),
         register_shell(csh)
     ; true
     ).
-'$builder_hook'(dot_shell:unregister) :-
+'$builder_hook'(dot_shell.unregister) :-
     ( register_shell(yes) ->
         unregister_shell(bash),
         unregister_shell(zsh),

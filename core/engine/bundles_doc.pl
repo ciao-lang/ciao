@@ -188,7 +188,8 @@ the @tt{ciaobld(bundlehooks)} package:
 
 Hooks are clauses of @tt{'$builder_hook'/1}. A hook
 @tt{'$builder_hook'(H)} applies to the bundle, and
-@tt{'$builder_hook'(I:H)} to its item @tt{I}; a hook can have a body
+@tt{'$builder_hook'(I.H)} to its item at the path @tt{I} (as in the
+manifest, e.g., @tt{engine} or @tt{tools.extra}); a hook can have a body
 (@tt{'$builder_hook'(H) :- Body}), which is run when the builder uses
 it. The hooks module can also declare configuration flags and
 third-party code (see below), and import any module (e.g., from
@@ -196,10 +197,9 @@ third-party code (see below), and import any module (e.g., from
 
 @subsection{Items}
 
-Besides the items of the manifest (see above), a hook
-@tt{I:T} declares @tt{T} for the item @tt{I} (a name from the bundle,
-e.g., @tt{engine} for @tt{core.engine}), and the item itself if it is
-new; items are nested in the bundle in the order in which they appear
+Besides the items of the manifest (see above), a hook @tt{I.T}
+declares @tt{T} for the item @tt{I}, and the item itself if it is new;
+items are nested in the order in which they appear
 (@tt{'$builder_hook'(item_nested(I))} declares an item before its
 hooks). @tt{T} is one of the targets of the manifest or one of these:
 
@@ -214,10 +214,10 @@ whose build copies a script instead of compiling it:
 
 @begin{verbatim}
 '$builder_hook'(item_nested(ciaosh_wasm)).
-'$builder_hook'(ciaosh_wasm:cmd('ciaosh-wasm', [
+'$builder_hook'(ciaosh_wasm.cmd('ciaosh-wasm', [
   main='NONE_AUTOGEN', shscript, ...
 ])).
-'$builder_hook'(ciaosh_wasm:build_bin) :-
+'$builder_hook'(ciaosh_wasm.build_bin) :-
     cmd_build_copy(core, shscript, ~ciaosh_wasm_sh, 'ciaosh-wasm').
 @end{verbatim}
 
@@ -236,7 +236,7 @@ or generating files). E.g., the @tt{core} bundle generates its
 @apl{ciao-env} command with:
 
 @begin{verbatim}
-'$builder_hook'(ciao_env:build_bin) :-
+'$builder_hook'(ciao_env.build_bin) :-
     copy_as_cmd(core, shscript, ~bundle_path(core, 'cmds'), 'ciao-env').
 @end{verbatim}
 
@@ -319,8 +319,9 @@ E.g., from the @tt{ciao_gsl} bundle:
 
 @subsection{Reference of hooks}
 
-The targets of an item (in the manifest for the bundle itself, or with
-@tt{'$builder_hook'(I:T)}):
+The targets of the bundle and its items (@tt{T} and @tt{I.T} in the
+manifest, @tt{'$builder_hook'(T)} and @tt{'$builder_hook'(I.T)} in the
+hooks):
 
 @begin{description}
 @item{@tt{lib(Dir)}} (grade @tt{bin}) modules compiled by @tt{build}
