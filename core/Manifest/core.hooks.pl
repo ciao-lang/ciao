@@ -48,9 +48,11 @@
 '$builder_hook'(ciaobase:item_dep(ciaoc_)). % (depends on engine)
 '$builder_hook'(ciaobase:item_dep(shell_)).
 %
+'$builder_hook'(ciaoc_:explicit_only).
 '$builder_hook'(ciaoc_:item_alias(ciaoc)).
 '$builder_hook'(ciaoc_:item_dep(engine)).
 %
+'$builder_hook'(shell_:explicit_only).
 '$builder_hook'(shell_:item_alias(shell)).
 '$builder_hook'(shell_:item_dep(ciaoc_)).
 
@@ -207,9 +209,8 @@ blank_sep([X]) := [X] :- !.
 blank_sep([X|Xs]) := [X, ' '|~blank_sep(Xs)].
 
 % ---------------------------------------------------------------------------
-% Engine
+% Engine (the item engine is at Manifest.pl)
 
-'$builder_hook'(item_nested(engine)).
 :- include(.('engine.hooks')).
 
 % ===========================================================================

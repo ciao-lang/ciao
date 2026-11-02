@@ -12,3 +12,5 @@ alias_paths([
     %
     rtchecks = 'lib/rtchecks'
 ]).
+% The engine
+engine.eng('engine/ciaoengine', []).

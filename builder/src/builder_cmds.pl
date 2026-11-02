@@ -167,7 +167,7 @@ builder_cmd_nobndl(clean_mod(Base)) :- !,
 :- doc(section, "Execute a builder command (with targets)").
 
 :- use_module(library(aggregates), [findall/3]).
-:- use_module(library(lists), [member/2, reverse/2]).
+:- use_module(library(lists), [member/2, reverse/2, delete/3]).
 
 :- use_module(ciaobld(messages_aux), [cmd_message/3, dmc_message/3]).
 :- use_module(ciaobld(install_aux), [inst_prefix/1,
@@ -178,8 +178,7 @@ builder_cmd_nobndl(clean_mod(Base)) :- !,
     manifest_call/2,
     manifest_current_predicate/2,
     target_is_bundle/1, % (no part)
-    split_target/3,
-    compose_target/3
+    split_target/3
 ]).
 
 % Status of each (Cmd,Target):
@@ -380,9 +379,9 @@ cmd_action(Cmd, Target, Do, Pending) :-
       % TODO: use another prop for recursion in nested?
       split_target(Target, Bundle, _Part),
       ( 'cmd.recursive'(Cmd, forward) ->
-          Pending = ~get_nested_items(Target, Bundle)
+          Pending = ~get_nested_items(Target)
       ; 'cmd.recursive'(Cmd, backward) ->
-          Pending = ~reverse(~get_nested_items(Target, Bundle))
+          Pending = ~reverse(~get_nested_items(Target))
       ; Pending = []
       ),
       Do = defs(Cmd, Defs2, Grade, Bundle)
@@ -413,16 +412,23 @@ defs_do([X|Xs], Grade, Bundle, Cmd) :-
     'grade.prim_do'(Grade, X, Bundle, Cmd),
     defs_do(Xs, Grade, Bundle, Cmd).
 
-% (item_nested(_);item_alias(_))
-% (Bundle is the top context)
-get_nested_items(Target, Bundle, Defs) :-
-    findall(Def, get_nested_item(Target, Bundle, Def), Defs).
+% (item_nested(_);item_alias(_)), with full targets, in order and
+% without repetitions (an item may be declared in the manifest and in
+% the hooks), except items with explicit_only
+get_nested_items(Target, Defs) :-
+    findall(Def, get_nested_item(Target, Def), Defs0),
+    Defs = ~remove_repeated(Defs0).
 
-get_nested_item(Target, Bundle, Def) :- !,
-    ( Def = item_nested(Y), manifest_call(Target, item_nested(X))
-    ; Def = item_alias(Y), manifest_call(Target, item_alias(X))
-    ),
-    compose_target(Bundle, X, Y).
+get_nested_item(Target, Def) :-
+    ( manifest_call(Target, item_nested(X)),
+      \+ manifest_call(X, explicit_only),
+      Def = item_nested(X)
+    ; manifest_call(Target, item_alias(X)),
+      Def = item_alias(X)
+    ).
+
+remove_repeated([]) := [].
+remove_repeated([X|Xs]) := [X| ~remove_repeated(~delete(Xs, X))].
 
 items_to_targets([], []).
 items_to_targets([X|Xs], [Y|Ys]) :-
@@ -442,8 +448,7 @@ target_dep(Target, Dep) :-
 target_dep(Target, Dep) :-
     split_target(Target, Bundle, Part),
     ( Part = '' -> bundle_dep(Bundle, Dep)
-    ; manifest_call(Target, item_dep(X2)),
-      compose_target(Bundle, X2, Dep)
+    ; manifest_call(Target, item_dep(Dep))
     ).
 
 % Special case for the root build structure

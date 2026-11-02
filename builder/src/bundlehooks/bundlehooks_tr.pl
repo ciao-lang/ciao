@@ -1,10 +1,15 @@
 :- module(bundlehooks_tr, [defdep/3], [assertions, datafacts]).
 
-:- use_module(library(lists), [member/2]).
+:- use_module(library(lists), [member/2, append/3]).
+:- use_module(library(aggregates), [findall/3, findall/4]).
+:- use_module(library(sort), [sort/2]).
 :- use_module(engine(messages_basic), [message/2]).
 %:- use_module(engine(hiord_rt), [call/1]).
 
 :- data hook_decl/3.
+% item_seen(Item, Mod): Item (a target, e.g., 'core.engine') is nested
+% in its parent
+:- data item_seen/2.
 
 % by default the separator is '.' but could be ''
 % defdep(0,_,M) :-
@@ -17,10 +22,20 @@ defdep('$builder_hook'(ItemCmd), Clauses, Mod) :- !,
 defdep(('$builder_hook'(ItemCmd) :- Body), Clauses, Mod) :- 
     nonvar(ItemCmd),
     !,
-    ( ItemCmd = Item:Cmd -> true
-    ; Item = '', Cmd = ItemCmd
+    get_bundle_name(Mod, Bundle),
+    ( ItemCmd = Item0:Cmd0 -> true
+    ; Item0 = '', Cmd0 = ItemCmd
     ),
-    gen_clause_target(Cmd, Item, Body, Clauses, Mod).
+    % Hooks are indexed by the full target of the item (e.g.,
+    % 'core.engine'), and each item is nested in its parent
+    item_target(Bundle, Item0, Item),
+    gen_nested(Item, Mod, Clauses, Clauses0),
+    full_item_names(Cmd0, Bundle, Item, Cmd),
+    ( Cmd = item_nested(Item2), Body == true ->
+        % (as the implicit one, if not seen before)
+        gen_nested(Item2, Mod, Clauses0, [])
+    ; gen_clause_target(Cmd, Item, Body, Clauses0, Mod)
+    ).
 defdep((:- def_third_party(Name, Props)), Clauses, Mod) :- !,
     gen_third_party(Name, Props, Clauses, Mod).
 defdep((:- third_party_flags(Props)), Clauses, Mod) :- !,
@@ -82,6 +97,47 @@ ualphanum(X) :- X >= 0'0, X =< 0'9.
 
 % ---------------------------------------------------------------------------
 
+% Target for an item name, relative to the bundle (e.g., '' -> 'core',
+% engine -> 'core.engine')
+item_target(Bundle, '', Target) :- !, Target = Bundle.
+item_target(Bundle, Item, Target) :-
+    atom_concat(Bundle, '.', Target0),
+    atom_concat(Target0, Item, Target).
+
+% Full targets for item names in Cmd: item_nested/1 relative to Item,
+% item_dep/1 and item_alias/1 relative to the bundle
+full_item_names(item_nested(X), _Bundle, Item, Cmd) :- atom(X), !,
+    item_target(Item, X, Y),
+    Cmd = item_nested(Y).
+full_item_names(item_dep(X), Bundle, _Item, Cmd) :- atom(X), !,
+    item_target(Bundle, X, Y),
+    Cmd = item_dep(Y).
+full_item_names(item_alias(X), Bundle, _Item, Cmd) :- atom(X), !,
+    item_target(Bundle, X, Y),
+    Cmd = item_alias(Y).
+full_item_names(Cmd, _Bundle, _Item, Cmd).
+
+% Clauses for item_nested(Item) in its parent (and so on for the
+% parent), unless seen before (or Item is the bundle)
+gen_nested(Item, Mod, Clauses, Clauses0) :-
+    ( item_seen(Item, Mod) -> Clauses = Clauses0
+    ; get_bundle_name(Mod, Item) -> Clauses = Clauses0
+    ; parent_item(Item, Parent) ->
+        assertz_fact(item_seen(Item, Mod)),
+        gen_nested(Parent, Mod, Clauses, Clauses1),
+        gen_clause_target(item_nested(Item), Parent, true, Clauses2, Mod),
+        append(Clauses2, Clauses0, Clauses1)
+    ; Clauses = Clauses0
+    ).
+
+% (E.g., 'core.foo.bar' -> 'core.foo')
+parent_item(Item, Parent) :-
+    atom_codes(Item, Codes),
+    append(ParentCodes, "."||Name, Codes),
+    \+ member(0'., Name),
+    !,
+    atom_codes(Parent, ParentCodes).
+
 gen_clause_target(Target, Item, Body, Clauses, Mod) :-
     functor(Target, N, A),
     functor(Target0, N, A),
@@ -95,19 +151,17 @@ gen_clause_target(Target, Item, Body, Clauses, Mod) :-
     Clauses = Clauses1.
 
 get_multifile_preds(Clauses, M) :-
-    ( hook_decl(_, _, M) ->
-        Clauses = [( m_bundlehook_do(M, Item, A) :-
-                M:'$bundlehook_do'(A, Item) )|Clauses1]
-    ;
-        Clauses = Clauses1
-    ),
-    ( hook_decl(_, _, M) ->
-        retractall_fact(hook_decl(_, _, M)),
-        Clauses1 = [( m_bundlehook_decl(M, Item, A) :-
-                M:'$bundlehook_decl'(A, Item) )|Clauses2]
-    ;
-        Clauses1 = Clauses2
-    ),
+    % (one pair for each item, indexed by its target)
+    findall(Item, hook_decl(_, Item, M), Items0),
+    sort(Items0, Items),
+    findall(Clause, ( member(Item, Items),
+                      ( Clause = ( m_bundlehook_do(Item, A) :-
+                                     M:'$bundlehook_do'(A, Item) )
+                      ; Clause = ( m_bundlehook_decl(Item, A) :-
+                                     M:'$bundlehook_decl'(A, Item) )
+                      ) ), Clauses, Clauses2),
+    retractall_fact(hook_decl(_, _, M)),
+    retractall_fact(item_seen(_, M)),
     %
     get_bundle_name(M, Bundle),
     Clauses2 = [

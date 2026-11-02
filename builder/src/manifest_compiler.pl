@@ -79,7 +79,8 @@ NOTE: Configuration flags and nested definitions must be defined in a
 % or also the .hooks.pl module (full), or being loaded (loading(Depth))
 :- data manifest_loaded/2.
 
-% manifest_fact(Bundle, Fact): Facts of Manifest.pl (not hooks)
+% manifest_fact(Target, Fact): Facts of Manifest.pl (not hooks) for
+% Target, the bundle or one of its items (e.g., 'core.engine')
 :- data manifest_fact/2.
 
 % (module that does dynamic use_module of manifest_hooks)
@@ -266,13 +267,38 @@ hooks_file(Bundle, BundleDir) := File :-
 %   Load Manifest of Bundle at BundleDir. Assert them in manifest_fact/2.
 %   (shows an error message if bundle name does not coincide).
 load_manifest(Bundle, BundleDir) :-
-    retractall_fact(manifest_fact(Bundle, _)),
+    clean_manifest_facts(Bundle),
     ( locate_manifest_file(BundleDir, ManifestFile) -> true
     ; throw(error_msg("no Manifest.pl for bundle `~w' at ~w", [Bundle, BundleDir]))
     ),
     open(ManifestFile, read, S),
-    once_port_reify(read_manifest_(S, Bundle), Port),
+    once_port_reify(read_manifest(S, Bundle), Port),
     close(S),
+    port_call(Port).
+
+% Remove the manifest facts of Target and of its nested items
+clean_manifest_facts(Target) :-
+    findall(Item, manifest_fact(Target, item_nested(Item)), Items),
+    retractall_fact(manifest_fact(Target, _)),
+    clean_manifest_facts_(Items).
+
+clean_manifest_facts_([]).
+clean_manifest_facts_([Item|Items]) :-
+    clean_manifest_facts(Item),
+    clean_manifest_facts_(Items).
+
+:- use_module(library(operators), [op/3, current_op/3]).
+:- use_module(engine(runtime_control), [current_prolog_flag/2, set_prolog_flag/2]).
+
+% Read with infix dot enabled, for item paths (e.g., 'foo.bar.cmd(...)')
+read_manifest(S, Bundle) :-
+    current_prolog_flag(read_infix_dot, Flag0),
+    ( current_op(Prec0, yfx, '.') -> true ; Prec0 = 0 ),
+    op(40, yfx, [(.)]),
+    set_prolog_flag(read_infix_dot, on),
+    once_port_reify(read_manifest_(S, Bundle), Port),
+    set_prolog_flag(read_infix_dot, Flag0),
+    op(Prec0, yfx, [(.)]),
     port_call(Port).
 
 % TODO: post process sentences here instead than in make_bundlereg/3?
@@ -311,6 +337,7 @@ manifest_def(alias_paths(_)).
 manifest_def(lib(_)). % TODO: bintgt/1?
 manifest_def(cmd(_)). % TODO: bintgt/1?
 manifest_def(cmd(_,_)). % TODO: bintgt/1?
+manifest_def(eng(_,_)). % TODO: bintgt/1?
 manifest_def(readme(_,_)). % TODO: docstgt/1?
 manifest_def(manual(_,_)). % TODO: docstgt/1?
 manifest_def(service(_,_)). % TODO: for service_registry.pl
@@ -325,10 +352,57 @@ treat_sentence(depends(Depends), Bundle) :- !,
         fail
     ; true
     ).
+treat_sentence(Sent, Bundle) :- Sent = '\6\dot'(Path, Def), !,
+    % Def for the item at Path (declared if new)
+    ( path_names(Path, Names), nonvar(Def) ->
+        declare_item(Names, Bundle, Item),
+        treat_item_def(Def, Item, Bundle)
+    ; error_message("Invalid item path in ~w at Manifest.pl for ~w", [Sent, Bundle])
+    ).
 treat_sentence(Sent, Bundle) :- manifest_def(Sent), !,
     assertz_fact(manifest_fact(Bundle, Sent)).
 treat_sentence(Sent, Bundle) :-
     error_message("Unknown sentence ~w at Manifest.pl for ~w", [Sent, Bundle]).
+
+% Sentences allowed for an item (Path.Def)
+manifest_item_def(cmd(_)).
+manifest_item_def(cmd(_,_)).
+manifest_item_def(eng(_,_)).
+manifest_item_def(explicit_only).
+
+treat_item_def(Def, Item, Bundle) :-
+    ( Def = item_dep(Path) ; Def = item_alias(Path) ), !,
+    % (Path is relative to the bundle)
+    functor(Def, F, 1),
+    ( path_names(Path, Names) ->
+        Def2 =.. [F, ~names_target(Names, Bundle)],
+        assertz_fact(manifest_fact(Item, Def2))
+    ; error_message("Invalid item path in ~w at Manifest.pl for ~w", [Def, Bundle])
+    ).
+treat_item_def(Def, Item, _Bundle) :- manifest_item_def(Def), !,
+    assertz_fact(manifest_fact(Item, Def)).
+treat_item_def(Def, Item, Bundle) :-
+    error_message("Unknown sentence ~w for item ~w at Manifest.pl for ~w", [Def, Item, Bundle]).
+
+% Names of an item path (e.g., foo.bar -> [foo,bar])
+path_names(Path, Names) :- path_names_(Path, Names, []).
+
+path_names_(Name, [Name|Ns], Ns) :- atom(Name), !.
+path_names_('\6\dot'(Path, Name), Names, Ns) :- atom(Name),
+    path_names_(Path, Names, [Name|Ns]).
+
+% Target for an item path (e.g., [foo,bar] -> 'core.foo.bar')
+names_target([], Target) := Target.
+names_target([Name|Names], Target0) := ~names_target(Names, ~atom_concat([Target0, '.', Name])).
+
+% Declare (if new) each item of the path, nested in the previous one
+declare_item([], Item, Item).
+declare_item([Name|Names], Parent, Item) :-
+    Item0 = ~atom_concat([Parent, '.', Name]),
+    ( manifest_fact(Parent, item_nested(Item0)) -> true
+    ; assertz_fact(manifest_fact(Parent, item_nested(Item0)))
+    ),
+    declare_item(Names, Item0, Item).
 
 % ---------------------------------------------------------------------------
 % Normalize a dependency:
@@ -351,7 +425,7 @@ normalize_depprop(DepProps, Dep2, Props2) :-
 % ===========================================================================
 :- doc(section, "Call predicates from manifests").
 
-:- use_module(library(lists), [member/2, append/3]).
+:- use_module(library(lists), [member/2, append/3, delete/3]).
 :- use_module(library(terms), [atom_concat/2]).
 
 :- include(ciaobld(bundlehooks/bundlehooks_defs)).
@@ -364,15 +438,13 @@ normalize_depprop(DepProps, Dep2, Props2) :-
 manifest_call(_Target, Head) :- var(Head), !,
     throw(error(uninstantiated, manifest_call/2)).
 manifest_call(Target, Head) :-
-    split_target(Target, Bundle, Part),
-    Mod = ~hooks_mod(Bundle),
     ( % (nondet)
-      ( m_bundlehook_decl(Mod, Part, Head) ->
-          m_bundlehook_do(Mod, Part, Head)
+      ( m_bundlehook_decl(Target, Head) ->
+          m_bundlehook_do(Target, Head)
       ; fail
       )
-    ; % (enumerate also defs from Manifest if Part = '')
-      ( Part = '' -> manifest_fact(Bundle, Head) ; fail )
+    ; % (enumerate also defs from Manifest)
+      manifest_fact(Target, Head)
     ).
 
 :- export(manifest_current_predicate/2).
@@ -382,9 +454,7 @@ manifest_call(Target, Head) :-
 manifest_current_predicate(_Target, Head) :- var(Head), !,
     throw(error(uninstantiated, manifest_current_predicate/2)).
 manifest_current_predicate(Target, Head) :-
-    split_target(Target, Bundle, Part),
-    Mod = ~hooks_mod(Bundle),
-    m_bundlehook_decl(Mod, Part, Head).
+    m_bundlehook_decl(Target, Head).
 
 :- export(split_target/3).
 % decompose target names
@@ -519,14 +589,23 @@ bundle_info(Bundle) :-
     ),
     ( manifest_call(Bundle, item_nested(_)) -> % some nested
         format("  parts:\n", []),
+        % (an item may be declared in the manifest and in the hooks)
+        findall(X, manifest_call(Bundle, item_nested(X)), Xs0),
+        Xs = ~remove_repeated(Xs0),
         ( % (failure-driven loop)
-            manifest_call(Bundle, item_nested(X)),
-            format("  - ~w\n", [X]),
+            member(X, Xs),
+            format("  - ~w", [X]),
+            ( manifest_call(X, explicit_only) -> format(" (explicit only)", []) ; true ),
+            nl,
             fail
         ; true
         )
     ; true
     ).
+
+% (in order, keeping the first)
+remove_repeated([]) := [].
+remove_repeated([X|Xs]) := [X| ~remove_repeated(~delete(Xs, X))].
 
 % ===========================================================================
 :- doc(section, "Enumerate bundle documentation").

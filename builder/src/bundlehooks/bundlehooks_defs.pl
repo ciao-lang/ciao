@@ -2,8 +2,8 @@
 % Definitions for builder hooks
 
 % (interface via multifiles)
-:- multifile m_bundlehook_decl/3.
-:- multifile m_bundlehook_do/3.
+:- multifile m_bundlehook_decl/2.
+:- multifile m_bundlehook_do/2.
 
 % :- pred prepare_build_bin/0 # "Prepare source for build_bin".
 % :- pred build_bin/0 # "Build cmds and libs (includes prepare_build_bin)".

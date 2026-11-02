@@ -304,10 +304,9 @@ create_engine_config :-
 % ===========================================================================
 % Build
 
-'$builder_hook'(engine:eng('engine/ciaoengine', [])).
-
 % NOTE: experimental (see options)
 % DO NOT BUILD BY DEFAULT!
+'$builder_hook'(static_engine:explicit_only).
 '$builder_hook'(static_engine:eng('engine/ciaoengine', [
   % TODO: Uses bootstrap ciaoc (see car_maker.pl) -- allow configuration here
   add_stat_libs, % link statically against C system libraries
