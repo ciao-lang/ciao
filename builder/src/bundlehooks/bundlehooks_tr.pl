@@ -40,6 +40,16 @@ defdep(('$builder_hook'(ItemCmd) :- Body), Clauses, Mod) :-
       ; gen_clause_target(Cmd, Item, Body, Clauses0, Mod)
       )
     ).
+defdep((:- nested_item(Path)), Clauses, Mod) :- !,
+    % the item at Path (and each item of the path, nested in the
+    % previous one), if new
+    get_bundle_name(Mod, Bundle),
+    ( path_name(Path, Name) ->
+        item_target(Bundle, Name, Item),
+        gen_nested(Item, Mod, Clauses, [])
+    ; message(error, ['Invalid declaration nested_item(', Path, ') at \'', Bundle, '\' (it must be an item path, e.g., a.b)']),
+      Clauses = []
+    ).
 defdep((:- def_third_party(Name, Props)), Clauses, Mod) :- !,
     gen_third_party(Name, Props, Clauses, Mod).
 defdep((:- third_party_flags(Props)), Clauses, Mod) :- !,
