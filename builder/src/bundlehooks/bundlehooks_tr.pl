@@ -34,9 +34,14 @@ defdep(('$builder_hook'(ItemCmd) :- Body), Clauses, Mod) :-
       item_target(Bundle, Item0, Item),
       gen_nested(Item, Mod, Clauses, Clauses0),
       full_item_names(Cmd0, Bundle, Item, Cmd),
-      ( Cmd = item_nested(Item2), Body == true ->
-          % (as the implicit one, if not seen before)
-          gen_nested(Item2, Mod, Clauses0, [])
+      ( Cmd = item_nested(Item2) ->
+          ( Body == true ->
+              % (as the implicit one, if not seen before)
+              gen_nested(Item2, Mod, Clauses0, [])
+          ; % (conditional)
+            parent_item(Item2, _, Key),
+            gen_clause_target('$children'(Key, Item2), Item, Body, Clauses0, Mod)
+          )
       ; gen_clause_target(Cmd, Item, Body, Clauses0, Mod)
       )
     ).
@@ -125,7 +130,8 @@ path_name('\6\dot'(Path, Name), PathName) :- atom(Name),
     path_name(Path, PathName0),
     item_target(PathName0, Name, PathName).
 
-% Full targets for item names in Cmd: item_nested/1 relative to Item,
+% Full targets for item names in Cmd: item_nested/1 (the old form of
+% a child, see gen_nested/4) relative to Item,
 % item_dep/1 and item_alias/1 relative to the bundle
 full_item_names(item_nested(X), _Bundle, Item, Cmd) :- path_name(X, N), !,
     item_target(Item, N, Y),
@@ -138,26 +144,27 @@ full_item_names(item_alias(X), Bundle, _Item, Cmd) :- path_name(X, N), !,
     Cmd = item_alias(Y).
 full_item_names(Cmd, _Bundle, _Item, Cmd).
 
-% Clauses for item_nested(Item) in its parent (and so on for the
+% Clauses for '$children'(Key, Item) in its parent (and so on for the
 % parent), unless seen before (or Item is the bundle)
 gen_nested(Item, Mod, Clauses, Clauses0) :-
     ( item_seen(Item, Mod) -> Clauses = Clauses0
     ; get_bundle_name(Mod, Item) -> Clauses = Clauses0
-    ; parent_item(Item, Parent) ->
+    ; parent_item(Item, Parent, Key) ->
         assertz_fact(item_seen(Item, Mod)),
         gen_nested(Parent, Mod, Clauses, Clauses1),
-        gen_clause_target(item_nested(Item), Parent, true, Clauses2, Mod),
+        gen_clause_target('$children'(Key, Item), Parent, true, Clauses2, Mod),
         append(Clauses2, Clauses0, Clauses1)
     ; Clauses = Clauses0
     ).
 
-% (E.g., 'core.foo.bar' -> 'core.foo')
-parent_item(Item, Parent) :-
+% (E.g., 'core.foo.bar' -> 'core.foo', bar)
+parent_item(Item, Parent, Key) :-
     atom_codes(Item, Codes),
     append(ParentCodes, "."||Name, Codes),
     \+ member(0'., Name),
     !,
-    atom_codes(Parent, ParentCodes).
+    atom_codes(Parent, ParentCodes),
+    atom_codes(Key, Name).
 
 gen_clause_target(Target, Item, Body, Clauses, Mod) :-
     functor(Target, N, A),

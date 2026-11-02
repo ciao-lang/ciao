@@ -407,7 +407,7 @@ defs_do([X|Xs], Grade, Bundle, Cmd) :-
     'grade.prim_do'(Grade, X, Bundle, Cmd),
     defs_do(Xs, Grade, Bundle, Cmd).
 
-% (item_nested(_);item_alias(_)), with full targets, in order and
+% (child(_);item_alias(_)), with full targets, in order and
 % without repetitions (an item may be declared in the manifest and in
 % the hooks), except items with explicit_only
 get_nested_items(Target, Defs) :-
@@ -415,9 +415,9 @@ get_nested_items(Target, Defs) :-
     Defs = ~remove_repeated(Defs0).
 
 get_nested_item(Target, Def) :-
-    ( manifest_call(Target, item_nested(X)),
+    ( manifest_call(Target, '$children'(_, X)),
       \+ manifest_call(X, explicit_only),
-      Def = item_nested(X)
+      Def = child(X)
     ; manifest_call(Target, item_alias(X)),
       Def = item_alias(X)
     ).
@@ -427,7 +427,7 @@ remove_repeated([X|Xs]) := [X| ~remove_repeated(~delete(Xs, X))].
 
 items_to_targets([], []).
 items_to_targets([X|Xs], [Y|Ys]) :-
-    ( X = item_nested(Y) -> true
+    ( X = child(Y) -> true
     ; X = item_alias(Y) -> true
     ; fail
     ),

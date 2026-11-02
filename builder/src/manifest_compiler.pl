@@ -179,7 +179,7 @@ check_known_bundle(Bundle) :-
 ensure_load_manifest(Target) :-
     ensure_load_manifest_(Target, full).
 %   % If target is a bundle part, check that it is a valid part
-%   % TODO: we can use item_nested but it is not declared for all items (e.g., static_engine)
+%   % TODO: we can use '$children' but it is not declared for all items (e.g., static_engine)
 %   ( _Part = '' -> true
 %   ; ...
 %   ).
@@ -278,7 +278,7 @@ load_manifest(Bundle, BundleDir) :-
 
 % Remove the manifest facts of Target and of its nested items
 clean_manifest_facts(Target) :-
-    findall(Item, manifest_fact(Target, item_nested(Item)), Items),
+    findall(Item, manifest_fact(Target, '$children'(_, Item)), Items),
     retractall_fact(manifest_fact(Target, _)),
     clean_manifest_facts_(Items).
 
@@ -399,8 +399,8 @@ names_target([Name|Names], Target0) := ~names_target(Names, ~atom_concat([Target
 declare_item([], Item, Item).
 declare_item([Name|Names], Parent, Item) :-
     Item0 = ~atom_concat([Parent, '.', Name]),
-    ( manifest_fact(Parent, item_nested(Item0)) -> true
-    ; assertz_fact(manifest_fact(Parent, item_nested(Item0)))
+    ( manifest_fact(Parent, '$children'(Name, Item0)) -> true
+    ; assertz_fact(manifest_fact(Parent, '$children'(Name, Item0)))
     ),
     declare_item(Names, Item0, Item).
 
@@ -587,10 +587,10 @@ bundle_info(Bundle) :-
         )
     ; true
     ),
-    ( manifest_call(Bundle, item_nested(_)) -> % some nested
+    ( manifest_call(Bundle, '$children'(_, _)) -> % some nested
         format("  parts:\n", []),
         % (an item may be declared in the manifest and in the hooks)
-        findall(X, manifest_call(Bundle, item_nested(X)), Xs0),
+        findall(X, manifest_call(Bundle, '$children'(_, X)), Xs0),
         Xs = ~remove_repeated(Xs0),
         ( % (failure-driven loop)
             member(X, Xs),
