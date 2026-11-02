@@ -4,6 +4,7 @@
 :- use_module(library(aggregates), [findall/3, findall/4]).
 :- use_module(library(sort), [sort/2]).
 :- use_module(engine(messages_basic), [message/2]).
+:- use_module(library(compiler/c_itf), [module_error/0]).
 %:- use_module(engine(hiord_rt), [call/1]).
 
 :- data hook_decl/3.
@@ -25,12 +26,16 @@ module_trait(bundledef).
 defdep(end_of_file, Clauses, M) :-
     get_multifile_preds(Clauses, M).
 %
-defdep('$builder_hook'(ItemCmd), Clauses, Mod) :- !,
-    defdep(('$builder_hook'(ItemCmd) :- true), Clauses, Mod).
-defdep(('$builder_hook'(ItemCmd) :- Body), Clauses, Mod) :- 
-    nonvar(ItemCmd),
+defdep(Sent, Clauses, Mod) :-
+    ( Sent = ('$builder_hook'(H) :- _) ; Sent = '$builder_hook'(H) ),
     !,
-    hook_clause(ItemCmd, Body, Clauses, Mod).
+    get_bundle_name(Mod, Bundle),
+    ( nonvar(H), H = '\6\dot'(P, H0), path_name(P, Name) -> Shown = [Name, '.', ~~(H0)]
+    ; Shown = [~~(H)]
+    ),
+    append(['Old form \'$builder_hook\'('|Shown], [') at \'', Bundle, '\' (write H, or Path.H with :- nested(Path))'], Msg),
+    tr_error(Msg),
+    Clauses = [].
 defdep((:- trait(Trait, Members)), Clauses, Mod) :- !,
     Clauses = [],
     record_trait(Members, Trait, Mod).
@@ -41,17 +46,17 @@ defdep((:- nested(Path)), Clauses, Mod) :- !,
     get_bundle_name(Mod, Bundle),
     module_trait(T0),
     ( \+ trait_children(T0, T0, Mod) ->
-        message(error, ['Invalid declaration nested(...) at \'', Bundle, '\' (', T0, ' has no children of trait ', T0, ')']),
+        tr_error(['Invalid declaration nested(...) at \'', Bundle, '\' (', T0, ' has no children of trait ', T0, ')']),
         Clauses = []
     ; path_name(Path, Name) ->
         item_target(Bundle, Name, Item),
         parent_item(Item, Parent, _),
         ( ( Parent = Bundle ; item_seen(Parent, Mod) ) ->
             gen_nested(Item, Mod, Clauses, [])
-        ; message(error, ['Invalid declaration nested(', Name, ') at \'', Bundle, '\' (its parent is not declared before)']),
+        ; tr_error(['Invalid declaration nested(', Name, ') at \'', Bundle, '\' (its parent is not declared before)']),
           Clauses = []
         )
-    ; message(error, ['Invalid declaration nested(', Path, ') at \'', Bundle, '\' (the path of an item, e.g., a.b)']),
+    ; tr_error(['Invalid declaration nested(', Path, ') at \'', Bundle, '\' (the path of an item, e.g., a.b)']),
       Clauses = []
     ).
 defdep(Sent, Clauses, Mod) :-
@@ -62,7 +67,7 @@ defdep(Sent, Clauses, Mod) :-
     ( Head = '\6\dot'(Path, Hook) -> true ; Path = '', Hook = Head ),
     ( Path == '' -> is_member(Hook, Mod) ; true ),
     !,
-    member_clause(Path, Hook, Head, Body, Clauses, Mod).
+    member_clause(Path, Hook, Body, Clauses, Mod).
 defdep((:- def_third_party(Name, Props)), Clauses, Mod) :- !,
     gen_third_party(Name, Props, Clauses, Mod).
 defdep((:- third_party_flags(Props)), Clauses, Mod) :- !,
@@ -94,6 +99,11 @@ defdep((:- bundle_flag(Name, Opts)), Clauses, Mod) :- !,
 
 % ---------------------------------------------------------------------------
 
+% An error in the hooks module (it stops its compilation)
+tr_error(Msg) :-
+    message(error, Msg),
+    set_fact(module_error).
+
 % E.g., from 'foo.hools.pl' to 'foo'
 get_bundle_name(M1, M) :-
     ( atom_concat(M, '.hooks', M1) -> true
@@ -103,7 +113,7 @@ get_bundle_name(M1, M) :-
 check_bundle_flag_name(Name, _M) :-
     valid_bundle_flag_name(Name), !.
 check_bundle_flag_name(Name, M) :-
-    message(error, ['Invalid bundle flag name \'', Name, '\' at \'', M, '\' (it must match [a-z][0-9a-z_]*)']).
+    tr_error(['Invalid bundle flag name \'', Name, '\' at \'', M, '\' (it must match [a-z][0-9a-z_]*)']).
 
 % matches [a-z][0-9a-z_]* (so that the name can be exported to other tools)
 % TODO: an alternative is to ask for a specific name in such cases
@@ -130,7 +140,7 @@ record_trait([M|Ms], Trait, Mod) :-
         assertz_fact(trait_children(Trait, ChildTrait, Mod))
     ; nonvar(M), M = F/A ->
         assertz_fact(trait_member(Trait, F, A, Mod))
-    ; message(error, ['Invalid member ', M, ' of trait ', Trait])
+    ; tr_error(['Invalid member ', M, ' of trait ', Trait])
     ),
     record_trait(Ms, Trait, Mod).
 
@@ -143,52 +153,32 @@ is_member(Hook, Mod) :-
 
 % Clauses for a definition of the member Hook (by the bundle if Path
 % is '', else by its nested implementation at Path)
-member_clause(Path, Hook, Head, Body, Clauses, Mod) :-
+member_clause(Path, Hook, Body, Clauses, Mod) :-
     get_bundle_name(Mod, Bundle),
     module_trait(Trait),
     ( \+ is_member(Hook, Mod) ->
         ( callable(Hook) -> functor(Hook, F, A), Name = [F, '/', A] ; Name = [Hook] ),
         append(['Unknown member '|Name], [' of ', Trait, ' at \'', Bundle, '\''], Msg),
-        message(error, Msg),
+        tr_error(Msg),
         Clauses = []
     ; Path == '' ->
-        hook_clause(Hook, Body, Clauses, Mod)
+        item_clause(Bundle, Bundle, Hook, Body, Clauses, Mod)
     ; path_name(Path, PathName) ->
         item_target(Bundle, PathName, Item),
         ( item_seen(Item, Mod) ->
-            hook_clause(Head, Body, Clauses, Mod)
-        ; message(error, ['Item ', PathName, ' at \'', Bundle, '\' not declared (use :- nested(', PathName, '))']),
+            item_clause(Bundle, Item, Hook, Body, Clauses, Mod)
+        ; tr_error(['Item ', PathName, ' at \'', Bundle, '\' not declared (use :- nested(', PathName, '))']),
           Clauses = []
         )
-    ; message(error, ['Invalid item path in a definition at \'', Bundle, '\'']),
+    ; tr_error(['Invalid item path in a definition at \'', Bundle, '\'']),
       Clauses = []
     ).
 
-% Clauses for the hook ItemCmd (H or Path.H) with Body
-hook_clause(ItemCmd, Body, Clauses, Mod) :-
-    get_bundle_name(Mod, Bundle),
-    ( ItemCmd = _:_ ->
-        message(error, ['Invalid bundle hook \'', ItemCmd, '\' at \'', Bundle, '\' (use Item.Hook for an item)']),
-        Clauses = []
-    ; ( ItemCmd = '\6\dot'(Path, Cmd0), path_name(Path, Item0) -> true
-      ; Item0 = '', Cmd0 = ItemCmd
-      ),
-      % Hooks are indexed by the full target of the item (e.g.,
-      % 'core.engine'), and each item is nested in its parent
-      item_target(Bundle, Item0, Item),
-      gen_nested(Item, Mod, Clauses, Clauses0),
-      full_item_names(Cmd0, Bundle, Item, Cmd),
-      ( Cmd = item_nested(Item2) ->
-          ( Body == true ->
-              % (as the implicit one, if not seen before)
-              gen_nested(Item2, Mod, Clauses0, [])
-          ; % (conditional)
-            parent_item(Item2, _, Key),
-            gen_clause_target('$children'(Key, Item2), Item, Body, Clauses0, Mod)
-          )
-      ; gen_clause_target(Cmd, Item, Body, Clauses0, Mod)
-      )
-    ).
+% Clauses for the definition of the member Hook by Item (a full
+% target), indexed by Item
+item_clause(Bundle, Item, Hook, Body, Clauses, Mod) :-
+    full_item_names(Hook, Bundle, Cmd),
+    gen_clause_target(Cmd, Item, Body, Clauses, Mod).
 
 % Target for an item name, relative to the bundle (e.g., '' -> 'core',
 % engine -> 'core.engine')
@@ -204,19 +194,15 @@ path_name('\6\dot'(Path, Name), PathName) :- atom(Name),
     path_name(Path, PathName0),
     item_target(PathName0, Name, PathName).
 
-% Full targets for item names in Cmd: item_nested/1 (the old form of
-% a child, see gen_nested/4) relative to Item,
-% item_dep/1 and item_alias/1 relative to the bundle
-full_item_names(item_nested(X), _Bundle, Item, Cmd) :- path_name(X, N), !,
-    item_target(Item, N, Y),
-    Cmd = item_nested(Y).
-full_item_names(item_dep(X), Bundle, _Item, Cmd) :- path_name(X, N), !,
+% Full targets for item names in Cmd: item_dep/1 and item_alias/1
+% (relative to the bundle)
+full_item_names(item_dep(X), Bundle, Cmd) :- path_name(X, N), !,
     item_target(Bundle, N, Y),
     Cmd = item_dep(Y).
-full_item_names(item_alias(X), Bundle, _Item, Cmd) :- path_name(X, N), !,
+full_item_names(item_alias(X), Bundle, Cmd) :- path_name(X, N), !,
     item_target(Bundle, N, Y),
     Cmd = item_alias(Y).
-full_item_names(Cmd, _Bundle, _Item, Cmd).
+full_item_names(Cmd, _Bundle, Cmd).
 
 % Clauses for '$children'(Key, Item) in its parent (and so on for the
 % parent), unless seen before (or Item is the bundle)

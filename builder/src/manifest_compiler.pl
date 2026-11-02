@@ -236,11 +236,23 @@ load_manifest_hooks(Bundle, BundleDir) :-
     HooksFile = ~hooks_file(Bundle, BundleDir),
     ( file_exists(HooksFile) ->
         working_directory(PWD, BundleDir), % TODO: Needed here?
-        once_port_reify(bundlehooks_holder:do_use_module(HooksFile), Port),
+        once_port_reify(load_hooks(HooksFile), Port),
         cd(PWD),
-        port_call(Port)
+        port_call(Port),
+        ( retract_fact(hooks_compilation_error) ->
+            throw(error_msg("the hooks of bundle `~w' do not compile (~w)", [Bundle, HooksFile]))
+        ; true
+        )
     ; true % (no error if it does not exist)
     ).
+
+:- data hooks_compilation_error/0.
+
+load_hooks(HooksFile) :-
+    retractall_fact(hooks_compilation_error),
+    intercept(bundlehooks_holder:do_use_module(HooksFile),
+              compilation_error,
+              set_fact(hooks_compilation_error)).
 
 % TODO: add unload_manifest/1
 % TODO: add reference counting or GC

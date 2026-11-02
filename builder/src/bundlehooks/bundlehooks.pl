@@ -8,7 +8,7 @@
 :- use_package(isomodes).
 
 :- load_compilation_module(ciaobld(bundlehooks/bundlehooks_tr)).
-% Infix dot for item paths (e.g., '$builder_hook'(engine.build_bin)),
+% Infix dot for item paths (e.g., engine.build_bin),
 % as in Manifest.pl
 :- op(40, yfx, [(.)]).
 :- set_prolog_flag(read_infix_dot, on).
