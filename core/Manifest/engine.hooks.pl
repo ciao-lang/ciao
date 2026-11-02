@@ -206,10 +206,8 @@ exists_bundle_path(Bundle, Rel) :-
 % and nothing else.
 :- nested(engine).
 :- nested(static_engine).
-% (hook)
 engine.prepare_build_bin :-  % (the engine item: built first,
     create_engine_config.                     %  as its own target core.engine)
-% (hook)
 static_engine.prepare_build_bin :-
     create_engine_config.
 
@@ -315,9 +313,7 @@ cond_config_fact(core:tabled_execution, copying, has_copying_tabling).
 
 % NOTE: experimental (see options)
 % DO NOT BUILD BY DEFAULT!
-% (hook)
 static_engine.explicit_only.
-% (hook)
 static_engine.eng('engine/ciaoengine', [
   % TODO: Uses bootstrap ciaoc (see car_maker.pl) -- allow configuration here
   add_stat_libs, % link statically against C system libraries

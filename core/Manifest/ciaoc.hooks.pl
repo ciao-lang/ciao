@@ -51,5 +51,4 @@
 % ---------------------------------------------------------------------------
 % The command
 
-% (hook)
 ciaoc.cmd('ciaoc', [main='cmds/ciaoc', bootstrap_ciaoc, static]).
