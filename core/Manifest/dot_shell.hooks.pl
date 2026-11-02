@@ -101,21 +101,21 @@ rcfile(csh) := ~path_concat(~get_home, '.tcshrc').
 :- use_module(library(bundle/bundle_flags), [get_bundle_flag/2]).
 :- use_module(library(lists), [append/3]).
 
-register_shell := ~get_bundle_flag(core:register_shell).
+register_shell_flag := ~get_bundle_flag(core:register_shell).
 
 dotshell(bash) := ~get_bundle_flag(core:dotbashrc).
 dotshell(zsh) := ~get_bundle_flag(core:dotzshrc).
 dotshell(csh) := ~get_bundle_flag(core:dotcshrc).
 
 '$builder_hook'(dot_shell.register) :-
-    ( register_shell(yes) ->
+    ( register_shell_flag(yes) ->
         register_shell(bash),
         register_shell(zsh),
         register_shell(csh)
     ; true
     ).
 '$builder_hook'(dot_shell.unregister) :-
-    ( register_shell(yes) ->
+    ( register_shell_flag(yes) ->
         unregister_shell(bash),
         unregister_shell(zsh),
         unregister_shell(csh)
