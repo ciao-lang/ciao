@@ -47,6 +47,7 @@ alias_paths([
 ]).
 lib(<RelPath>).
 cmd(<CmdName>, [main=<RelPathMainMod>, ...]).
+eng(<RelPathEngMain>, [<Opt>, ...]).
 manual(<ManName>, [main=<RelPathDocCfg>, ...]).
 readme(<OutName>, [main=<RelPathSrc>, ...]).
 @end{verbatim}
@@ -58,9 +59,39 @@ where:
 @item @tt{alias_paths/1} declares @concept{path alias}es.
 @item (multiple) @tt{lib/1} declares directories containing compilable modules.
 @item (multiple) @tt{cmd/2} declares entry points for commands (executables).
+@item (multiple) @tt{eng/2} declares engines (C code, see
+  @lib{emugen}), from their main module. The options are
+  @tt{usepath(Spec)} (another directory with engine sources, e.g.,
+  @tt{at_bundle(core, 'engine')}), @tt{cross(OS, Arch)}
+  (cross-compilation, e.g., @tt{cross('EMSCRIPTEN', wasm32)}), and
+  @tt{h_alias(Dir)} (the directory of its C headers, @tt{ciao} by
+  default).
 @item (multiple) @tt{manual/2} declares entry points for manuals.
 @item (multiple) @tt{readme/2} declares generated readme files.
 @end{itemize}
+
+@bf{Items:} the contents of a bundle form a tree of @em{items}, which
+can be built, installed, or cleaned separately, as the target
+@tt{B.I} of the builder commands (e.g., @tt{ciao build core.engine}).
+A sentence @tt{I.S}, where @tt{I} is the path of an item (e.g.,
+@tt{tools}, or @tt{tools.extra} for the item @tt{extra} nested in
+@tt{tools}), declares @tt{S} for that item, and the item itself if it
+is new. Several sentences may have the same path. @tt{S} is one of:
+
+@begin{itemize}
+@item @tt{cmd/1}, @tt{cmd/2}, or @tt{eng/2}, as above;
+@item @tt{item_dep(I2)}: the item @tt{I2} (a path from the bundle) is
+  built first;
+@item @tt{item_alias(I2)}: the item is another name for @tt{I2};
+@item @tt{explicit_only}: the item is not built with its parent, only
+  when it is named as a target or it is a dependency.
+@end{itemize}
+
+E.g., the engine of @tt{core} is the item @tt{core.engine}:
+
+@begin{verbatim}
+engine.eng('engine/ciaoengine', []).
+@end{verbatim}
 
 @bf{Versioning:} Versions are specified as atoms (see
 @lib{version_strings}) of the form @tt{'X.Y.Z'}, where @tt{X}, @tt{Y},
@@ -165,28 +196,29 @@ third-party code (see below), and import any module (e.g., from
 
 @subsection{Items}
 
-A bundle is organized as a tree of @em{items}, which can be built,
-installed, or cleaned separately (as the target @tt{B.I} of builder
-commands). An item is declared with @tt{'$builder_hook'(item_nested(I))},
-and its contents with hooks @tt{I:T}, where @tt{T} is one of the
-targets of the manifest or one of these:
+Besides the items of the manifest (see above), a hook
+@tt{I:T} declares @tt{T} for the item @tt{I} (a name from the bundle,
+e.g., @tt{engine} for @tt{core.engine}), and the item itself if it is
+new; items are nested in the bundle in the order in which they appear
+(@tt{'$builder_hook'(item_nested(I))} declares an item before its
+hooks). @tt{T} is one of the targets of the manifest or one of these:
 
 @begin{itemize}
 @item @tt{cmd_raw(Kind, File, Props)}: a command that is not compiled
   from Prolog (e.g., a shell script);
-@item @tt{eng(Main, Opts)}: an engine (C code), from its main module;
-@item @tt{assets(Dir)}: data files of the bundle;
-@item @tt{item_dep(I2)}: another item that must be built first.
+@item @tt{assets(Dir)}: data files of the bundle.
 @end{itemize}
 
-E.g., @tt{ciaowasm} defines an engine for WebAssembly as an item:
+E.g., @tt{ciaowasm} defines its @tt{ciaosh-wasm} command as an item,
+whose build copies a script instead of compiling it:
 
 @begin{verbatim}
-'$builder_hook'(item_nested(engwasm32)).
-'$builder_hook'(engwasm32:eng('src/ciaoengwasm', [
-  usepath(at_bundle(core, 'engine')),
-  cross('EMSCRIPTEN', wasm32)
+'$builder_hook'(item_nested(ciaosh_wasm)).
+'$builder_hook'(ciaosh_wasm:cmd('ciaosh-wasm', [
+  main='NONE_AUTOGEN', shscript, ...
 ])).
+'$builder_hook'(ciaosh_wasm:build_bin) :-
+    cmd_build_copy(core, shscript, ~ciaosh_wasm_sh, 'ciaosh-wasm').
 @end{verbatim}
 
 @subsection{Build steps}
@@ -284,6 +316,67 @@ E.g., from the @tt{ciao_gsl} bundle:
     allow_dummy
 ]).
 @end{verbatim}
+
+@subsection{Reference of hooks}
+
+The targets of an item (in the manifest for the bundle itself, or with
+@tt{'$builder_hook'(I:T)}):
+
+@begin{description}
+@item{@tt{lib(Dir)}} (grade @tt{bin}) modules compiled by @tt{build}
+@item{@tt{lib_force_build(Dir)}} (@tt{bin}) force the build of
+  @tt{Dir} (with @tt{lib/1})
+@item{@tt{src(Dir)}} (@tt{bin}) sources that are not compiled
+@item{@tt{assets(Dir)}, @tt{assets(Dir, Files)}} (@tt{bin}) other files
+@item{@tt{cmd(Main)}, @tt{cmd(Name, Props)}} (@tt{bin}) a command
+@item{@tt{cmd_raw(Kind, File, Props)}} (@tt{bin}) a command not
+  compiled from Prolog
+@item{@tt{eng(Main, Opts)}} (@tt{bin}) an engine (see @tt{eng/2} in
+  the manifest)
+@item{@tt{manual(Name, Props)}} (@tt{docs}) a manual
+@item{@tt{readme(Out, Props)}} (@tt{docs}) a generated readme file
+@end{description}
+
+The properties of @tt{cmd(Name, Props)} are @tt{main=F} (its main
+module), @tt{kind=K} (@tt{plexe} by default, or @tt{shscript} for a
+script), @tt{libexec} (an auxiliary command, not in @tt{build/bin}),
+@tt{static} (a static executable), @tt{standalone}, and
+@tt{bootstrap_ciaoc} (compiled with the bootstrap compiler); those of
+@tt{cmd_raw/3} include @tt{link_as(Name)} (another name for the
+command).
+
+The structure of a bundle:
+
+@begin{description}
+@item{@tt{item_nested(I)}} @tt{I} is an item of the bundle (or of an
+  item); implicit for the items of the manifest and of the hooks
+@item{@tt{item_alias(I)}} the item is another name for @tt{I}
+@item{@tt{item_dep(I)}} @tt{I} is built first
+@item{@tt{explicit_only}} the item is not built with its parent
+@end{description}
+
+The steps (a hook with the name of a step replaces its default for the
+item):
+
+@begin{description}
+@item{@tt{build}} @tt{prepare_build_bin}, @tt{build_bin},
+  @tt{prepare_build_docs}, @tt{build_docs}
+@item{@tt{clean}} @tt{clean_bin}, @tt{clean_docs}
+@item{@tt{install}, @tt{uninstall}} @tt{install_bin},
+  @tt{install_docs}, @tt{uninstall_bin}, @tt{uninstall_docs}
+@item{@tt{register}, @tt{unregister}, @tt{test}, @tt{bench},
+  @tt{analyze}} the step of the same name
+@item{@tt{custom_run}} @tt{custom_run(Name, Args)}
+@end{description}
+
+Other hooks: @tt{cond_config_fact(Flag, Value, Fact)} (@tt{Fact} is
+one of the configuration facts generated for compiling the code that
+uses the bundle, when its flag @tt{Flag} has value @tt{Value}) and
+@tt{optional_dep_active(Dep)} (an optional dependency, declared with
+@tt{optional} in @tt{depends/1}, that is present and enabled, is used
+only if this hook accepts it, when the bundle defines it). Declarations: @tt{bundle_flag/2}, @tt{third_party_flags/1},
+@tt{def_third_party/2}; facts: @tt{m_bundle_foreign_dep/4},
+@tt{m_bundle_foreign_config_tool/3}.
 
 @section{Layout of the build directory}
 

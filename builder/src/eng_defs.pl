@@ -8,18 +8,24 @@
 :- doc(module, "
 
 This module defines engine specifications for @em{engine}
-builds. Engines are defined using the @lib{emugen} package. Engine
-build specifications contains parameters that affects the compiled
-engine:
+builds. Engines are defined using the @lib{emugen} package, and
+declared in bundles with @tt{eng(F, Opts)}, a target of the bundle or
+of one of its items (e.g., @tt{engine.eng('engine/ciaoengine', [])} in
+the manifest of @tt{core}), see @ref{ciao:Bundles and workspaces}. An engine
+specification @tt{eng_def(Bundle, F, Opts)} has these options:
 
-Engine options:
 @begin{itemize}
-@item @tt{cross(OS,Arch)}: force cross compilation to selected platform
-@item @tt{boot}: the boot engine
-@item @tt{addpath(Spec)}: additional (symbolic) source path for locating
-   C and header files (handy for custom engines)
+@item @tt{usepath(Spec)}: another (symbolic) source path for locating
+   C and header files (e.g., @tt{at_bundle(core, 'engine')}, for an
+   engine built from the sources of the core engine)
+@item @tt{cross(OS,Arch)}: cross compilation to the selected platform
 @item @tt{h_alias(Alias)}: subdirectory for headers (i.e., name
    used to include header for this engine @tt{#include <ciao/...>})
+@item @tt{boot}: the boot engine (internal, see @tt{boot_eng_def/1}
+   in @lib{config_common})
+@item @tt{add_stat_libs}, @tt{static_mods(Specs)}: link statically
+   against C system libraries and the foreign code of the modules
+   @tt{Specs} (experimental, see @lib{car_maker})
 @end{itemize}
 
 @section{Engine build directory layout}
@@ -43,23 +49,27 @@ Sections at the engine build directory layout:
 NOTE: This hierarchy is assumed by other tools and code like
   @tt{build_car.sh}. Please be careful if introducing any change.
 
-Example: directory hierarchy at @tt{build/eng/ciaoengine/}:
+Example: directory hierarchy at @tt{build/eng/ciaoengine/} (the C
+sources of the engine are found through @tt{VPATH}; @tt{src} has only
+the generated ones):
 @begin{verbatim}
 cfg
-cfg/DARWINx86_64
-cfg/DARWINx86_64/config_mk
-cfg/DARWINx86_64/config_sh
-cfg/DARWINx86_64/meta_sh
+cfg/DARWINaarch64
+cfg/DARWINaarch64/config_mk
+cfg/DARWINaarch64/config_sh
+cfg/DARWINaarch64/meta_sh
+cfg/DARWINaarch64/sysdep_key
 include
 include/ciao
 include/ciao/*.h
-include/*.h
 objs
 objs/ciaoengine
-objs/ciaoengine.DARWINx86_64
-objs/DARWINx86_64
-objs/DARWINx86_64/*.o
-objs/DARWINx86_64/*.P
+objs/ciaoengine.DARWINaarch64
+objs/DARWINaarch64
+objs/DARWINaarch64/ciaoengine
+objs/DARWINaarch64/libciaoengine.a
+objs/DARWINaarch64/*.o
+objs/DARWINaarch64/*.P
 src
 src/*.c
 @end{verbatim}
