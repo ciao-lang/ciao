@@ -5,40 +5,50 @@
 :- multifile m_bundlehook_decl/2.
 :- multifile m_bundlehook_do/2.
 
-% :- pred prepare_build_bin/0 # "Prepare source for build_bin".
-% :- pred build_bin/0 # "Build cmds and libs (includes prepare_build_bin)".
-% :- pred prepare_build_docs/0 # "Prepare source for build_docs".
-% :- pred build_docs/0 # "Build documentation (includes prepare_build_docs)".
-% :- pred install_bin/0 # "Install".
-% :- pred uninstall_bin/0 # "Uninstall".
-% :- pred install_docs/0 # "Install".
-% :- pred uninstall_docs/0 # "Uninstall".
-% :- pred register/0 # "Register (in bash,csh,emacs,etc.)".
-% :- pred unregister/0 # "Unregister (in bash,csh,emacs,etc.)".
-% :- pred test/0 # "Run tests".
-% :- pred bench/0 # "Run benchmarks".
-% :- pred analyze/0 # "Analyze".
-% :- pred custom_run/2 # "Run custom command".
-
-% % Hooks for item_nested
-% :- pred item_nested/1 # "Bundle parts (E.g., ciaobase.eng(...))".
-%
-% :- pred <PrimTgt>/? # "Primitive targets". % (see primtgt/1)
-% TODO: complete
-% :- pred lib(...).
-% :- pred cmd(...).
-% :- pred readme(Path, Props) # "@var{Props} contains a @tt{main=D}
-%    term, where @var{D} is the (bundle relative) path for a README
-%    file (in lpdoc format).  README files are expected to be part of
-%    the sources. They are updated to @var{Path} (bundle relative)
-%    during documentation build, and they are not removed during
-%    clean.".
-% % (nondet, default: fail)
-% :- pred manual(Name, Props) # "@var{Props} contains a @tt{main=D}
-%    term, where @var{D} is the (bundle relative) path for a manual
-%    (usually a SETTINGS.pl file). The output manual name is
-%    @var{Name}".
-% % (nondet, default: fail)
+% The trait of a bundle definition (Manifest.pl and the hooks module)
+% and of each of its nested items (see bundlehooks_tr)
+:- new_declaration(trait/2).
+:- trait(bundledef, [
+    % Children: a keyed collection of nested bundledef (see impl/2)
+    '$children'(bundledef),
+    % Steps (a definition replaces the default of the grade, if any)
+    prepare_build_bin/0,
+    build_bin/0,
+    prepare_build_docs/0,
+    build_docs/0,
+    clean_bin/0,
+    clean_docs/0,
+    install_bin/0,
+    uninstall_bin/0,
+    install_docs/0,
+    uninstall_docs/0,
+    register/0,
+    unregister/0,
+    test/0,
+    bench/0,
+    analyze_/0, % TODO: the step of the command analyze (rename?)
+    custom_run/2,
+    check_config/0,
+    % Targets
+    lib/1,
+    lib_force_build/1,
+    src/1,
+    assets/1,
+    assets/2,
+    cmd/1,
+    cmd/2,
+    cmd_raw/3,
+    eng/2,
+    manual/2,
+    readme/2,
+    % Structure
+    item_alias/1,
+    item_dep/1,
+    explicit_only/0,
+    % Configuration
+    cond_config_fact/3,
+    optional_dep_active/1
+]).
 
 % % Hooks for third-party components
 :- discontiguous m_third_party_name/1.

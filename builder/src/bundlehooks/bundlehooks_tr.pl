@@ -10,6 +10,14 @@
 % item_seen(Item, Mod): Item (a target, e.g., 'core.engine') is nested
 % in its parent
 :- data item_seen/2.
+% trait_member(Trait, F, A, Mod), trait_children(Trait, ChildTrait,
+% Mod): the trait declarations seen in Mod (see bundlehooks_defs.pl)
+:- data trait_member/4.
+:- data trait_children/3.
+
+% The trait implemented by a hooks module (for the bundle) and by its
+% nested implementations
+module_trait(bundledef).
 
 % by default the separator is '.' but could be ''
 % defdep(0,_,M) :-
@@ -22,39 +30,38 @@ defdep('$builder_hook'(ItemCmd), Clauses, Mod) :- !,
 defdep(('$builder_hook'(ItemCmd) :- Body), Clauses, Mod) :- 
     nonvar(ItemCmd),
     !,
+    hook_clause(ItemCmd, Body, Clauses, Mod).
+defdep((:- trait(Trait, Members)), Clauses, Mod) :- !,
+    Clauses = [],
+    record_trait(Members, Trait, Mod).
+defdep((:- impl(Trait, Path)), Clauses, Mod) :- !,
+    % a nested implementation of Trait at Path (a child of the item
+    % at Path without its last name, which must exist)
     get_bundle_name(Mod, Bundle),
-    ( ItemCmd = _:_ ->
-        message(error, ['Invalid bundle hook \'', ItemCmd, '\' at \'', Bundle, '\' (use Item.Hook for an item)']),
+    module_trait(T0),
+    ( \+ trait_children(T0, Trait, Mod) ->
+        message(error, ['Invalid declaration impl(', Trait, ', ...) at \'', Bundle, '\' (', T0, ' has no children of trait ', Trait, ')']),
         Clauses = []
-    ; ( ItemCmd = '\6\dot'(Path, Cmd0), path_name(Path, Item0) -> true
-      ; Item0 = '', Cmd0 = ItemCmd
-      ),
-      % Hooks are indexed by the full target of the item (e.g.,
-      % 'core.engine'), and each item is nested in its parent
-      item_target(Bundle, Item0, Item),
-      gen_nested(Item, Mod, Clauses, Clauses0),
-      full_item_names(Cmd0, Bundle, Item, Cmd),
-      ( Cmd = item_nested(Item2) ->
-          ( Body == true ->
-              % (as the implicit one, if not seen before)
-              gen_nested(Item2, Mod, Clauses0, [])
-          ; % (conditional)
-            parent_item(Item2, _, Key),
-            gen_clause_target('$children'(Key, Item2), Item, Body, Clauses0, Mod)
-          )
-      ; gen_clause_target(Cmd, Item, Body, Clauses0, Mod)
-      )
-    ).
-defdep((:- nested_item(Path)), Clauses, Mod) :- !,
-    % the item at Path (and each item of the path, nested in the
-    % previous one), if new
-    get_bundle_name(Mod, Bundle),
-    ( path_name(Path, Name) ->
+    ; path_name(Path, Name) ->
         item_target(Bundle, Name, Item),
-        gen_nested(Item, Mod, Clauses, [])
-    ; message(error, ['Invalid declaration nested_item(', Path, ') at \'', Bundle, '\' (it must be an item path, e.g., a.b)']),
+        parent_item(Item, Parent, _),
+        ( ( Parent = Bundle ; item_seen(Parent, Mod) ) ->
+            gen_nested(Item, Mod, Clauses, [])
+        ; message(error, ['Invalid declaration impl(', Trait, ', ', Name, ') at \'', Bundle, '\' (its parent is not declared before)']),
+          Clauses = []
+        )
+    ; message(error, ['Invalid declaration impl(', Trait, ', ', Path, ') at \'', Bundle, '\' (the path of an item, e.g., a.b)']),
       Clauses = []
     ).
+defdep(Sent, Clauses, Mod) :-
+    % a definition of a member of the trait, by the bundle (H) or by its
+    % nested implementation at Path (Path.H)
+    ( Sent = (Head :- Body) -> true ; Head = Sent, Body = true ),
+    nonvar(Head),
+    ( Head = '\6\dot'(Path, Hook) -> true ; Path = '', Hook = Head ),
+    ( Path == '' -> is_member(Hook, Mod) ; true ),
+    !,
+    member_clause(Path, Hook, Head, Body, Clauses, Mod).
 defdep((:- def_third_party(Name, Props)), Clauses, Mod) :- !,
     gen_third_party(Name, Props, Clauses, Mod).
 defdep((:- third_party_flags(Props)), Clauses, Mod) :- !,
@@ -115,6 +122,72 @@ ualphanum(X) :- X >= 0'a, X =< 0'z.
 ualphanum(X) :- X >= 0'0, X =< 0'9.
 
 % ---------------------------------------------------------------------------
+
+record_trait([], _, _).
+record_trait([M|Ms], Trait, Mod) :-
+    ( nonvar(M), M = '$children'(ChildTrait) ->
+        assertz_fact(trait_children(Trait, ChildTrait, Mod))
+    ; nonvar(M), M = F/A ->
+        assertz_fact(trait_member(Trait, F, A, Mod))
+    ; message(error, ['Invalid member ', M, ' of trait ', Trait])
+    ),
+    record_trait(Ms, Trait, Mod).
+
+% Hook is a member of the trait of the module
+is_member(Hook, Mod) :-
+    callable(Hook),
+    functor(Hook, F, A),
+    module_trait(Trait),
+    trait_member(Trait, F, A, Mod).
+
+% Clauses for a definition of the member Hook (by the bundle if Path
+% is '', else by its nested implementation at Path)
+member_clause(Path, Hook, Head, Body, Clauses, Mod) :-
+    get_bundle_name(Mod, Bundle),
+    module_trait(Trait),
+    ( \+ is_member(Hook, Mod) ->
+        ( callable(Hook) -> functor(Hook, F, A), Name = [F, '/', A] ; Name = [Hook] ),
+        append(['Unknown member '|Name], [' of ', Trait, ' at \'', Bundle, '\''], Msg),
+        message(error, Msg),
+        Clauses = []
+    ; Path == '' ->
+        hook_clause(Hook, Body, Clauses, Mod)
+    ; path_name(Path, PathName) ->
+        item_target(Bundle, PathName, Item),
+        ( item_seen(Item, Mod) ->
+            hook_clause(Head, Body, Clauses, Mod)
+        ; message(error, ['Item ', PathName, ' at \'', Bundle, '\' not declared (use :- impl(', Trait, ', ', PathName, '))']),
+          Clauses = []
+        )
+    ; message(error, ['Invalid item path in a definition at \'', Bundle, '\'']),
+      Clauses = []
+    ).
+
+% Clauses for the hook ItemCmd (H or Path.H) with Body
+hook_clause(ItemCmd, Body, Clauses, Mod) :-
+    get_bundle_name(Mod, Bundle),
+    ( ItemCmd = _:_ ->
+        message(error, ['Invalid bundle hook \'', ItemCmd, '\' at \'', Bundle, '\' (use Item.Hook for an item)']),
+        Clauses = []
+    ; ( ItemCmd = '\6\dot'(Path, Cmd0), path_name(Path, Item0) -> true
+      ; Item0 = '', Cmd0 = ItemCmd
+      ),
+      % Hooks are indexed by the full target of the item (e.g.,
+      % 'core.engine'), and each item is nested in its parent
+      item_target(Bundle, Item0, Item),
+      gen_nested(Item, Mod, Clauses, Clauses0),
+      full_item_names(Cmd0, Bundle, Item, Cmd),
+      ( Cmd = item_nested(Item2) ->
+          ( Body == true ->
+              % (as the implicit one, if not seen before)
+              gen_nested(Item2, Mod, Clauses0, [])
+          ; % (conditional)
+            parent_item(Item2, _, Key),
+            gen_clause_target('$children'(Key, Item2), Item, Body, Clauses0, Mod)
+          )
+      ; gen_clause_target(Cmd, Item, Body, Clauses0, Mod)
+      )
+    ).
 
 % Target for an item name, relative to the bundle (e.g., '' -> 'core',
 % engine -> 'core.engine')
@@ -188,6 +261,8 @@ get_multifile_preds(Clauses, M) :-
             member(Item, Items), Clauses1, Clauses2),
     retractall_fact(hook_decl(_, _, M)),
     retractall_fact(item_seen(_, M)),
+    retractall_fact(trait_member(_, _, _, M)),
+    retractall_fact(trait_children(_, _, M)),
     %
     get_bundle_name(M, Bundle),
     Clauses2 = [
