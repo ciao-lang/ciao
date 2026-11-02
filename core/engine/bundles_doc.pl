@@ -186,22 +186,33 @@ the @tt{ciaobld(bundlehooks)} package:
 :- module(_, [], [ciaobld(bundlehooks)]).
 @end{verbatim}
 
-Hooks are clauses of @tt{'$builder_hook'/1}. A hook
-@tt{'$builder_hook'(H)} applies to the bundle, and
-@tt{'$builder_hook'(I.H)} to its item at the path @tt{I} (as in the
-manifest, e.g., @tt{engine} or @tt{tools.extra}); a hook can have a body
-(@tt{'$builder_hook'(H) :- Body}), which is run when the builder uses
-it. The hooks module can also declare configuration flags and
+Hooks are the clauses whose head is one of the hooks listed in
+@ref{Reference of hooks} (the trait @tt{bundledef}, see
+@tt{bundlehooks_defs.pl} in the builder). A hook @tt{H} applies to the
+bundle, and @tt{I.H} to its item at the path @tt{I} (as in the
+manifest, e.g., @tt{engine} or @tt{tools.extra}); a hook can have a
+body (@tt{H :- Body}), which is run when the builder uses it. Any other
+clause defines an ordinary predicate, so the names of hooks cannot be
+used for them. By convention, a comment @tt{% (hook)} precedes each
+hook. The hooks module can also declare configuration flags and
 third-party code (see below), and import any module (e.g., from
 @tt{ciaobld(_)}, the builder libraries).
 
+If the hooks module does not compile (e.g., a hook @tt{I.H} for an
+item that is not declared, or a clause @tt{I.H} where @tt{H} is not
+a hook), the builder stops with an error.
+
 @subsection{Items}
 
-Besides the items of the manifest (see above), a hook @tt{I.T}
-declares @tt{T} for the item @tt{I}, and the item itself if it is new;
-items are nested in the order in which they appear
-(@tt{'$builder_hook'(item_nested(I))} declares an item before its
-hooks). @tt{T} is one of the targets of the manifest or one of these:
+A declaration @tt{:- nested(I)} declares the item at the path
+@tt{I}, whose parent (the path without its last name) must be the
+bundle or an item declared before; a hook @tt{I.T} needs that
+declaration before it, even for an item of the manifest (the hooks
+module does not read the manifest). Declaring an item more than once
+(in the hooks module or in the manifest) has the effect of declaring
+it once. The items of the hooks module come after those of the
+manifest, in the order of their declarations. @tt{T} is one of the
+targets of the manifest or one of these:
 
 @begin{itemize}
 @item @tt{cmd_raw(Kind, File, Props)}: a command that is not compiled
@@ -213,11 +224,13 @@ E.g., @tt{ciaowasm} defines its @tt{ciaosh-wasm} command as an item,
 whose build copies a script instead of compiling it:
 
 @begin{verbatim}
-'$builder_hook'(item_nested(ciaosh_wasm)).
-'$builder_hook'(ciaosh_wasm.cmd('ciaosh-wasm', [
+:- nested(ciaosh_wasm).
+% (hook)
+ciaosh_wasm.cmd('ciaosh-wasm', [
   main='NONE_AUTOGEN', shscript, ...
-])).
-'$builder_hook'(ciaosh_wasm.build_bin) :-
+]).
+% (hook)
+ciaosh_wasm.build_bin :-
     cmd_build_copy(core, shscript, ~ciaosh_wasm_sh, 'ciaosh-wasm').
 @end{verbatim}
 
@@ -227,16 +240,17 @@ Each builder command runs some @em{steps} on the bundle and its items:
 @tt{prepare_build_bin} and @tt{build_bin} (for @tt{build}, grade
 @tt{bin}), @tt{prepare_build_docs} and @tt{build_docs} (grade
 @tt{docs}), @tt{clean_bin}, @tt{register} and @tt{unregister},
-@tt{test}, @tt{bench}, and @tt{analyze}. By default a step does what
-the targets of the item say (e.g., @tt{build_bin} compiles its
-@tt{lib} and @tt{cmd} targets). A hook for a step replaces that
-default for the item; @tt{prepare_build_bin} and
+@tt{test}, @tt{bench}, and @tt{analyze_} (for @tt{analyze}). By
+default a step does what the targets of the item say (e.g.,
+@tt{build_bin} compiles its @tt{lib} and @tt{cmd} targets). A hook
+for a step replaces that default for the item; @tt{prepare_build_bin} and
 @tt{prepare_build_docs} only add work before the build (e.g., checking
 or generating files). E.g., the @tt{core} bundle generates its
 @apl{ciao-env} command with:
 
 @begin{verbatim}
-'$builder_hook'(ciao_env.build_bin) :-
+% (hook)
+ciao_env.build_bin :-
     copy_as_cmd(core, shscript, ~bundle_path(core, 'cmds'), 'ciao-env').
 @end{verbatim}
 
@@ -320,8 +334,7 @@ E.g., from the @tt{ciao_gsl} bundle:
 @subsection{Reference of hooks}
 
 The targets of the bundle and its items (@tt{T} and @tt{I.T} in the
-manifest, @tt{'$builder_hook'(T)} and @tt{'$builder_hook'(I.T)} in the
-hooks):
+manifest and in the hooks):
 
 @begin{description}
 @item{@tt{lib(Dir)}} (grade @tt{bin}) modules compiled by @tt{build}
@@ -349,8 +362,8 @@ command).
 The structure of a bundle:
 
 @begin{description}
-@item{@tt{item_nested(I)}} @tt{I} is an item of the bundle (or of an
-  item); implicit for the items of the manifest and of the hooks
+@item{@tt{:- nested(I)}} (a declaration in the hooks) @tt{I} is an
+  item; implicit for the items of the manifest
 @item{@tt{item_alias(I)}} the item is another name for @tt{I}
 @item{@tt{item_dep(I)}} @tt{I} is built first
 @item{@tt{explicit_only}} the item is not built with its parent
@@ -365,8 +378,9 @@ item):
 @item{@tt{clean}} @tt{clean_bin}, @tt{clean_docs}
 @item{@tt{install}, @tt{uninstall}} @tt{install_bin},
   @tt{install_docs}, @tt{uninstall_bin}, @tt{uninstall_docs}
-@item{@tt{register}, @tt{unregister}, @tt{test}, @tt{bench},
-  @tt{analyze}} the step of the same name
+@item{@tt{register}, @tt{unregister}, @tt{test}, @tt{bench}} the step
+  of the same name
+@item{@tt{analyze}} @tt{analyze_}
 @item{@tt{custom_run}} @tt{custom_run(Name, Args)}
 @end{description}
 
