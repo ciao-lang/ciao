@@ -22,7 +22,6 @@
 :- use_module(ciaobld(bundle_fetch), [bundle_fetch_cleanup/0]).
 :- use_module(ciaobld(builder_flags),
     [set_builder_flag/2, cleanup_builder_flags/0]).
-:- use_module(ciaobld(bundle_configure), [check_builder_update/0]).
 
 :- export(builder_run/2).
 builder_run(Cmd, Opts) :-
@@ -75,10 +74,6 @@ set_opt(Opt) :-
     throw(unknown_opt(Opt)).
 
 run_cmd(cmd_on_set(Cmd, Targets0)) :-
-    ( 'cmd.needs_update_builder'(Cmd) ->
-        check_builder_update
-    ; true
-    ),
     default_targets(Cmd, Targets0, Targets),
     ( 'cmd.allow_unknown_targets'(Cmd) -> OnUnknown = silent
     ; OnUnknown = error
