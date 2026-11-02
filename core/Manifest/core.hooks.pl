@@ -5,14 +5,16 @@
 % ---------------------------------------------------------------------------
 
 % Command-line environment
-'$builder_hook'(item_nested(dot_shell)).
+:- nested(dot_shell).
 :- include(.('dot_shell.hooks')).
 
 % ---------------------------------------------------------------------------
 % Libraries and manuals
 
-'$builder_hook'(lib('engine')).
-'$builder_hook'(lib('lib')).
+% (hook)
+lib('engine').
+% (hook)
+lib('lib').
 % WARNING: Ciao cannot compile 'clpq' and 'clpr' together.
 %   We build each of 'clpq' and 'clpr' as separate processes. They
 %   cannot be compiled together since the translation module uses the
@@ -22,15 +24,20 @@
 % TODO: obtain a more recent version of clpq,clpr (this is not
 %   the latest), adapt to Ciao and port to multiattributes (or
 %   qualify each term).
-'$builder_hook'(lib_force_build('library/clpq')). % See WARNING note above
-'$builder_hook'(lib_force_build('library/clpr')). % See WARNING note above
-'$builder_hook'(lib('library')).
-'$builder_hook'(src('examples')).
+% (hook)
+lib_force_build('library/clpq'). % See WARNING note above
+% (hook)
+lib_force_build('library/clpr'). % See WARNING note above
+% (hook)
+lib('library').
+% (hook)
+src('examples').
 
 % Conditional entry for internals manual (it may be absent)
 :- use_module(library(system), [file_exists/1]).
 :- use_module(library(bundle/bundle_paths), [bundle_path/3]).
-'$builder_hook'(manual('ciao_internals', [main='doc/internals/SETTINGS.pl'])) :-
+% (hook)
+manual('ciao_internals', [main='doc/internals/SETTINGS.pl']) :-
     file_exists(~bundle_path(core, 'doc/internals/SETTINGS.pl')).
 
 % ---------------------------------------------------------------------------
@@ -43,42 +50,60 @@
 %   engine < ciaoc < toplevel
 
 % (engine needs bootstrap ciaoc)
-'$builder_hook'(item_nested(ciaobase)). % (Enforced by the builder for any build_bin command)
-'$builder_hook'(ciaobase.item_dep(engine)). % (needs bootstrap ciaoc)
-'$builder_hook'(ciaobase.item_dep(ciaoc_)). % (depends on engine)
-'$builder_hook'(ciaobase.item_dep(shell_)).
+:- nested(ciaobase). % (Enforced by the builder for any build_bin command)
+% (hook)
+ciaobase.item_dep(engine). % (needs bootstrap ciaoc)
+% (hook)
+ciaobase.item_dep(ciaoc_). % (depends on engine)
+% (hook)
+ciaobase.item_dep(shell_).
 %
-'$builder_hook'(ciaoc_.explicit_only).
-'$builder_hook'(ciaoc_.item_alias(ciaoc)).
-'$builder_hook'(ciaoc_.item_dep(engine)).
+:- nested(ciaoc_).
+% (hook)
+ciaoc_.explicit_only.
+% (hook)
+ciaoc_.item_alias(ciaoc).
+% (hook)
+ciaoc_.item_dep(engine).
 %
-'$builder_hook'(shell_.explicit_only).
-'$builder_hook'(shell_.item_alias(shell)).
-'$builder_hook'(shell_.item_dep(ciaoc_)).
+:- nested(shell_).
+% (hook)
+shell_.explicit_only.
+% (hook)
+shell_.item_alias(shell).
+% (hook)
+shell_.item_dep(ciaoc_).
 
 % ---------------------------------------------------------------------------
 % Enumeration of the standalone utilities in */cmds/
 
-'$builder_hook'(item_nested(core_cmds)).
-'$builder_hook'(core_cmds.cmd('cmds/ciaodump')).
-'$builder_hook'(core_cmds.cmd('cmds/pldiff')).
-'$builder_hook'(core_cmds.cmd('cmds/ciaoc_sdyn')).
-'$builder_hook'(core_cmds.cmd('cmds/ciao-serve/ciao-serve')).
+:- nested(core_cmds).
+% (hook)
+core_cmds.cmd('cmds/ciaodump').
+% (hook)
+core_cmds.cmd('cmds/pldiff').
+% (hook)
+core_cmds.cmd('cmds/ciaoc_sdyn').
+% (hook)
+core_cmds.cmd('cmds/ciao-serve/ciao-serve').
 % TODO: temporary, see rundaemon.pl TODOs
-'$builder_hook'(core_cmds.cmd(rundaemon, [main='library/actmod/rundaemon', libexec])).
+% (hook)
+core_cmds.cmd(rundaemon, [main='library/actmod/rundaemon', libexec]).
 
 % ---------------------------------------------------------------------------
 % Standalone compiler
 
-'$builder_hook'(item_nested(ciaoc)).
+:- nested(ciaoc).
 :- include(.('ciaoc.hooks')).
 
 % ---------------------------------------------------------------------------
 % Interactive toplevel (ciaosh) and ciao-script runtime (ciao-shell)
 
-'$builder_hook'(item_nested(shell)).
-'$builder_hook'(shell.cmd('ciaosh', [main='cmds/ciaosh'])).
-'$builder_hook'(shell.cmd('ciao-shell', [main='cmds/ciao-shell', static])).
+:- nested(shell).
+% (hook)
+shell.cmd('ciaosh', [main='cmds/ciaosh']).
+% (hook)
+shell.cmd('ciao-shell', [main='cmds/ciao-shell', static]).
 
 % ---------------------------------------------------------------------------
 % The 'ciao' super-command
@@ -110,16 +135,18 @@
 install_prolog_name := ~get_bundle_flag(core:install_prolog_name).
 
 %
-'$builder_hook'(item_nested(ciaocl)).
+:- nested(ciaocl).
 % (definition for installation)
 % (merge below?)
-%'$builder_hook'(ciaocl.cmd('ciao', [main='NONE_AUTOGEN', shscript])). % TODO: only for installation
-'$builder_hook'(ciaocl.cmd_raw(shscript, 'ciao', Opts)) :- % TODO: only for installation
+%ciaocl.cmd('ciao', [main='NONE_AUTOGEN', shscript]). % TODO: only for installation
+% (hook)
+ciaocl.cmd_raw(shscript, 'ciao', Opts) :- % TODO: only for installation
     ( install_prolog_name(yes) ->
         Opts = [link_as('prolog')]
     ; Opts = []
     ).
-'$builder_hook'(ciaocl.build_bin) :- % (overrides build)
+% (hook)
+ciaocl.build_bin :- % (overrides build)
     BootEng = ~boot_eng_def,
     wr_template(as_cmd(core, shscript), ~bundle_path(core, 'cmds'), 'ciao', [
         'ExtraCommands' = ~ciao_extra_commands, % (for toplevel)
@@ -173,9 +200,11 @@ list_to_lits2([X|Xs], X0, (X0, Lits)) :-
 ciao_sysconf_sh := ~bundle_path(builder, 'sh_src/config-sysdep/ciao_sysconf').
 
 % TODO: strange target, only for installation, define in another way?
-'$builder_hook'(item_nested(ciao_sysconf)).
-'$builder_hook'(ciao_sysconf.cmd('ciao_sysconf', [main='NONE_AUTOGEN', shscript])).
-'$builder_hook'(ciao_sysconf.build_bin) :- % (override build)
+:- nested(ciao_sysconf).
+% (hook)
+ciao_sysconf.cmd('ciao_sysconf', [main='NONE_AUTOGEN', shscript]).
+% (hook)
+ciao_sysconf.build_bin :- % (override build)
     % (we just copy the script from the builder)
     cmd_build_copy(core, shscript, ~ciao_sysconf_sh, 'ciao_sysconf').
 
@@ -187,9 +216,11 @@ ciao_sysconf_sh := ~bundle_path(builder, 'sh_src/config-sysdep/ciao_sysconf').
 :- use_module(library(terms), [atom_concat/2]).
 :- use_module(ciaobld(eng_defs), [eng_srcdirs/2, eng_mainmod/2]).
 
-'$builder_hook'(item_nested(ciao_config)).
-'$builder_hook'(ciao_config.cmd_raw(shscript, 'ciao-config', [])) :- !. % TODO: only for installation
-'$builder_hook'(ciao_config.build_bin) :- % (overrides build)
+:- nested(ciao_config).
+% (hook)
+ciao_config.cmd_raw(shscript, 'ciao-config', []) :- !. % TODO: only for installation
+% (hook)
+ciao_config.build_bin :- % (overrides build)
     Eng = ~default_eng_def,
     wr_template(as_cmd(core, shscript), ~bundle_path(core, 'cmds'), 'ciao-config', [
         'EngMainMod' = ~eng_mainmod(Eng),
@@ -222,10 +253,11 @@ blank_sep([X|Xs]) := [X, ' '|~blank_sep(Xs)].
 :- use_module(ciaobld(ciaoc_aux), [runtests_dir/2]).
 :- use_module(library(bundle/bundle_paths), [bundle_path/3]).
 
-'$builder_hook'(test) :- !,
+% (hook)
+test :- !,
     % Runtests_dir fails after executing all tests in a directory,
     % whenever one of the tests is detected to fail.
-    % This allows '$builder_hook'(test) to fail, and exit `ciao test core` with a non-zero errcode.
+    % This allows the test hook to fail, and exit `ciao test core` with a non-zero errcode.
     Dirs = [~bundle_path(core, 'lib')|Dirs1], runtests_dir(core, 'lib'),
     Dirs1 = [~bundle_path(core, 'library')|Dirs0], runtests_dir(core, 'library'),
     % TODO: allow failure (e.g. using status in ciaosh call) to catch failing tests in CI jobs
@@ -304,7 +336,8 @@ show_test_stats(Target) :-
 % NOTE: Called from Ciao.iss.skel
 % Accepts this parameter:
 %   --emacs_path=EmacsDir (as a windows path)
-'$builder_hook'(custom_run(environment_and_windows_bats, Args)) :-
+% (hook)
+custom_run(environment_and_windows_bats, Args) :-
     ( '$bundle_id'(ciao_emacs) -> % has ciao_emacs?
         ciao_emacs_reinstall_win32(Args)
     ; true

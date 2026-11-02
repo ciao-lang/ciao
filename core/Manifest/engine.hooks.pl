@@ -204,9 +204,13 @@ exists_bundle_path(Bundle, Rel) :-
 % ciaoengine_common.pl.  Written before any engine is built, and rewritten
 % only when its contents change, so that a flag change recompiles the engine
 % and nothing else.
-'$builder_hook'(engine.prepare_build_bin) :-  % (the engine item: built first,
+:- nested(engine).
+:- nested(static_engine).
+% (hook)
+engine.prepare_build_bin :-  % (the engine item: built first,
     create_engine_config.                     %  as its own target core.engine)
-'$builder_hook'(static_engine.prepare_build_bin) :-
+% (hook)
+static_engine.prepare_build_bin :-
     create_engine_config.
 
 create_engine_config :-
@@ -216,11 +220,16 @@ create_engine_config :-
 % cond_config_fact(Flag, Value, Fact): an engine built with Flag=Value
 % has the compilation fact Fact (what such a value needs is in the
 % needs/2 option of the flag)
-'$builder_hook'(cond_config_fact(core:frozen_segments, yes, has_frozen_segments)).
-'$builder_hook'(cond_config_fact(core:tries, yes, has_tries)).
-'$builder_hook'(cond_config_fact(core:tabled_execution, freezing, has_freezing_tabling)).
-'$builder_hook'(cond_config_fact(core:continuations, yes, has_continuations)).
-'$builder_hook'(cond_config_fact(core:tabled_execution, copying, has_copying_tabling)).
+% (hook)
+cond_config_fact(core:frozen_segments, yes, has_frozen_segments).
+% (hook)
+cond_config_fact(core:tries, yes, has_tries).
+% (hook)
+cond_config_fact(core:tabled_execution, freezing, has_freezing_tabling).
+% (hook)
+cond_config_fact(core:continuations, yes, has_continuations).
+% (hook)
+cond_config_fact(core:tabled_execution, copying, has_copying_tabling).
 
 :- bundle_flag(continuations, [
     comment("Delimited continuations"),
@@ -306,12 +315,14 @@ create_engine_config :-
 
 % NOTE: experimental (see options)
 % DO NOT BUILD BY DEFAULT!
-'$builder_hook'(static_engine.explicit_only).
-'$builder_hook'(static_engine.eng('engine/ciaoengine', [
+% (hook)
+static_engine.explicit_only.
+% (hook)
+static_engine.eng('engine/ciaoengine', [
   % TODO: Uses bootstrap ciaoc (see car_maker.pl) -- allow configuration here
   add_stat_libs, % link statically against C system libraries
   static_mods([library(random),
            library(sockets),
            library(sha1),
            library(concurrency)]) % link statically against foreign code
-])).
+]).

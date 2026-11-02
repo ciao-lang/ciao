@@ -9,7 +9,8 @@
 % and of each of its nested items (see bundlehooks_tr)
 :- new_declaration(trait/2).
 :- trait(bundledef, [
-    % Children: a keyed collection of nested bundledef (see impl/2)
+    % Children: a keyed collection of nested bundledef, declared
+    % with :- nested(Path) (see bundlehooks_tr)
     '$children'(bundledef),
     % Steps (a definition replaces the default of the grade, if any)
     prepare_build_bin/0,

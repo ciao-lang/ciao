@@ -34,23 +34,24 @@ defdep(('$builder_hook'(ItemCmd) :- Body), Clauses, Mod) :-
 defdep((:- trait(Trait, Members)), Clauses, Mod) :- !,
     Clauses = [],
     record_trait(Members, Trait, Mod).
-defdep((:- impl(Trait, Path)), Clauses, Mod) :- !,
-    % a nested implementation of Trait at Path (a child of the item
-    % at Path without its last name, which must exist)
+defdep((:- nested(Path)), Clauses, Mod) :- !,
+    % a nested implementation at Path, a child of the item at Path
+    % without its last name (which must exist); its trait is the type
+    % of the '$children' member
     get_bundle_name(Mod, Bundle),
     module_trait(T0),
-    ( \+ trait_children(T0, Trait, Mod) ->
-        message(error, ['Invalid declaration impl(', Trait, ', ...) at \'', Bundle, '\' (', T0, ' has no children of trait ', Trait, ')']),
+    ( \+ trait_children(T0, T0, Mod) ->
+        message(error, ['Invalid declaration nested(...) at \'', Bundle, '\' (', T0, ' has no children of trait ', T0, ')']),
         Clauses = []
     ; path_name(Path, Name) ->
         item_target(Bundle, Name, Item),
         parent_item(Item, Parent, _),
         ( ( Parent = Bundle ; item_seen(Parent, Mod) ) ->
             gen_nested(Item, Mod, Clauses, [])
-        ; message(error, ['Invalid declaration impl(', Trait, ', ', Name, ') at \'', Bundle, '\' (its parent is not declared before)']),
+        ; message(error, ['Invalid declaration nested(', Name, ') at \'', Bundle, '\' (its parent is not declared before)']),
           Clauses = []
         )
-    ; message(error, ['Invalid declaration impl(', Trait, ', ', Path, ') at \'', Bundle, '\' (the path of an item, e.g., a.b)']),
+    ; message(error, ['Invalid declaration nested(', Path, ') at \'', Bundle, '\' (the path of an item, e.g., a.b)']),
       Clauses = []
     ).
 defdep(Sent, Clauses, Mod) :-
@@ -156,7 +157,7 @@ member_clause(Path, Hook, Head, Body, Clauses, Mod) :-
         item_target(Bundle, PathName, Item),
         ( item_seen(Item, Mod) ->
             hook_clause(Head, Body, Clauses, Mod)
-        ; message(error, ['Item ', PathName, ' at \'', Bundle, '\' not declared (use :- impl(', Trait, ', ', PathName, '))']),
+        ; message(error, ['Item ', PathName, ' at \'', Bundle, '\' not declared (use :- nested(', PathName, '))']),
           Clauses = []
         )
     ; message(error, ['Invalid item path in a definition at \'', Bundle, '\'']),
