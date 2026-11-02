@@ -194,9 +194,10 @@ manifest, e.g., @tt{engine} or @tt{tools.extra}); a hook can have a
 body (@tt{H :- Body}), which is run when the builder uses it. Any other
 clause defines an ordinary predicate, so the names of hooks cannot be
 used for them. By convention, a comment @tt{% (hook)} precedes each
-hook. The hooks module can also declare configuration flags and
-third-party code (see below), and import any module (e.g., from
-@tt{ciaobld(_)}, the builder libraries).
+hook with a plain head (a dotted head is always a hook). The hooks
+module can also declare configuration flags and third-party code (see
+below), and import any module (e.g., from @tt{ciaobld(_)}, the builder
+libraries).
 
 If the hooks module does not compile (e.g., a hook @tt{I.H} for an
 item that is not declared, or a clause @tt{I.H} where @tt{H} is not
@@ -225,11 +226,9 @@ whose build copies a script instead of compiling it:
 
 @begin{verbatim}
 :- nested(ciaosh_wasm).
-% (hook)
 ciaosh_wasm.cmd('ciaosh-wasm', [
   main='NONE_AUTOGEN', shscript, ...
 ]).
-% (hook)
 ciaosh_wasm.build_bin :-
     cmd_build_copy(core, shscript, ~ciaosh_wasm_sh, 'ciaosh-wasm').
 @end{verbatim}
@@ -249,7 +248,6 @@ or generating files). E.g., the @tt{core} bundle generates its
 @apl{ciao-env} command with:
 
 @begin{verbatim}
-% (hook)
 ciao_env.build_bin :-
     copy_as_cmd(core, shscript, ~bundle_path(core, 'cmds'), 'ciao-env').
 @end{verbatim}
