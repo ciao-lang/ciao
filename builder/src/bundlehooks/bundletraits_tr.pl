@@ -3,7 +3,8 @@
     record_trait/3, trait_has_member/3, trait_has_children/3,
     datum_clauses/6, datum_impl_clauses/4, clean_traits/1,
     record_kind/4, is_kind/2, kind_has_decl/2,
-    declare_nested/5, is_nested/2, block_sentences/7,
+    declare_nested/6, is_nested/2, block_sentences/7,
+    kind_has_member/2, nested_sentences/3, element_clauses/6,
     nested_member_traits/4,
     path_name/2, datum_path/3,
     tr_error/1
@@ -203,19 +204,23 @@ clean_traits(Mod) :-
     retractall_fact(datum_member(_, _, _, _, Mod)),
     retractall_fact(datum_impl(_, _, Mod)),
     retractall_fact(nested_kind(_, _, _, Mod)),
-    retractall_fact(nested_seen(_, Mod)).
+    retractall_fact(nested_seen(_, Mod)),
+    retractall_fact(element_seen(_, Mod)).
 
 % ---------------------------------------------------------------------------
 % Nested objects (the namespace of the module's object)
 
-% nested_kind(D, T, Opts, Mod): D(K) declares the nested object K, which
+% nested_kind(D, T, Opts, Mod): D(K) declares the object K, which
 % implements T (:- nested_decl(D, T, Opts) in Mod); Opts: decl (also
-% :- D(K), without a block), at_module (K is a plain name, a child of
-% the module's object)
+% :- D(K), without a block), member(M) (K is the element K of the
+% member M of the module's object, not a nested object)
 :- data nested_kind/4.
 % nested_seen(Datum, Mod): Datum (e.g., 'core.engine') is declared as a
 % nested object in Mod
 :- data nested_seen/2.
+% element_seen(Datum, Mod): Datum (e.g., 'core.flag.color') is declared
+% as the element of a member in Mod
+:- data element_seen/2.
 
 record_kind(D, T, Opts, Mod) :-
     assertz_fact(nested_kind(D, T, Opts, Mod)).
@@ -230,31 +235,82 @@ kind_has_decl(D, Mod) :-
     nested_kind(D, _, Opts, Mod),
     member(decl, Opts), !.
 
-% Clauses for the declaration D(Path) in the object Self: the nested
-% object at Path, a child of the object at Path without its last name
-% (Self or a nested object declared before); fails after an error
-declare_nested(Self, D, Path, Clauses, Mod) :-
+% The kind D declares elements of a member
+kind_has_member(D, Mod) :-
+    nested_kind(D, _, Opts, Mod),
+    member(member(_), Opts), !.
+
+% Clauses for the declaration D(Path) in the object Self, and the
+% Datum it declares: the nested object at Path, a child of the object
+% at Path without its last name (Self or a nested object declared
+% before); for a kind with member(M), the element Path (a plain key)
+% of the member M of Self; fails after an error
+declare_nested(Self, D, Path, Datum, Clauses, Mod) :-
     nested_kind(D, T, Opts, Mod),
-    ( \+ trait_children(_, _, Mod) ->
+    ( member(member(M), Opts) ->
+        declare_element(Self, D, Path, M, T, Datum, Clauses, Mod)
+    ; \+ trait_children(_, _, Mod) ->
         tr_error(['Invalid declaration ', D, '(...) at \'', Self, '\' (no trait has children)']),
         fail
     ; path_name(Path, Name) ->
-        declare_nested_(Self, D, Name, T, Opts, Clauses, Mod)
+        declare_nested_(Self, D, Name, T, Datum, Clauses, Mod)
     ; tr_error(['Invalid declaration ', D, '(', Path, ') at \'', Self, '\' (the path of an item, e.g., a.b)']),
       fail
     ).
 
-declare_nested_(Self, D, Name, T, Opts, Clauses, Mod) :-
+declare_nested_(Self, D, Name, T, Item, Clauses, Mod) :-
     datum_path(Self, Name, Item),
     parent_datum(Item, Parent, _),
-    ( member(at_module, Opts), Parent \== Self ->
-        tr_error(['Invalid declaration ', D, '(', Name, ') at \'', Self, '\' (a plain name, a child of \'', Self, '\')']),
-        fail
-    ; \+ ( Parent = Self ; nested_seen(Parent, Mod) ) ->
+    ( \+ ( Parent = Self ; nested_seen(Parent, Mod) ) ->
         tr_error(['Invalid declaration ', D, '(', Name, ') at \'', Self, '\' (its parent is not declared before)']),
         fail
     ; gen_nested(Item, T, Self, Clauses, Mod)
     ).
+
+% Clauses for the element Key (of kind D, implementing T) of the member
+% M of Self: the fact M(Key, Self.M.Key) in Self (a member of the trait
+% that has M/2) and Self.M.Key implementing T; only the latter if
+% declared before
+declare_element(Self, D, Key, M, T, Datum, Clauses, Mod) :-
+    ( \+ atom(Key) ->
+        ( path_name(Key, Name) -> true ; Name = '...' ),
+        tr_error(['Invalid declaration ', D, '(', Name, ') at \'', Self, '\' (a plain name)']),
+        fail
+    ; \+ trait_member(_, M, 2, Mod) ->
+        tr_error(['Invalid declaration ', D, '(', Key, ') at \'', Self, '\' (no trait has the member ', M, '/2)']),
+        fail
+    ; datum_path(Self, M, Datum0),
+      datum_path(Datum0, Key, Datum),
+      ( element_seen(Datum, Mod) ->
+          datum_impl_clauses(T, Datum, Clauses, Mod)
+      ; assertz_fact(element_seen(Datum, Mod)),
+        ( trait_member(PT, M, 2, Mod) -> true ; fail ),
+        Head =.. [M, Key, Datum],
+        datum_clauses(PT, Head, Self, true, Clauses0, Mod),
+        datum_impl_clauses(T, Datum, Clauses1, Mod),
+        append(Clauses0, Clauses1, Clauses)
+      )
+    ).
+
+% Clauses for the sentences (H :- B) of a block of kind D, as
+% definitions by the element Datum (H a member of the trait of D)
+element_clauses([], _, _, _, [], _).
+element_clauses([(H :- B)|Sents], D, Datum, Self, Clauses, Mod) :-
+    nested_kind(D, T, _, Mod),
+    ( trait_has_member(T, H, Mod) ->
+        datum_clauses(T, H, Datum, B, Clauses0, Mod)
+    ; functor(H, F, A),
+      tr_error(['Unknown member ', F, '/', A, ' of ', T, ' in ', Datum, ' at \'', Self, '\'']),
+      Clauses0 = []
+    ),
+    element_clauses(Sents, D, Datum, Self, Clauses1, Mod),
+    append(Clauses0, Clauses1, Clauses).
+
+% The sentences (H :- B) of a block as definitions by the nested
+% object at Path (Path.H :- B)
+nested_sentences(_, [], []).
+nested_sentences(Path, [(H :- B)|Sents], [('\6\dot'(Path, H) :- B)|Sents1]) :-
+    nested_sentences(Path, Sents, Sents1).
 
 % Clauses for '$children'(Key, Item) in its parent (the member of the
 % trait that has children) and for Item implementing T; only the
@@ -281,8 +337,8 @@ nested_member_traits(Datum, Head, Ts, Mod) :-
     findall(T, (datum_impl(T, Datum, Mod), trait_has_member(T, Head, Mod)), Ts).
 
 % Sentences for the block D(K) { S1. ... Sn. } (or D(K) {}) in the
-% object Self: the kind D, the path K, and K.S1, ..., K.Sn (S as
-% K.S, H :- B as K.H :- B); fails after an error
+% object Self: the kind D, the path K, and S1, ..., Sn as H :- B;
+% fails after an error
 block_sentences(Recv, Block, Self, D, Path, Sents, Mod) :-
     ( nonvar(Recv), Recv =.. [D, Path], is_kind(D, Mod) -> true
     ; tr_error(['Invalid block at \'', Self, '\' (expected D(K) { ... }, with D a kind of nested object)']),
@@ -302,7 +358,7 @@ block_items([sentence(S, _, _, _, _)|Items], D, Path, Self, Sents) :-
     ; ( S = (H :- B) -> true ; H = S, B = true ),
       ( var(H) -> Err = 'a variable head'
       ; H = '\6\dot'(_, _) -> Err = 'a dotted head'
-      ; Sent = ('\6\dot'(Path, H) :- B)
+      ; Sent = (H :- B)
       )
     ),
     ( var(Err) -> Sents = [Sent|Sents0]

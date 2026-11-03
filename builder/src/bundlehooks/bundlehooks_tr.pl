@@ -6,7 +6,8 @@
     trait_decls/3, record_trait/3, trait_has_member/3,
     datum_clauses/6, datum_impl_clauses/4, clean_traits/1,
     record_kind/4, is_kind/2, kind_has_decl/2,
-    declare_nested/5, is_nested/2, block_sentences/7,
+    declare_nested/6, is_nested/2, block_sentences/7,
+    kind_has_member/2, nested_sentences/3, element_clauses/6,
     nested_member_traits/4,
     path_name/2, datum_path/3,
     tr_error/1]).
@@ -48,17 +49,23 @@ defdep((:- Decl), Clauses, Mod) :-
     ( \+ kind_has_decl(D, Mod) ->
         tr_error(['Invalid declaration ', D, '(...) at \'', Bundle, '\' (only as a block, ', D, '(K) { ... })']),
         Clauses = []
-    ; declare_nested(Bundle, D, Path, Clauses, Mod) -> true
+    ; declare_nested(Bundle, D, Path, _, Clauses, Mod) -> true
     ; Clauses = []
     ).
 defdep(Sent, Clauses, Mod) :-
     nonvar(Sent), Sent = '\6\postfix_block'(Recv, Block), !,
-    % a block D(K) { S1. ... Sn. }: the nested object K, of kind D, and
-    % the sentences K.S1, ..., K.Sn
+    % a block D(K) { S1. ... Sn. }: the object K, of kind D, and its
+    % definitions S1, ..., Sn (for a nested object, the sentences
+    % K.S1, ..., K.Sn)
     get_bundle_name(Mod, Bundle),
     ( block_sentences(Recv, Block, Bundle, D, Path, Sents, Mod),
-      declare_nested(Bundle, D, Path, Clauses0, Mod) ->
-        defdeps(Sents, Clauses1, Mod),
+      kind_name_check(D, Path, Bundle),
+      declare_nested(Bundle, D, Path, Datum, Clauses0, Mod) ->
+        ( kind_has_member(D, Mod) ->
+            element_clauses(Sents, D, Datum, Bundle, Clauses1, Mod)
+        ; nested_sentences(Path, Sents, Sents1),
+          defdeps(Sents1, Clauses1, Mod)
+        ),
         append(Clauses0, Clauses1, Clauses)
     ; Clauses = []
     ).
@@ -75,11 +82,10 @@ defdep((:- def_third_party(Name, Props)), Clauses, Mod) :- !,
     gen_third_party(Name, Props, Clauses, Mod).
 defdep((:- third_party_flags(Props)), Clauses, Mod) :- !,
     get_bundle_name(Mod, M),
-    findall(Clause, gen_third_party_flag(M, Props, Clause), Clauses).
+    findall(Name-Opts, gen_third_party_flag_(M, Props, Name, Opts), Flags),
+    bundle_flags_clauses(Flags, Clauses, Mod).
 defdep((:- bundle_flag(Name, Opts)), Clauses, Mod) :- !,
-    get_bundle_name(Mod, M),
-    check_bundle_flag_name(Name, M),
-    Clauses = [('$bundleconfig_entry'(Name, M, Opts))].
+    bundle_flag_clauses(Name, Opts, Clauses, Mod).
 % defdep(Sent, [], _Mod) :- \+ allowed_sent(Sent), !,
 %   message(warning, ['Invalid sentence for bundle hooks: ', Sent]).
 
@@ -115,10 +121,54 @@ get_bundle_name(M1, M) :-
     ; M = M1
     ).
 
+% Clauses for :- bundle_flag(Name, Props): the element Name of kind
+% flag (of the member flag of the bundle), with a member clause per
+% property (P(V, G) is the rule
+% P(V) :- G for rule_default and rule_set_value, needed_if(G) is
+% needed_if :- G, the others are facts)
+bundle_flag_clauses(Name, Props, Clauses, Mod) :-
+    get_bundle_name(Mod, Bundle),
+    ( check_bundle_flag_name(Name, Bundle),
+      declare_nested(Bundle, flag, Name, Flag, Clauses0, Mod) ->
+        flag_props_clauses(Props, Name, Bundle, Flag, Clauses1, Mod),
+        append(Clauses0, Clauses1, Clauses)
+    ; Clauses = []
+    ).
+
+bundle_flags_clauses([], [], _).
+bundle_flags_clauses([Name-Props|Flags], Clauses, Mod) :-
+    bundle_flag_clauses(Name, Props, Clauses0, Mod),
+    bundle_flags_clauses(Flags, Clauses1, Mod),
+    append(Clauses0, Clauses1, Clauses).
+
+flag_props_clauses([], _, _, _, [], _).
+flag_props_clauses([P|Ps], Name, Bundle, Flag, Clauses, Mod) :-
+    ( flag_prop_clause(P, H, B), trait_has_member(bundle_flag, H, Mod) ->
+        datum_clauses(bundle_flag, H, Flag, B, Clauses0, Mod)
+    ; tr_error(['Unknown property ', ~~(P), ' of the bundle flag ', Name, ' at \'', Bundle, '\'']),
+      Clauses0 = []
+    ),
+    flag_props_clauses(Ps, Name, Bundle, Flag, Clauses1, Mod),
+    append(Clauses0, Clauses1, Clauses).
+
+% The clause H :- B for the property P of a bundle flag
+flag_prop_clause(P, _, _) :- var(P), !, fail.
+flag_prop_clause(rule_default(V, G), rule_default(V), G) :- !.
+flag_prop_clause(rule_set_value(V, G), rule_set_value(V), G) :- !.
+flag_prop_clause(needed_if(G), needed_if, G) :- !.
+flag_prop_clause(P, P, true).
+
+% The names of flags, also in flag(K) { ... } (a rule of the builder,
+% not of nesting)
+kind_name_check(flag, Name, Bundle) :- !,
+    ( atom(Name) -> check_bundle_flag_name(Name, Bundle) ; true ).
+kind_name_check(_, _, _).
+
 check_bundle_flag_name(Name, _M) :-
     valid_bundle_flag_name(Name), !.
 check_bundle_flag_name(Name, M) :-
-    tr_error(['Invalid bundle flag name \'', Name, '\' at \'', M, '\' (it must match [a-z][0-9a-z_]*)']).
+    tr_error(['Invalid bundle flag name \'', Name, '\' at \'', M, '\' (it must match [a-z][0-9a-z_]*)']),
+    fail.
 
 % matches [a-z][0-9a-z_]* (so that the name can be exported to other tools)
 % TODO: an alternative is to ask for a specific name in such cases
@@ -205,15 +255,8 @@ get_multifile_preds(Clauses, M) :-
     get_bundle_name(M, Bundle),
     module_trait(Trait),
     datum_impl_clauses(Trait, Bundle, Clauses1, M),
-    append(Clauses1, Clauses2, Clauses),
-    clean_traits(M),
-    %
-    Clauses2 = [
-      (m_bundle_config_call(Bundle,G) :- call(G)),
-      (m_bundle_config_entry(Bundle,Name,Props) :- '$bundleconfig_entry'(Name,Bundle,Props))
-      |Clauses3],
-    %
-    Clauses3 = [end_of_file].
+    append(Clauses1, [end_of_file], Clauses),
+    clean_traits(M).
 
 % TODO: improve (share with other code, generalize, errors, etc.)
 gen_third_party(Name, Props, Clauses, Mod) :-
@@ -249,10 +292,6 @@ third_party_bindings_name(Props, Name) :-
     ( member(bindings_name(Name), Props) -> true
     ; Name = "bindings"
     ).
-
-gen_third_party_flag(Bundle, Props, Clause) :-
-    gen_third_party_flag_(Bundle, Props, Name, Opts),
-    Clause = '$bundleconfig_entry'(Name, Bundle, Opts).
 
 gen_third_party_flag_(Bundle, Props, preinstalled, [
     comment("Use system-preinstalled "||Name3rd),

@@ -75,58 +75,77 @@ set_input_flag(Bundle:Name, Value) :-
 
 % ---------------------------------------------------------------------------
 
-:- include(ciaobld(bundlehooks/bundlehooks_defs)).
-
 :- use_module(library(lists), [member/2, append/3]).
 
-flag_def(Bundle:Name, X) :-
-    m_bundle_config_entry(Bundle, Name, Def),
-    member(X, Def),
+% The flag Bundle:Name is the element Name of the member flag of
+% Bundle (in its hooks), which implements bundle_flag (see
+% bundlehooks_defs.pl)
+flag_datum(Bundle:Name, Datum) :-
+    manifest_call(Bundle, flag(Name, Datum)), !.
+
+% Flag is a flag
+is_flag(Flag) :-
+    flag_datum(Flag, _).
+
+% Enumerate the flags of Bundle (in declaration order)
+bundle_flag_name(Bundle, Name) :-
+    manifest_call(Bundle, flag(Name, _)).
+
+% The (first) property X of Flag
+flag_def(Flag, X) :-
+    flag_datum(Flag, Datum),
+    obj_invoke(Datum, bundle_flag, X),
     !.
 
 % TODO: Document bundle configuration parameters. Document
 %   config_prolog_flag/3 special case.
 
-% TODO: Split default value in a different kind of rules?
-%
-%  rule_set_value ---> there is a unique value
-%  rule_default   ---> there are multiple values
-rule_body(Bundle, Name,
-      NeededIfGoal,
-      SetValueGoal, Value,
-      DefaultValueGoal, DefaultValue) :-
-    m_bundle_config_entry(Bundle, Name, Def0),
-    !,
-    % expand config entry for prolog_flags
-    ( member(config_prolog_flag(_FlagNameL, Values, Default), Def0) ->
-        ( list(Values) ->
-            NDef = [valid_values(Values)|NDef0]
-        ; NDef = NDef0
-        ),
-        NDef0 = [rule_default(Default)|NDef1],
-        NDef1 = [],
-        append(Def0, NDef, Def)
-    ; Def = Def0
-    ),
-    %
-    ( member(needed_if(NeededIfGoal), Def) ->
-        true
-    ; NeededIfGoal = true
-    ),
-    %
-    ( member(rule_set_value(Value), Def) ->
-        SetValueGoal = true % TODO: not used?
-    ; member(rule_set_value(Value, SetValueGoal), Def) ->
-        true
-    ; SetValueGoal = fail
-    ),
-    %
-    ( member(rule_default(DefaultValue), Def) ->
-        DefaultValueGoal = true
-    ; member(rule_default(DefaultValue, DefaultValueGoal), Def) ->
-        true
-    ; DefaultValueGoal = fail
+% The rules of the flag Datum (bundle_flag members): it is needed
+% (needed_if, if defined), its unique value (rule_set_value), its
+% default value (rule_default, else the default of
+% config_prolog_flag/3)
+flag_needed(Datum) :-
+    ( obj_defines(Datum, bundle_flag, needed_if) ->
+        obj_invoke(Datum, bundle_flag, needed_if)
+    ; true
     ).
+
+flag_set_value(Datum, Value) :-
+    obj_invoke(Datum, bundle_flag, rule_set_value(Value)).
+
+flag_default(Datum, Value) :-
+    ( obj_defines(Datum, bundle_flag, rule_default(_)) ->
+        obj_invoke(Datum, bundle_flag, rule_default(Value))
+    ; obj_invoke(Datum, bundle_flag, config_prolog_flag(_, _, Value))
+    ).
+
+% ---------------------------------------------------------------------------
+% The flag being configured and those that need it (innermost first),
+% for flag/1 in the rules (see config_flag_lit/1)
+
+:- data rule_stack/1.
+
+% Call G (once) with Stack as the rule stack
+with_rule_stack(Stack, G) :-
+    ( current_fact(rule_stack(Old)) -> true ; Old = [] ),
+    set_fact(rule_stack(Stack)),
+    once_port_reify(G, Port),
+    set_fact(rule_stack(Old)),
+    port_call(Port).
+
+:- export(config_flag_lit/1).
+:- pred config_flag_lit(Flag) # "@tt{flag(F(V))} in the rules of a
+   bundle flag (see @lib{bundlehooks_rt}): the flag @tt{F} (of the
+   bundle of the flag being configured, unless qualified as
+   @tt{B:F(V)}) is configured, if not yet, and its value is
+   @tt{V}".
+
+config_flag_lit(Flag0) :-
+    ( current_fact(rule_stack([HeadFlag|Seen])) -> true
+    ; throw(error_msg("flag(~w) outside the rules of a bundle flag", [Flag0]))
+    ),
+    HeadFlag = ThisBundle:_,
+    eval_config_lit(flag(Flag0), HeadFlag, Seen, ThisBundle).
       
 % ---------------------------------------------------------------------------
 
@@ -169,7 +188,8 @@ bundle_has_config(Bundle) :-
 :- use_module(ciaobld(car_maker), [bundle_flags_sh_file/1]).
 % TODO: ensure_load_manifest/1: not unloaded! (do refcount or gc of modules)
 :- use_module(ciaobld(manifest_compiler),
-    [ensure_load_manifest/1, manifest_call/2]).
+    [ensure_load_manifest/1, manifest_call/2,
+     obj_invoke/3, obj_defines/3]).
 
 :- export(bundleset_configure/2).
 :- pred bundleset_configure(BundleSet, Flags) # "Configure the bundles
@@ -273,7 +293,7 @@ config_show_input(BundleSet) :-
 bundle_input(Bundle, Fresh, Unset, Flags0, Input) :-
     findall(Name=Value,
             ( member(flag(Bundle:Name, Value), Flags0),
-              m_bundle_config_entry(Bundle, Name, _) ),
+              is_flag(Bundle:Name) ),
             Given),
     ( Fresh = yes -> Recorded = []
     ; recorded_input(Bundle, Recorded)
@@ -287,7 +307,7 @@ bundle_input(Bundle, Fresh, Unset, Flags0, Input) :-
     append(Given, Kept, Input).
 
 known_recorded_flag(Bundle, Name) :-
-    ( m_bundle_config_entry(Bundle, Name, _) -> true
+    ( is_flag(Bundle:Name) -> true
     ; show_message(warning, "Ignoring the recorded configuration flag `~w:~w' (unknown)", [Bundle, Name]),
       fail
     ).
@@ -351,8 +371,9 @@ check_bundle_config(BundleSet) :-
 
 check_bundle_flag_needs(Bundle) :-
     ( % (failure-driven loop)
-      m_bundle_config_entry(Bundle, Name, Def),
-        member(needs(Value, Needs), Def),
+      bundle_flag_name(Bundle, Name),
+        flag_datum(Bundle:Name, Datum),
+        obj_invoke(Datum, bundle_flag, needs(Value, Needs)),
         current_bundle_flag(Bundle:Name, Value),
         member(Need, Needs),
         \+ flag_need_holds(Bundle, Need),
@@ -440,17 +461,17 @@ touppercode(C, C).
 
 % ---------------------------------------------------------------------------
 % Verify that all user provided options (from the command-line)
-% corresponds to configuration settings (m_bundle_config_entry/3); an
+% corresponds to configuration settings (a flag, is_flag/1); an
 % error otherwise (a mistyped or removed flag; recorded flags that are
 % no longer known are only ignored, see known_recorded_flag/2)
 
 check_bundle_params(BundleSet) :-
     ( in_bundleset(BundleSet, Bundle),
       get_input_flag(Bundle:Name, _),
-        ( Bundle = boot, m_bundle_config_entry(core, Name, _ParamDef) ->
+        ( Bundle = boot, is_flag(core:Name) ->
             % (special 'boot' configuration flags -- see scan_bootstrap_opts.sh)
             true
-        ; m_bundle_config_entry(Bundle, Name, _ParamDef) ->
+        ; is_flag(Bundle:Name) ->
             true
         ; throw(error_msg("Unknown configuration flag `~w:~w'", [Bundle, Name]))
         ),
@@ -607,7 +628,7 @@ config_list_flags(Bundle) :-
                   '\n']).
 
 config_list_custom_flags(Bundle) :-
-    ( m_bundle_config_entry(Bundle, Name, _),
+    ( bundle_flag_name(Bundle, Name),
         Flag = Bundle:Name,
         show_flag_and_domain(Flag),
         fail
@@ -625,7 +646,7 @@ show_flag_and_domain(Flag) :-
 :- export(config_describe_flag/1).
 config_describe_flag(Flag) :-
     Flag = Bundle:Name,
-    ( m_bundle_config_entry(Bundle, Name, _) ->
+    ( is_flag(Flag) ->
         describe_flag(Flag)
     ; display_list(['Unknown flag \'', Bundle, ':', Name, '\'\n\n'])
     ).
@@ -662,8 +683,8 @@ eval_config_rules_(BundleSet) :-
     eval_config_mode_flag,
     ( % (failure-driven loop)
       in_bundleset(BundleSet, Bundle),
+      bundle_flag_name(Bundle, Name),
       Flag = Bundle:Name,
-      m_bundle_config_entry(Bundle, Name, _),
         % display(eval_config_rule(Flag, [])), nl,
         eval_config_rule(Flag, []),
         fail
@@ -768,15 +789,12 @@ eval_config_rule(Flag, Seen) :-
     throw(loop_in_bundle_config_rule(Flag, Seen)).
 eval_config_rule(Flag, Seen) :-
     Flag = Bundle:Name,
-    ( m_bundle_config_entry(Bundle, Name, _) ->
+    ( flag_datum(Flag, Datum) ->
         true
     ; throw(undefined_bundle_config_parameter(Bundle, Name))
     ),
-    % Get rule body
-    rule_body(Bundle, Name,
-              NeededIfGoal,
-              SetValueGoal, Value,
-              DefaultValueGoal, DefaultValue),
+    % (the stack for flag/1 in its rules)
+    Stack = [Flag|Seen],
     % Get config value domain
     ( flag_def(Flag, valid_values(ValidValues)) ->
         true
@@ -789,15 +807,12 @@ eval_config_rule(Flag, Seen) :-
     ( get_input_flag(Flag, Value) ->
         % TODO: allow it only for 'interactive'?
         Explanation = parameter
-    % (2) unique possible value, from SetValueGoal
-    ; eval_config_deps(NeededIfGoal, Flag, Seen, Bundle),
-      eval_config_deps(SetValueGoal, Flag, Seen, Bundle),
-      eval_config_goal(SetValueGoal, Bundle) ->
+    % (2) unique possible value, from rule_set_value
+    ; with_rule_stack(Stack, (flag_needed(Datum), flag_set_value(Datum, Value))) ->
         Explanation = propagated % (no other possible choice)
     % (3) choose one option (greedy or with user interaction)       
-    ; eval_config_deps(NeededIfGoal, Flag, Seen, Bundle),
-      ( eval_config_deps(DefaultValueGoal, Flag, Seen, Bundle),
-        eval_config_goal(DefaultValueGoal, Bundle) ->
+    ; with_rule_stack(Stack, flag_needed(Datum)),
+      ( with_rule_stack(Stack, flag_default(Datum, DefaultValue)) ->
           ExplanationDefault = default % (default value)
       ; ExplanationDefault = none,
         show_message(warning, "No possible value for `~w', which is a required parameter.", [Flag]),
@@ -860,24 +875,6 @@ interactive_flag(Flag) :-
     current_bundle_flag(builder:configuration_mode, ConfigMode),
     member(ConfigMode, ConfigModes),
     !.
-
-eval_config_goal(true, _) :- !.
-eval_config_goal(fail, _) :- !, fail.
-eval_config_goal(flag(_), _) :- !. % (ignored, evaluated in eval_config_deps)
-eval_config_goal((A,B), Bundle) :- !,
-    eval_config_goal(A, Bundle),
-    eval_config_goal(B, Bundle).
-eval_config_goal(Goal, Bundle) :- !,
-    m_bundle_config_call(Bundle, Goal).
-
-eval_config_deps(true, _, _, _) :- !.
-eval_config_deps(fail, _, _, _) :- !, fail.
-eval_config_deps(X, HeadFlag, Seen, Bundle) :- X = flag(_), !,
-    eval_config_lit(X, HeadFlag, Seen, Bundle).
-eval_config_deps((A,B), HeadFlag, Seen, Bundle) :- !,
-    eval_config_deps(A, HeadFlag, Seen, Bundle),
-    eval_config_deps(B, HeadFlag, Seen, Bundle).
-eval_config_deps(_, _HeadFlag, _Seen, _Bundle) :- !.
 
 eval_config_lit(flag(Flag0), HeadFlag, Seen, ThisBundle) :-
     decomp_flag(Flag0, ThisBundle, Flag, Value),
@@ -971,8 +968,10 @@ set_prolog_flags_from_bundle_flags(Gs) :-
 
 % TODO: Store in saved configuration instead?
 config_flag_entry(Flag, Values, Default, CurrValue) :-
-    m_bundle_config_entry(Bundle, Name, Def0),
-    member(config_prolog_flag(Flag, Values, Default), Def0),
+    % (the bundles with flags)
+    obj_defines(Bundle, bundledef, flag(_, _)),
+    manifest_call(Bundle, flag(Name, Datum)),
+    obj_invoke(Datum, bundle_flag, config_prolog_flag(Flag, Values, Default)),
     CurrValue = ~get_bundle_flag(Bundle:Name).
 
 

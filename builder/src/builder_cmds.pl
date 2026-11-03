@@ -172,7 +172,7 @@ builder_cmd_nobndl(clean_mod(Base)) :- !,
     ensure_load_manifest/1,
     manifest_call/2,
     manifest_current_predicate/2,
-    manifest_implements/2,
+    obj_implements/2,
     target_is_bundle/1, % (no part)
     split_target/3
 ]).
@@ -417,7 +417,7 @@ get_nested_items(Target, Defs) :-
 
 get_nested_item(Target, Def) :-
     ( manifest_call(Target, '$children'(_, X)),
-      manifest_implements(X, bundledef),
+      obj_implements(X, bundledef),
       \+ manifest_call(X, explicit_only),
       Def = child(X)
     ; manifest_call(Target, item_alias(X)),

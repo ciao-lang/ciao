@@ -461,17 +461,18 @@ manifest_call(_Target, Head) :- var(Head), !,
     throw(error(uninstantiated, manifest_call/2)).
 manifest_call(Target, Head) :-
     ( % (nondet)
-      manifest_call(Target, bundledef, Head)
+      obj_invoke(Target, bundledef, Head)
     ; % (enumerate also defs from Manifest)
       manifest_fact(Target, Head)
     ).
 
-:- export(manifest_call/3).
-:- pred manifest_call(Target, Trait, Head) # "Call @var{Head}, a member
-   of @var{Trait}, for @var{Target}, if @var{Target} defines it in the
-   hooks (see bundletraits_tr)".
+:- export(obj_invoke/3).
+:- pred obj_invoke(Target, Trait, Head) # "Invoke the member @var{Head}
+   of @var{Trait} of the object @var{Target} (as @tt{(Target as
+   Trait).Head}), if @var{Target} defines it in the hooks (see
+   bundletraits_tr)".
 
-manifest_call(Target, Trait, Head) :-
+obj_invoke(Target, Trait, Head) :-
     ( '$trait_defined'(Head, Trait, Target) -> true ; fail ),
     '$trait_call'(Head, Trait, Target).
 
@@ -482,21 +483,21 @@ manifest_call(Target, Trait, Head) :-
 manifest_current_predicate(_Target, Head) :- var(Head), !,
     throw(error(uninstantiated, manifest_current_predicate/2)).
 manifest_current_predicate(Target, Head) :-
-    manifest_current_predicate(Target, bundledef, Head).
+    obj_defines(Target, bundledef, Head).
 
-:- export(manifest_current_predicate/3).
-:- pred manifest_current_predicate(Target, Trait, Head) # "@var{Target}
+:- export(obj_defines/3).
+:- pred obj_defines(Target, Trait, Head) # "The object @var{Target}
    defines @var{Head}, a member of @var{Trait}, in the hooks".
 
-manifest_current_predicate(Target, Trait, Head) :-
+obj_defines(Target, Trait, Head) :-
     '$trait_defined'(Head, Trait, Target).
 
-:- export(manifest_implements/2).
-:- pred manifest_implements(Target, Trait) # "@var{Target} implements
+:- export(obj_implements/2).
+:- pred obj_implements(Target, Trait) # "The object @var{Target} implements
    @var{Trait} (declared in the hooks, or a bundle or item of
    Manifest.pl)".
 
-manifest_implements(Target, Trait) :-
+obj_implements(Target, Trait) :-
     ( '$trait_impl'(Trait, Target) -> true % (hooks)
     ; manifest_impl(Target, Trait) -> true % (Manifest.pl)
     ).
@@ -632,12 +633,12 @@ bundle_info(Bundle) :-
         )
     ; true
     ),
-    ( manifest_call(Bundle, '$children'(_, _)) -> % some nested
+    % (an item may be declared in the manifest and in the hooks)
+    findall(X, (manifest_call(Bundle, '$children'(_, X)),
+                obj_implements(X, bundledef)), Xs0),
+    Xs = ~remove_repeated(Xs0),
+    ( Xs = [_|_] -> % some items
         format("  parts:\n", []),
-        % (an item may be declared in the manifest and in the hooks)
-        findall(X, (manifest_call(Bundle, '$children'(_, X)),
-                    manifest_implements(X, bundledef)), Xs0),
-        Xs = ~remove_repeated(Xs0),
         ( % (failure-driven loop)
             member(X, Xs),
             format("  - ~w", [X]),

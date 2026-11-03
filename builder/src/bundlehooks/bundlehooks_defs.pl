@@ -6,9 +6,11 @@
 % predicates, see bundletraits_tr)
 :- new_declaration(trait/2).
 :- trait(bundledef, [
-    % Children: the nested objects, of any kind (see nested_decl
-    % below)
+    % Children: the nested objects (see nested_decl below)
     '$children'(bundledef),
+    % Flags: flag(Key, Datum), the elements of kind flag (see
+    % nested_decl below)
+    flag/2,
     % Steps (a definition replaces the default of the grade, if any)
     prepare_build_bin/0,
     build_bin/0,
@@ -111,34 +113,28 @@
 :- discontiguous  m_third_party_custom_install/2.
 :- multifile m_third_party_custom_install/2.
 
-% % Hooks for configuration rules
-% (generated for each hooks module, see bundlehooks_tr)
+% % Bundle flags (configuration)
 
-% TODO: write :- bundle_flag(Name, Props) as flag(Name) { ... }, a
-%   child of the bundle in the collection flag, with this trait; its
-%   members are the properties (a rule P(V) :- G is the property
-%   P(V, G), needed_if :- G is needed_if(G)); later, replace
-%   m_bundle_config_call/2 and m_bundle_config_entry/3 by its dispatch
-%
-% :- trait(bundle_flag, [
-%     (_.comment(_) :- fail),
-%     (_.details(_) :- fail),
-%     (_.valid_values(_) :- fail),
-%     (_.default_comment(_) :- fail),
-%     (_.default_value_comment(_, _) :- fail), % (Value, Comment)
-%     (_.rule_default(_) :- fail),             % (or a rule)
-%     (_.rule_set_value(_) :- fail),           % (or a rule)
-%     (_.needed_if :- true),                   % (or a rule)
-%     (_.needs(_, _) :- fail),                 % (Value, Needs)
-%     (_.interactive :- fail),                 % (= interactive([basic, advanced]))
-%     (_.interactive(_) :- fail),              % (ConfigModes)
-%     (_.config_prolog_flag(_, _, _) :- fail)  % (FlagName, Values, Default)
-% ]).
+% The trait of a bundle flag: :- bundle_flag(Name, Props) or the
+% block flag(Name) { ... } declare the element Name of the member flag
+% of the bundle (see the kind flag below) with these members, all
+% optional (needed_if holds if not defined)
+:- trait(bundle_flag, [
+    comment/1,
+    details/1,
+    valid_values/1,
+    default_comment/1,
+    default_value_comment/2, % (Value, Comment)
+    rule_default/1,
+    rule_set_value/1,
+    needed_if/0,
+    needs/2,                 % (Value, Needs)
+    interactive/0,           % (= interactive([basic, advanced]))
+    interactive/1,           % (ConfigModes)
+    config_prolog_flag/3     % (FlagName, Values, Default)
+]).
+:- nested_decl(flag, bundle_flag, [member(flag)]). % (flags)
 
-% m_bundle_config_call(<Mod>,G) :- call(G).
-% m_bundle_config_entry(<Mod>,Name,Props) :- '$bundleconfig_entry'(Name,<Mod>,Props).
-:- multifile m_bundle_config_call/2.
-:- multifile m_bundle_config_entry/3.
 % m_bundle_foreign_config_tool(<Mod>,Name,Path)
 :- multifile m_bundle_foreign_config_tool/3.
 % m_bundle_foreign_dep(<Mod>,Kind,Name,Desc)

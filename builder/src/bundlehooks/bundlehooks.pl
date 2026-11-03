@@ -18,11 +18,6 @@
 :- op(50, yf, ({})).
 :- add_sentence_trans(bundlehooks_tr:defdep/3, 320).
 
-% '$bundleconfig_entry'(Name, Bundle, Definition).
-:- discontiguous('$bundleconfig_entry'/3).
-
-'$bundleconfig_entry'(_,_,_) :- fail.
-
 % Hooks for bundle description
 :- include(ciaobld(bundlehooks/bundlehooks_defs)).
 
