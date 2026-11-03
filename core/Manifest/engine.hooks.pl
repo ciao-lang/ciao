@@ -7,60 +7,60 @@
 
 % (next flags are needed by config-sysdep.sh)
 
-:- bundle_flag(custom_cc, [
-    comment("Custom C compiler"),
-    rule_default(''),
+flag(custom_cc) {
+    comment("Custom C compiler").
+    rule_default('').
     %
-    interactive([advanced])
-]).
-:- bundle_flag(custom_ld, [
-    comment("Custom C linker"),
-    rule_default(''),
+    interactive([advanced]).
+}.
+flag(custom_ld) {
+    comment("Custom C linker").
+    rule_default('').
     %
-    interactive([advanced])
-]).
-:- bundle_flag(extra_cflags, [
-    comment("Additional C compiler flags"),
-    rule_default(''),
+    interactive([advanced]).
+}.
+flag(extra_cflags) {
+    comment("Additional C compiler flags").
+    rule_default('').
     %
-    interactive([advanced])
-]).
-:- bundle_flag(extra_ldflags, [
-    comment("Specify additional C linker flags"),
-    rule_default(''),
+    interactive([advanced]).
+}.
+flag(extra_ldflags) {
+    comment("Specify additional C linker flags").
+    rule_default('').
     %
-    interactive([advanced])
-]).
+    interactive([advanced]).
+}.
 
-:- bundle_flag(os, [
-    comment("Target OS"),
-    rule_default(Value, sysconf_os(Value)),
-    interactive([advanced])
-]).
-:- bundle_flag(arch, [
-    comment("Target architecture"),
-    rule_default(Value, (
-      flag(core:m32(M32)),
-      flag(core:m64(M64)),
-      sysconf_arch(M32, M64, Value))),
-    interactive([advanced])
-]).
-:- bundle_flag(m32, [
-    comment("Force 32-bit architecture"),
-    valid_values(['yes', 'no']),
+flag(os) {
+    comment("Target OS").
+    rule_default(Value) :- sysconf_os(Value).
+    interactive([advanced]).
+}.
+flag(arch) {
+    comment("Target architecture").
+    rule_default(Value) :-
+        flag(core:m32(M32)),
+        flag(core:m64(M64)),
+        sysconf_arch(M32, M64, Value).
+    interactive([advanced]).
+}.
+flag(m32) {
+    comment("Force 32-bit architecture").
+    valid_values(['yes', 'no']).
     %
-    rule_default('no'),
+    rule_default('no').
     %
-    interactive([advanced])
-]).
-:- bundle_flag(m64, [
-    comment("Force 64-bit architecture"),
-    valid_values(['yes', 'no']),
+    interactive([advanced]).
+}.
+flag(m64) {
+    comment("Force 64-bit architecture").
+    valid_values(['yes', 'no']).
     %
-    rule_default('no'),
+    rule_default('no').
     %
-    interactive([advanced])
-]).
+    interactive([advanced]).
+}.
 
 :- use_module(ciaobld(car_maker), [sysconf_os/1, sysconf_arch/3]).
 :- use_module(ciaobld(builder_aux), [generate_config_auto/3]).
@@ -71,8 +71,8 @@
 % ---------------------------------------------------------------------------
 
 % (also needed by config-sysdep.sh)
-:- bundle_flag(use_threads, [
-    comment("Enable threads in engine"),
+flag(use_threads) {
+    comment("Enable threads in engine").
     details(
       % .....................................................................
       "If you wish to compile an engine with threads capability\n"||
@@ -81,19 +81,19 @@
       "thread support has not yet been added to Ciao for this\n"||
       "architecture), this will be automatically disabled at compile time.\n"||
       "Concurrency support does not cause any appreciable runtime overhead\n"||
-      "for non-concurrent programs, so it is safe to leave it as \"yes\"."),
-    valid_values(['yes', 'no']),
+      "for non-concurrent programs, so it is safe to leave it as \"yes\".").
+    valid_values(['yes', 'no']).
     %
-    rule_default('yes'),
+    rule_default('yes').
     %
-    interactive([advanced])
-]).
+    interactive([advanced]).
+}.
 
 % ---------------------------------------------------------------------------
 
 % (also needed by config-sysdep.sh)
-:- bundle_flag(and_parallel_execution, [
-    comment("Enable and-parallel execution"),
+flag(and_parallel_execution) {
+    comment("Enable and-parallel execution").
     details(
       % .....................................................................
       "Set the following variable to \"yes\" if you wish to compile an\n"||
@@ -103,30 +103,30 @@
       "        yes             -- Support for and-parallel execution.\n"||
       "        visandor        -- Support for and-parallel execution and\n"||
       "                           VisAndOr's events.\n"||
-      "        no              -- No support."),
-    valid_values(['yes', 'visandor', 'no']),
+      "        no              -- No support.").
+    valid_values(['yes', 'visandor', 'no']).
     %
-    rule_default('no'),
+    rule_default('no').
     %
-    interactive([advanced])
-]).
+    interactive([advanced]).
+}.
 
 % ---------------------------------------------------------------------------
 
 % (also needed by config-sysdep.sh)
-:- bundle_flag(par_back, [
-    comment("Enable parallel backtracking"),
+flag(par_back) {
+    comment("Enable parallel backtracking").
     details(
       % .....................................................................
       "Set the following variable to \"yes\" if you wish to compile an\n"||
       "engine with support for parallel backtracking execution of goals.\n"||
-      "This feature is experimental and may not be available in all releases."),
-    valid_values(['yes', 'no']),
+      "This feature is experimental and may not be available in all releases.").
+    valid_values(['yes', 'no']).
     %
-    rule_default('no'),
+    rule_default('no').
     %
-    interactive([advanced])
-]).
+    interactive([advanced]).
+}.
 
 % ---------------------------------------------------------------------------
 
@@ -135,8 +135,8 @@
 
 % TODO: should be: with-...?
 % (also needed by config-sysdep.sh)
-:- bundle_flag(tabled_execution, [
-    comment("Tabled execution approach"),
+flag(tabled_execution) {
+    comment("Tabled execution approach").
     details(
       % .....................................................................
       "How the engine suspends a tabled consumer.  The two approaches differ\n"||
@@ -153,19 +153,19 @@
       "   no       -- neither.\n"||
       "\n"||
       "One approach at a time: a library whose support is not compiled in\n"||
-      "still loads, and raises an existence error on its first tabled call."),
-    valid_values(['freezing', 'copying', 'no']),
+      "still loads, and raises an existence error on its first tabled call.").
+    valid_values(['freezing', 'copying', 'no']).
     %
-    rule_default('freezing'),
+    rule_default('freezing').
     %
-    needs(freezing, [core:frozen_segments=yes, core:tries=yes, path('engine/tab_freeze')]),
-    needs(copying, [core:continuations=yes, core:tries=yes, path('engine/tab_copy')]),
+    needs(freezing, [core:frozen_segments=yes, core:tries=yes, path('engine/tab_freeze')]).
+    needs(copying, [core:continuations=yes, core:tries=yes, path('engine/tab_copy')]).
     %
-    interactive([advanced])
-]).
+    interactive([advanced]).
+}.
 
-:- bundle_flag(frozen_segments, [
-    comment("Frozen-segment substrate"),
+flag(frozen_segments) {
+    comment("Frozen-segment substrate").
     details(
       % .....................................................................
       "Engine support for FROZEN SEGMENTS: stack and heap segments that\n"||
@@ -180,15 +180,15 @@
       "\n"||
       "It is not free when unused: a frozen-choicepoint test on every\n"||
       "choicepoint operation and every untrail costs 6-7% on\n"||
-      "backtracking-heavy code that never freezes."),
-    valid_values(['yes', 'no']),
+      "backtracking-heavy code that never freezes.").
+    valid_values(['yes', 'no']).
     %
-    rule_default(Value, (
-      flag(core:tabled_execution(TabledExec)),
-      frozen_segments_default(TabledExec, Value))),
+    rule_default(Value) :-
+        flag(core:tabled_execution(TabledExec)),
+        frozen_segments_default(TabledExec, Value).
     %
-    interactive([advanced])
-]).
+    interactive([advanced]).
+}.
 
 frozen_segments_default(freezing, yes) :- !.  % freezing tabling is built on them
 frozen_segments_default(_, no).
@@ -229,41 +229,41 @@ cond_config_fact(core:continuations, yes, has_continuations).
 % (hook)
 cond_config_fact(core:tabled_execution, copying, has_copying_tabling).
 
-:- bundle_flag(continuations, [
-    comment("Delimited continuations"),
+flag(continuations) {
+    comment("Delimited continuations").
     details(
       % .....................................................................
       "Engine support for delimited continuations (experimental).\n"||
       "Required by tabled_execution=copying.  Set to \"no\" for a smaller\n"||
-      "engine.  Defaults to \"yes\" when its sources are present."),
-    valid_values(['yes', 'no']),
+      "engine.  Defaults to \"yes\" when its sources are present.").
+    valid_values(['yes', 'no']).
     %
-    rule_default(Value, continuations_default(Value)),
+    rule_default(Value) :- continuations_default(Value).
     %
-    needs(yes, [path('engine/conts')]),
+    needs(yes, [path('engine/conts')]).
     %
-    interactive([advanced])
-]).
+    interactive([advanced]).
+}.
 
-:- bundle_flag(tries, [
-    comment("Term tries"),
+flag(tries) {
+    comment("Term tries").
     details(
       % .....................................................................
       "Engine support for term tries: the trie substrate and the handle\n"||
       "layer behind library(tries).  Required by both tabling approaches,\n"||
-      "whose tables live in tries.  Set to \"no\" for a smaller engine."),
-    valid_values(['yes', 'no']),
+      "whose tables live in tries.  Set to \"no\" for a smaller engine.").
+    valid_values(['yes', 'no']).
     %
-    rule_default('yes'),
+    rule_default('yes').
     %
-    interactive([advanced])
-]).
+    interactive([advanced]).
+}.
 
 % ---------------------------------------------------------------------------
 
 % (also needed by config-sysdep.sh)
-:- bundle_flag(optim_level, [
-    comment("Optimization level"),
+flag(optim_level) {
+    comment("Optimization level").
     details(
       % .....................................................................
       "Optimization level used when compiling the bytecode emulator. Choose\n"||
@@ -277,18 +277,18 @@ cond_config_fact(core:tabled_execution, copying, has_copying_tabling).
       "should not be the case), turn optimization off.  This may happen more\n"||
       "easily in concurrent applicacions: if you write any thread-based\n"||
       "program and unexpected results appear, try recompiling Ciao without\n"||
-      "optimization options first."),
-    valid_values(['optimized', 'normal']),
+      "optimization options first.").
+    valid_values(['optimized', 'normal']).
     %
-    rule_default('optimized'),
+    rule_default('optimized').
     %
-    interactive([advanced])
-]).
+    interactive([advanced]).
+}.
 
 % ---------------------------------------------------------------------------
 
-:- bundle_flag(debug_level, [
-    comment("Engine debug level"),
+flag(debug_level) {
+    comment("Engine debug level").
     details(
       % .....................................................................
       "Level of debugging built into the engine (for developers):\n"||
@@ -300,13 +300,13 @@ cond_config_fact(core:tabled_execution, copying, has_copying_tabling).
       "   profile-debug   -- Include profiling and debug options for the\n"||
       "                      emulator\n"||
       "   paranoid-debug  -- Emulator with C level debugging info available\n"||
-      "                      plus paranoid C compilation warnings."),
-    valid_values(['nodebug', 'debug', 'profile', 'profile-debug', 'paranoid-debug']),
+      "                      plus paranoid C compilation warnings.").
+    valid_values(['nodebug', 'debug', 'profile', 'profile-debug', 'paranoid-debug']).
     %
-    rule_default('nodebug'),
+    rule_default('nodebug').
     %
-    interactive([advanced])
-]).
+    interactive([advanced]).
+}.
 
 % ===========================================================================
 % Build

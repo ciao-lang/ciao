@@ -5,8 +5,8 @@
 % ===========================================================================
 :- doc(section, "General build/installation options").
 
-:- bundle_flag(configuration_mode, [
-    comment("Configuration mode"),
+flag(configuration_mode) {
+    comment("Configuration mode").
     details(
       % .....................................................................
       "Entering the interactive configuration.\n"||
@@ -16,44 +16,44 @@
       %
       "Please select the configuration mode:\n\n"||
       "    basic    --  Configure just a minimum set of options.\n"||
-      "    advanced --  Configure an extended set of options."),
-    valid_values(['basic', 'advanced']),
+      "    advanced --  Configure an extended set of options.").
+    valid_values(['basic', 'advanced']).
     %
-    rule_default('basic'),
+    rule_default('basic').
     %
-    interactive
-]).
+    interactive.
+}.
 
-:- bundle_flag(verbose_build, [
-    comment("Verbose builder"),
+flag(verbose_build) {
+    comment("Verbose builder").
     details(
       % .....................................................................
-      "More verbose builder messages."),
-    valid_values(['yes', 'no']),
+      "More verbose builder messages.").
+    valid_values(['yes', 'no']).
     %
-    rule_default('no'),
+    rule_default('no').
     %
-    interactive([advanced])
-]).
+    interactive([advanced]).
+}.
 
-:- bundle_flag(with_docs, [
-    comment("Generate documentation"),
+flag(with_docs) {
+    comment("Generate documentation").
     details(
       % .....................................................................
-      "Generate documentation."),
-    valid_values(['yes', 'no']),
+      "Generate documentation.").
+    valid_values(['yes', 'no']).
     %
-    rule_default('yes'),
+    rule_default('yes').
     %
-    interactive([advanced])
-]).
+    interactive([advanced]).
+}.
 
-:- bundle_flag(parallel, [
-    comment("Enable parallel builds (experimental)"),
-    valid_values([yes, no]),
+flag(parallel) {
+    comment("Enable parallel builds (experimental)").
+    valid_values([yes, no]).
     %
-    rule_default(no)
-]).
+    rule_default(no).
+}.
 
 % ---------------------------------------------------------------------------
 
@@ -63,20 +63,20 @@
 
 % TODO: include here other access methods like menus, and desktop icons 
 
-:- bundle_flag(auto_register, [
-    comment("Register on install"),
+flag(auto_register) {
+    comment("Register on install").
     details(
       % .....................................................................
       "Whether install in place (also local-install and get) registers\n"||
       "the system in the user's shell and Emacs startup files (see\n"||
       "'register'); install --prefix does not register by default; the\n"||
-      "install options --register and --no-register override both."),
-    valid_values(['yes', 'no']),
+      "install options --register and --no-register override both.").
+    valid_values(['yes', 'no']).
     %
-    rule_default('yes'),
+    rule_default('yes').
     %
-    interactive
-]).
+    interactive.
+}.
 
 % ---------------------------------------------------------------------------
 
@@ -84,30 +84,30 @@
 
 % Permissions and groups
 
-:- bundle_flag(execmode, [
-    comment("Permissions for installed execs/dirs"),
-    rule_default('775'),
+flag(execmode) {
+    comment("Permissions for installed execs/dirs").
+    rule_default('775').
     %
-    interactive([advanced])
-]).
+    interactive([advanced]).
+}.
 
-:- bundle_flag(datamode, [
-    comment("Permissions for installed data files"),
-    rule_default('664'),
+flag(datamode) {
+    comment("Permissions for installed data files").
+    rule_default('664').
     %
-    interactive([advanced])
-]).
+    interactive([advanced]).
+}.
 
 % TODO: Ignored by many of the installation code (thus, not working)
-:- bundle_flag(installgroup, [
-    comment("Custom group for installed files"),
+flag(installgroup) {
+    comment("Custom group for installed files").
     details(
       % .....................................................................
-      "Group for the installed files (empty means use default)"),
-    rule_default(''),
+      "Group for the installed files (empty means use default)").
+    rule_default('').
     %
-    interactive([advanced])
-]).
+    interactive([advanced]).
+}.
 
 % ---------------------------------------------------------------------------
 
@@ -132,17 +132,17 @@ get_cmd_op(Cmd, CmdPath) :-
     ).
 
 % Detect GNU make
-:- bundle_flag(gmake_cmd, [
-    comment("Path of GNU make command"),
-    rule_set_value(Value, get_cmd_op(gmake, Value))
-]).
+flag(gmake_cmd) {
+    comment("Path of GNU make command").
+    rule_set_value(Value) :- get_cmd_op(gmake, Value).
+}.
 
 cmd_op(gmake) := gmake|make.
 
 % Detect GNU tar
-:- bundle_flag(gtar_cmd, [
-    comment("Path of GNU tar command"),
-    rule_set_value(Value, get_cmd_op(gtar, Value))
-]).
+flag(gtar_cmd) {
+    comment("Path of GNU tar command").
+    rule_set_value(Value) :- get_cmd_op(gtar, Value).
+}.
 
 cmd_op(gtar) := gnutar|gtar|tar.

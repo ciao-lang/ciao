@@ -13,49 +13,49 @@
 :- use_module(library(pathnames), [path_concat/3]).
 :- use_module(library(system), [file_exists/1, get_home/1]).
 
-:- bundle_flag(register_shell, [
-    comment("Register in the shell startup files"),
+flag(register_shell) {
+    comment("Register in the shell startup files").
     details(
       % .....................................................................
       "Make 'register' add this Ciao (its ciao-env) to the user's\n"||
-      "bash/zsh/csh startup files."),
-    valid_values(['yes', 'no']),
+      "bash/zsh/csh startup files.").
+    valid_values(['yes', 'no']).
     %
-    rule_default('yes'),
+    rule_default('yes').
     %
-    interactive
-]).
+    interactive.
+}.
 
-:- bundle_flag(dotbashrc, [
-    comment("Shell initialization file for bash"),
+flag(dotbashrc) {
+    comment("Shell initialization file for bash").
     details(
       % .....................................................................
-      "Initialization file for bash that will be updated."),
-    needed_if(flag(register_shell(yes))),
-    rule_default(DefValue, locate_rc(bash, DefValue)),
+      "Initialization file for bash that will be updated.").
+    needed_if :- flag(register_shell(yes)).
+    rule_default(DefValue) :- locate_rc(bash, DefValue).
     %
-    interactive
-]).
-:- bundle_flag(dotzshrc, [
-    comment("Shell initialization file for zsh"),
+    interactive.
+}.
+flag(dotzshrc) {
+    comment("Shell initialization file for zsh").
     details(
       % .....................................................................
-      "Initialization file for zsh that will be updated."),
-    needed_if(flag(register_shell(yes))),
-    rule_default(DefValue, locate_rc(zsh, DefValue)),
+      "Initialization file for zsh that will be updated.").
+    needed_if :- flag(register_shell(yes)).
+    rule_default(DefValue) :- locate_rc(zsh, DefValue).
     %
-    interactive
-]).
-:- bundle_flag(dotcshrc, [
-    comment("Shell initialization file for csh/tcsh"),
+    interactive.
+}.
+flag(dotcshrc) {
+    comment("Shell initialization file for csh/tcsh").
     details(
       % .....................................................................
-      "Initialization file for csh/tcsh that will be updated."),
-    needed_if(flag(register_shell(yes))),
-    rule_default(DefValue, locate_rc(csh, DefValue)),
+      "Initialization file for csh/tcsh that will be updated.").
+    needed_if :- flag(register_shell(yes)).
+    rule_default(DefValue) :- locate_rc(csh, DefValue).
     %
-    interactive
-]).
+    interactive.
+}.
 
 % (only the user's startup files: integration for all users, e.g., a
 % /etc/profile.d file, belongs to system packaging)

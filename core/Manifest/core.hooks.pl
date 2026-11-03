@@ -93,20 +93,20 @@ shell.cmd('ciao-shell', [main='cmds/ciao-shell', static]).
 % The 'ciao' super-command
 
 % Option for ciaocl
-:- bundle_flag(install_prolog_name, [
-    comment("Symbolic link from Ciao to 'prolog' executable"),
+flag(install_prolog_name) {
+    comment("Symbolic link from Ciao to 'prolog' executable").
     details(
       % .....................................................................
       "Set to \"yes\" if you wish to create a link that brings up Ciao \n"||
       "when you type \"prolog\". You may want to say no if there are other\n"||
       "systems that support the Prolog language in your machine and you\n"||
-      "do not want to make Ciao the default."),
-    valid_values(['yes', 'no']),
+      "do not want to make Ciao the default.").
+    valid_values(['yes', 'no']).
     %
-    rule_default('yes'),
+    rule_default('yes').
     %
-    interactive
-]).
+    interactive.
+}.
 
 :- use_module(ciaobld(eng_defs), [eng_path/3]).
 :- use_module(ciaobld(config_common), [boot_eng_def/1]).
