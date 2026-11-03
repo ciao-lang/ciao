@@ -1,7 +1,7 @@
 :- module(bundletraits_tr, [
     trait_sent/3, trait_decls/3,
     record_trait/3, trait_has_member/3, trait_has_children/3,
-    datum_clauses/6, clean_traits/1,
+    datum_clauses/6, datum_impl_clauses/4, clean_traits/1,
     tr_error/1
 ], [assertions, datafacts]).
 
@@ -14,8 +14,10 @@
    target of a bundle or item, e.g., @tt{'core.engine'}), and its
    clauses for a datum @tt{D} call the local predicate
    @tt{'<D as T>.M'/A}.  Unlike @lib{traits}, a dispatch clause exists
-   only for the members that @tt{D} defines, and the multifile
-   @tt{'T$defined'(D, M, A)} says which ones.
+   only for the members that @tt{D} defines, the multifile
+   @tt{'T$defined'(D, M, A)} says which ones, and the multifile
+   @tt{'T$impl'(D)} says that @tt{D} implements @tt{T} (also when it
+   defines no member).
 
    @pred{trait_sent/3} translates @tt{:- trait(T, Members)} into the
    declarations of those predicates, for modules that call them (e.g.,
@@ -27,7 +29,11 @@
 '$trait_defined'(M(_,...,_), T, D) :- 'T$defined'(D, M, A).
 @end{verbatim}
 
-   (the head first, for indexing on the member).
+   (the head first, for indexing on the member), and for the trait
+
+@begin{verbatim}
+'$trait_impl'(T, D) :- 'T$impl'(D).
+@end{verbatim}
 
    For the modules that implement the traits (the hooks modules, see
    @tt{bundlehooks_tr}), it keeps the traits declared in the module
@@ -42,8 +48,12 @@
 % (sentence translation)
 trait_sent((:- trait(Trait, Members)), Clauses, _Mod) :-
     trait_decls(Trait, Members, Decls),
+    impl_pred(Trait, IP),
+    Impl =.. [IP, D],
     Tables = [(:- discontiguous('$trait_call'/3)),
-              (:- discontiguous('$trait_defined'/3))|Tables0],
+              (:- discontiguous('$trait_defined'/3)),
+              (:- discontiguous('$trait_impl'/2)),
+              ('$trait_impl'(Trait, D) :- Impl)|Tables0],
     member_tables(Members, Trait, Tables0),
     append(Decls, Tables, Clauses).
 
@@ -68,7 +78,9 @@ member_tables([M|Ms], Trait, Clauses) :-
 % are Members (F/A, or '$children'(T) for the member '$children'/2)
 trait_decls(Trait, Members, Decls) :-
     defined_pred(Trait, DP),
-    Decls = [(:- multifile(DP/3)), (:- discontiguous(DP/3))|Decls0],
+    impl_pred(Trait, IP),
+    Decls = [(:- multifile(DP/3)), (:- discontiguous(DP/3)),
+             (:- multifile(IP/1)), (:- discontiguous(IP/1))|Decls0],
     member_decls(Members, Trait, Decls0).
 
 member_decls([], _, []).
@@ -96,6 +108,10 @@ mangle_impl(Self, Trait, F, NF) :-
 defined_pred(Trait, DP) :-
     atom_concat(Trait, '$defined', DP).
 
+% The predicate of the datums that implement Trait
+impl_pred(Trait, IP) :-
+    atom_concat(Trait, '$impl', IP).
+
 % ---------------------------------------------------------------------------
 % Traits declared in a module, and definitions of their members
 
@@ -106,6 +122,9 @@ defined_pred(Trait, DP) :-
 % datum_member(Trait, F, A, Datum, Mod): Datum defines the member F/A
 % of Trait in Mod (its dispatch clause and defined fact are emitted)
 :- data datum_member/5.
+% datum_impl(Trait, Datum, Mod): Datum implements Trait in Mod (its
+% impl fact is emitted)
+:- data datum_impl/3.
 
 % Record the members of the trait Trait declared in Mod
 record_trait([], _, _).
@@ -154,11 +173,22 @@ datum_clauses(Trait, Head, Datum, Body, Clauses, Mod) :-
       append(Clauses0, [(:- pop_prolog_flag(multi_arity_warnings))], Clauses1)
     ).
 
+% Clauses for "Datum implements Trait" (once for each Trait and Datum)
+datum_impl_clauses(Trait, Datum, Clauses, Mod) :-
+    ( datum_impl(Trait, Datum, Mod) ->
+        Clauses = []
+    ; assertz_fact(datum_impl(Trait, Datum, Mod)),
+      impl_pred(Trait, IP),
+      Impl =.. [IP, Datum],
+      Clauses = [Impl]
+    ).
+
 % Forget the traits and definitions of Mod (at its end)
 clean_traits(Mod) :-
     retractall_fact(trait_member(_, _, _, Mod)),
     retractall_fact(trait_children(_, _, Mod)),
-    retractall_fact(datum_member(_, _, _, _, Mod)).
+    retractall_fact(datum_member(_, _, _, _, Mod)),
+    retractall_fact(datum_impl(_, _, Mod)).
 
 % An error in the module (it stops its compilation)
 tr_error(Msg) :-

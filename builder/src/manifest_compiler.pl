@@ -82,6 +82,10 @@ NOTE: Configuration flags and nested definitions must be defined in a
 % manifest_fact(Target, Fact): Facts of Manifest.pl (not hooks) for
 % Target, the bundle or one of its items (e.g., 'core.engine')
 :- data manifest_fact/2.
+% manifest_impl(Target, Trait): Target implements Trait, as the bundle
+% or an item of Manifest.pl (the mirror of 'T$impl'/1 of the hooks,
+% see bundletraits_tr)
+:- data manifest_impl/2.
 
 % (module that does dynamic use_module of manifest_hooks)
 :- use_module(ciaobld(bundlehooks_holder)).
@@ -292,6 +296,7 @@ load_manifest(Bundle, BundleDir) :-
 clean_manifest_facts(Target) :-
     findall(Item, manifest_fact(Target, '$children'(_, Item)), Items),
     retractall_fact(manifest_fact(Target, _)),
+    retractall_fact(manifest_impl(Target, _)),
     clean_manifest_facts_(Items).
 
 clean_manifest_facts_([]).
@@ -316,6 +321,7 @@ read_manifest(S, Bundle) :-
 % TODO: post process sentences here instead than in make_bundlereg/3?
 read_manifest_(S, Bundle) :-
     check_manifest(S, Bundle),
+    assertz_fact(manifest_impl(Bundle, bundledef)),
     read_loop(S, Bundle).
 
 % Check that the Manifest is well formed
@@ -412,7 +418,8 @@ declare_item([], Item, Item).
 declare_item([Name|Names], Parent, Item) :-
     Item0 = ~atom_concat([Parent, '.', Name]),
     ( manifest_fact(Parent, '$children'(Name, Item0)) -> true
-    ; assertz_fact(manifest_fact(Parent, '$children'(Name, Item0)))
+    ; assertz_fact(manifest_fact(Parent, '$children'(Name, Item0))),
+      assertz_fact(manifest_impl(Item0, bundledef))
     ),
     declare_item(Names, Item0, Item).
 
@@ -483,6 +490,16 @@ manifest_current_predicate(Target, Head) :-
 
 manifest_current_predicate(Target, Trait, Head) :-
     '$trait_defined'(Head, Trait, Target).
+
+:- export(manifest_implements/2).
+:- pred manifest_implements(Target, Trait) # "@var{Target} implements
+   @var{Trait} (declared in the hooks, or a bundle or item of
+   Manifest.pl)".
+
+manifest_implements(Target, Trait) :-
+    ( '$trait_impl'(Trait, Target) -> true % (hooks)
+    ; manifest_impl(Target, Trait) -> true % (Manifest.pl)
+    ).
 
 :- export(split_target/3).
 % decompose target names
@@ -618,7 +635,8 @@ bundle_info(Bundle) :-
     ( manifest_call(Bundle, '$children'(_, _)) -> % some nested
         format("  parts:\n", []),
         % (an item may be declared in the manifest and in the hooks)
-        findall(X, manifest_call(Bundle, '$children'(_, X)), Xs0),
+        findall(X, (manifest_call(Bundle, '$children'(_, X)),
+                    manifest_implements(X, bundledef)), Xs0),
         Xs = ~remove_repeated(Xs0),
         ( % (failure-driven loop)
             member(X, Xs),

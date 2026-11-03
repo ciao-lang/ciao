@@ -4,7 +4,8 @@
 :- use_module(library(aggregates), [findall/3]).
 :- use_module(ciaobld(bundlehooks/bundletraits_tr), [
     trait_decls/3, record_trait/3, trait_has_member/3,
-    trait_has_children/3, datum_clauses/6, clean_traits/1, tr_error/1]).
+    trait_has_children/3, datum_clauses/6, datum_impl_clauses/4,
+    clean_traits/1, tr_error/1]).
 %:- use_module(engine(hiord_rt), [call/1]).
 
 % item_seen(Item, Mod): Item (a target, e.g., 'core.engine') is nested
@@ -183,8 +184,9 @@ full_item_names(item_alias(X), Bundle, Cmd) :- path_name(X, N), !,
     Cmd = item_alias(Y).
 full_item_names(Cmd, _Bundle, Cmd).
 
-% Clauses for '$children'(Key, Item) in its parent (and so on for the
-% parent), unless seen before (or Item is the bundle)
+% Clauses for '$children'(Key, Item) in its parent and for Item
+% implementing the trait of the module (and so on for the parent),
+% unless seen before (or Item is the bundle)
 gen_nested(Item, Mod, Clauses, Clauses0) :-
     ( item_seen(Item, Mod) -> Clauses = Clauses0
     ; get_bundle_name(Mod, Item) -> Clauses = Clauses0
@@ -193,7 +195,9 @@ gen_nested(Item, Mod, Clauses, Clauses0) :-
         gen_nested(Parent, Mod, Clauses, Clauses1),
         module_trait(Trait),
         datum_clauses(Trait, '$children'(Key, Item), Parent, true, Clauses2, Mod),
-        append(Clauses2, Clauses0, Clauses1)
+        datum_impl_clauses(Trait, Item, Clauses3, Mod),
+        append(Clauses2, Clauses4, Clauses1),
+        append(Clauses3, Clauses0, Clauses4)
     ; Clauses = Clauses0
     ).
 
@@ -207,11 +211,15 @@ parent_item(Item, Parent, Key) :-
     atom_codes(Key, Name).
 
 get_multifile_preds(Clauses, M) :-
+    % (the bundle implements the trait of the module)
+    get_bundle_name(M, Bundle),
+    module_trait(Trait),
+    datum_impl_clauses(Trait, Bundle, Clauses1, M),
+    append(Clauses1, Clauses2, Clauses),
     retractall_fact(item_seen(_, M)),
     clean_traits(M),
     %
-    get_bundle_name(M, Bundle),
-    Clauses = [
+    Clauses2 = [
       (m_bundle_config_call(Bundle,G) :- call(G)),
       (m_bundle_config_entry(Bundle,Name,Props) :- '$bundleconfig_entry'(Name,Bundle,Props))
       |Clauses3],
