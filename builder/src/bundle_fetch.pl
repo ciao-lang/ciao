@@ -332,7 +332,8 @@ bundle_relative_origin(git_clone(URL0, _Ref), Bundle, Origin) :-
 
 :- use_module(library(aggregates), [findall/3]).
 :- use_module(ciaobld(manifest_compiler),
-    [ensure_load_manifest_shallow/1, manifest_call/2]).
+    [ensure_load_manifest_shallow/1]).
+:- use_module(ciaobld(bundlehooks/bundleobj_rt), [obj_invoke/3]).
 
 :- data fetched/1.
 
@@ -385,7 +386,7 @@ fetch_deps(Bundle) :-
 
 % Missing dependencies
 missing_dep(Bundle, Dep) :-
-    manifest_call(Bundle, dep(Dep, Props)),
+    obj_invoke(Bundle, bundledef, dep(Dep, Props)),
     \+ member(optional, Props), % ignore missing bundle if it was optional
     bundle_status(Dep, Status),
     Status = missing,

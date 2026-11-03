@@ -190,7 +190,8 @@ generate_version_auto(Bundle, File) :-
 :- use_module(library(bundle/bundle_flags), [current_bundle_flag/2]).
 :- use_module(engine(internals), ['$bundle_id'/1]).
 :- use_module(library(aggregates), [findall/3]).
-:- use_module(ciaobld(manifest_compiler), [ensure_load_manifest/1, manifest_call/2]).
+:- use_module(ciaobld(manifest_compiler), [ensure_load_manifest/1]).
+:- use_module(ciaobld(bundlehooks/bundleobj_rt), [obj_invoke/3]).
 
 :- export(generate_config_auto/2).
 % generate_config_auto/3 for the active optional dependencies of Bundle
@@ -241,7 +242,7 @@ bundle_config_facts(Bundle, Facts) :-
     findall(Fact, bundle_config_fact(Bundle, Fact), Facts).
 
 bundle_config_fact(Bundle, Fact) :-
-    manifest_call(Bundle, cond_config_fact(Flag, Value, Fact)),
+    obj_invoke(Bundle, bundledef, cond_config_fact(Flag, Value, Fact)),
     get_bundle_flag(Flag, Value).
 
 % ---------------------------------------------------------------------------

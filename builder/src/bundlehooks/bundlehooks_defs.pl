@@ -47,7 +47,12 @@
     explicit_only/0,
     % Configuration
     cond_config_fact/3,
-    optional_dep_active/1
+    optional_dep_active/1,
+    % Data of Manifest.pl
+    version/1,
+    alias_paths/1,
+    dep/2,                   % (Dep, Props), from depends/1
+    service/2
 ]).
 
 % Kinds of nested objects: D(K) { ... } declares the nested object K

@@ -168,11 +168,10 @@ builder_cmd_nobndl(clean_mod(Base)) :- !,
 :- use_module(ciaobld(install_aux), [inst_prefix/1,
     activation_prefix/0, activate_inst/0, deactivate_inst/0,
     inst_is_active/0, inst_has_cmds/0]).
+:- use_module(ciaobld(bundlehooks/bundleobj_rt),
+    [obj_invoke/3, obj_defines/3, obj_implements/2]).
 :- use_module(ciaobld(manifest_compiler), [
     ensure_load_manifest/1,
-    manifest_call/2,
-    manifest_current_predicate/2,
-    obj_implements/2,
     target_is_bundle/1, % (no part)
     split_target/3
 ]).
@@ -362,7 +361,7 @@ cmd_action(Cmd, Target, Do, Pending) :-
     ; target_is_workspace(Target) -> % a workspace
         Do = nothing, % (all work is done through dependant targets)
         Pending = []
-    ; manifest_current_predicate(Target, Cmd) -> % declared in a hook
+    ; obj_defines(Target, bundledef, Cmd) -> % declared in a hook
         Do = hook(Target, Cmd),
         Pending = []
     ; % use grade defaults
@@ -399,7 +398,7 @@ cmd_comment(Cmd, Do, Pending, Comment) :-
 
 cmd_do(nothing). % TODO: plug here commands for workspaces?
 cmd_do(do(Cmd, Target)) :- 'cmd.do'(Cmd, Target).
-cmd_do(hook(Target, Cmd)) :- manifest_call(Target, Cmd).
+cmd_do(hook(Target, Cmd)) :- obj_invoke(Target, bundledef, Cmd).
 cmd_do(defs(Cmd, Defs2, Grade, Bundle)) :- defs_do(Defs2, Grade, Bundle, Cmd).
 
 % (Bundle is the top context)
@@ -416,11 +415,11 @@ get_nested_items(Target, Defs) :-
     Defs = ~remove_repeated(Defs0).
 
 get_nested_item(Target, Def) :-
-    ( manifest_call(Target, '$children'(_, X)),
+    ( obj_invoke(Target, bundledef, '$children'(_, X)),
       obj_implements(X, bundledef),
-      \+ manifest_call(X, explicit_only),
+      \+ obj_invoke(X, bundledef, explicit_only),
       Def = child(X)
-    ; manifest_call(Target, item_alias(X)),
+    ; obj_invoke(Target, bundledef, item_alias(X)),
       Def = item_alias(X)
     ).
 
@@ -445,7 +444,7 @@ target_dep(Target, Dep) :-
 target_dep(Target, Dep) :-
     split_target(Target, Bundle, Part),
     ( Part = '' -> bundle_dep(Bundle, Dep)
-    ; manifest_call(Target, item_dep(Dep))
+    ; obj_invoke(Target, bundledef, item_dep(Dep))
     ).
 
 % Special case for the root build structure
@@ -502,7 +501,7 @@ bundle_dep(ParentBundle, Bundle) :-
     ).
 
 bundle_dep_(Bundle, Dep) :-
-    manifest_call(Bundle, dep(Dep, Props)),
+    obj_invoke(Bundle, bundledef, dep(Dep, Props)),
     '$bundle_id'(Dep), % (so that missing (optional) bundles are ignored)
     ( member(optional, Props), bundle_has_config(Bundle) ->
         active_optional_dep(Bundle, Dep) % (see bundle_group.pl)
@@ -720,10 +719,10 @@ grade_defs(Grade, Target, Defs) :-
 
 grade_defs_(bin, Target, Def) :- !,
     bintgt(Def), % (enumerate primitive targets)
-    manifest_call(Target, Def).
+    obj_invoke(Target, bundledef, Def).
 grade_defs_(docs, Target, Def) :- !,
     docstgt(Def), % (enumerate primitive targets)
-    manifest_call(Target, Def).
+    obj_invoke(Target, bundledef, Def).
 
 %:- export(bintgt/1).
 :- regtype bintgt(X) # "@var{X} is a primitive target for @tt{bin} grade kind".
@@ -1177,7 +1176,7 @@ builder_cmd_nobndl(deactivate) :- !,
     DocFormat = html, % TODO: customize?
     % just open all manuals
     ( % (failure-driven loop)
-      manifest_call(Target, manual(_Base, Props)),
+      obj_invoke(Target, bundledef, manual(_Base, Props)),
         show_doc(Bundle, ~main_file_relpath(Props), DocFormat),
         fail
     ; true

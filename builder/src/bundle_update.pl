@@ -40,7 +40,8 @@
 :- use_module(ciaobld(messages_aux), [normal_message/2]).
 :- use_module(ciaobld(bundle_scan), [scan_bundles_at_path/1]).
 :- use_module(ciaobld(manifest_compiler),
-    [ensure_load_manifest_shallow/1, manifest_call/2]).
+    [ensure_load_manifest_shallow/1]).
+:- use_module(ciaobld(bundlehooks/bundleobj_rt), [obj_invoke/3]).
 :- use_module(ciaobld(bundle_group), [bundle_group/2]).
 :- use_module(ciaobld(bundle_fetch),
     [fetch_src/3, archive_commit/2, git_head/2,
@@ -226,7 +227,7 @@ dependents_closure(Set, Candidates) := Closure :-
 
 % D depends on C (a required dependency, or a present optional one)
 depends_on(D, C) :-
-    manifest_call(D, dep(C, Props)),
+    obj_invoke(D, bundledef, dep(C, Props)),
     ( member(optional, Props) -> '$bundle_id'(C) ; true ),
     !.
 

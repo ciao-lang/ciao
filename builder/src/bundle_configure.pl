@@ -81,7 +81,7 @@ set_input_flag(Bundle:Name, Value) :-
 % Bundle (in its hooks), which implements bundle_flag (see
 % bundlehooks_defs.pl)
 flag_datum(Bundle:Name, Datum) :-
-    manifest_call(Bundle, flag(Name, Datum)), !.
+    obj_invoke(Bundle, bundledef, flag(Name, Datum)), !.
 
 % Flag is a flag
 is_flag(Flag) :-
@@ -89,7 +89,7 @@ is_flag(Flag) :-
 
 % Enumerate the flags of Bundle (in declaration order)
 bundle_flag_name(Bundle, Name) :-
-    manifest_call(Bundle, flag(Name, _)).
+    obj_invoke(Bundle, bundledef, flag(Name, _)).
 
 % The (first) property X of Flag
 flag_def(Flag, X) :-
@@ -187,9 +187,9 @@ bundle_has_config(Bundle) :-
 
 :- use_module(ciaobld(car_maker), [bundle_flags_sh_file/1]).
 % TODO: ensure_load_manifest/1: not unloaded! (do refcount or gc of modules)
-:- use_module(ciaobld(manifest_compiler),
-    [ensure_load_manifest/1, manifest_call/2,
-     obj_invoke/3, obj_defines/3]).
+:- use_module(ciaobld(manifest_compiler), [ensure_load_manifest/1]).
+:- use_module(ciaobld(bundlehooks/bundleobj_rt),
+    [obj_invoke/3, obj_defines/3]).
 
 :- export(bundleset_configure/2).
 :- pred bundleset_configure(BundleSet, Flags) # "Configure the bundles
@@ -353,7 +353,7 @@ check_bundle_config(BundleSet) :-
     ( % (failure-driven loop)
       in_bundleset(BundleSet, Bundle),
         check_bundle_flag_needs(Bundle),
-        ( manifest_call(Bundle, check_config) -> true ; true ),
+        ( obj_invoke(Bundle, bundledef, check_config) -> true ; true ),
         fail
     ; true
     ).
@@ -517,7 +517,7 @@ check_bundle_deps_(Bundle) :-
     % show_message(warning, "checking deps for `~w'", [Bundle]),
     check_fragment_decls(Bundle),
     ( % (failure-driven loop)
-      manifest_call(Bundle, dep(Dep, Props)),
+      obj_invoke(Bundle, bundledef, dep(Dep, Props)),
         check_bundle_deps__(Bundle, Dep, Props),
         fail
     ; true
@@ -970,7 +970,7 @@ set_prolog_flags_from_bundle_flags(Gs) :-
 config_flag_entry(Flag, Values, Default, CurrValue) :-
     % (the bundles with flags)
     obj_defines(Bundle, bundledef, flag(_, _)),
-    manifest_call(Bundle, flag(Name, Datum)),
+    obj_invoke(Bundle, bundledef, flag(Name, Datum)),
     obj_invoke(Datum, bundle_flag, config_prolog_flag(Flag, Values, Default)),
     CurrValue = ~get_bundle_flag(Bundle:Name).
 
