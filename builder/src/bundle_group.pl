@@ -86,8 +86,8 @@ active_optional_dep(Bundle, D) :-
     member(optional, Props),
     '$bundle_id'(D),
     dep_enabled(D),
-    ( obj_defines(Bundle, bundledef_config_rules, optional_dep_active(_)) ->
-        ( obj_invoke(Bundle, bundledef_config_rules, optional_dep_active(D)) -> true ; fail )
+    ( obj_defines(Bundle, bundledef_config, optional_dep_active(_)) ->
+        ( obj_invoke(Bundle, bundledef_config, optional_dep_active(D)) -> true ; fail )
     ; true
     ).
 

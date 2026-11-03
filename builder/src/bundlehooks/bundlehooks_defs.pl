@@ -2,14 +2,14 @@
 % Definitions for builder hooks
 
 % The traits of a bundle definition (Manifest.pl and the hooks module)
-% and of each of its nested items, grouped by the alias bundledef (see
-% bundlehooks_tr; their dispatch predicates, see bundletraits_tr).
-% Each trait is data (facts in Manifest.pl or the hooks, also rules in
-% the hooks) or actions (only in the hooks).
+% and of each of its nested items, one per part of the builder that
+% reads them, grouped by the alias bundledef (see bundlehooks_tr; their
+% dispatch predicates, see bundletraits_tr)
 :- new_declaration(trait/2).
 :- new_declaration(trait_alias/2).
 
-% Description of the bundle (data)
+% Description of the bundle (read by manifest_compiler, bundle_fetch,
+% bundle_update, bundle_group)
 :- trait(bundledef_desc, [
     version/1,
     alias_paths/1,
@@ -17,7 +17,7 @@
     service/2
 ]).
 
-% Configuration (data)
+% Configuration (read by bundle_configure, third_party_*, bundle_group)
 :- trait(bundledef_config, [
     % Flags: flag(Key, Datum), the elements of kind flag (see
     % nested_decl below)
@@ -27,17 +27,13 @@
     third_party/2,
     foreign_dep/3,           % (Kind, Name, Desc), Kind is cmd or npm
     foreign_config_tool/2,   % (Lib, Tool)
-    cond_config_fact/3
-]).
-
-% Configuration (actions)
-:- trait(bundledef_config_rules, [
-    check_config/0,
     third_party_preinstalled/0,
-    optional_dep_active/1
+    cond_config_fact/3,
+    optional_dep_active/1,
+    check_config/0
 ]).
 
-% Structure (data)
+% Structure (read by the traversal of builder_cmds and ciao info)
 :- trait(bundledef_item, [
     % Children: the nested objects (see nested_decl below)
     '$children'(bundledef),
@@ -46,7 +42,8 @@
     explicit_only/0
 ]).
 
-% Targets of the bin grade (data)
+% The bin grade: its targets and steps (a step replaces the default of
+% the grade, if any)
 :- trait(bundledef_bin, [
     lib/1,
     lib_force_build/1,
@@ -56,12 +53,7 @@
     cmd/1,
     cmd/2,
     cmd_raw/3,
-    eng/2
-]).
-
-% Steps of the bin grade (actions; a definition replaces the default of
-% the grade, if any)
-:- trait(bundledef_bin_steps, [
+    eng/2,
     prepare_build_bin/0,
     build_bin/0,
     clean_bin/0,
@@ -71,14 +63,10 @@
     unregister/0
 ]).
 
-% Targets of the docs grade (data)
+% The docs grade: its targets and steps
 :- trait(bundledef_docs, [
     manual/2,
-    readme/2
-]).
-
-% Steps of the docs grade (actions)
-:- trait(bundledef_docs_steps, [
+    readme/2,
     prepare_build_docs/0,
     build_docs/0,
     clean_docs/0,
@@ -86,12 +74,12 @@
     uninstall_docs/0
 ]).
 
-% Steps of the analyze grade (actions)
-:- trait(bundledef_analyze_steps, [
+% The analyze grade (its targets: those of bin)
+:- trait(bundledef_analyze, [
     analyze_/0 % TODO: the step of the command analyze (rename?)
 ]).
 
-% Tasks (actions)
+% Tasks (read by builder_cmds)
 :- trait(bundledef_tasks, [
     test/0,
     bench/0,
@@ -101,13 +89,10 @@
 :- trait_alias(bundledef, [
     bundledef_desc,
     bundledef_config,
-    bundledef_config_rules,
     bundledef_item,
     bundledef_bin,
-    bundledef_bin_steps,
     bundledef_docs,
-    bundledef_docs_steps,
-    bundledef_analyze_steps,
+    bundledef_analyze,
     bundledef_tasks
 ]).
 

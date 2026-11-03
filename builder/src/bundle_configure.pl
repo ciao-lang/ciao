@@ -353,7 +353,7 @@ check_bundle_config(BundleSet) :-
     ( % (failure-driven loop)
       in_bundleset(BundleSet, Bundle),
         check_bundle_flag_needs(Bundle),
-        ( obj_invoke(Bundle, bundledef_config_rules, check_config) -> true ; true ),
+        ( obj_invoke(Bundle, bundledef_config, check_config) -> true ; true ),
         fail
     ; true
     ).

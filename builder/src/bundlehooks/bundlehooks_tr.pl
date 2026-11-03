@@ -335,7 +335,7 @@ gen_third_party_flag_(Bundle, Props, preinstalled, [
     comment("Use system-preinstalled "||Name3rd),
     valid_values(ValidValues),
     rule_default(Value,
-    default_preinstalled(obj_invoke(Bundle, bundledef_config_rules,
+    default_preinstalled(obj_invoke(Bundle, bundledef_config,
                                     third_party_preinstalled),
                          AllowAutoInstall, Value)),
     interactive([advanced])
@@ -353,7 +353,7 @@ gen_third_party_flag_(Bundle, Props, enabled, [
     default_value_comment(no, DetailsNo),
     rule_default(Value, (
     flag(preinstalled(UsePreinstalled)),
-    default_enabled(obj_invoke(Bundle, bundledef_config_rules,
+    default_enabled(obj_invoke(Bundle, bundledef_config,
                                third_party_preinstalled),
                     UsePreinstalled, Value))),
     interactive([advanced])
