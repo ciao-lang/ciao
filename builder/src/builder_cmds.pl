@@ -1086,18 +1086,18 @@ builder_cmd_nobndl(deactivate) :- !,
 
 'cmd.do.decl'(third_party_uninstall(_)).
 'cmd.do'(third_party_uninstall(_Args), Target) :- !,
-    split_target(Target, _Bundle, Part), % TODO: use _Bundle?
-    third_party_install:uninstall(Part).
+    split_target(Target, Bundle, Part),
+    third_party_install:uninstall(Bundle:Part).
 
 'cmd.do.decl'(third_party_activate(_)).
 'cmd.do'(third_party_activate(_Args), Target) :- !,
-    split_target(Target, _Bundle, Part), % TODO: use _Bundle?
-    third_party_install:activate(Part).
+    split_target(Target, Bundle, Part),
+    third_party_install:activate(Bundle:Part).
 
 'cmd.do.decl'(third_party_deactivate(_)).
 'cmd.do'(third_party_deactivate(_Args), Target) :- !,
-    split_target(Target, _Bundle, Part), % TODO: use _Bundle?
-    third_party_install:deactivate(Part).
+    split_target(Target, Bundle, Part),
+    third_party_install:deactivate(Bundle:Part).
 
 % ---------------------------------------------------------------------------
 % gen_pbundle

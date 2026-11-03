@@ -79,7 +79,7 @@ defdep(Sent, Clauses, Mod) :-
     !,
     member_clause(Path, Hook, Body, Clauses, Mod).
 defdep((:- def_third_party(Name, Props)), Clauses, Mod) :- !,
-    gen_third_party(Name, Props, Clauses, Mod).
+    third_party_clauses(Name, Props, Clauses, Mod).
 defdep((:- third_party_flags(Props)), Clauses, Mod) :- !,
     get_bundle_name(Mod, M),
     findall(Name-Opts, gen_third_party_flag_(M, Props, Name, Opts), Flags),
@@ -258,18 +258,26 @@ get_multifile_preds(Clauses, M) :-
     append(Clauses1, [end_of_file], Clauses),
     clean_traits(M).
 
-% TODO: improve (share with other code, generalize, errors, etc.)
-gen_third_party(Name, Props, Clauses, Mod) :-
-    Props2 = [name|Props],
-    gen_third_party_(Props2, Name, Clauses, Mod).
+% Clauses for :- def_third_party(Name, Props): the element Name of kind
+% third_party (of the member third_party of the bundle), with a fact
+% per property
+third_party_clauses(Name, Props, Clauses, Mod) :-
+    get_bundle_name(Mod, Bundle),
+    ( declare_nested(Bundle, third_party, Name, Lib, Clauses0, Mod) ->
+        third_party_props_clauses(Props, Name, Bundle, Lib, Clauses1, Mod),
+        append(Clauses0, Clauses1, Clauses)
+    ; Clauses = []
+    ).
 
-gen_third_party_([], _, [], _).
-gen_third_party_([P|Ps], Name, Clauses, Mod) :-
-    P =.. [N|Args],
-    atom_concat('m_third_party_', N, N2),
-    P2 =.. [N2, Name|Args],
-    Clauses = [P2|Clauses0],
-    gen_third_party_(Ps, Name, Clauses0, Mod).
+third_party_props_clauses([], _, _, _, [], _).
+third_party_props_clauses([P|Ps], Name, Bundle, Lib, Clauses, Mod) :-
+    ( trait_has_member(third_party, P, Mod) ->
+        datum_clauses(third_party, P, Lib, true, Clauses0, Mod)
+    ; tr_error(['Unknown property ', ~~(P), ' of the third-party library ', Name, ' at \'', Bundle, '\'']),
+      Clauses0 = []
+    ),
+    third_party_props_clauses(Ps, Name, Bundle, Lib, Clauses1, Mod),
+    append(Clauses0, Clauses1, Clauses).
 
 % ---------------------------------------------------------------------------
 % Templates for the default bundle flags for installation of bindings

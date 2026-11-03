@@ -11,6 +11,9 @@
     % Flags: flag(Key, Datum), the elements of kind flag (see
     % nested_decl below)
     flag/2,
+    % Third-party libraries: third_party(Key, Datum), the elements of
+    % kind third_party (see nested_decl below)
+    third_party/2,
     % Steps (a definition replaces the default of the grade, if any)
     prepare_build_bin/0,
     build_bin/0,
@@ -62,61 +65,29 @@
 :- new_declaration(nested_decl/3).
 :- nested_decl(nested, bundledef, [decl]). % (items)
 
-% % Hooks for third-party components
-% (generated from :- def_third_party(Lib, Props), see bundlehooks_tr)
+% % Third-party libraries
 
-% TODO: replace the m_third_party_* multifiles by this trait
-%   (receiver: the third-party library, e.g., gsl); the optional
-%   members need a default (X.M :- fail) since traits dispatches
-%   every member
-%
-% :- trait(third_party, [
-%     name/0,
-%     version/1,
-%     source_url/1,
-%     source_url/2, % (Platform, URL)
-%     source_md5/1,
-%     source_md5/2, % (Platform, MD5)
-%     libdir/1,
-%     patch/1,
-%     build_system/1,
-%     update_config_scripts/0,
-%     option1/1,
-%     option2/2,
-%     custom_configure/1,
-%     custom_build/1,
-%     custom_install/1
-% ]).
-:- discontiguous m_third_party_name/1.
-:- multifile m_third_party_name/1.
-:- discontiguous m_third_party_version/2.
-:- multifile m_third_party_version/2.
-:- discontiguous m_third_party_source_url/2.
-:- multifile m_third_party_source_url/2.
-:- discontiguous m_third_party_source_md5/2.
-:- multifile m_third_party_source_md5/2.
-:- discontiguous m_third_party_source_url/3.
-:- multifile m_third_party_source_url/3.
-:- discontiguous m_third_party_source_md5/3.
-:- multifile m_third_party_source_md5/3.
-:- discontiguous m_third_party_libdir/2.
-:- multifile m_third_party_libdir/2.
-:- discontiguous m_third_party_patch/2.
-:- multifile m_third_party_patch/2.
-:- discontiguous m_third_party_build_system/2.
-:- multifile m_third_party_build_system/2.
-:- discontiguous m_third_party_update_config_scripts/1.
-:- multifile m_third_party_update_config_scripts/1.
-:- discontiguous m_third_party_option1/2.
-:- multifile m_third_party_option1/2.
-:- discontiguous m_third_party_option2/3.
-:- multifile m_third_party_option2/3.
-:- discontiguous m_third_party_custom_configure/2.
-:- multifile m_third_party_custom_configure/2.
-:- discontiguous m_third_party_custom_build/2.
-:- multifile m_third_party_custom_build/2.
-:- discontiguous  m_third_party_custom_install/2.
-:- multifile m_third_party_custom_install/2.
+% The trait of a third-party library: :- def_third_party(Lib, Props)
+% or the block third_party(Lib) { ... } declare the element Lib of the
+% member third_party of the bundle (see the kind third_party below)
+% with these members, all optional
+:- trait(third_party, [
+    version/1,
+    source_url/1,
+    source_url/2,            % (Platform, URL)
+    source_md5/1,
+    source_md5/2,            % (Platform, MD5)
+    libdir/1,
+    patch/1,
+    build_system/1,
+    update_config_scripts/0,
+    option1/1,
+    option2/2,
+    custom_configure/1,
+    custom_build/1,
+    custom_install/1
+]).
+:- nested_decl(third_party, third_party, [member(third_party)]). % (libraries)
 
 % % Bundle flags (configuration)
 
