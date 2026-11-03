@@ -143,6 +143,8 @@ do_clean_bundle(Bundle) :-
 ]).
 
 'grade.prim_kind'(bin, bin) :- !.
+'grade.trait'(bin, bundledef_bin).
+'grade.trait'(custom_bin, bundledef_bin). % (prepare_build_bin)
 'grade.prim_do'(bin, Prim, Bundle, Cmd) :- !,
     prim(Prim, Bundle, Cmd).
 

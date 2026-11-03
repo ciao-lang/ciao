@@ -87,6 +87,8 @@
 :- use_module(ciaobld(messages_aux), [normal_message/2]).
 
 'grade.prim_kind'(docs, docs) :- !.
+'grade.trait'(docs, bundledef_docs).
+'grade.trait'(custom_docs, bundledef_docs). % (prepare_build_docs)
 'grade.prim_do'(docs, Prim, Bundle, Cmd) :- !,
     prim(Prim, Bundle, Cmd).
 

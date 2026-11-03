@@ -361,8 +361,8 @@ cmd_action(Cmd, Target, Do, Pending) :-
     ; target_is_workspace(Target) -> % a workspace
         Do = nothing, % (all work is done through dependant targets)
         Pending = []
-    ; obj_defines(Target, bundledef, Cmd) -> % declared in a hook
-        Do = hook(Target, Cmd),
+    ; cmd_trait(Cmd, Trait), obj_defines(Target, Trait, Cmd) -> % declared in a hook
+        Do = hook(Target, Trait, Cmd),
         Pending = []
     ; % use grade defaults
       cmd_grade(Cmd, Grade),
@@ -382,6 +382,11 @@ cmd_action(Cmd, Target, Do, Pending) :-
       Do = defs(Cmd, Defs2, Grade, Bundle)
     ).
 
+% The trait of the steps of the grade of the command (if any)
+cmd_trait(Cmd, Trait) :-
+    cmd_grade(Cmd, Grade),
+    'grade.trait'(Grade, Trait).
+
 % Grade for the command
 cmd_grade(Cmd, Grade) :-
     ( 'cmd.grade'(Cmd, Grade) -> true
@@ -398,7 +403,7 @@ cmd_comment(Cmd, Do, Pending, Comment) :-
 
 cmd_do(nothing). % TODO: plug here commands for workspaces?
 cmd_do(do(Cmd, Target)) :- 'cmd.do'(Cmd, Target).
-cmd_do(hook(Target, Cmd)) :- obj_invoke(Target, bundledef, Cmd).
+cmd_do(hook(Target, Trait, Cmd)) :- obj_invoke(Target, Trait, Cmd).
 cmd_do(defs(Cmd, Defs2, Grade, Bundle)) :- defs_do(Defs2, Grade, Bundle, Cmd).
 
 % (Bundle is the top context)
@@ -1051,6 +1056,7 @@ builder_cmd_nobndl(deactivate) :- !,
 'cmd.comment'(bench, ["benchmarking"]).
 'cmd.grade'(bench, bench). % TODO: implement grade
 'cmd.recursive'(bench, forward).
+'grade.trait'(bench, bundledef_tasks).
 
 % ---------------------------------------------------------------------------
 % test
@@ -1058,6 +1064,7 @@ builder_cmd_nobndl(deactivate) :- !,
 'cmd.comment'(test, ["testing"]).
 'cmd.grade'(test, test). % TODO: implement grade
 'cmd.recursive'(test, forward).
+'grade.trait'(test, bundledef_tasks).
 
 % ---------------------------------------------------------------------------
 % analyze
@@ -1070,6 +1077,7 @@ builder_cmd_nobndl(deactivate) :- !,
 % custom_run
 
 'cmd.grade'(custom_run(_,_), custom).
+'grade.trait'(custom, bundledef_tasks).
 
 % ---------------------------------------------------------------------------
 % third_party commands

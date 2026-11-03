@@ -64,3 +64,9 @@
 :- multifile 'grade.prim_kind'/2.
 :- discontiguous('grade.prim_kind'/2).
 
+% 'grade.trait'(Grade, Trait): the steps of this grade are members of
+%   Trait (see bundlehooks_defs.pl); a hook defines them for a target
+%   (without it, the steps of the grade have no hooks)
+:- multifile 'grade.trait'/2.
+:- discontiguous('grade.trait'/2).
+

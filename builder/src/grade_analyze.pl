@@ -41,6 +41,7 @@
     invoke_ciaopp_dump/1]).
 
 'grade.prim_kind'(analyze, bin) :- !.
+'grade.trait'(analyze, bundledef_analyze).
 'grade.prim_do'(analyze, Prim, Bundle, Cmd) :- !,
     prim(Prim, Bundle, Cmd).
     %normal_message("ana ~w", [p(Prim,Bundle,Cmd)]).
