@@ -187,8 +187,8 @@ the @tt{ciaobld(bundlehooks)} package:
 @end{verbatim}
 
 Hooks are the clauses whose head is one of the hooks listed in
-@ref{Reference of hooks} (the trait @tt{bundledef}, see
-@tt{bundlehooks_defs.pl} in the builder). A hook @tt{H} applies to the
+@ref{Reference of hooks} (the members of the traits grouped by the
+alias @tt{bundledef}, see @tt{bundlehooks_defs.pl} in the builder). A hook @tt{H} applies to the
 bundle, and @tt{I.H} to its item at the path @tt{I} (as in the
 manifest, e.g., @tt{engine} or @tt{tools.extra}); a hook can have a
 body (@tt{H :- Body}), which is run when the builder uses it. Any other
@@ -375,8 +375,17 @@ third_party_preinstalled :-
 
 @subsection{Reference of hooks}
 
+The hooks are the members of the traits grouped by the alias
+@tt{bundledef}, one per part of the builder that reads them. The
+manifest has only facts of the data members (version, dependencies,
+targets, and the structure of items); the other hooks, and rules,
+are written in the hooks module. The description of the bundle (the trait @tt{bundledef_desc}:
+@tt{version/1}, @tt{alias_paths/1}, @tt{dep/2} from @tt{depends/1},
+@tt{service/2}) is usually in the manifest.
+
 The targets of the bundle and its items (@tt{T} and @tt{I.T} in the
-manifest and in the hooks):
+manifest and in the hooks; the traits @tt{bundledef_bin} and
+@tt{bundledef_docs}):
 
 @begin{description}
 @item{@tt{lib(Dir)}} (grade @tt{bin}) modules compiled by @tt{build}
@@ -401,7 +410,7 @@ script), @tt{libexec} (an auxiliary command, not in @tt{build/bin}),
 @tt{cmd_raw/3} include @tt{link_as(Name)} (another name for the
 command).
 
-The structure of a bundle:
+The structure of a bundle (the trait @tt{bundledef_item}):
 
 @begin{description}
 @item{@tt{:- nested(I)}, @tt{nested(I) @{ ... @}}} (in the hooks)
@@ -412,7 +421,8 @@ The structure of a bundle:
 @end{description}
 
 The steps (a hook with the name of a step replaces its default for the
-item):
+item; in the traits @tt{bundledef_bin}, @tt{bundledef_docs},
+@tt{bundledef_analyze} and @tt{bundledef_tasks}):
 
 @begin{description}
 @item{@tt{build}} @tt{prepare_build_bin}, @tt{build_bin},
@@ -426,7 +436,8 @@ item):
 @item{@tt{custom_run}} @tt{custom_run(Name, Args)}
 @end{description}
 
-Other hooks: @tt{cond_config_fact(Flag, Value, Fact)} (@tt{Fact} is
+Configuration (the trait @tt{bundledef_config}):
+@tt{cond_config_fact(Flag, Value, Fact)} (@tt{Fact} is
 one of the configuration facts generated for compiling the code that
 uses the bundle, when its flag @tt{Flag} has value @tt{Value}) and
 @tt{optional_dep_active(Dep)} (an optional dependency, declared with
