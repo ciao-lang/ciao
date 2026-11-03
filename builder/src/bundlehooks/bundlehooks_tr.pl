@@ -2,22 +2,14 @@
 
 :- use_module(library(lists), [member/2, append/3]).
 :- use_module(library(aggregates), [findall/3]).
-:- use_module(engine(messages_basic), [message/2]).
-:- use_module(library(compiler/c_itf), [module_error/0]).
-:- use_module(ciaobld(bundlehooks/bundletraits_tr),
-    [trait_decls/3, mangle_member/3, mangle_impl/4, defined_pred/2]).
+:- use_module(ciaobld(bundlehooks/bundletraits_tr), [
+    trait_decls/3, record_trait/3, trait_has_member/3,
+    trait_has_children/3, datum_clauses/6, clean_traits/1, tr_error/1]).
 %:- use_module(engine(hiord_rt), [call/1]).
 
-% hook_decl(Trait, F, A, Item, Mod): Item defines the member F/A of
-% Trait (its dispatch clause and defined fact are emitted)
-:- data hook_decl/5.
 % item_seen(Item, Mod): Item (a target, e.g., 'core.engine') is nested
 % in its parent
 :- data item_seen/2.
-% trait_member(Trait, F, A, Mod), trait_children(Trait, ChildTrait,
-% Mod): the trait declarations seen in Mod (see bundlehooks_defs.pl)
-:- data trait_member/4.
-:- data trait_children/3.
 
 % The trait implemented by a hooks module (for the bundle) and by its
 % nested implementations
@@ -48,7 +40,7 @@ defdep((:- nested(Path)), Clauses, Mod) :- !,
     % of the '$children' member
     get_bundle_name(Mod, Bundle),
     module_trait(T0),
-    ( \+ trait_children(T0, T0, Mod) ->
+    ( \+ trait_has_children(T0, T0, Mod) ->
         tr_error(['Invalid declaration nested(...) at \'', Bundle, '\' (', T0, ' has no children of trait ', T0, ')']),
         Clauses = []
     ; path_name(Path, Name) ->
@@ -102,11 +94,6 @@ defdep((:- bundle_flag(Name, Opts)), Clauses, Mod) :- !,
 
 % ---------------------------------------------------------------------------
 
-% An error in the hooks module (it stops its compilation)
-tr_error(Msg) :-
-    message(error, Msg),
-    set_fact(module_error).
-
 % E.g., from 'foo.hools.pl' to 'foo'
 get_bundle_name(M1, M) :-
     ( atom_concat(M, '.hooks', M1) -> true
@@ -137,22 +124,10 @@ ualphanum(X) :- X >= 0'0, X =< 0'9.
 
 % ---------------------------------------------------------------------------
 
-record_trait([], _, _).
-record_trait([M|Ms], Trait, Mod) :-
-    ( nonvar(M), M = '$children'(ChildTrait) ->
-        assertz_fact(trait_children(Trait, ChildTrait, Mod))
-    ; nonvar(M), M = F/A ->
-        assertz_fact(trait_member(Trait, F, A, Mod))
-    ; tr_error(['Invalid member ', M, ' of trait ', Trait])
-    ),
-    record_trait(Ms, Trait, Mod).
-
 % Hook is a member of the trait of the module
 is_member(Hook, Mod) :-
-    callable(Hook),
-    functor(Hook, F, A),
     module_trait(Trait),
-    trait_member(Trait, F, A, Mod).
+    trait_has_member(Trait, Hook, Mod).
 
 % Clauses for a definition of the member Hook (by the bundle if Path
 % is '', else by its nested implementation at Path)
@@ -182,7 +157,7 @@ member_clause(Path, Hook, Body, Clauses, Mod) :-
 item_clause(Bundle, Item, Hook, Body, Clauses, Mod) :-
     full_item_names(Hook, Bundle, Cmd),
     module_trait(Trait),
-    gen_clause_target(Trait, Cmd, Item, Body, Clauses, Mod).
+    datum_clauses(Trait, Cmd, Item, Body, Clauses, Mod).
 
 % Target for an item name, relative to the bundle (e.g., '' -> 'core',
 % engine -> 'core.engine')
@@ -217,7 +192,7 @@ gen_nested(Item, Mod, Clauses, Clauses0) :-
         assertz_fact(item_seen(Item, Mod)),
         gen_nested(Parent, Mod, Clauses, Clauses1),
         module_trait(Trait),
-        gen_clause_target(Trait, '$children'(Key, Item), Parent, true, Clauses2, Mod),
+        datum_clauses(Trait, '$children'(Key, Item), Parent, true, Clauses2, Mod),
         append(Clauses2, Clauses0, Clauses1)
     ; Clauses = Clauses0
     ).
@@ -231,37 +206,9 @@ parent_item(Item, Parent, Key) :-
     atom_codes(Parent, ParentCodes),
     atom_codes(Key, Name).
 
-% Clauses for the definition Target :- Body of a member of Trait by
-% Item (a full target), as library(traits) compiles them (see
-% bundletraits_tr): its implementation clause, and, the first time
-% for the member and Item, the dispatch clause and the defined fact
-gen_clause_target(Trait, Target, Item, Body, Clauses, Mod) :-
-    functor(Target, F, A),
-    Target =.. [_|Args],
-    mangle_impl(Item, Trait, F, NF),
-    Impl =.. [NF|Args],
-    Clauses0 = [(Impl :- Body)],
-    ( hook_decl(Trait, F, A, Item, Mod) ->
-        Clauses = Clauses0
-    ; assertz_fact(hook_decl(Trait, F, A, Item, Mod)),
-      functor(Impl0, NF, A),
-      Impl0 =.. [_|Xs],
-      mangle_member(Trait, F, NM),
-      Dispatch =.. [NM, Item|Xs],
-      defined_pred(Trait, DP),
-      Defined =.. [DP, Item, F, A],
-      % (members of the same name, e.g., cmd/1 and cmd/2, give
-      % predicates of the same name)
-      Clauses = [(:- push_prolog_flag(multi_arity_warnings, off)),
-                 (:- discontiguous(NF/A)), Defined, (Dispatch :- Impl0)|Clauses1],
-      append(Clauses0, [(:- pop_prolog_flag(multi_arity_warnings))], Clauses1)
-    ).
-
 get_multifile_preds(Clauses, M) :-
-    retractall_fact(hook_decl(_, _, _, _, M)),
     retractall_fact(item_seen(_, M)),
-    retractall_fact(trait_member(_, _, _, M)),
-    retractall_fact(trait_children(_, _, M)),
+    clean_traits(M),
     %
     get_bundle_name(M, Bundle),
     Clauses = [

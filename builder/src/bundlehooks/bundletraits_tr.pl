@@ -1,4 +1,9 @@
-:- module(bundletraits_tr, [trait_sent/3, trait_decls/3, mangle_member/3, mangle_impl/4, defined_pred/2], [assertions]).
+:- module(bundletraits_tr, [
+    trait_sent/3, trait_decls/3,
+    record_trait/3, trait_has_member/3, trait_has_children/3,
+    datum_clauses/6, clean_traits/1,
+    tr_error/1
+], [assertions, datafacts]).
 
 :- doc(title, "Dispatch predicates of the traits of bundles").
 
@@ -22,10 +27,17 @@
 '$trait_defined'(M(_,...,_), T, D) :- 'T$defined'(D, M, A).
 @end{verbatim}
 
-   (the head first, for indexing on the member).").
+   (the head first, for indexing on the member).
+
+   For the modules that implement the traits (the hooks modules, see
+   @tt{bundlehooks_tr}), it keeps the traits declared in the module
+   (@pred{record_trait/3}) and gives the clauses for the definition
+   of a member by a datum (@pred{datum_clauses/6}).").
 
 :- use_module(library(terms), [atom_concat/2]).
 :- use_module(library(lists), [append/3]).
+:- use_module(engine(messages_basic), [message/2]).
+:- use_module(library(compiler/c_itf), [module_error/0]).
 
 % (sentence translation)
 trait_sent((:- trait(Trait, Members)), Clauses, _Mod) :-
@@ -83,3 +95,72 @@ mangle_impl(Self, Trait, F, NF) :-
 % The predicate of the members defined for each datum of Trait
 defined_pred(Trait, DP) :-
     atom_concat(Trait, '$defined', DP).
+
+% ---------------------------------------------------------------------------
+% Traits declared in a module, and definitions of their members
+
+% trait_member(Trait, F, A, Mod), trait_children(Trait, ChildTrait,
+% Mod): the trait declarations seen in Mod (see bundlehooks_defs.pl)
+:- data trait_member/4.
+:- data trait_children/3.
+% datum_member(Trait, F, A, Datum, Mod): Datum defines the member F/A
+% of Trait in Mod (its dispatch clause and defined fact are emitted)
+:- data datum_member/5.
+
+% Record the members of the trait Trait declared in Mod
+record_trait([], _, _).
+record_trait([M|Ms], Trait, Mod) :-
+    ( nonvar(M), M = '$children'(ChildTrait) ->
+        assertz_fact(trait_children(Trait, ChildTrait, Mod))
+    ; member_spec(M, F, A) ->
+        assertz_fact(trait_member(Trait, F, A, Mod))
+    ; tr_error(['Invalid member ', M, ' of trait ', Trait])
+    ),
+    record_trait(Ms, Trait, Mod).
+
+% Head is (the head of) a member of Trait in Mod
+trait_has_member(Trait, Head, Mod) :-
+    callable(Head),
+    functor(Head, F, A),
+    trait_member(Trait, F, A, Mod).
+
+% The member '$children' of Trait in Mod is a collection of ChildTrait
+trait_has_children(Trait, ChildTrait, Mod) :-
+    trait_children(Trait, ChildTrait, Mod).
+
+% Clauses for the definition Head :- Body of a member of Trait by
+% Datum (a full target), as library(traits) compiles them: its
+% implementation clause, and, the first time for the member and
+% Datum, the dispatch clause and the defined fact
+datum_clauses(Trait, Head, Datum, Body, Clauses, Mod) :-
+    functor(Head, F, A),
+    Head =.. [_|Args],
+    mangle_impl(Datum, Trait, F, NF),
+    Impl =.. [NF|Args],
+    Clauses0 = [(Impl :- Body)],
+    ( datum_member(Trait, F, A, Datum, Mod) ->
+        Clauses = Clauses0
+    ; assertz_fact(datum_member(Trait, F, A, Datum, Mod)),
+      functor(Impl0, NF, A),
+      Impl0 =.. [_|Xs],
+      mangle_member(Trait, F, NM),
+      Dispatch =.. [NM, Datum|Xs],
+      defined_pred(Trait, DP),
+      Defined =.. [DP, Datum, F, A],
+      % (members of the same name, e.g., cmd/1 and cmd/2, give
+      % predicates of the same name)
+      Clauses = [(:- push_prolog_flag(multi_arity_warnings, off)),
+                 (:- discontiguous(NF/A)), Defined, (Dispatch :- Impl0)|Clauses1],
+      append(Clauses0, [(:- pop_prolog_flag(multi_arity_warnings))], Clauses1)
+    ).
+
+% Forget the traits and definitions of Mod (at its end)
+clean_traits(Mod) :-
+    retractall_fact(trait_member(_, _, _, Mod)),
+    retractall_fact(trait_children(_, _, Mod)),
+    retractall_fact(datum_member(_, _, _, _, Mod)).
+
+% An error in the module (it stops its compilation)
+tr_error(Msg) :-
+    message(error, Msg),
+    set_fact(module_error).
