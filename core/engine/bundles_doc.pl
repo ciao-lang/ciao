@@ -199,6 +199,12 @@ module can also declare configuration flags and third-party code (see
 below), and import any module (e.g., from @tt{ciaobld(_)}, the builder
 libraries).
 
+The hooks of an item can also be written together, in a block:
+@tt{nested(I) @{ H1. ... Hn. @}} declares the item @tt{I} and defines
+its hooks @tt{H1}, ..., @tt{Hn} (the same as @tt{:- nested(I)} and
+@tt{I.H1}, ..., @tt{I.Hn}); configuration flags have a block of their
+own, @tt{flag(Name) @{ ... @}} (see below).
+
 If the hooks module does not compile (e.g., a hook @tt{I.H} for an
 item that is not declared, or a clause @tt{I.H} where @tt{H} is not
 a hook), the builder stops with an error.
@@ -211,7 +217,7 @@ bundle or an item declared before; a hook @tt{I.T} needs that
 declaration before it, even for an item of the manifest (the hooks
 module does not read the manifest). Declaring an item more than once
 (in the hooks module or in the manifest) has the effect of declaring
-it once. The items of the hooks module come after those of the
+it once. The items of the hooks module come before those of the
 manifest, in the order of their declarations. @tt{T} is one of the
 targets of the manifest or one of these:
 
@@ -225,10 +231,18 @@ E.g., @tt{ciaowasm} defines its @tt{ciaosh-wasm} command as an item,
 whose build copies a script instead of compiling it:
 
 @begin{verbatim}
+nested(ciaosh_wasm) {
+    cmd('ciaosh-wasm', [main='NONE_AUTOGEN', shscript, ...]).
+    build_bin :-
+        cmd_build_copy(core, shscript, ~ciaosh_wasm_sh, 'ciaosh-wasm').
+}.
+@end{verbatim}
+
+or, one by one:
+
+@begin{verbatim}
 :- nested(ciaosh_wasm).
-ciaosh_wasm.cmd('ciaosh-wasm', [
-  main='NONE_AUTOGEN', shscript, ...
-]).
+ciaosh_wasm.cmd('ciaosh-wasm', [main='NONE_AUTOGEN', shscript, ...]).
 ciaosh_wasm.build_bin :-
     cmd_build_copy(core, shscript, ~ciaosh_wasm_sh, 'ciaosh-wasm').
 @end{verbatim}
@@ -258,40 +272,54 @@ custom_run B Name Args}, with hooks @tt{custom_run(Name, Args)}.
 @subsection{Configuration flags}
 
 A configuration flag of the bundle (see @tt{ciao configure}) is
-declared with @tt{:- bundle_flag(Name, Opts)}. @tt{Name} must match
-@tt{[a-z][0-9a-z_]*}. The options are:
+declared with a block @tt{flag(Name) @{ ... @}}, whose clauses are its
+properties; @tt{Name} must match @tt{[a-z][0-9a-z_]*}. The properties
+are:
 
 @begin{itemize}
 @item @tt{comment(Text)}, @tt{details(Text)}: a short and a long
   description;
 @item @tt{valid_values(Vs)}: the allowed values;
-@item @tt{rule_default(V)}, or @tt{rule_default(V, Goal)}: the default
-  value, which the user can change; @tt{Goal} computes it, and may
-  read other flags with @tt{flag(F(V2))} (of this bundle) or
-  @tt{flag(B:F(V2))};
-@item @tt{rule_set_value(V, Goal)}: a value computed by @tt{Goal},
-  which the user does not choose;
-@item @tt{needed_if(Cond)}: the flag only applies when @tt{Cond} holds
-  (e.g., @tt{flag(register_shell(yes))});
+@item @tt{rule_default(V)}, or a rule @tt{rule_default(V) :- Goal}:
+  the default value, which the user can change (@tt{Goal} computes
+  it);
+@item a rule @tt{rule_set_value(V) :- Goal}: a value computed by
+  @tt{Goal}, which the user does not choose;
+@item a rule @tt{needed_if :- Cond}: the flag only applies when
+  @tt{Cond} holds (e.g., @tt{flag(register_shell(yes))});
 @item @tt{interactive}, or @tt{interactive([advanced])}: asked by
   @tt{configure --interactive} (in the advanced mode only);
+@item @tt{default_comment(Text)}: shown with the default value;
 @item @tt{default_value_comment(V, Text)}: why the default is @tt{V};
+@item @tt{needs(V, Needs)}: the value @tt{V} requires each element of
+  @tt{Needs}, @tt{B:F=V2} (a value of another flag) or @tt{path(Dir)}
+  (a directory of the bundle);
 @item @tt{config_prolog_flag(Flag, Vs, V)}: the builder sets the
   Prolog flag @tt{Flag} to the value of this flag (when it is not
   @tt{V}) in the compilations it runs.
 @end{itemize}
 
+The rules are clauses of the hooks module: their bodies may call its
+predicates (an undefined one stops the builder, as any error in the
+module) and use any control construct, run left to right;
+@tt{flag(F(V2))} (of this bundle) or @tt{flag(B:F(V2))} reads another
+flag, configured first if needed.
+
 The value of a flag is read with @tt{get_bundle_flag(B:Name)} (from
 @lib{bundle/bundle_flags}). E.g., from the @tt{core} bundle:
 
 @begin{verbatim}
-:- bundle_flag(register_shell, [
-    comment(\"Register in the shell startup files\"),
-    valid_values(['yes', 'no']),
-    rule_default('yes'),
-    interactive
-]).
+flag(register_shell) {
+    comment(\"Register in the shell startup files\").
+    valid_values([yes, no]).
+    rule_default(yes).
+    interactive.
+}.
 @end{verbatim}
+
+@tt{:- bundle_flag(Name, Props)} declares a flag with a list of the
+same properties, where a rule is written as @tt{rule_default(V,
+Goal)}, @tt{rule_set_value(V, Goal)} or @tt{needed_if(Cond)}.
 
 @subsection{Foreign dependencies and third-party code}
 
@@ -360,8 +388,8 @@ command).
 The structure of a bundle:
 
 @begin{description}
-@item{@tt{:- nested(I)}} (a declaration in the hooks) @tt{I} is an
-  item; implicit for the items of the manifest
+@item{@tt{:- nested(I)}, @tt{nested(I) @{ ... @}}} (in the hooks)
+  @tt{I} is an item; implicit for the items of the manifest
 @item{@tt{item_alias(I)}} the item is another name for @tt{I}
 @item{@tt{item_dep(I)}} @tt{I} is built first
 @item{@tt{explicit_only}} the item is not built with its parent
@@ -387,9 +415,10 @@ one of the configuration facts generated for compiling the code that
 uses the bundle, when its flag @tt{Flag} has value @tt{Value}) and
 @tt{optional_dep_active(Dep)} (an optional dependency, declared with
 @tt{optional} in @tt{depends/1}, that is present and enabled, is used
-only if this hook accepts it, when the bundle defines it). Declarations: @tt{bundle_flag/2}, @tt{third_party_flags/1},
-@tt{def_third_party/2}; facts: @tt{m_bundle_foreign_dep/4},
-@tt{m_bundle_foreign_config_tool/3}.
+only if this hook accepts it, when the bundle defines it).
+Declarations: @tt{flag(Name) @{ ... @}} (or @tt{bundle_flag/2}),
+@tt{third_party_flags/1}, @tt{def_third_party/2}; facts:
+@tt{m_bundle_foreign_dep/4}, @tt{m_bundle_foreign_config_tool/3}.
 
 @section{Layout of the build directory}
 
