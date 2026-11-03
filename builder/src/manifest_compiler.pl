@@ -440,6 +440,9 @@ normalize_depprop(DepProps, Dep2, Props2) :-
 :- use_module(library(lists), [member/2, append/3, delete/3]).
 :- use_module(library(terms), [atom_concat/2]).
 
+% (with the dispatch predicates of its traits, see bundletraits_tr)
+:- load_compilation_module(ciaobld(bundlehooks/bundletraits_tr)).
+:- add_sentence_trans(bundletraits_tr:trait_sent/3, 320).
 :- include(ciaobld(bundlehooks/bundlehooks_defs)).
 
 :- export(manifest_call/2).
@@ -451,13 +454,19 @@ manifest_call(_Target, Head) :- var(Head), !,
     throw(error(uninstantiated, manifest_call/2)).
 manifest_call(Target, Head) :-
     ( % (nondet)
-      ( m_bundlehook_decl(Target, Head) ->
-          m_bundlehook_do(Target, Head)
-      ; fail
-      )
+      manifest_call(Target, bundledef, Head)
     ; % (enumerate also defs from Manifest)
       manifest_fact(Target, Head)
     ).
+
+:- export(manifest_call/3).
+:- pred manifest_call(Target, Trait, Head) # "Call @var{Head}, a member
+   of @var{Trait}, for @var{Target}, if @var{Target} defines it in the
+   hooks (see bundletraits_tr)".
+
+manifest_call(Target, Trait, Head) :-
+    ( '$trait_defined'(Head, Trait, Target) -> true ; fail ),
+    '$trait_call'(Head, Trait, Target).
 
 :- export(manifest_current_predicate/2).
 :- pred manifest_current_predicate(Target, Head) # "@var{Head} is
@@ -466,7 +475,14 @@ manifest_call(Target, Head) :-
 manifest_current_predicate(_Target, Head) :- var(Head), !,
     throw(error(uninstantiated, manifest_current_predicate/2)).
 manifest_current_predicate(Target, Head) :-
-    m_bundlehook_decl(Target, Head).
+    manifest_current_predicate(Target, bundledef, Head).
+
+:- export(manifest_current_predicate/3).
+:- pred manifest_current_predicate(Target, Trait, Head) # "@var{Target}
+   defines @var{Head}, a member of @var{Trait}, in the hooks".
+
+manifest_current_predicate(Target, Trait, Head) :-
+    '$trait_defined'(Head, Trait, Target).
 
 :- export(split_target/3).
 % decompose target names

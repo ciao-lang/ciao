@@ -1,13 +1,16 @@
 :- module(bundlehooks_tr, [defdep/3], [assertions, datafacts]).
 
 :- use_module(library(lists), [member/2, append/3]).
-:- use_module(library(aggregates), [findall/3, findall/4]).
-:- use_module(library(sort), [sort/2]).
+:- use_module(library(aggregates), [findall/3]).
 :- use_module(engine(messages_basic), [message/2]).
 :- use_module(library(compiler/c_itf), [module_error/0]).
+:- use_module(ciaobld(bundlehooks/bundletraits_tr),
+    [trait_decls/3, mangle_member/3, mangle_impl/4, defined_pred/2]).
 %:- use_module(engine(hiord_rt), [call/1]).
 
-:- data hook_decl/3.
+% hook_decl(Trait, F, A, Item, Mod): Item defines the member F/A of
+% Trait (its dispatch clause and defined fact are emitted)
+:- data hook_decl/5.
 % item_seen(Item, Mod): Item (a target, e.g., 'core.engine') is nested
 % in its parent
 :- data item_seen/2.
@@ -37,8 +40,8 @@ defdep(Sent, Clauses, Mod) :-
     tr_error(Msg),
     Clauses = [].
 defdep((:- trait(Trait, Members)), Clauses, Mod) :- !,
-    Clauses = [],
-    record_trait(Members, Trait, Mod).
+    record_trait(Members, Trait, Mod),
+    trait_decls(Trait, Members, Clauses).
 defdep((:- nested(Path)), Clauses, Mod) :- !,
     % a nested implementation at Path, a child of the item at Path
     % without its last name (which must exist); its trait is the type
@@ -178,7 +181,8 @@ member_clause(Path, Hook, Body, Clauses, Mod) :-
 % target), indexed by Item
 item_clause(Bundle, Item, Hook, Body, Clauses, Mod) :-
     full_item_names(Hook, Bundle, Cmd),
-    gen_clause_target(Cmd, Item, Body, Clauses, Mod).
+    module_trait(Trait),
+    gen_clause_target(Trait, Cmd, Item, Body, Clauses, Mod).
 
 % Target for an item name, relative to the bundle (e.g., '' -> 'core',
 % engine -> 'core.engine')
@@ -212,7 +216,8 @@ gen_nested(Item, Mod, Clauses, Clauses0) :-
     ; parent_item(Item, Parent, Key) ->
         assertz_fact(item_seen(Item, Mod)),
         gen_nested(Parent, Mod, Clauses, Clauses1),
-        gen_clause_target('$children'(Key, Item), Parent, true, Clauses2, Mod),
+        module_trait(Trait),
+        gen_clause_target(Trait, '$children'(Key, Item), Parent, true, Clauses2, Mod),
         append(Clauses2, Clauses0, Clauses1)
     ; Clauses = Clauses0
     ).
@@ -226,33 +231,40 @@ parent_item(Item, Parent, Key) :-
     atom_codes(Parent, ParentCodes),
     atom_codes(Key, Name).
 
-gen_clause_target(Target, Item, Body, Clauses, Mod) :-
-    functor(Target, N, A),
-    functor(Target0, N, A),
-    Clauses0 = [( '$bundlehook_do'(Target, Item) :- Body )],
-    ( hook_decl(Target0, Item, Mod) ->
-        Clauses1 = Clauses0
-    ;
-        Clauses1 = [('$bundlehook_decl'(Target0, Item) :- true)|Clauses0],
-        assertz_fact(hook_decl(Target0, Item, Mod))
-    ),
-    Clauses = Clauses1.
+% Clauses for the definition Target :- Body of a member of Trait by
+% Item (a full target), as library(traits) compiles them (see
+% bundletraits_tr): its implementation clause, and, the first time
+% for the member and Item, the dispatch clause and the defined fact
+gen_clause_target(Trait, Target, Item, Body, Clauses, Mod) :-
+    functor(Target, F, A),
+    Target =.. [_|Args],
+    mangle_impl(Item, Trait, F, NF),
+    Impl =.. [NF|Args],
+    Clauses0 = [(Impl :- Body)],
+    ( hook_decl(Trait, F, A, Item, Mod) ->
+        Clauses = Clauses0
+    ; assertz_fact(hook_decl(Trait, F, A, Item, Mod)),
+      functor(Impl0, NF, A),
+      Impl0 =.. [_|Xs],
+      mangle_member(Trait, F, NM),
+      Dispatch =.. [NM, Item|Xs],
+      defined_pred(Trait, DP),
+      Defined =.. [DP, Item, F, A],
+      % (members of the same name, e.g., cmd/1 and cmd/2, give
+      % predicates of the same name)
+      Clauses = [(:- push_prolog_flag(multi_arity_warnings, off)),
+                 (:- discontiguous(NF/A)), Defined, (Dispatch :- Impl0)|Clauses1],
+      append(Clauses0, [(:- pop_prolog_flag(multi_arity_warnings))], Clauses1)
+    ).
 
 get_multifile_preds(Clauses, M) :-
-    % (one pair for each item, indexed by its target)
-    findall(Item, hook_decl(_, Item, M), Items0),
-    sort(Items0, Items),
-    findall(( m_bundlehook_do(Item, A) :- M:'$bundlehook_do'(A, Item) ),
-            member(Item, Items), Clauses, Clauses1),
-    findall(( m_bundlehook_decl(Item, A) :- M:'$bundlehook_decl'(A, Item) ),
-            member(Item, Items), Clauses1, Clauses2),
-    retractall_fact(hook_decl(_, _, M)),
+    retractall_fact(hook_decl(_, _, _, _, M)),
     retractall_fact(item_seen(_, M)),
     retractall_fact(trait_member(_, _, _, M)),
     retractall_fact(trait_children(_, _, M)),
     %
     get_bundle_name(M, Bundle),
-    Clauses2 = [
+    Clauses = [
       (m_bundle_config_call(Bundle,G) :- call(G)),
       (m_bundle_config_entry(Bundle,Name,Props) :- '$bundleconfig_entry'(Name,Bundle,Props))
       |Clauses3],

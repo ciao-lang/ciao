@@ -14,8 +14,6 @@
 :- set_prolog_flag(read_infix_dot, on).
 :- add_sentence_trans(bundlehooks_tr:defdep/3, 320).
 
-:- discontiguous '$bundlehook_decl'/2.
-:- discontiguous '$bundlehook_do'/2.
 % '$bundleconfig_entry'(Name, Bundle, Definition).
 :- discontiguous('$bundleconfig_entry'/3).
 

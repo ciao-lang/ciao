@@ -1,12 +1,9 @@
 % ============================================================================
 % Definitions for builder hooks
 
-% (interface via multifiles)
-:- multifile m_bundlehook_decl/2.
-:- multifile m_bundlehook_do/2.
-
 % The trait of a bundle definition (Manifest.pl and the hooks module)
-% and of each of its nested items (see bundlehooks_tr)
+% and of each of its nested items (see bundlehooks_tr; its dispatch
+% predicates, see bundletraits_tr)
 :- new_declaration(trait/2).
 :- trait(bundledef, [
     % Children: a keyed collection of nested bundledef, declared
