@@ -6,8 +6,8 @@
 % predicates, see bundletraits_tr)
 :- new_declaration(trait/2).
 :- trait(bundledef, [
-    % Children: a keyed collection of nested bundledef, declared
-    % with :- nested(Path) (see bundlehooks_tr)
+    % Children: the nested objects, of any kind (see nested_decl
+    % below)
     '$children'(bundledef),
     % Steps (a definition replaces the default of the grade, if any)
     prepare_build_bin/0,
@@ -47,6 +47,13 @@
     cond_config_fact/3,
     optional_dep_active/1
 ]).
+
+% Kinds of nested objects: D(K) { ... } declares the nested object K
+% of the current object, which implements T (see bundletraits_tr);
+% with decl, also :- D(K)
+:- new_declaration(nested_decl/2).
+:- new_declaration(nested_decl/3).
+:- nested_decl(nested, bundledef, [decl]). % (items)
 
 % % Hooks for third-party components
 % (generated from :- def_third_party(Lib, Props), see bundlehooks_tr)

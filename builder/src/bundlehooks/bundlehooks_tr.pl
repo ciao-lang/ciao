@@ -4,13 +4,13 @@
 :- use_module(library(aggregates), [findall/3]).
 :- use_module(ciaobld(bundlehooks/bundletraits_tr), [
     trait_decls/3, record_trait/3, trait_has_member/3,
-    trait_has_children/3, datum_clauses/6, datum_impl_clauses/4,
-    clean_traits/1, tr_error/1]).
+    datum_clauses/6, datum_impl_clauses/4, clean_traits/1,
+    record_kind/4, is_kind/2, kind_has_decl/2,
+    declare_nested/5, is_nested/2, block_sentences/7,
+    nested_member_traits/4,
+    path_name/2, datum_path/3,
+    tr_error/1]).
 %:- use_module(engine(hiord_rt), [call/1]).
-
-% item_seen(Item, Mod): Item (a target, e.g., 'core.engine') is nested
-% in its parent
-:- data item_seen/2.
 
 % The trait implemented by a hooks module (for the bundle) and by its
 % nested implementations
@@ -35,25 +35,32 @@ defdep(Sent, Clauses, Mod) :-
 defdep((:- trait(Trait, Members)), Clauses, Mod) :- !,
     record_trait(Members, Trait, Mod),
     trait_decls(Trait, Members, Clauses).
-defdep((:- nested(Path)), Clauses, Mod) :- !,
-    % a nested implementation at Path, a child of the item at Path
-    % without its last name (which must exist); its trait is the type
-    % of the '$children' member
+defdep((:- nested_decl(D, T)), Clauses, Mod) :- !,
+    Clauses = [],
+    record_kind(D, T, [], Mod).
+defdep((:- nested_decl(D, T, Opts)), Clauses, Mod) :- !,
+    Clauses = [],
+    record_kind(D, T, Opts, Mod).
+defdep((:- Decl), Clauses, Mod) :-
+    nonvar(Decl), Decl =.. [D, Path], is_kind(D, Mod), !,
+    % the nested object at Path, of kind D (e.g., :- nested(a.b))
     get_bundle_name(Mod, Bundle),
-    module_trait(T0),
-    ( \+ trait_has_children(T0, T0, Mod) ->
-        tr_error(['Invalid declaration nested(...) at \'', Bundle, '\' (', T0, ' has no children of trait ', T0, ')']),
+    ( \+ kind_has_decl(D, Mod) ->
+        tr_error(['Invalid declaration ', D, '(...) at \'', Bundle, '\' (only as a block, ', D, '(K) { ... })']),
         Clauses = []
-    ; path_name(Path, Name) ->
-        item_target(Bundle, Name, Item),
-        parent_item(Item, Parent, _),
-        ( ( Parent = Bundle ; item_seen(Parent, Mod) ) ->
-            gen_nested(Item, Mod, Clauses, [])
-        ; tr_error(['Invalid declaration nested(', Name, ') at \'', Bundle, '\' (its parent is not declared before)']),
-          Clauses = []
-        )
-    ; tr_error(['Invalid declaration nested(', Path, ') at \'', Bundle, '\' (the path of an item, e.g., a.b)']),
-      Clauses = []
+    ; declare_nested(Bundle, D, Path, Clauses, Mod) -> true
+    ; Clauses = []
+    ).
+defdep(Sent, Clauses, Mod) :-
+    nonvar(Sent), Sent = '\6\postfix_block'(Recv, Block), !,
+    % a block D(K) { S1. ... Sn. }: the nested object K, of kind D, and
+    % the sentences K.S1, ..., K.Sn
+    get_bundle_name(Mod, Bundle),
+    ( block_sentences(Recv, Block, Bundle, D, Path, Sents, Mod),
+      declare_nested(Bundle, D, Path, Clauses0, Mod) ->
+        defdeps(Sents, Clauses1, Mod),
+        append(Clauses0, Clauses1, Clauses)
+    ; Clauses = []
     ).
 defdep(Sent, Clauses, Mod) :-
     % a definition of a member of the trait, by the bundle (H) or by its
@@ -95,6 +102,13 @@ defdep((:- bundle_flag(Name, Opts)), Clauses, Mod) :- !,
 
 % ---------------------------------------------------------------------------
 
+% Clauses for each of Sents, as written one by one
+defdeps([], [], _).
+defdeps([Sent|Sents], Clauses, Mod) :-
+    ( defdep(Sent, Clauses0, Mod) -> true ; Clauses0 = [Sent] ),
+    defdeps(Sents, Clauses1, Mod),
+    append(Clauses0, Clauses1, Clauses).
+
 % E.g., from 'foo.hools.pl' to 'foo'
 get_bundle_name(M1, M) :-
     ( atom_concat(M, '.hooks', M1) -> true
@@ -131,84 +145,60 @@ is_member(Hook, Mod) :-
     trait_has_member(Trait, Hook, Mod).
 
 % Clauses for a definition of the member Hook (by the bundle if Path
-% is '', else by its nested implementation at Path)
+% is '', else by its nested object at Path, as the trait it implements
+% with that member)
 member_clause(Path, Hook, Body, Clauses, Mod) :-
     get_bundle_name(Mod, Bundle),
     module_trait(Trait),
-    ( \+ is_member(Hook, Mod) ->
-        ( callable(Hook) -> functor(Hook, F, A), Name = [F, '/', A] ; Name = [Hook] ),
-        append(['Unknown member '|Name], [' of ', Trait, ' at \'', Bundle, '\''], Msg),
-        tr_error(Msg),
-        Clauses = []
-    ; Path == '' ->
-        item_clause(Bundle, Bundle, Hook, Body, Clauses, Mod)
-    ; path_name(Path, PathName) ->
-        item_target(Bundle, PathName, Item),
-        ( item_seen(Item, Mod) ->
-            item_clause(Bundle, Item, Hook, Body, Clauses, Mod)
-        ; tr_error(['Item ', PathName, ' at \'', Bundle, '\' not declared (use :- nested(', PathName, '))']),
+    ( Path == '' ->
+        ( is_member(Hook, Mod) ->
+            item_clause(Bundle, Trait, Bundle, Hook, Body, Clauses, Mod)
+        ; unknown_member(Hook, Trait, Bundle),
           Clauses = []
+        )
+    ; path_name(Path, PathName) ->
+        datum_path(Bundle, PathName, Item),
+        ( \+ is_nested(Item, Mod) ->
+            tr_error(['Item ', PathName, ' at \'', Bundle, '\' not declared (use :- nested(', PathName, '))']),
+            Clauses = []
+        ; nested_member_traits(Item, Hook, Ts, Mod),
+          item_member_clause(Ts, Bundle, PathName, Trait, Item, Hook, Body, Clauses, Mod)
         )
     ; tr_error(['Invalid item path in a definition at \'', Bundle, '\'']),
       Clauses = []
     ).
 
-% Clauses for the definition of the member Hook by Item (a full
-% target), indexed by Item
-item_clause(Bundle, Item, Hook, Body, Clauses, Mod) :-
+% (Ts: the traits of Item with the member Hook)
+item_member_clause([ItemTrait], Bundle, _, _, Item, Hook, Body, Clauses, Mod) :- !,
+    item_clause(Bundle, ItemTrait, Item, Hook, Body, Clauses, Mod).
+item_member_clause([], Bundle, _, Trait, _, Hook, _, Clauses, _) :- !,
+    unknown_member(Hook, Trait, Bundle),
+    Clauses = [].
+item_member_clause(Ts, Bundle, PathName, _, _, Hook, _, Clauses, _) :-
+    functor(Hook, F, A),
+    tr_error(['Member ', F, '/', A, ' of ', PathName, ' at \'', Bundle, '\' in more than one of its traits (', Ts, ')']),
+    Clauses = [].
+
+unknown_member(Hook, Trait, Bundle) :-
+    ( callable(Hook) -> functor(Hook, F, A), Name = [F, '/', A] ; Name = [Hook] ),
+    append(['Unknown member '|Name], [' of ', Trait, ' at \'', Bundle, '\''], Msg),
+    tr_error(Msg).
+
+% Clauses for the definition of the member Hook of Trait by Item (a
+% full target), indexed by Item
+item_clause(Bundle, Trait, Item, Hook, Body, Clauses, Mod) :-
     full_item_names(Hook, Bundle, Cmd),
-    module_trait(Trait),
     datum_clauses(Trait, Cmd, Item, Body, Clauses, Mod).
-
-% Target for an item name, relative to the bundle (e.g., '' -> 'core',
-% engine -> 'core.engine')
-item_target(Bundle, '', Target) :- !, Target = Bundle.
-item_target(Bundle, Item, Target) :-
-    atom_concat(Bundle, '.', Target0),
-    atom_concat(Target0, Item, Target).
-
-% Name for an item path, relative to the bundle (e.g., foo.bar ->
-% 'foo.bar')
-path_name(Name, Name) :- atom(Name), !.
-path_name('\6\dot'(Path, Name), PathName) :- atom(Name),
-    path_name(Path, PathName0),
-    item_target(PathName0, Name, PathName).
 
 % Full targets for item names in Cmd: item_dep/1 and item_alias/1
 % (relative to the bundle)
 full_item_names(item_dep(X), Bundle, Cmd) :- path_name(X, N), !,
-    item_target(Bundle, N, Y),
+    datum_path(Bundle, N, Y),
     Cmd = item_dep(Y).
 full_item_names(item_alias(X), Bundle, Cmd) :- path_name(X, N), !,
-    item_target(Bundle, N, Y),
+    datum_path(Bundle, N, Y),
     Cmd = item_alias(Y).
 full_item_names(Cmd, _Bundle, Cmd).
-
-% Clauses for '$children'(Key, Item) in its parent and for Item
-% implementing the trait of the module (and so on for the parent),
-% unless seen before (or Item is the bundle)
-gen_nested(Item, Mod, Clauses, Clauses0) :-
-    ( item_seen(Item, Mod) -> Clauses = Clauses0
-    ; get_bundle_name(Mod, Item) -> Clauses = Clauses0
-    ; parent_item(Item, Parent, Key) ->
-        assertz_fact(item_seen(Item, Mod)),
-        gen_nested(Parent, Mod, Clauses, Clauses1),
-        module_trait(Trait),
-        datum_clauses(Trait, '$children'(Key, Item), Parent, true, Clauses2, Mod),
-        datum_impl_clauses(Trait, Item, Clauses3, Mod),
-        append(Clauses2, Clauses4, Clauses1),
-        append(Clauses3, Clauses0, Clauses4)
-    ; Clauses = Clauses0
-    ).
-
-% (E.g., 'core.foo.bar' -> 'core.foo', bar)
-parent_item(Item, Parent, Key) :-
-    atom_codes(Item, Codes),
-    append(ParentCodes, "."||Name, Codes),
-    \+ member(0'., Name),
-    !,
-    atom_codes(Parent, ParentCodes),
-    atom_codes(Key, Name).
 
 get_multifile_preds(Clauses, M) :-
     % (the bundle implements the trait of the module)
@@ -216,7 +206,6 @@ get_multifile_preds(Clauses, M) :-
     module_trait(Trait),
     datum_impl_clauses(Trait, Bundle, Clauses1, M),
     append(Clauses1, Clauses2, Clauses),
-    retractall_fact(item_seen(_, M)),
     clean_traits(M),
     %
     Clauses2 = [
