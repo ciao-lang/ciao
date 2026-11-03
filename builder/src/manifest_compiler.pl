@@ -82,7 +82,7 @@ NOTE: Configuration flags and nested definitions must be defined in a
 % (the facts of Manifest.pl, as facts of bundle objects)
 :- use_module(ciaobld(bundlehooks/bundleobj_rt), [
     obj_fact/3, add_obj_fact/3, add_obj_impl/2, del_obj_facts/1,
-    obj_invoke/3, obj_defines/3, obj_implements/2]).
+    obj_invoke/3, obj_defines/3, obj_implements/2, obj_trait_alias/2]).
 
 % (module that does dynamic use_module of manifest_hooks)
 :- use_module(ciaobld(bundlehooks_holder)).
@@ -291,7 +291,7 @@ load_manifest(Bundle, BundleDir) :-
 
 % Remove the manifest facts of Target and of its nested items
 clean_manifest_facts(Target) :-
-    findall(Item, obj_fact(Target, bundledef, '$children'(_, Item)), Items),
+    findall(Item, obj_fact(Target, bundledef_item, '$children'(_, Item)), Items),
     del_obj_facts(Target),
     clean_manifest_facts_(Items).
 
@@ -317,7 +317,7 @@ read_manifest(S, Bundle) :-
 % TODO: post process sentences here instead than in make_bundlereg/3?
 read_manifest_(S, Bundle) :-
     check_manifest(S, Bundle),
-    add_obj_impl(Bundle, bundledef),
+    add_obj_impls(Bundle),
     read_loop(S, Bundle).
 
 % Check that the Manifest is well formed
@@ -344,17 +344,17 @@ read_loop(_S, _Bundle).
 % ---------------------------------------------------------------------------
 % Treat manifest sentences
 
-% Sentences allowed in Manifest.pl
-manifest_def(version(_)).
-manifest_def(alias_paths(_)).
+% Sentences allowed in Manifest.pl (data), with their trait
+manifest_def(version(_), bundledef_desc).
+manifest_def(alias_paths(_), bundledef_desc).
 %manifest_def(depends(_,_)). % (normalized as dep/2)
-manifest_def(lib(_)). % TODO: bintgt/1?
-manifest_def(cmd(_)). % TODO: bintgt/1?
-manifest_def(cmd(_,_)). % TODO: bintgt/1?
-manifest_def(eng(_,_)). % TODO: bintgt/1?
-manifest_def(readme(_,_)). % TODO: docstgt/1?
-manifest_def(manual(_,_)). % TODO: docstgt/1?
-manifest_def(service(_,_)). % TODO: for service_registry.pl
+manifest_def(lib(_), bundledef_bin). % TODO: bintgt/1?
+manifest_def(cmd(_), bundledef_bin). % TODO: bintgt/1?
+manifest_def(cmd(_,_), bundledef_bin). % TODO: bintgt/1?
+manifest_def(eng(_,_), bundledef_bin). % TODO: bintgt/1?
+manifest_def(readme(_,_), bundledef_docs). % TODO: docstgt/1?
+manifest_def(manual(_,_), bundledef_docs). % TODO: docstgt/1?
+manifest_def(service(_,_), bundledef_desc). % TODO: for service_registry.pl
 
 treat_sentence(Sent, Bundle) :- var(Sent), !,
     error_message("Unbound variable is not a valid sentence at Manifest.pl for ~w", [Bundle]).
@@ -362,7 +362,7 @@ treat_sentence(depends(Depends), Bundle) :- !,
     ( % (failure-driven loop)
       member(DepProps, Depends),
         normalize_depprop(DepProps, Dep, Props),
-        add_obj_fact(Bundle, bundledef, dep(Dep, Props)),
+        add_obj_fact(Bundle, bundledef_desc, dep(Dep, Props)),
         fail
     ; true
     ).
@@ -373,16 +373,16 @@ treat_sentence(Sent, Bundle) :- Sent = '\6\dot'(Path, Def), !,
         treat_item_def(Def, Item, Bundle)
     ; error_message("Invalid item path in ~w at Manifest.pl for ~w", [Sent, Bundle])
     ).
-treat_sentence(Sent, Bundle) :- manifest_def(Sent), !,
-    add_obj_fact(Bundle, bundledef, Sent).
+treat_sentence(Sent, Bundle) :- manifest_def(Sent, Trait), !,
+    add_obj_fact(Bundle, Trait, Sent).
 treat_sentence(Sent, Bundle) :-
     error_message("Unknown sentence ~w at Manifest.pl for ~w", [Sent, Bundle]).
 
-% Sentences allowed for an item (Path.Def)
-manifest_item_def(cmd(_)).
-manifest_item_def(cmd(_,_)).
-manifest_item_def(eng(_,_)).
-manifest_item_def(explicit_only).
+% Sentences allowed for an item (Path.Def), with their trait
+manifest_item_def(cmd(_), bundledef_bin).
+manifest_item_def(cmd(_,_), bundledef_bin).
+manifest_item_def(eng(_,_), bundledef_bin).
+manifest_item_def(explicit_only, bundledef_item).
 
 treat_item_def(Def, Item, Bundle) :-
     ( Def = item_dep(Path) ; Def = item_alias(Path) ), !,
@@ -390,11 +390,11 @@ treat_item_def(Def, Item, Bundle) :-
     functor(Def, F, 1),
     ( path_names(Path, Names) ->
         Def2 =.. [F, ~names_target(Names, Bundle)],
-        add_obj_fact(Item, bundledef, Def2)
+        add_obj_fact(Item, bundledef_item, Def2)
     ; error_message("Invalid item path in ~w at Manifest.pl for ~w", [Def, Bundle])
     ).
-treat_item_def(Def, Item, _Bundle) :- manifest_item_def(Def), !,
-    add_obj_fact(Item, bundledef, Def).
+treat_item_def(Def, Item, _Bundle) :- manifest_item_def(Def, Trait), !,
+    add_obj_fact(Item, Trait, Def).
 treat_item_def(Def, Item, Bundle) :-
     error_message("Unknown sentence ~w for item ~w at Manifest.pl for ~w", [Def, Item, Bundle]).
 
@@ -413,11 +413,17 @@ names_target([Name|Names], Target0) := ~names_target(Names, ~atom_concat([Target
 declare_item([], Item, Item).
 declare_item([Name|Names], Parent, Item) :-
     Item0 = ~atom_concat([Parent, '.', Name]),
-    ( obj_fact(Parent, bundledef, '$children'(Name, Item0)) -> true
-    ; add_obj_fact(Parent, bundledef, '$children'(Name, Item0)),
-      add_obj_impl(Item0, bundledef)
+    ( obj_fact(Parent, bundledef_item, '$children'(Name, Item0)) -> true
+    ; add_obj_fact(Parent, bundledef_item, '$children'(Name, Item0)),
+      add_obj_impls(Item0)
     ),
     declare_item(Names, Item0, Item).
+
+% Target implements the traits of the alias bundledef (as the bundle
+% and the items of a hooks module)
+add_obj_impls(Target) :-
+    obj_trait_alias(bundledef, Traits),
+    ( member(Trait, Traits), add_obj_impl(Target, Trait), fail ; true ).
 
 % ---------------------------------------------------------------------------
 % Normalize a dependency:
@@ -445,8 +451,9 @@ normalize_depprop(DepProps, Dep2, Props2) :-
 
 :- export(manifest_call/2).
 :- pred manifest_call(Target, Head) # "Call @tt{Target:Head}, a
-   member of bundledef for the bundle or item @var{Target} (a fact of
-   its Manifest or a clause of its hooks; see obj_invoke/3)".
+   member of (a trait of the alias) bundledef for the bundle or item
+   @var{Target} (a fact of its Manifest or a clause of its hooks; see
+   obj_invoke/3)".
 
 manifest_call(_Target, Head) :- var(Head), !,
     throw(error(uninstantiated, manifest_call/2)).
@@ -505,7 +512,7 @@ target_is_bundle(Target) :-
 make_bundlereg(Bundle, BundleDir, RegFile) :-
     load_manifest(Bundle, BundleDir),
     %
-    ( obj_fact(Bundle, bundledef, alias_paths(AliasPaths)) ->
+    ( obj_fact(Bundle, bundledef_desc, alias_paths(AliasPaths)) ->
         true
     ; AliasPaths = []
     ),
@@ -525,7 +532,7 @@ make_bundlereg(Bundle, BundleDir, RegFile) :-
     ),
     % Dependencies
     ( % (failure-driven loop)
-      obj_fact(Bundle, bundledef, dep(Dep, _)),
+      obj_fact(Bundle, bundledef_desc, dep(Dep, _)),
         % NOTE: bundle dependency properties are ignored in bundlereg
         % TODO: Use depends in bundlereg loading to ensure that
         %   all requirements are loaded
@@ -534,7 +541,7 @@ make_bundlereg(Bundle, BundleDir, RegFile) :-
     ; true
     ),
     % Version
-    ( obj_fact(Bundle, bundledef, version(Ver)) ->
+    ( obj_fact(Bundle, bundledef_desc, version(Ver)) ->
         fast_write(bundle_prop(Bundle, version(Ver)))
     ; true
     ),
@@ -579,10 +586,10 @@ bundle_info(Bundle) :-
     Status = ~bundle_status(Bundle),
     format("  src: ~w\n", [SrcDir]),
     format("  status: ~w\n", [Status]), % TODO: status is not a good name
-    ( obj_invoke(Bundle, bundledef, dep(_, _)) -> % some dependencies
+    ( obj_invoke(Bundle, bundledef_desc, dep(_, _)) -> % some dependencies
         format("  depends:\n", []),
         ( % (failure-driven loop)
-          obj_invoke(Bundle, bundledef, dep(Dep, Props)),
+          obj_invoke(Bundle, bundledef_desc, dep(Dep, Props)),
             format("  - ~w", [Dep]),
             ( Props = [] -> true
             ; format(" ~w", [Props])
@@ -594,15 +601,15 @@ bundle_info(Bundle) :-
     ; true
     ),
     % (an item may be declared in the manifest and in the hooks)
-    findall(X, (obj_invoke(Bundle, bundledef, '$children'(_, X)),
-                obj_implements(X, bundledef)), Xs0),
+    findall(X, (obj_invoke(Bundle, bundledef_item, '$children'(_, X)),
+                obj_implements(X, bundledef_item)), Xs0),
     Xs = ~remove_repeated(Xs0),
     ( Xs = [_|_] -> % some items
         format("  parts:\n", []),
         ( % (failure-driven loop)
             member(X, Xs),
             format("  - ~w", [X]),
-            ( obj_invoke(X, bundledef, explicit_only) -> format(" (explicit only)", []) ; true ),
+            ( obj_invoke(X, bundledef_item, explicit_only) -> format(" (explicit only)", []) ; true ),
             nl,
             fail
         ; true
@@ -624,13 +631,13 @@ remove_repeated([X|Xs]) := [X| ~remove_repeated(~delete(Xs, X))].
 :- export(get_bundle_readme/2).
 % Output for bundle README files
 get_bundle_readme(Bundle, R) :-
-    obj_invoke(Bundle, bundledef, readme(OutName, _Props)), % (nondet)
+    obj_invoke(Bundle, bundledef_docs, readme(OutName, _Props)), % (nondet)
     R = ~bundle_path(Bundle, OutName).
 
 :- export(bundle_manual_base/2).
 % Base name for manuals of Bundle
 bundle_manual_base(Bundle) := R :-
-    obj_invoke(Bundle, bundledef, manual(Base, _Props)), % (nondet)
+    obj_invoke(Bundle, bundledef_docs, manual(Base, _Props)), % (nondet)
     R = Base.
 
 :- export(main_file_relpath/2).

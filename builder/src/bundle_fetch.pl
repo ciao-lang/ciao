@@ -386,7 +386,7 @@ fetch_deps(Bundle) :-
 
 % Missing dependencies
 missing_dep(Bundle, Dep) :-
-    obj_invoke(Bundle, bundledef, dep(Dep, Props)),
+    obj_invoke(Bundle, bundledef_desc, dep(Dep, Props)),
     \+ member(optional, Props), % ignore missing bundle if it was optional
     bundle_status(Dep, Status),
     Status = missing,

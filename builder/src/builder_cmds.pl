@@ -415,11 +415,11 @@ get_nested_items(Target, Defs) :-
     Defs = ~remove_repeated(Defs0).
 
 get_nested_item(Target, Def) :-
-    ( obj_invoke(Target, bundledef, '$children'(_, X)),
-      obj_implements(X, bundledef),
-      \+ obj_invoke(X, bundledef, explicit_only),
+    ( obj_invoke(Target, bundledef_item, '$children'(_, X)),
+      obj_implements(X, bundledef_item),
+      \+ obj_invoke(X, bundledef_item, explicit_only),
       Def = child(X)
-    ; obj_invoke(Target, bundledef, item_alias(X)),
+    ; obj_invoke(Target, bundledef_item, item_alias(X)),
       Def = item_alias(X)
     ).
 
@@ -444,7 +444,7 @@ target_dep(Target, Dep) :-
 target_dep(Target, Dep) :-
     split_target(Target, Bundle, Part),
     ( Part = '' -> bundle_dep(Bundle, Dep)
-    ; obj_invoke(Target, bundledef, item_dep(Dep))
+    ; obj_invoke(Target, bundledef_item, item_dep(Dep))
     ).
 
 % Special case for the root build structure
@@ -501,7 +501,7 @@ bundle_dep(ParentBundle, Bundle) :-
     ).
 
 bundle_dep_(Bundle, Dep) :-
-    obj_invoke(Bundle, bundledef, dep(Dep, Props)),
+    obj_invoke(Bundle, bundledef_desc, dep(Dep, Props)),
     '$bundle_id'(Dep), % (so that missing (optional) bundles are ignored)
     ( member(optional, Props), bundle_has_config(Bundle) ->
         active_optional_dep(Bundle, Dep) % (see bundle_group.pl)
@@ -719,10 +719,10 @@ grade_defs(Grade, Target, Defs) :-
 
 grade_defs_(bin, Target, Def) :- !,
     bintgt(Def), % (enumerate primitive targets)
-    obj_invoke(Target, bundledef, Def).
+    obj_invoke(Target, bundledef_bin, Def).
 grade_defs_(docs, Target, Def) :- !,
     docstgt(Def), % (enumerate primitive targets)
-    obj_invoke(Target, bundledef, Def).
+    obj_invoke(Target, bundledef_docs, Def).
 
 %:- export(bintgt/1).
 :- regtype bintgt(X) # "@var{X} is a primitive target for @tt{bin} grade kind".
@@ -1176,7 +1176,7 @@ builder_cmd_nobndl(deactivate) :- !,
     DocFormat = html, % TODO: customize?
     % just open all manuals
     ( % (failure-driven loop)
-      obj_invoke(Target, bundledef, manual(_Base, Props)),
+      obj_invoke(Target, bundledef_docs, manual(_Base, Props)),
         show_doc(Bundle, ~main_file_relpath(Props), DocFormat),
         fail
     ; true

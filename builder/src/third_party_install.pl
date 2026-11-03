@@ -65,7 +65,7 @@
 
 % The datum of the library Bundle:Lib
 tp_datum(Bundle:Lib, Datum) :-
-    obj_invoke(Bundle, bundledef, third_party(Lib, Datum)), !.
+    obj_invoke(Bundle, bundledef_config, third_party(Lib, Datum)), !.
 
 % A property P of the library (a member of third_party)
 tp_prop(Ref, P) :-

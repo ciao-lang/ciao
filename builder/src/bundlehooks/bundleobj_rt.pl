@@ -46,17 +46,41 @@ del_obj_facts(Target) :-
     retractall_fact(obj_impl(Target, _)).
 
 % ---------------------------------------------------------------------------
+% Aliases
+
+:- use_module(library(lists), [member/2]).
+
+:- export(obj_trait_alias/2).
+% The traits Traits of the alias Alias (see bundletraits_tr; for
+% readers of data, e.g., the impl facts of Manifest.pl)
+obj_trait_alias(Alias, Traits) :-
+    '$trait_alias'(Alias, Traits).
+
+% Trait is Trait0, or the trait of the alias Trait0 that Target
+% defines Head for (unique: no member is in two traits of an alias);
+% fails for an alias if Target does not define Head
+alias_trait(Trait0, Target, Head, Trait) :-
+    ( atom(Trait0), '$trait_alias'(Trait0, Traits) ->
+        member(Trait, Traits),
+        defines_(Target, Trait, Head),
+        !
+    ; Trait = Trait0
+    ).
+
+% ---------------------------------------------------------------------------
 % Calls
 
 :- export(obj_invoke/3).
 :- pred obj_invoke(Target, Trait, Head) # "Invoke the member @var{Head}
-   of @var{Trait} of the object @var{Target} (as @tt{(Target as
-   Trait).Head}): its clauses in the hooks (if @var{Target} defines
-   it there), then its facts in @tt{Manifest.pl}".
+   of @var{Trait} (a trait, or an alias: its trait with @var{Head})
+   of the object @var{Target} (as @tt{(Target as Trait).Head}): its
+   clauses in the hooks (if @var{Target} defines it there), then its
+   facts in @tt{Manifest.pl}".
 
 obj_invoke(_Target, _Trait, Head) :- var(Head), !,
     throw(error(uninstantiated, obj_invoke/3)).
-obj_invoke(Target, Trait, Head) :-
+obj_invoke(Target, Trait0, Head) :-
+    alias_trait(Trait0, Target, Head, Trait),
     ( % (nondet)
       ( '$trait_defined'(Head, Trait, Target) -> true ; fail ),
       '$trait_call'(Head, Trait, Target)
@@ -65,12 +89,16 @@ obj_invoke(Target, Trait, Head) :-
 
 :- export(obj_defines/3).
 :- pred obj_defines(Target, Trait, Head) # "The object @var{Target}
-   defines @var{Head}, a member of @var{Trait}, in the hooks or in
-   @tt{Manifest.pl}".
+   defines @var{Head}, a member of @var{Trait} (a trait, or an alias:
+   its trait with @var{Head}), in the hooks or in @tt{Manifest.pl}".
 
 obj_defines(_Target, _Trait, Head) :- var(Head), !,
     throw(error(uninstantiated, obj_defines/3)).
-obj_defines(Target, Trait, Head) :-
+obj_defines(Target, Trait0, Head) :-
+    alias_trait(Trait0, Target, Head, Trait),
+    defines_(Target, Trait, Head).
+
+defines_(Target, Trait, Head) :-
     ( '$trait_defined'(Head, Trait, Target)
     ; functor(Head, F, A),
       functor(Head0, F, A),

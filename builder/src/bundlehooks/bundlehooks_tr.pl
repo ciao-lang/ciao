@@ -4,6 +4,7 @@
 :- use_module(library(aggregates), [findall/3]).
 :- use_module(ciaobld(bundlehooks/bundletraits_tr), [
     trait_decls/3, record_trait/3, trait_has_member/3,
+    record_alias/3, resolve_member/4,
     datum_clauses/6, datum_impl_clauses/4, clean_traits/1,
     record_kind/4, is_kind/2, kind_has_decl/2,
     declare_nested/6, is_nested/2, block_sentences/7,
@@ -13,8 +14,8 @@
     tr_error/1]).
 %:- use_module(engine(hiord_rt), [call/1]).
 
-% The trait implemented by a hooks module (for the bundle) and by its
-% nested implementations
+% The traits implemented by a hooks module (for the bundle) and by its
+% nested implementations (an alias)
 module_trait(bundledef).
 
 % by default the separator is '.' but could be ''
@@ -41,6 +42,9 @@ defdep(Sent, Clauses, Mod) :-
 defdep((:- trait(Trait, Members)), Clauses, Mod) :- !,
     record_trait(Members, Trait, Mod),
     trait_decls(Trait, Members, Clauses).
+defdep((:- trait_alias(Alias, Traits)), Clauses, Mod) :- !,
+    Clauses = [],
+    record_alias(Alias, Traits, Mod).
 defdep((:- nested_decl(D, T)), Clauses, Mod) :- !,
     Clauses = [],
     record_kind(D, T, [], Mod).
@@ -194,10 +198,10 @@ ualphanum(X) :- X >= 0'0, X =< 0'9.
 
 % ---------------------------------------------------------------------------
 
-% Hook is a member of the trait of the module
+% Hook is a member of the traits of the module
 is_member(Hook, Mod) :-
-    module_trait(Trait),
-    trait_has_member(Trait, Hook, Mod).
+    module_trait(TA),
+    resolve_member(TA, Hook, _, Mod).
 
 % Clauses for a definition of the member Hook (by the bundle if Path
 % is '', else by its nested object at Path, as the trait it implements
@@ -206,8 +210,8 @@ member_clause(Path, Hook, Body, Clauses, Mod) :-
     get_bundle_name(Mod, Bundle),
     module_trait(Trait),
     ( Path == '' ->
-        ( is_member(Hook, Mod) ->
-            item_clause(Bundle, Trait, Bundle, Hook, Body, Clauses, Mod)
+        ( resolve_member(Trait, Hook, HookTrait, Mod) ->
+            item_clause(Bundle, HookTrait, Bundle, Hook, Body, Clauses, Mod)
         ; unknown_member(Hook, Trait, Bundle),
           Clauses = []
         )
@@ -255,24 +259,27 @@ full_item_names(item_alias(X), Bundle, Cmd) :- path_name(X, N), !,
     Cmd = item_alias(Y).
 full_item_names(Cmd, _Bundle, Cmd).
 
-% A call (X as T).H on a member H of T for the object X (as
-% library(traits)), through obj_invoke/3 (H may be defined in the
-% hooks or in Manifest.pl); the traits of Mod are forgotten after its
-% last goal
+% A call (X as T).H on a member H of T (a trait or an alias: its trait
+% with H) for the object X (as library(traits)), through obj_invoke/3
+% (H may be defined in the hooks or in Manifest.pl); the traits of Mod
+% are forgotten after its last goal
 defgoal(end_of_file, _, Mod) :- !,
     clean_traits(Mod),
     fail.
 defgoal(Goal, Goal2, Mod) :-
     nonvar(Goal), Goal = '\6\dot'(Recv, H),
     nonvar(Recv), Recv = as(X, T), !,
-    ( atom(T), nonvar(H), \+ trait_has_member(T, H, Mod) ->
-        get_bundle_name(Mod, Bundle),
-        ( callable(H) -> functor(H, F, A), Shown = [F, '/', A] ; Shown = [H] ),
-        append(['Unknown member '|Shown], [' of trait ', T, ' in a call at \'', Bundle, '\''], Msg),
-        tr_error(Msg)
-    ; true
+    ( atom(T), nonvar(H) ->
+        ( resolve_member(T, H, T1, Mod) -> true
+        ; get_bundle_name(Mod, Bundle),
+          ( callable(H) -> functor(H, F, A), Shown = [F, '/', A] ; Shown = [H] ),
+          append(['Unknown member '|Shown], [' of trait ', T, ' in a call at \'', Bundle, '\''], Msg),
+          tr_error(Msg),
+          T1 = T
+        )
+    ; T1 = T
     ),
-    Goal2 = obj_invoke(X, T, H).
+    Goal2 = obj_invoke(X, T1, H).
 
 get_multifile_preds(Clauses, M) :-
     % (the bundle implements the trait of the module)
@@ -328,7 +335,7 @@ gen_third_party_flag_(Bundle, Props, preinstalled, [
     comment("Use system-preinstalled "||Name3rd),
     valid_values(ValidValues),
     rule_default(Value,
-    default_preinstalled(obj_invoke(Bundle, bundledef,
+    default_preinstalled(obj_invoke(Bundle, bundledef_config_rules,
                                     third_party_preinstalled),
                          AllowAutoInstall, Value)),
     interactive([advanced])
@@ -346,7 +353,7 @@ gen_third_party_flag_(Bundle, Props, enabled, [
     default_value_comment(no, DetailsNo),
     rule_default(Value, (
     flag(preinstalled(UsePreinstalled)),
-    default_enabled(obj_invoke(Bundle, bundledef,
+    default_enabled(obj_invoke(Bundle, bundledef_config_rules,
                                third_party_preinstalled),
                     UsePreinstalled, Value))),
     interactive([advanced])

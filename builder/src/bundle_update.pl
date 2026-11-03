@@ -227,7 +227,7 @@ dependents_closure(Set, Candidates) := Closure :-
 
 % D depends on C (a required dependency, or a present optional one)
 depends_on(D, C) :-
-    obj_invoke(D, bundledef, dep(C, Props)),
+    obj_invoke(D, bundledef_desc, dep(C, Props)),
     ( member(optional, Props) -> '$bundle_id'(C) ; true ),
     !.
 

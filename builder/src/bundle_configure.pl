@@ -81,7 +81,7 @@ set_input_flag(Bundle:Name, Value) :-
 % Bundle (in its hooks), which implements bundle_flag (see
 % bundlehooks_defs.pl)
 flag_datum(Bundle:Name, Datum) :-
-    obj_invoke(Bundle, bundledef, flag(Name, Datum)), !.
+    obj_invoke(Bundle, bundledef_config, flag(Name, Datum)), !.
 
 % Flag is a flag
 is_flag(Flag) :-
@@ -89,7 +89,7 @@ is_flag(Flag) :-
 
 % Enumerate the flags of Bundle (in declaration order)
 bundle_flag_name(Bundle, Name) :-
-    obj_invoke(Bundle, bundledef, flag(Name, _)).
+    obj_invoke(Bundle, bundledef_config, flag(Name, _)).
 
 % The (first) property X of Flag
 flag_def(Flag, X) :-
@@ -353,7 +353,7 @@ check_bundle_config(BundleSet) :-
     ( % (failure-driven loop)
       in_bundleset(BundleSet, Bundle),
         check_bundle_flag_needs(Bundle),
-        ( obj_invoke(Bundle, bundledef, check_config) -> true ; true ),
+        ( obj_invoke(Bundle, bundledef_config_rules, check_config) -> true ; true ),
         fail
     ; true
     ).
@@ -517,7 +517,7 @@ check_bundle_deps_(Bundle) :-
     % show_message(warning, "checking deps for `~w'", [Bundle]),
     check_fragment_decls(Bundle),
     ( % (failure-driven loop)
-      obj_invoke(Bundle, bundledef, dep(Dep, Props)),
+      obj_invoke(Bundle, bundledef_desc, dep(Dep, Props)),
         check_bundle_deps__(Bundle, Dep, Props),
         fail
     ; true
@@ -969,8 +969,8 @@ set_prolog_flags_from_bundle_flags(Gs) :-
 % TODO: Store in saved configuration instead?
 config_flag_entry(Flag, Values, Default, CurrValue) :-
     % (the bundles with flags)
-    obj_defines(Bundle, bundledef, flag(_, _)),
-    obj_invoke(Bundle, bundledef, flag(Name, Datum)),
+    obj_defines(Bundle, bundledef_config, flag(_, _)),
+    obj_invoke(Bundle, bundledef_config, flag(Name, Datum)),
     obj_invoke(Datum, bundle_flag, config_prolog_flag(Flag, Values, Default)),
     CurrValue = ~get_bundle_flag(Bundle:Name).
 

@@ -1,6 +1,7 @@
 :- module(bundletraits_tr, [
     trait_sent/3, trait_decls/3,
     record_trait/3, trait_has_member/3, trait_has_children/3,
+    record_alias/3, resolve_member/4,
     datum_clauses/6, datum_impl_clauses/4, clean_traits/1,
     record_kind/4, is_kind/2, kind_has_decl/2,
     declare_nested/6, is_nested/2, block_sentences/7,
@@ -40,10 +41,19 @@
 '$trait_impl'(T, D) :- 'T$impl'(D).
 @end{verbatim}
 
+   @tt{:- trait_alias(A, [T1, ..., Tn])} names a group of traits,
+   without an identity of its own (as a trait alias in Rust): a datum
+   implements A if it implements each @tt{Ti}, and a member of A is
+   the member of the unique @tt{Ti} that has it (no member is in two
+   of them).  An alias is compile-time only; at run time it is only
+   the fact @tt{'$trait_alias'(A, [T1, ..., Tn])}, for readers of data
+   (e.g., @tt{manifest_compiler}).
+
    For the modules that implement the traits (the hooks modules, see
-   @tt{bundlehooks_tr}), it keeps the traits declared in the module
-   (@pred{record_trait/3}) and gives the clauses for the definition
-   of a member by a datum (@pred{datum_clauses/6}).
+   @tt{bundlehooks_tr}), it keeps the traits and aliases declared in
+   the module (@pred{record_trait/3}, @pred{record_alias/3}) and gives
+   the clauses for the definition of a member by a datum
+   (@pred{datum_clauses/6}).
 
    It also keeps the namespace of the module's object: the kinds of
    nested objects (@tt{:- nested_decl(D, T, Opts)}: @tt{D(K)} declares
@@ -70,6 +80,9 @@ trait_sent((:- trait(Trait, Members)), Clauses, _Mod) :-
               ('$trait_impl'(Trait, D) :- Impl)|Tables0],
     member_tables(Members, Trait, Tables0),
     append(Decls, Tables, Clauses).
+trait_sent((:- trait_alias(Alias, Traits)), Clauses, _Mod) :-
+    Clauses = [(:- discontiguous('$trait_alias'/2)),
+               '$trait_alias'(Alias, Traits)].
 
 % Clauses of '$trait_call'/3 and '$trait_defined'/3 for Members
 member_tables([], _, []).
@@ -139,6 +152,8 @@ impl_pred(Trait, IP) :-
 % datum_impl(Trait, Datum, Mod): Datum implements Trait in Mod (its
 % impl fact is emitted)
 :- data datum_impl/3.
+% trait_alias(Alias, Traits, Mod): the alias declared in Mod
+:- data trait_alias/3.
 
 % Record the members of the trait Trait declared in Mod
 record_trait([], _, _).
@@ -150,6 +165,31 @@ record_trait([M|Ms], Trait, Mod) :-
     ; tr_error(['Invalid member ', M, ' of trait ', Trait])
     ),
     record_trait(Ms, Trait, Mod).
+
+% Record the alias Alias of the traits Traits (declared before, with
+% no member in two of them) declared in Mod
+record_alias(Alias, Traits, Mod) :-
+    ( member(T, Traits), \+ trait_member(T, _, _, Mod), \+ trait_children(T, _, Mod) ->
+        tr_error(['Unknown trait ', T, ' in the alias ', Alias])
+    ; member(T1, Traits), member(T2, Traits), T1 @< T2,
+      trait_member(T1, F, A, Mod), trait_member(T2, F, A, Mod) ->
+        tr_error(['Member ', F, '/', A, ' in the traits ', T1, ' and ', T2, ' of the alias ', Alias])
+    ; assertz_fact(trait_alias(Alias, Traits, Mod))
+    ).
+
+% The traits of TA, an alias or a trait, in Mod
+alias_traits(TA, Traits, Mod) :-
+    ( trait_alias(TA, Traits0, Mod) -> Traits = Traits0
+    ; Traits = [TA]
+    ).
+
+% Trait is the trait of TA (an alias or a trait) that has the member
+% Head in Mod (unique, see record_alias/3)
+resolve_member(TA, Head, Trait, Mod) :-
+    alias_traits(TA, Traits, Mod),
+    member(Trait, Traits),
+    trait_has_member(Trait, Head, Mod),
+    !.
 
 % Head is (the head of) a member of Trait in Mod
 trait_has_member(Trait, Head, Mod) :-
@@ -187,8 +227,19 @@ datum_clauses(Trait, Head, Datum, Body, Clauses, Mod) :-
       append(Clauses0, [(:- pop_prolog_flag(multi_arity_warnings))], Clauses1)
     ).
 
-% Clauses for "Datum implements Trait" (once for each Trait and Datum)
-datum_impl_clauses(Trait, Datum, Clauses, Mod) :-
+% Clauses for "Datum implements TA" (an alias: each of its traits;
+% once for each trait and Datum)
+datum_impl_clauses(TA, Datum, Clauses, Mod) :-
+    alias_traits(TA, Traits, Mod),
+    traits_impl_clauses(Traits, Datum, Clauses, Mod).
+
+traits_impl_clauses([], _, [], _).
+traits_impl_clauses([T|Ts], Datum, Clauses, Mod) :-
+    trait_impl_clauses(T, Datum, Clauses0, Mod),
+    traits_impl_clauses(Ts, Datum, Clauses1, Mod),
+    append(Clauses0, Clauses1, Clauses).
+
+trait_impl_clauses(Trait, Datum, Clauses, Mod) :-
     ( datum_impl(Trait, Datum, Mod) ->
         Clauses = []
     ; assertz_fact(datum_impl(Trait, Datum, Mod)),
@@ -203,6 +254,7 @@ clean_traits(Mod) :-
     retractall_fact(trait_children(_, _, Mod)),
     retractall_fact(datum_member(_, _, _, _, Mod)),
     retractall_fact(datum_impl(_, _, Mod)),
+    retractall_fact(trait_alias(_, _, Mod)),
     retractall_fact(nested_kind(_, _, _, Mod)),
     retractall_fact(nested_seen(_, Mod)),
     retractall_fact(element_seen(_, Mod)).
@@ -296,11 +348,11 @@ declare_element(Self, D, Key, M, T, Datum, Clauses, Mod) :-
 % definitions by the element Datum (H a member of the trait of D)
 element_clauses([], _, _, _, [], _).
 element_clauses([(H :- B)|Sents], D, Datum, Self, Clauses, Mod) :-
-    nested_kind(D, T, _, Mod),
-    ( trait_has_member(T, H, Mod) ->
+    nested_kind(D, TA, _, Mod),
+    ( resolve_member(TA, H, T, Mod) ->
         datum_clauses(T, H, Datum, B, Clauses0, Mod)
     ; functor(H, F, A),
-      tr_error(['Unknown member ', F, '/', A, ' of ', T, ' in ', Datum, ' at \'', Self, '\'']),
+      tr_error(['Unknown member ', F, '/', A, ' of ', TA, ' in ', Datum, ' at \'', Self, '\'']),
       Clauses0 = []
     ),
     element_clauses(Sents, D, Datum, Self, Clauses1, Mod),

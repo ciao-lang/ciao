@@ -242,7 +242,7 @@ bundle_config_facts(Bundle, Facts) :-
     findall(Fact, bundle_config_fact(Bundle, Fact), Facts).
 
 bundle_config_fact(Bundle, Fact) :-
-    obj_invoke(Bundle, bundledef, cond_config_fact(Flag, Value, Fact)),
+    obj_invoke(Bundle, bundledef_config, cond_config_fact(Flag, Value, Fact)),
     get_bundle_flag(Flag, Value).
 
 % ---------------------------------------------------------------------------

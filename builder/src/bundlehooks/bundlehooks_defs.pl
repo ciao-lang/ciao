@@ -1,38 +1,53 @@
 % ============================================================================
 % Definitions for builder hooks
 
-% The trait of a bundle definition (Manifest.pl and the hooks module)
-% and of each of its nested items (see bundlehooks_tr; its dispatch
-% predicates, see bundletraits_tr)
+% The traits of a bundle definition (Manifest.pl and the hooks module)
+% and of each of its nested items, grouped by the alias bundledef (see
+% bundlehooks_tr; their dispatch predicates, see bundletraits_tr).
+% Each trait is data (facts in Manifest.pl or the hooks, also rules in
+% the hooks) or actions (only in the hooks).
 :- new_declaration(trait/2).
-:- trait(bundledef, [
-    % Children: the nested objects (see nested_decl below)
-    '$children'(bundledef),
+:- new_declaration(trait_alias/2).
+
+% Description of the bundle (data)
+:- trait(bundledef_desc, [
+    version/1,
+    alias_paths/1,
+    dep/2,                   % (Dep, Props), from depends/1
+    service/2
+]).
+
+% Configuration (data)
+:- trait(bundledef_config, [
     % Flags: flag(Key, Datum), the elements of kind flag (see
     % nested_decl below)
     flag/2,
     % Third-party libraries: third_party(Key, Datum), the elements of
     % kind third_party (see nested_decl below)
     third_party/2,
-    % Steps (a definition replaces the default of the grade, if any)
-    prepare_build_bin/0,
-    build_bin/0,
-    prepare_build_docs/0,
-    build_docs/0,
-    clean_bin/0,
-    clean_docs/0,
-    install_bin/0,
-    uninstall_bin/0,
-    install_docs/0,
-    uninstall_docs/0,
-    register/0,
-    unregister/0,
-    test/0,
-    bench/0,
-    analyze_/0, % TODO: the step of the command analyze (rename?)
-    custom_run/2,
+    foreign_dep/3,           % (Kind, Name, Desc), Kind is cmd or npm
+    foreign_config_tool/2,   % (Lib, Tool)
+    cond_config_fact/3
+]).
+
+% Configuration (actions)
+:- trait(bundledef_config_rules, [
     check_config/0,
-    % Targets
+    third_party_preinstalled/0,
+    optional_dep_active/1
+]).
+
+% Structure (data)
+:- trait(bundledef_item, [
+    % Children: the nested objects (see nested_decl below)
+    '$children'(bundledef),
+    item_alias/1,
+    item_dep/1,
+    explicit_only/0
+]).
+
+% Targets of the bin grade (data)
+:- trait(bundledef_bin, [
     lib/1,
     lib_force_build/1,
     src/1,
@@ -41,25 +56,59 @@
     cmd/1,
     cmd/2,
     cmd_raw/3,
-    eng/2,
+    eng/2
+]).
+
+% Steps of the bin grade (actions; a definition replaces the default of
+% the grade, if any)
+:- trait(bundledef_bin_steps, [
+    prepare_build_bin/0,
+    build_bin/0,
+    clean_bin/0,
+    install_bin/0,
+    uninstall_bin/0,
+    register/0,
+    unregister/0
+]).
+
+% Targets of the docs grade (data)
+:- trait(bundledef_docs, [
     manual/2,
-    readme/2,
-    % Structure
-    item_alias/1,
-    item_dep/1,
-    explicit_only/0,
-    % Configuration
-    cond_config_fact/3,
-    optional_dep_active/1,
-    % Data of Manifest.pl
-    version/1,
-    alias_paths/1,
-    dep/2,                   % (Dep, Props), from depends/1
-    service/2,
-    % Foreign dependencies
-    foreign_dep/3,           % (Kind, Name, Desc), Kind is cmd or npm
-    foreign_config_tool/2,   % (Lib, Tool)
-    third_party_preinstalled/0
+    readme/2
+]).
+
+% Steps of the docs grade (actions)
+:- trait(bundledef_docs_steps, [
+    prepare_build_docs/0,
+    build_docs/0,
+    clean_docs/0,
+    install_docs/0,
+    uninstall_docs/0
+]).
+
+% Steps of the analyze grade (actions)
+:- trait(bundledef_analyze_steps, [
+    analyze_/0 % TODO: the step of the command analyze (rename?)
+]).
+
+% Tasks (actions)
+:- trait(bundledef_tasks, [
+    test/0,
+    bench/0,
+    custom_run/2
+]).
+
+:- trait_alias(bundledef, [
+    bundledef_desc,
+    bundledef_config,
+    bundledef_config_rules,
+    bundledef_item,
+    bundledef_bin,
+    bundledef_bin_steps,
+    bundledef_docs,
+    bundledef_docs_steps,
+    bundledef_analyze_steps,
+    bundledef_tasks
 ]).
 
 % Kinds of nested objects: D(K) { ... } declares the nested object K

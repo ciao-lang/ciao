@@ -32,13 +32,13 @@ bundle_host(Bundle, Host) :-
 % Bundle declares Host as its host (Host may be missing)
 declared_host(Bundle, Host) :-
     ensure_load_manifest_shallow(Bundle),
-    obj_invoke(Bundle, bundledef, dep(Host, Props)),
+    obj_invoke(Bundle, bundledef_desc, dep(Host, Props)),
     member(host, Props),
     !.
 
 lists_fragment(Host, Bundle) :-
     ensure_load_manifest_shallow(Host),
-    obj_invoke(Host, bundledef, dep(Bundle, Props)),
+    obj_invoke(Host, bundledef_desc, dep(Bundle, Props)),
     member(fragment, Props),
     !.
 
@@ -46,7 +46,7 @@ lists_fragment(Host, Bundle) :-
 % Fragments: the present fragments of Host
 host_fragments(Host) := Fragments :-
     ensure_load_manifest_shallow(Host),
-    Fragments = ~findall(X, ( obj_invoke(Host, bundledef, dep(X, Props)),
+    Fragments = ~findall(X, ( obj_invoke(Host, bundledef_desc, dep(X, Props)),
                               member(fragment, Props),
                               '$bundle_id'(X) )).
 
@@ -82,12 +82,12 @@ active_optional_deps(Bundle) := ~findall(D, active_optional_dep(Bundle, D)).
 % of Bundle (if it has one; e.g., to use none in a reduced version)
 active_optional_dep(Bundle, D) :-
     ensure_load_manifest(Bundle),
-    obj_invoke(Bundle, bundledef, dep(D, Props)),
+    obj_invoke(Bundle, bundledef_desc, dep(D, Props)),
     member(optional, Props),
     '$bundle_id'(D),
     dep_enabled(D),
-    ( obj_defines(Bundle, bundledef, optional_dep_active(_)) ->
-        ( obj_invoke(Bundle, bundledef, optional_dep_active(D)) -> true ; fail )
+    ( obj_defines(Bundle, bundledef_config_rules, optional_dep_active(_)) ->
+        ( obj_invoke(Bundle, bundledef_config_rules, optional_dep_active(D)) -> true ; fail )
     ; true
     ).
 
@@ -103,6 +103,6 @@ active_fragments(Host) := ~findall(X, ( member(X, ~host_fragments(Host)),
                                         fragment_active(Host, X) )).
 
 fragment_active(Host, X) :-
-    obj_invoke(Host, bundledef, dep(X, Props)),
+    obj_invoke(Host, bundledef_desc, dep(X, Props)),
     !,
     ( member(optional, Props) -> active_optional_dep(Host, X) ; true ).

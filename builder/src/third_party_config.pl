@@ -97,7 +97,7 @@ replace_all(Xs, From, To, Ys) :-
 % TODO: cache path
 foreign_config_tool_path(Bundle, Foreign, CfgToolPath) :-
     % TODO: do not use foreign_config_tool? use third party decls instead?
-    obj_invoke(Bundle, bundledef, foreign_config_tool(Foreign, CfgTool)),
+    obj_invoke(Bundle, bundledef_config, foreign_config_tool(Foreign, CfgTool)),
     ( current_bundle_flag(Bundle:auto_install, 'yes') ->
         % Look in third-party bin
         third_party_path(bindir, ThirdPartyBinDir),
