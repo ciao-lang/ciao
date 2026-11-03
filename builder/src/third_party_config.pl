@@ -20,8 +20,7 @@
 
 :- use_module(library(bundle/bundle_flags), [current_bundle_flag/2]).
 :- use_module(ciaobld(third_party_install), [third_party_path/2]).
-
-:- include(ciaobld(bundlehooks/bundlehooks_defs)). % (only for m_bundle_foreign_config_tool/3)
+:- use_module(ciaobld(bundlehooks/bundleobj_rt), [obj_invoke/3]).
 
 % (Support for GNU pkg-config based libraries)
 
@@ -97,8 +96,8 @@ replace_all(Xs, From, To, Ys) :-
 
 % TODO: cache path
 foreign_config_tool_path(Bundle, Foreign, CfgToolPath) :-
-    % TODO: do not use m_bundle_foreign_config_tool? use third party decls instead?
-    m_bundle_foreign_config_tool(Bundle, Foreign, CfgTool),
+    % TODO: do not use foreign_config_tool? use third party decls instead?
+    obj_invoke(Bundle, bundledef, foreign_config_tool(Foreign, CfgTool)),
     ( current_bundle_flag(Bundle:auto_install, 'yes') ->
         % Look in third-party bin
         third_party_path(bindir, ThirdPartyBinDir),

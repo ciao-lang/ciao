@@ -7,8 +7,6 @@
    components using custom installers (e.g., manual, @tt{npm},
    etc.)").
 
-:- multifile m_bundle_foreign_dep/4.
-
 % ---------------------------------------------------------------------------
 
 :- use_module(library(aggregates), [findall/3]).
@@ -23,19 +21,20 @@
 :- use_module(library(port_reify)).
 %
 :- use_module(ciaobld(third_party_install), [third_party_path/2]).
+:- use_module(ciaobld(bundlehooks/bundleobj_rt), [obj_invoke/3]).
 
 :- export(third_party_custom_install/1).
 % Other installation methods for third party code
 third_party_custom_install(Bundle) :-
     check_foreign_cmd(Bundle),
-    findall(X, m_bundle_foreign_dep(Bundle, npm, X, _), As),
+    findall(X, obj_invoke(Bundle, bundledef, foreign_dep(npm, X, _)), As),
     install_npm_deps(As).
 
 % Check that foreign commands are available (where no automatic
 % installation is available)
 check_foreign_cmd(Bundle) :-
     ( % (failure-driven loop)
-      m_bundle_foreign_dep(Bundle, cmd, Cmd, Desc),
+      obj_invoke(Bundle, bundledef, foreign_dep(cmd, Cmd, Desc)),
         ( find_executable(Cmd, _) ->
             true
         ; format(user_error, "ERROR: Missing '~w'. Required: ~w~n", [Cmd, Desc]),
@@ -67,7 +66,7 @@ install_npm_deps_(Deps) :-
 % is missing (so that builds do not need the network once fetched)
 third_party_custom_ensure(Bundle) :-
     NodePath = ~third_party_custom_path(node_modules),
-    ( m_bundle_foreign_dep(Bundle, npm, Dep, _),
+    ( obj_invoke(Bundle, bundledef, foreign_dep(npm, Dep, _)),
       \+ file_exists(~path_concat(NodePath, ~npm_package_name(Dep))) ->
         third_party_custom_install(Bundle)
     ; true

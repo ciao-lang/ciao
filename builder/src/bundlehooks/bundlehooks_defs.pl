@@ -55,7 +55,11 @@
     version/1,
     alias_paths/1,
     dep/2,                   % (Dep, Props), from depends/1
-    service/2
+    service/2,
+    % Foreign dependencies
+    foreign_dep/3,           % (Kind, Name, Desc), Kind is cmd or npm
+    foreign_config_tool/2,   % (Lib, Tool)
+    third_party_preinstalled/0
 ]).
 
 % Kinds of nested objects: D(K) { ... } declares the nested object K
@@ -110,20 +114,3 @@
     config_prolog_flag/3     % (FlagName, Values, Default)
 ]).
 :- nested_decl(flag, bundle_flag, [member(flag)]). % (flags)
-
-% m_bundle_foreign_config_tool(<Mod>,Name,Path)
-:- multifile m_bundle_foreign_config_tool/3.
-% m_bundle_foreign_dep(<Mod>,Kind,Name,Desc)
-:- multifile m_bundle_foreign_dep/4.
-
-% TODO: replace m_bundle_foreign_config_tool/3 and
-%   m_bundle_foreign_dep/4 (written by hand in hooks modules) by
-%   members of bundledef, and add third_party_preinstalled/0 (a plain
-%   predicate today, called by name by the flags that
-%   :- third_party_flags generates); needs a way to call a hook from
-%   the bodies of the hooks module, e.g.,
-%   ~foreign_config_tool(gsl) in third_party_preinstalled:
-%
-%     foreign_config_tool/2, % (Lib, Tool)
-%     foreign_dep/3,         % (Kind, Name, Desc)
-%     third_party_preinstalled/0

@@ -17,8 +17,14 @@
 :- set_prolog_flag(read_postfix_blocks, on).
 :- op(50, yf, ({})).
 :- add_sentence_trans(bundlehooks_tr:defdep/3, 320).
+% Calls on members (e.g., (ciao_gsl as bundledef).foreign_config_tool(gsl,
+% Tool) in a body), as library(traits)
+:- op(800, xfx, [(as)]).
+:- add_goal_trans(bundlehooks_tr:defgoal/3, 8110).
 
 % Hooks for bundle description
 :- include(ciaobld(bundlehooks/bundlehooks_defs)).
 
 :- use_module(ciaobld(bundlehooks/bundlehooks_rt)).
+% (the target of calls on members)
+:- use_module(ciaobld(bundlehooks/bundleobj_rt), [obj_invoke/3]).

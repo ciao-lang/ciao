@@ -1,4 +1,4 @@
-:- module(bundlehooks_tr, [defdep/3], [assertions, datafacts]).
+:- module(bundlehooks_tr, [defdep/3, defgoal/3], [assertions, datafacts]).
 
 :- use_module(library(lists), [member/2, append/3]).
 :- use_module(library(aggregates), [findall/3]).
@@ -20,6 +20,11 @@ module_trait(bundledef).
 % by default the separator is '.' but could be ''
 % defdep(0,_,M) :-
 %   asserta_fact(dependency_separator('.',M)).
+defdep(0, _, M) :- !,
+    % (traits left by a module whose compilation stopped before its
+    % goals, see defgoal/3)
+    clean_traits(M),
+    fail.
 defdep(end_of_file, Clauses, M) :-
     get_multifile_preds(Clauses, M).
 %
@@ -250,13 +255,31 @@ full_item_names(item_alias(X), Bundle, Cmd) :- path_name(X, N), !,
     Cmd = item_alias(Y).
 full_item_names(Cmd, _Bundle, Cmd).
 
+% A call (X as T).H on a member H of T for the object X (as
+% library(traits)), through obj_invoke/3 (H may be defined in the
+% hooks or in Manifest.pl); the traits of Mod are forgotten after its
+% last goal
+defgoal(end_of_file, _, Mod) :- !,
+    clean_traits(Mod),
+    fail.
+defgoal(Goal, Goal2, Mod) :-
+    nonvar(Goal), Goal = '\6\dot'(Recv, H),
+    nonvar(Recv), Recv = as(X, T), !,
+    ( atom(T), nonvar(H), \+ trait_has_member(T, H, Mod) ->
+        get_bundle_name(Mod, Bundle),
+        ( callable(H) -> functor(H, F, A), Shown = [F, '/', A] ; Shown = [H] ),
+        append(['Unknown member '|Shown], [' of trait ', T, ' in a call at \'', Bundle, '\''], Msg),
+        tr_error(Msg)
+    ; true
+    ),
+    Goal2 = obj_invoke(X, T, H).
+
 get_multifile_preds(Clauses, M) :-
     % (the bundle implements the trait of the module)
     get_bundle_name(M, Bundle),
     module_trait(Trait),
     datum_impl_clauses(Trait, Bundle, Clauses1, M),
-    append(Clauses1, [end_of_file], Clauses),
-    clean_traits(M).
+    append(Clauses1, [end_of_file], Clauses).
 
 % Clauses for :- def_third_party(Name, Props): the element Name of kind
 % third_party (of the member third_party of the bundle), with a fact
@@ -305,7 +328,8 @@ gen_third_party_flag_(Bundle, Props, preinstalled, [
     comment("Use system-preinstalled "||Name3rd),
     valid_values(ValidValues),
     rule_default(Value,
-    default_preinstalled(third_party_preinstalled(Bundle),
+    default_preinstalled(obj_invoke(Bundle, bundledef,
+                                    third_party_preinstalled),
                          AllowAutoInstall, Value)),
     interactive([advanced])
 ]) :-
@@ -322,7 +346,8 @@ gen_third_party_flag_(Bundle, Props, enabled, [
     default_value_comment(no, DetailsNo),
     rule_default(Value, (
     flag(preinstalled(UsePreinstalled)),
-    default_enabled(third_party_preinstalled(Bundle),
+    default_enabled(obj_invoke(Bundle, bundledef,
+                               third_party_preinstalled),
                     UsePreinstalled, Value))),
     interactive([advanced])
 ]) :-
