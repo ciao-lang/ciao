@@ -52,6 +52,30 @@
 ]).
 
 % % Hooks for third-party components
+% (generated from :- def_third_party(Lib, Props), see bundlehooks_tr)
+
+% TODO: replace the m_third_party_* multifiles by this trait
+%   (receiver: the third-party library, e.g., gsl); the optional
+%   members need a default (X.M :- fail) since traits dispatches
+%   every member
+%
+% :- trait(third_party, [
+%     name/0,
+%     version/1,
+%     source_url/1,
+%     source_url/2, % (Platform, URL)
+%     source_md5/1,
+%     source_md5/2, % (Platform, MD5)
+%     libdir/1,
+%     patch/1,
+%     build_system/1,
+%     update_config_scripts/0,
+%     option1/1,
+%     option2/2,
+%     custom_configure/1,
+%     custom_build/1,
+%     custom_install/1
+% ]).
 :- discontiguous m_third_party_name/1.
 :- multifile m_third_party_name/1.
 :- discontiguous m_third_party_version/2.
@@ -84,6 +108,28 @@
 :- multifile m_third_party_custom_install/2.
 
 % % Hooks for configuration rules
+% (generated for each hooks module, see bundlehooks_tr)
+
+% TODO: write :- bundle_flag(Name, Props) as flag(Name) { ... }, a
+%   child of the bundle in the collection flag, with this trait; its
+%   members are the properties (a rule P(V) :- G is the property
+%   P(V, G), needed_if :- G is needed_if(G)); later, replace
+%   m_bundle_config_call/2 and m_bundle_config_entry/3 by its dispatch
+%
+% :- trait(bundle_flag, [
+%     (_.comment(_) :- fail),
+%     (_.details(_) :- fail),
+%     (_.valid_values(_) :- fail),
+%     (_.default_comment(_) :- fail),
+%     (_.default_value_comment(_, _) :- fail), % (Value, Comment)
+%     (_.rule_default(_) :- fail),             % (or a rule)
+%     (_.rule_set_value(_) :- fail),           % (or a rule)
+%     (_.needed_if :- true),                   % (or a rule)
+%     (_.needs(_, _) :- fail),                 % (Value, Needs)
+%     (_.interactive :- fail),                 % (= interactive([basic, advanced]))
+%     (_.interactive(_) :- fail),              % (ConfigModes)
+%     (_.config_prolog_flag(_, _, _) :- fail)  % (FlagName, Values, Default)
+% ]).
 
 % m_bundle_config_call(<Mod>,G) :- call(G).
 % m_bundle_config_entry(<Mod>,Name,Props) :- '$bundleconfig_entry'(Name,<Mod>,Props).
@@ -93,3 +139,15 @@
 :- multifile m_bundle_foreign_config_tool/3.
 % m_bundle_foreign_dep(<Mod>,Kind,Name,Desc)
 :- multifile m_bundle_foreign_dep/4.
+
+% TODO: replace m_bundle_foreign_config_tool/3 and
+%   m_bundle_foreign_dep/4 (written by hand in hooks modules) by
+%   members of bundledef, and add third_party_preinstalled/0 (a plain
+%   predicate today, called by name by the flags that
+%   :- third_party_flags generates); needs a way to call a hook from
+%   the bodies of the hooks module, e.g.,
+%   ~foreign_config_tool(gsl) in third_party_preinstalled:
+%
+%     foreign_config_tool/2, % (Lib, Tool)
+%     foreign_dep/3,         % (Kind, Name, Desc)
+%     third_party_preinstalled/0
