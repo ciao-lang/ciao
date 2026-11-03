@@ -101,6 +101,11 @@
 % with decl, also :- D(K)
 :- new_declaration(nested_decl/2).
 :- new_declaration(nested_decl/3).
+
+% :- impl(T): the bundle and its items implement T, besides bundledef
+% (e.g., the trait of a grade defined outside the builder, whose
+% declaration the hooks module includes)
+:- new_declaration(impl/1).
 :- nested_decl(nested, bundledef, [decl]). % (items)
 
 % % Third-party libraries

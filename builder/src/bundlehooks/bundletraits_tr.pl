@@ -1,7 +1,7 @@
 :- module(bundletraits_tr, [
     trait_sent/3, trait_decls/3,
     record_trait/3, trait_has_member/3, trait_has_children/3,
-    record_alias/3, resolve_member/4,
+    record_alias/3, resolve_member/4, record_module_impl/3, module_impl/2,
     datum_clauses/6, datum_impl_clauses/4, clean_traits/1,
     record_kind/4, is_kind/2, kind_has_decl/2,
     declare_nested/6, is_nested/2, block_sentences/7,
@@ -28,7 +28,9 @@
    @pred{trait_sent/3} translates @tt{:- trait(T, Members)} into the
    declarations of those predicates, for modules that call them (e.g.,
    @tt{manifest_compiler}), and into two indirection tables, so that
-   no predicate name is built at run time: for each member @tt{M/A},
+   no predicate name is built at run time (multifile, so that modules
+   that extend the builder contribute the entries of their traits):
+   for each member @tt{M/A},
 
 @begin{verbatim}
 '$trait_call'(M(X1,...,XA), T, D) :- 'T.M'(D, X1,...,XA).
@@ -74,9 +76,11 @@ trait_sent((:- trait(Trait, Members)), Clauses, _Mod) :-
     trait_decls(Trait, Members, Decls),
     impl_pred(Trait, IP),
     Impl =.. [IP, D],
-    Tables = [(:- discontiguous('$trait_call'/3)),
-              (:- discontiguous('$trait_defined'/3)),
-              (:- discontiguous('$trait_impl'/2)),
+    % (multifile: modules that extend the builder, e.g., a grade,
+    % contribute the entries of their traits)
+    Tables = [(:- multifile('$trait_call'/3)), (:- discontiguous('$trait_call'/3)),
+              (:- multifile('$trait_defined'/3)), (:- discontiguous('$trait_defined'/3)),
+              (:- multifile('$trait_impl'/2)), (:- discontiguous('$trait_impl'/2)),
               ('$trait_impl'(Trait, D) :- Impl)|Tables0],
     member_tables(Members, Trait, Tables0),
     append(Decls, Tables, Clauses).
@@ -154,6 +158,9 @@ impl_pred(Trait, IP) :-
 :- data datum_impl/3.
 % trait_alias(Alias, Traits, Mod): the alias declared in Mod
 :- data trait_alias/3.
+% module_impl(Trait, Mod): the module's object and its nested objects
+% implement Trait (:- impl(Trait) in Mod)
+:- data module_impl/2.
 
 % Record the members of the trait Trait declared in Mod
 record_trait([], _, _).
@@ -176,6 +183,28 @@ record_alias(Alias, Traits, Mod) :-
         tr_error(['Member ', F, '/', A, ' in the traits ', T1, ' and ', T2, ' of the alias ', Alias])
     ; assertz_fact(trait_alias(Alias, Traits, Mod))
     ).
+
+% :- impl(Trait) in Mod: the module's object and its nested objects
+% implement Trait (Trait declared before); Clauses, the impl facts of
+% the nested objects declared before (those of the module's object
+% and of later nested objects are emitted with them)
+record_module_impl(Trait, Clauses, Mod) :-
+    ( \+ atom(Trait) ; \+ trait_member(Trait, _, _, Mod), \+ trait_children(Trait, _, Mod) ),
+    !,
+    tr_error(['Unknown trait ', Trait, ' in :- impl(', Trait, ')']),
+    Clauses = [].
+record_module_impl(Trait, Clauses, Mod) :-
+    ( module_impl(Trait, Mod) -> true
+    ; assertz_fact(module_impl(Trait, Mod))
+    ),
+    findall(Item, nested_seen(Item, Mod), Items),
+    items_impl_clauses(Items, Trait, Clauses, Mod).
+
+items_impl_clauses([], _, [], _).
+items_impl_clauses([Item|Items], Trait, Clauses, Mod) :-
+    datum_impl_clauses(Trait, Item, Clauses0, Mod),
+    items_impl_clauses(Items, Trait, Clauses1, Mod),
+    append(Clauses0, Clauses1, Clauses).
 
 % The traits of TA, an alias or a trait, in Mod
 alias_traits(TA, Traits, Mod) :-
@@ -233,6 +262,13 @@ datum_impl_clauses(TA, Datum, Clauses, Mod) :-
     alias_traits(TA, Traits, Mod),
     traits_impl_clauses(Traits, Datum, Clauses, Mod).
 
+% (TAs: traits or aliases)
+tas_impl_clauses([], _, [], _).
+tas_impl_clauses([TA|TAs], Datum, Clauses, Mod) :-
+    datum_impl_clauses(TA, Datum, Clauses0, Mod),
+    tas_impl_clauses(TAs, Datum, Clauses1, Mod),
+    append(Clauses0, Clauses1, Clauses).
+
 traits_impl_clauses([], _, [], _).
 traits_impl_clauses([T|Ts], Datum, Clauses, Mod) :-
     trait_impl_clauses(T, Datum, Clauses0, Mod),
@@ -255,6 +291,7 @@ clean_traits(Mod) :-
     retractall_fact(datum_member(_, _, _, _, Mod)),
     retractall_fact(datum_impl(_, _, Mod)),
     retractall_fact(trait_alias(_, _, Mod)),
+    retractall_fact(module_impl(_, Mod)),
     retractall_fact(nested_kind(_, _, _, Mod)),
     retractall_fact(nested_seen(_, Mod)),
     retractall_fact(element_seen(_, Mod)).
@@ -376,7 +413,8 @@ gen_nested(Item, T, _Self, Clauses, Mod) :-
     assertz_fact(nested_seen(Item, Mod)),
     ( trait_children(PT, _, Mod) -> true ; fail ),
     datum_clauses(PT, '$children'(Key, Item), Parent, true, Clauses0, Mod),
-    datum_impl_clauses(T, Item, Clauses1, Mod),
+    findall(MT, module_impl(MT, Mod), MTs),
+    tas_impl_clauses([T|MTs], Item, Clauses1, Mod),
     append(Clauses0, Clauses1, Clauses).
 
 % Datum is a nested object declared in Mod

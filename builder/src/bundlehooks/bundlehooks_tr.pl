@@ -1,10 +1,11 @@
 :- module(bundlehooks_tr, [defdep/3, defgoal/3], [assertions, datafacts]).
 
 :- use_module(library(lists), [member/2, append/3]).
+:- use_module(library(sort), [sort/2]).
 :- use_module(library(aggregates), [findall/3]).
 :- use_module(ciaobld(bundlehooks/bundletraits_tr), [
     trait_decls/3, record_trait/3, trait_has_member/3,
-    record_alias/3, resolve_member/4,
+    record_alias/3, resolve_member/4, record_module_impl/3, module_impl/2,
     datum_clauses/6, datum_impl_clauses/4, clean_traits/1,
     record_kind/4, is_kind/2, kind_has_decl/2,
     declare_nested/6, is_nested/2, block_sentences/7,
@@ -45,6 +46,10 @@ defdep((:- trait(Trait, Members)), Clauses, Mod) :- !,
 defdep((:- trait_alias(Alias, Traits)), Clauses, Mod) :- !,
     Clauses = [],
     record_alias(Alias, Traits, Mod).
+defdep((:- impl(Trait)), Clauses, Mod) :- !,
+    % (the bundle and its items implement Trait, besides the trait of
+    % the module)
+    record_module_impl(Trait, Clauses, Mod).
 defdep((:- nested_decl(D, T)), Clauses, Mod) :- !,
     Clauses = [],
     record_kind(D, T, [], Mod).
@@ -198,10 +203,21 @@ ualphanum(X) :- X >= 0'0, X =< 0'9.
 
 % ---------------------------------------------------------------------------
 
+% The traits of the bundle and its items: the trait of the module and
+% those of :- impl(T)
+self_traits(Mod, [TA|Ts]) :-
+    module_trait(TA),
+    findall(T, module_impl(T, Mod), Ts).
+
+% Ts: the traits of the bundle with the member Hook
+self_member_traits(Hook, Ts, Mod) :-
+    self_traits(Mod, TAs),
+    findall(T, (member(TA, TAs), resolve_member(TA, Hook, T, Mod)), Ts0),
+    sort(Ts0, Ts). % (a trait may be named twice, e.g., in the alias too)
+
 % Hook is a member of the traits of the module
 is_member(Hook, Mod) :-
-    module_trait(TA),
-    resolve_member(TA, Hook, _, Mod).
+    self_member_traits(Hook, [_|_], Mod).
 
 % Clauses for a definition of the member Hook (by the bundle if Path
 % is '', else by its nested object at Path, as the trait it implements
@@ -210,11 +226,8 @@ member_clause(Path, Hook, Body, Clauses, Mod) :-
     get_bundle_name(Mod, Bundle),
     module_trait(Trait),
     ( Path == '' ->
-        ( resolve_member(Trait, Hook, HookTrait, Mod) ->
-            item_clause(Bundle, HookTrait, Bundle, Hook, Body, Clauses, Mod)
-        ; unknown_member(Hook, Trait, Bundle),
-          Clauses = []
-        )
+        self_member_traits(Hook, Ts, Mod),
+        item_member_clause(Ts, Bundle, Bundle, Trait, Bundle, Hook, Body, Clauses, Mod)
     ; path_name(Path, PathName) ->
         datum_path(Bundle, PathName, Item),
         ( \+ is_nested(Item, Mod) ->
@@ -282,11 +295,17 @@ defgoal(Goal, Goal2, Mod) :-
     Goal2 = obj_invoke(X, T1, H).
 
 get_multifile_preds(Clauses, M) :-
-    % (the bundle implements the trait of the module)
+    % (the bundle implements the traits of the module)
     get_bundle_name(M, Bundle),
-    module_trait(Trait),
-    datum_impl_clauses(Trait, Bundle, Clauses1, M),
+    self_traits(M, TAs),
+    tas_impl_clauses(TAs, Bundle, Clauses1, M),
     append(Clauses1, [end_of_file], Clauses).
+
+tas_impl_clauses([], _, [], _).
+tas_impl_clauses([TA|TAs], Datum, Clauses, Mod) :-
+    datum_impl_clauses(TA, Datum, Clauses0, Mod),
+    tas_impl_clauses(TAs, Datum, Clauses1, Mod),
+    append(Clauses0, Clauses1, Clauses).
 
 % Clauses for :- def_third_party(Name, Props): the element Name of kind
 % third_party (of the member third_party of the bundle), with a fact
