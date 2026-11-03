@@ -194,7 +194,8 @@ manifest, e.g., @tt{engine} or @tt{tools.extra}); a hook can have a
 body (@tt{H :- Body}), which is run when the builder uses it. Any other
 clause defines an ordinary predicate, so the names of hooks cannot be
 used for them. By convention, a comment @tt{% (hook)} precedes each
-hook with a plain head (a dotted head is always a hook). The hooks
+run of clauses of the same hook with a plain head (a dotted head is
+always a hook). The hooks
 module can also declare configuration flags and third-party code (see
 below), and import any module (e.g., from @tt{ciaobld(_)}, the builder
 libraries).
@@ -323,8 +324,8 @@ Goal)}, @tt{rule_set_value(V, Goal)} or @tt{needed_if(Cond)}.
 
 @subsection{Foreign dependencies and third-party code}
 
-External tools needed by a bundle are declared with facts
-@tt{m_bundle_foreign_dep(B, Kind, Name, Description)}: a command
+External tools needed by a bundle are declared with the hook
+@tt{foreign_dep(Kind, Name, Description)}: a command
 (@tt{Kind = cmd}) that must be available, or an @apl{npm} package
 (@tt{Kind = npm}) that is installed in the @tt{third-party/}
 directory of the root, both by @pred{third_party_custom_install/1}
@@ -341,10 +342,17 @@ hook. A bundle that binds a third-party library declares:
   the library (@tt{version/1}, @tt{source_url/1},
   @tt{source_md5/1}, @tt{build_system/1}, ...), used by
   @pred{auto_install/2} (from @lib{ciaobld(third_party_install)});
-@item @tt{m_bundle_foreign_config_tool(B, Lib, Tool)}: the
+@item the hook @tt{foreign_config_tool(Lib, Tool)}: the
   configuration tool of the library (e.g., @tt{gsl-config}), for its
-  compiler and linker options.
+  compiler and linker options;
+@item the hook @tt{third_party_preinstalled}: the library is
+  installed in the system (for the default of @tt{preinstalled}).
 @end{itemize}
+
+A body calls a hook @tt{H} of a bundle @tt{B} explicitly, with
+@tt{(B as bundledef).H}, as in @lib{traits} (the hook as defined in
+the hooks module or in the manifest of @tt{B}; a call to an unknown
+hook is reported).
 
 E.g., from the @tt{ciao_gsl} bundle:
 
@@ -355,6 +363,14 @@ E.g., from the @tt{ciao_gsl} bundle:
     allow_auto_install,
     allow_dummy
 ]).
+
+% (hook)
+foreign_config_tool(gsl, 'gsl-config').
+
+% (hook)
+third_party_preinstalled :-
+    (ciao_gsl as bundledef).foreign_config_tool(gsl, Tool),
+    find_executable(Tool, _).
 @end{verbatim}
 
 @subsection{Reference of hooks}
@@ -416,9 +432,11 @@ uses the bundle, when its flag @tt{Flag} has value @tt{Value}) and
 @tt{optional_dep_active(Dep)} (an optional dependency, declared with
 @tt{optional} in @tt{depends/1}, that is present and enabled, is used
 only if this hook accepts it, when the bundle defines it).
-Declarations: @tt{flag(Name) @{ ... @}} (or @tt{bundle_flag/2}),
-@tt{third_party_flags/1}, @tt{def_third_party/2}; facts:
-@tt{m_bundle_foreign_dep/4}, @tt{m_bundle_foreign_config_tool/3}.
+Foreign dependencies (see above): @tt{foreign_dep(Kind, Name,
+Description)}, @tt{foreign_config_tool(Lib, Tool)},
+@tt{third_party_preinstalled}. Declarations: @tt{flag(Name) @{ ... @}}
+(or @tt{bundle_flag/2}), @tt{third_party_flags/1},
+@tt{def_third_party/2}.
 
 @section{Layout of the build directory}
 
