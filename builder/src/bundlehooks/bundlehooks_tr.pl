@@ -5,6 +5,7 @@
 :- use_module(library(aggregates), [findall/3]).
 :- use_module(library(objtraits/objtraits_tr), [
     trait_decls/3, record_trait/3, trait_has_member/3,
+    record_member_decl/2, check_required/1,
     record_alias/3, resolve_member/4, record_module_impl/2, module_impl/2,
     datum_clauses/6, tas_impl_clauses/4,
     clean_traits/1, tr_error/1]).
@@ -31,7 +32,8 @@ defdep(0, _, M) :- !,
     clean_nested(M),
     fail.
 defdep(end_of_file, Clauses, M) :-
-    get_multifile_preds(Clauses, M).
+    get_multifile_preds(Clauses, M),
+    check_required(M).
 %
 defdep(Sent, Clauses, Mod) :-
     ( Sent = ('$builder_hook'(H) :- _) ; Sent = '$builder_hook'(H) ),
@@ -49,6 +51,12 @@ defdep((:- trait(Trait, Members)), Clauses, Mod) :- !,
 defdep((:- trait_alias(Alias, Traits)), Clauses, Mod) :- !,
     Clauses = [],
     record_alias(Alias, Traits, Mod).
+defdep((:- allow_shallow(Spec)), Clauses, Mod) :- !,
+    Clauses = [],
+    ( record_member_decl(allow_shallow(Spec), Mod) -> true ; true ).
+defdep((:- allow_undefined(Spec)), Clauses, Mod) :- !,
+    Clauses = [],
+    ( record_member_decl(allow_undefined(Spec), Mod) -> true ; true ).
 defdep((:- trait_children(Trait, ChildTrait)), Clauses, Mod) :- !,
     Clauses = [],
     record_children(Trait, ChildTrait, Mod).

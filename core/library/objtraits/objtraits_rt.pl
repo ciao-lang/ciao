@@ -15,6 +15,7 @@
 :- multifile('$trait_defined'/3).
 :- multifile('$trait_impl'/2).
 :- multifile('$trait_alias'/2).
+:- multifile('$trait_shallow_member'/2).
 
 % ---------------------------------------------------------------------------
 % Facts stored at run time

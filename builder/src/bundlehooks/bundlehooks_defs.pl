@@ -10,6 +10,10 @@
 % :- trait_children(T, CT): the member '$children'(Key, Item) of T is a
 % collection of nested objects that implement CT (see bundlenested_tr)
 :- new_declaration(trait_children/2).
+% Members are required unless declared otherwise (see objtraits_tr):
+% :- allow_shallow(T) or (T.F/N): may have facts in Manifest.pl (the
+% shallow part); :- allow_undefined(T) or (T.F/N): optional (every hook
+% is optional)
 
 % Description of the bundle (read by manifest_compiler, bundle_fetch,
 % bundle_update, bundle_group)
@@ -19,6 +23,7 @@
     dep/2,                   % (Dep, Props), from depends/1
     service/2
 ]).
+:- allow_shallow(bundledef_desc).
 
 % Configuration (read by bundle_configure, third_party_*, bundle_group)
 :- trait(bundledef_config, [
@@ -35,6 +40,7 @@
     optional_dep_active/1,
     check_config/0
 ]).
+:- allow_undefined(bundledef_config).
 
 % Structure (read by the traversal of builder_cmds and ciao info)
 :- trait(bundledef_item, [
@@ -45,6 +51,7 @@
     item_dep/1,
     explicit_only/0
 ]).
+:- allow_shallow(bundledef_item).
 :- trait_children(bundledef_item, bundledef).
 
 % The bin grade: its targets and steps (a step replaces the default of
@@ -67,6 +74,11 @@
     register/0,
     unregister/0
 ]).
+:- allow_shallow(bundledef_bin.lib/1).
+:- allow_shallow(bundledef_bin.cmd/1).
+:- allow_shallow(bundledef_bin.cmd/2).
+:- allow_shallow(bundledef_bin.eng/2).
+:- allow_undefined(bundledef_bin).
 
 % The docs grade: its targets and steps
 :- trait(bundledef_docs, [
@@ -78,11 +90,15 @@
     install_docs/0,
     uninstall_docs/0
 ]).
+:- allow_shallow(bundledef_docs.manual/2).
+:- allow_shallow(bundledef_docs.readme/2).
+:- allow_undefined(bundledef_docs).
 
 % The analyze grade (its targets: those of bin)
 :- trait(bundledef_analyze, [
     analyze_/0 % TODO: the step of the command analyze (rename?)
 ]).
+:- allow_undefined(bundledef_analyze).
 
 % Tasks (read by builder_cmds)
 :- trait(bundledef_tasks, [
@@ -90,6 +106,7 @@
     bench/0,
     custom_run/2
 ]).
+:- allow_undefined(bundledef_tasks).
 
 :- trait_alias(bundledef, [
     bundledef_desc,
@@ -135,6 +152,7 @@
     custom_build/1,
     custom_install/1
 ]).
+:- allow_undefined(third_party).
 :- nested_decl(third_party, third_party, [member(third_party)]). % (libraries)
 
 % % Bundle flags (configuration)
@@ -157,4 +175,5 @@
     interactive/1,           % (ConfigModes)
     config_prolog_flag/3     % (FlagName, Values, Default)
 ]).
+:- allow_undefined(bundle_flag).
 :- nested_decl(flag, bundle_flag, [member(flag)]). % (flags)
