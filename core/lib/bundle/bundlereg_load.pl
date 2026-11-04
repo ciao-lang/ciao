@@ -178,7 +178,11 @@ load_bundlereg_(File, Dirs) :-
     % Load items
     load_bundlereg_v(Version, File, Dirs).
 
-load_bundlereg_v(Version, File, Dirs) :- bundlereg_version(Version), !,
+% (version 5, with the properties of dependencies, is read too, so that
+% a bootstrap promoted with this reader can read it before the writer
+% produces it)
+load_bundlereg_v(Version, File, Dirs) :-
+    ( bundlereg_version(Version) ; Version = 5 ), !,
     ( new_bundlereg_id(File, Bundle) ->
         % (the bundle is found by name, its alias paths are relative
         % to it)
