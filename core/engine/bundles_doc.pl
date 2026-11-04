@@ -200,6 +200,16 @@ module can also declare configuration flags and third-party code (see
 below), and import any module (e.g., from @tt{ciaobld(_)}, the builder
 libraries).
 
+A grade defined outside the builder has a trait of its own for its
+steps (e.g., the @tt{wasm} grade of the @tt{ciaowasm} bundle, the
+trait @tt{bundledef_wasm}: @tt{build_wasm/0} and
+@tt{install_wasm/0}). A hooks module that defines those steps
+includes the definition of the trait
+(@tt{:- include(ciaobld(grade_wasm_defs))}) and declares
+@tt{:- impl(bundledef_wasm)}: the bundle and all its items (also
+those declared before) implement it, and its steps are written as
+other hooks (@tt{H} or @tt{I.H}).
+
 The hooks of an item can also be written together, in a block:
 @tt{nested(I) @{ H1. ... Hn. @}} declares the item @tt{I} and defines
 its hooks @tt{H1}, ..., @tt{Hn} (the same as @tt{:- nested(I)} and
