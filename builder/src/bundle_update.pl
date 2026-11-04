@@ -39,9 +39,7 @@
 :- use_module(library(vcs/vcs_git), [git_repo_at_dir/1]).
 :- use_module(ciaobld(messages_aux), [normal_message/2]).
 :- use_module(ciaobld(bundle_scan), [scan_bundles_at_path/1]).
-:- use_module(ciaobld(manifest_compiler),
-    [ensure_load_manifest_shallow/1]).
-:- use_module(library(objtraits/objtraits_rt), [obj_invoke/3]).
+:- use_module(library(bundle/bundle_info), [bundle_dep/3]).
 :- use_module(ciaobld(bundle_group), [bundle_group/2]).
 :- use_module(ciaobld(bundle_fetch),
     [fetch_src/3, archive_commit/2, git_head/2,
@@ -208,7 +206,6 @@ apply_plan(Ws, B, archive(File, New)) :-
 % (transitively), and their groups
 affected(Ws, Changed) := Affected :-
     Candidates = ~findall(B, ws_bundle(Ws, B)),
-    ( member(B, Candidates), ensure_load_manifest_shallow(B), fail ; true ),
     Affected0 = ~dependents_closure(Changed, Candidates),
     Affected = ~groups_closure(Affected0).
 
@@ -227,7 +224,7 @@ dependents_closure(Set, Candidates) := Closure :-
 
 % D depends on C (a required dependency, or a present optional one)
 depends_on(D, C) :-
-    obj_invoke(D, bundledef_desc, dep(C, Props)),
+    bundle_dep(D, C, Props),
     ( member(optional, Props) -> '$bundle_id'(C) ; true ),
     !.
 

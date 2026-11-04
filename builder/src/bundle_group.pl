@@ -14,8 +14,8 @@
 :- use_module(library(lists), [member/2]).
 :- use_module(library(aggregates), [findall/3]).
 :- use_module(engine(internals), ['$bundle_id'/1]).
-:- use_module(ciaobld(manifest_compiler),
-    [ensure_load_manifest/1, ensure_load_manifest_shallow/1]).
+:- use_module(library(bundle/bundle_info), [bundle_dep/3]).
+:- use_module(ciaobld(manifest_compiler), [ensure_load_manifest/1]).
 :- use_module(library(objtraits/objtraits_rt),
     [obj_invoke/3, obj_defines/3]).
 :- use_module(library(bundle/bundle_flags), [current_bundle_flag/2]).
@@ -31,22 +31,19 @@ bundle_host(Bundle, Host) :-
 :- export(declared_host/2).
 % Bundle declares Host as its host (Host may be missing)
 declared_host(Bundle, Host) :-
-    ensure_load_manifest_shallow(Bundle),
-    obj_invoke(Bundle, bundledef_desc, dep(Host, Props)),
+    bundle_dep(Bundle, Host, Props),
     member(host, Props),
     !.
 
 lists_fragment(Host, Bundle) :-
-    ensure_load_manifest_shallow(Host),
-    obj_invoke(Host, bundledef_desc, dep(Bundle, Props)),
+    bundle_dep(Host, Bundle, Props),
     member(fragment, Props),
     !.
 
 :- export(host_fragments/2).
 % Fragments: the present fragments of Host
 host_fragments(Host) := Fragments :-
-    ensure_load_manifest_shallow(Host),
-    Fragments = ~findall(X, ( obj_invoke(Host, bundledef_desc, dep(X, Props)),
+    Fragments = ~findall(X, ( bundle_dep(Host, X, Props),
                               member(fragment, Props),
                               '$bundle_id'(X) )).
 
@@ -81,10 +78,10 @@ active_optional_deps(Bundle) := ~findall(D, active_optional_dep(Bundle, D)).
 % has an `enabled' flag), and accepted by the hook optional_dep_active/1
 % of Bundle (if it has one; e.g., to use none in a reduced version)
 active_optional_dep(Bundle, D) :-
-    ensure_load_manifest(Bundle),
-    obj_invoke(Bundle, bundledef_desc, dep(D, Props)),
+    bundle_dep(Bundle, D, Props),
     member(optional, Props),
     '$bundle_id'(D),
+    ensure_load_manifest(Bundle), % (for optional_dep_active/1)
     dep_enabled(D),
     ( obj_defines(Bundle, bundledef_config, optional_dep_active(_)) ->
         ( obj_invoke(Bundle, bundledef_config, optional_dep_active(D)) -> true ; fail )
@@ -103,6 +100,6 @@ active_fragments(Host) := ~findall(X, ( member(X, ~host_fragments(Host)),
                                         fragment_active(Host, X) )).
 
 fragment_active(Host, X) :-
-    obj_invoke(Host, bundledef_desc, dep(X, Props)),
+    bundle_dep(Host, X, Props),
     !,
     ( member(optional, Props) -> active_optional_dep(Host, X) ; true ).

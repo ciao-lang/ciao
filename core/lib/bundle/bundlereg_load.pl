@@ -21,7 +21,7 @@ bundlereg_filename(Bundle, BundleRegDir, File) :-
     path_concat(BundleRegDir, File0, File).
 
 :- export(bundlereg_version/1).
-bundlereg_version(4). % Version of the bundlereg file
+bundlereg_version(5). % Version of the bundlereg file
 
 :- export(get_bundlereg_dir/2).
 % Directory to store bundlereg, relative to the workspace path Wksp
@@ -178,11 +178,7 @@ load_bundlereg_(File, Dirs) :-
     % Load items
     load_bundlereg_v(Version, File, Dirs).
 
-% (version 5, with the properties of dependencies, is read too, so that
-% a bootstrap promoted with this reader can read it before the writer
-% produces it)
-load_bundlereg_v(Version, File, Dirs) :-
-    ( bundlereg_version(Version) ; Version = 5 ), !,
+load_bundlereg_v(Version, File, Dirs) :- bundlereg_version(Version), !,
     ( new_bundlereg_id(File, Bundle) ->
         % (the bundle is found by name, its alias paths are relative
         % to it)
@@ -194,7 +190,8 @@ load_bundlereg_v(Version, File, Dirs) :-
 % load_bundlereg_v(2, _File) :- !,
 %       load_bundlereg_loop_v2.
 % (other versions are skipped, not thrown, so that the builder can
-% start and rescan; version 3 had absolute paths)
+% start and rescan; version 3 had absolute paths, version 4 no
+% properties of dependencies)
 load_bundlereg_v(Version, File, _) :- !,
     bundlereg_version(Expected),
     message(error, ['Bundle registry ', File, ' has version ', Version,

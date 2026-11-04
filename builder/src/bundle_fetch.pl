@@ -75,7 +75,7 @@
 :- use_module(library(source_tree), [remove_dir/1]).
 
 :- use_module(library(bundle/bundle_info), [
-  bundle_status/2, bundle_set_status_fetch/1
+  bundle_status/2, bundle_set_status_fetch/1, bundle_dep/3
 ]).
 
 :- use_module(ciaobld(bundle_scan), [scan_bundles_at_path/1]).
@@ -331,9 +331,6 @@ bundle_relative_origin(git_clone(URL0, _Ref), Bundle, Origin) :-
 :- doc(section, "Bundle fetching").
 
 :- use_module(library(aggregates), [findall/3]).
-:- use_module(ciaobld(manifest_compiler),
-    [ensure_load_manifest_shallow/1]).
-:- use_module(library(objtraits/objtraits_rt), [obj_invoke/3]).
 
 :- data fetched/1.
 
@@ -368,9 +365,7 @@ bundle_fetch0(Bundle) :-
       % TODO: scan only one bundle
       % TODO: rescan here or from clients of this module?
       top_ciao_path(RootDir),
-      scan_bundles_at_path(RootDir),
-      % (not the hooks: they may import modules of the dependencies)
-      ensure_load_manifest_shallow(Bundle),
+      scan_bundles_at_path(RootDir), % (reloads the registry)
       fetch_deps(Bundle)
     ).
 
@@ -386,7 +381,7 @@ fetch_deps(Bundle) :-
 
 % Missing dependencies
 missing_dep(Bundle, Dep) :-
-    obj_invoke(Bundle, bundledef_desc, dep(Dep, Props)),
+    bundle_dep(Bundle, Dep, Props),
     \+ member(optional, Props), % ignore missing bundle if it was optional
     bundle_status(Dep, Status),
     Status = missing,
@@ -552,7 +547,7 @@ ref_note(Bundle, Ref) := Note :-
 %  - check broken dependencies
 %  - uninstalls
 %
-% We must use $bundle_prop(_, dep(_)) at least to detect broken
+% We must use $bundle_prop(_, dep(_, _)) at least to detect broken
 % dependencies at runtime (while reading bundleregs).
 
 :- export(bundle_rm/1).

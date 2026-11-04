@@ -205,6 +205,12 @@ Builder and installation:
    and the top level) without a rescan; bundle names come from the
    Manifest, and only `bndls/` at the top of a workspace is a catalog.
    After updating, run `./ciao-boot.sh boot-rebuild` and then a build
+ - IMPROVED: the bundle registry stores the dependencies of each bundle
+   with their properties (e.g., `optional`, `host`, `fragment`); the
+   groups of a host and its fragments, `ciao update` and `ciao get`
+   read them from the registry instead of reading the manifests.
+   After updating, run `./ciao-boot.sh boot-rebuild` and then
+   `./ciao-boot.sh build --bin`
  - CHANGED: the C headers of the engine are in the source tree, under
    `core/engine/ciao/` (included as `<ciao/...>`), instead of symbolic
    links in the build directory; foreign C code is compiled with an

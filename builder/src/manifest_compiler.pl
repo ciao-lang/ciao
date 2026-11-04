@@ -74,9 +74,9 @@ NOTE: Configuration flags and nested definitions must be defined in a
 % ===========================================================================
 :- doc(section, "_Database").
 
-% manifest_loaded(Bundle, Status): Manifest loaded by
-% ensure_load_manifest_/2, with the sentences of Manifest.pl (shallow)
-% or also the .hooks.pl module (full), or being loaded (loading(Depth))
+% manifest_loaded(Bundle, Status): Manifest.pl and the .hooks.pl
+% module loaded by ensure_load_manifest/1 (loaded), or being loaded
+% (loading)
 :- data manifest_loaded/2.
 
 % (the facts of Manifest.pl, as facts of bundle objects)
@@ -180,59 +180,42 @@ check_known_bundle(Bundle) :-
    source directory is known.".
 
 ensure_load_manifest(Target) :-
-    ensure_load_manifest_(Target, full).
+    ensure_load_manifest_(Target).
 %   % If target is a bundle part, check that it is a valid part
 %   % TODO: we can use '$children' but it is not declared for all items (e.g., static_engine)
 %   ( _Part = '' -> true
 %   ; ...
 %   ).
 
-:- export(ensure_load_manifest_shallow/1).
-:- pred ensure_load_manifest_shallow(Target) # "Like
-   @pred{ensure_load_manifest/1} but only the Manifest sentences, not
-   the .hooks.pl module (e.g., for the dependencies of a bundle whose
-   hooks need modules of bundles not fetched yet).".
-
-ensure_load_manifest_shallow(Target) :-
-    ensure_load_manifest_(Target, shallow).
-
-% Depth: shallow (Manifest sentences) or full (also the hooks).  If
-% the load fails or throws, the previous status is restored (so that a
+% If the load fails or throws, nothing is marked loaded (so that a
 % later call loads again and reports the same error).
-ensure_load_manifest_(Target, Depth) :-
+ensure_load_manifest_(Target) :-
     split_target(Target, Bundle, _Part),
     ( manifest_loaded(Bundle, Loaded) -> true ; Loaded = none ),
-    ( Loaded = loading(_) ->
+    ( Loaded = loading ->
         throw(error_msg("loading the manifest of ~w needs it already loaded (cycle)", [Bundle]))
-    ; loaded_covers(Loaded, Depth) ->
+    ; Loaded = loaded ->
         true
-    ; set_manifest_loaded(Bundle, loading(Depth)),
-      once_port_reify(load_manifest_from(Loaded, Depth, Bundle), Port),
-      ( Port = success -> set_manifest_loaded(Bundle, Depth)
-      ; set_manifest_loaded(Bundle, Loaded)
+    ; set_manifest_loaded(Bundle, loading),
+      once_port_reify(load_manifest_full(Bundle), Port),
+      ( Port = success -> set_manifest_loaded(Bundle, loaded)
+      ; set_manifest_loaded(Bundle, none)
       ),
       port_call(Port)
     ).
 
-% Load what Depth needs beyond Loaded
-load_manifest_from(Loaded, Depth, Bundle) :-
+load_manifest_full(Bundle) :-
     check_known_bundle(Bundle), % TODO: bundle must have been scanned before
     BundleDir = ~bundle_path(Bundle, '.'),
-    ( Loaded = none -> load_manifest(Bundle, BundleDir) ; true ),
-    ( Depth = full ->
-        ensure_builddir(Bundle, 'cache'), % (for out-of-tree builds) % TODO: create dir from ciaoc?
-        load_manifest_hooks(Bundle, BundleDir)
-    ; true
-    ).
+    load_manifest(Bundle, BundleDir),
+    ensure_builddir(Bundle, 'cache'), % (for out-of-tree builds) % TODO: create dir from ciaoc?
+    load_manifest_hooks(Bundle, BundleDir).
 
 set_manifest_loaded(Bundle, Status) :-
     retractall_fact(manifest_loaded(Bundle, _)),
     ( Status = none -> true
     ; assertz_fact(manifest_loaded(Bundle, Status))
     ).
-
-loaded_covers(full, _).
-loaded_covers(shallow, shallow).
 
 % Load manifest_hooks
 load_manifest_hooks(Bundle, BundleDir) :-
@@ -534,11 +517,10 @@ make_bundlereg(Bundle, BundleDir, RegFile) :-
     ),
     % Dependencies
     ( % (failure-driven loop)
-      obj_fact(Bundle, bundledef_desc, dep(Dep, _)),
-        % NOTE: bundle dependency properties are ignored in bundlereg
+      obj_fact(Bundle, bundledef_desc, dep(Dep, Props)),
         % TODO: Use depends in bundlereg loading to ensure that
         %   all requirements are loaded
-        fast_write(bundle_prop(Bundle, dep(Dep))),
+        fast_write(bundle_prop(Bundle, dep(Dep, Props))),
         fail
     ; true
     ),

@@ -24,6 +24,12 @@ bundle_name(Bundle) := Bundle.
 bundle_version(Bundle) := Version :-
     '$bundle_prop'(Bundle, version(Version)).
 
+:- export(bundle_dep/3).
+% Dep is a dependency of the registered bundle Bundle, with properties
+% Props (e.g., optional, host, fragment)
+bundle_dep(Bundle, Dep, Props) :-
+    '$bundle_prop'(Bundle, dep(Dep, Props)).
+
 % ---------------------------------------------------------------------------
 
 :- use_module(library(system), [file_exists/1]).
