@@ -27,4 +27,4 @@
 
 :- use_module(ciaobld(bundlehooks/bundlehooks_rt)).
 % (the target of calls on members)
-:- use_module(ciaobld(bundlehooks/bundleobj_rt), [obj_invoke/3]).
+:- use_module(library(objtraits/objtraits_rt), [obj_invoke/3]).

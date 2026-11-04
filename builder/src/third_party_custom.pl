@@ -21,7 +21,7 @@
 :- use_module(library(port_reify)).
 %
 :- use_module(ciaobld(third_party_install), [third_party_path/2]).
-:- use_module(ciaobld(bundlehooks/bundleobj_rt), [obj_invoke/3]).
+:- use_module(library(objtraits/objtraits_rt), [obj_invoke/3]).
 
 :- export(third_party_custom_install/1).
 % Other installation methods for third party code

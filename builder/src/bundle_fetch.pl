@@ -333,7 +333,7 @@ bundle_relative_origin(git_clone(URL0, _Ref), Bundle, Origin) :-
 :- use_module(library(aggregates), [findall/3]).
 :- use_module(ciaobld(manifest_compiler),
     [ensure_load_manifest_shallow/1]).
-:- use_module(ciaobld(bundlehooks/bundleobj_rt), [obj_invoke/3]).
+:- use_module(library(objtraits/objtraits_rt), [obj_invoke/3]).
 
 :- data fetched/1.
 

@@ -188,7 +188,7 @@ bundle_has_config(Bundle) :-
 :- use_module(ciaobld(car_maker), [bundle_flags_sh_file/1]).
 % TODO: ensure_load_manifest/1: not unloaded! (do refcount or gc of modules)
 :- use_module(ciaobld(manifest_compiler), [ensure_load_manifest/1]).
-:- use_module(ciaobld(bundlehooks/bundleobj_rt),
+:- use_module(library(objtraits/objtraits_rt),
     [obj_invoke/3, obj_defines/3]).
 
 :- export(bundleset_configure/2).

@@ -4,9 +4,12 @@
 % The traits of a bundle definition (Manifest.pl and the hooks module)
 % and of each of its nested items, one per part of the builder that
 % reads them, grouped by the alias bundledef (see bundlehooks_tr; their
-% dispatch predicates, see bundletraits_tr)
+% dispatch predicates, see objtraits_tr in library(objtraits))
 :- new_declaration(trait/2).
 :- new_declaration(trait_alias/2).
+% :- trait_children(T, CT): the member '$children'(Key, Item) of T is a
+% collection of nested objects that implement CT (see bundlenested_tr)
+:- new_declaration(trait_children/2).
 
 % Description of the bundle (read by manifest_compiler, bundle_fetch,
 % bundle_update, bundle_group)
@@ -35,12 +38,14 @@
 
 % Structure (read by the traversal of builder_cmds and ciao info)
 :- trait(bundledef_item, [
-    % Children: the nested objects (see nested_decl below)
-    '$children'(bundledef),
+    % Children: the nested objects (see trait_children and nested_decl
+    % below)
+    '$children'/2,
     item_alias/1,
     item_dep/1,
     explicit_only/0
 ]).
+:- trait_children(bundledef_item, bundledef).
 
 % The bin grade: its targets and steps (a step replaces the default of
 % the grade, if any)
@@ -97,7 +102,7 @@
 ]).
 
 % Kinds of nested objects: D(K) { ... } declares the nested object K
-% of the current object, which implements T (see bundletraits_tr);
+% of the current object, which implements T (see bundlenested_tr);
 % with decl, also :- D(K)
 :- new_declaration(nested_decl/2).
 :- new_declaration(nested_decl/3).

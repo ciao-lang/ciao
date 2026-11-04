@@ -20,7 +20,7 @@
 
 :- use_module(library(bundle/bundle_flags), [current_bundle_flag/2]).
 :- use_module(ciaobld(third_party_install), [third_party_path/2]).
-:- use_module(ciaobld(bundlehooks/bundleobj_rt), [obj_invoke/3]).
+:- use_module(library(objtraits/objtraits_rt), [obj_invoke/3]).
 
 % (Support for GNU pkg-config based libraries)
 

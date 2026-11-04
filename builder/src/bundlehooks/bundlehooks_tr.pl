@@ -3,16 +3,18 @@
 :- use_module(library(lists), [member/2, append/3]).
 :- use_module(library(sort), [sort/2]).
 :- use_module(library(aggregates), [findall/3]).
-:- use_module(ciaobld(bundlehooks/bundletraits_tr), [
+:- use_module(library(objtraits/objtraits_tr), [
     trait_decls/3, record_trait/3, trait_has_member/3,
-    record_alias/3, resolve_member/4, record_module_impl/3, module_impl/2,
-    datum_clauses/6, datum_impl_clauses/4, clean_traits/1,
+    record_alias/3, resolve_member/4, record_module_impl/2, module_impl/2,
+    datum_clauses/6, tas_impl_clauses/4,
+    clean_traits/1, tr_error/1]).
+:- use_module(ciaobld(bundlehooks/bundlenested_tr), [
+    record_children/3, module_impl_items/3, clean_nested/1,
     record_kind/4, is_kind/2, kind_has_decl/2,
     declare_nested/6, is_nested/2, block_sentences/7,
     kind_has_member/2, nested_sentences/3, element_clauses/6,
     nested_member_traits/4,
-    path_name/2, datum_path/3,
-    tr_error/1]).
+    path_name/2, datum_path/3]).
 %:- use_module(engine(hiord_rt), [call/1]).
 
 % The traits implemented by a hooks module (for the bundle) and by its
@@ -26,6 +28,7 @@ defdep(0, _, M) :- !,
     % (traits left by a module whose compilation stopped before its
     % goals, see defgoal/3)
     clean_traits(M),
+    clean_nested(M),
     fail.
 defdep(end_of_file, Clauses, M) :-
     get_multifile_preds(Clauses, M).
@@ -46,10 +49,16 @@ defdep((:- trait(Trait, Members)), Clauses, Mod) :- !,
 defdep((:- trait_alias(Alias, Traits)), Clauses, Mod) :- !,
     Clauses = [],
     record_alias(Alias, Traits, Mod).
+defdep((:- trait_children(Trait, ChildTrait)), Clauses, Mod) :- !,
+    Clauses = [],
+    record_children(Trait, ChildTrait, Mod).
 defdep((:- impl(Trait)), Clauses, Mod) :- !,
     % (the bundle and its items implement Trait, besides the trait of
     % the module)
-    record_module_impl(Trait, Clauses, Mod).
+    ( record_module_impl(Trait, Mod) ->
+        module_impl_items(Trait, Clauses, Mod)
+    ; Clauses = []
+    ).
 defdep((:- nested_decl(D, T)), Clauses, Mod) :- !,
     Clauses = [],
     record_kind(D, T, [], Mod).
@@ -278,6 +287,7 @@ full_item_names(Cmd, _Bundle, Cmd).
 % are forgotten after its last goal
 defgoal(end_of_file, _, Mod) :- !,
     clean_traits(Mod),
+    clean_nested(Mod),
     fail.
 defgoal(Goal, Goal2, Mod) :-
     nonvar(Goal), Goal = '\6\dot'(Recv, H),
@@ -300,12 +310,6 @@ get_multifile_preds(Clauses, M) :-
     self_traits(M, TAs),
     tas_impl_clauses(TAs, Bundle, Clauses1, M),
     append(Clauses1, [end_of_file], Clauses).
-
-tas_impl_clauses([], _, [], _).
-tas_impl_clauses([TA|TAs], Datum, Clauses, Mod) :-
-    datum_impl_clauses(TA, Datum, Clauses0, Mod),
-    tas_impl_clauses(TAs, Datum, Clauses1, Mod),
-    append(Clauses0, Clauses1, Clauses).
 
 % Clauses for :- def_third_party(Name, Props): the element Name of kind
 % third_party (of the member third_party of the bundle), with a fact

@@ -80,9 +80,11 @@ NOTE: Configuration flags and nested definitions must be defined in a
 :- data manifest_loaded/2.
 
 % (the facts of Manifest.pl, as facts of bundle objects)
-:- use_module(ciaobld(bundlehooks/bundleobj_rt), [
+:- use_module(library(objtraits/objtraits_rt), [
     obj_fact/3, add_obj_fact/3, add_obj_impl/2, del_obj_facts/1,
     obj_invoke/3, obj_defines/3, obj_implements/2, obj_trait_alias/2]).
+% (the dispatch predicates and tables of the traits of bundle definitions)
+:- use_module(ciaobld(bundlehooks/bundledef_traits), []).
 
 % (module that does dynamic use_module of manifest_hooks)
 :- use_module(ciaobld(bundlehooks_holder)).

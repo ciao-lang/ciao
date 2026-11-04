@@ -191,7 +191,7 @@ generate_version_auto(Bundle, File) :-
 :- use_module(engine(internals), ['$bundle_id'/1]).
 :- use_module(library(aggregates), [findall/3]).
 :- use_module(ciaobld(manifest_compiler), [ensure_load_manifest/1]).
-:- use_module(ciaobld(bundlehooks/bundleobj_rt), [obj_invoke/3]).
+:- use_module(library(objtraits/objtraits_rt), [obj_invoke/3]).
 
 :- export(generate_config_auto/2).
 % generate_config_auto/3 for the active optional dependencies of Bundle

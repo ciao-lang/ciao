@@ -1,34 +1,32 @@
-:- module(bundleobj_rt, [], [assertions, datafacts]).
+:- module(objtraits_rt, [], [assertions, datafacts]).
 
-:- doc(title, "Runtime of bundle objects").
+:- doc(title, "Run time of objtraits").
 
-:- doc(module, "Calls on the objects of bundle definitions (a bundle,
-   its items, its flags), as members of their traits (see
-   @tt{bundlehooks_defs.pl}).  A member is defined either by a clause
-   of the hooks module of the bundle (compiled as @lib{traits} does,
-   see @tt{bundletraits_tr}) or by a fact of its @tt{Manifest.pl}
-   (read by @tt{manifest_compiler}, stored here as the dynamic
-   counterpart of those clauses: @pred{obj_fact/3} and
-   @pred{obj_impl/2}).").
+:- doc(module, "Calls on the members of traits of a datum (an atom)
+   when the trait or the member is known only at run time.  A member
+   is defined either by a clause of a module (compiled as @lib{traits}
+   does, see @tt{objtraits_tr}) or by a fact stored at run time
+   (@pred{obj_fact/3} and @pred{obj_impl/2}, e.g., by a reader of data
+   files), the dynamic counterpart of those clauses.").
 
-% (the dispatch predicates of the traits and their tables, see
-% bundletraits_tr)
-:- load_compilation_module(ciaobld(bundlehooks/bundletraits_tr)).
-:- add_sentence_trans(bundletraits_tr:trait_sent/3, 320).
-:- include(ciaobld(bundlehooks/bundlehooks_defs)).
+% (the tables of the traits, see objtraits_tr; their entries come from
+% the modules that declare the traits)
+:- multifile('$trait_call'/3).
+:- multifile('$trait_defined'/3).
+:- multifile('$trait_impl'/2).
+:- multifile('$trait_alias'/2).
 
 % ---------------------------------------------------------------------------
-% Facts of Manifest.pl
+% Facts stored at run time
 
 :- export(obj_fact/3).
 % obj_fact(Target, Trait, Head): Head, a member of Trait, holds for the
-% object Target (the bundle or one of its items, e.g., 'core.engine')
-% in Manifest.pl (the counterpart of 'Trait.M'(Target, ...))
+% datum Target (the counterpart of 'Trait.M'(Target, ...))
 :- data obj_fact/3.
 
 :- export(obj_impl/2).
-% obj_impl(Target, Trait): the object Target implements Trait in
-% Manifest.pl (the counterpart of 'Trait$impl'(Target))
+% obj_impl(Target, Trait): the datum Target implements Trait (the
+% counterpart of 'Trait$impl'(Target))
 :- data obj_impl/2.
 
 :- export(add_obj_fact/3).
@@ -40,7 +38,7 @@ add_obj_impl(Target, Trait) :-
     assertz_fact(obj_impl(Target, Trait)).
 
 :- export(del_obj_facts/1).
-% Remove the facts of Target (not of its nested objects)
+% Remove the facts of Target
 del_obj_facts(Target) :-
     retractall_fact(obj_fact(Target, _, _)),
     retractall_fact(obj_impl(Target, _)).
@@ -51,8 +49,8 @@ del_obj_facts(Target) :-
 :- use_module(library(lists), [member/2]).
 
 :- export(obj_trait_alias/2).
-% The traits Traits of the alias Alias (see bundletraits_tr; for
-% readers of data, e.g., the impl facts of Manifest.pl)
+% The traits Traits of the alias Alias (see objtraits_tr; for readers
+% of data, e.g., to store the impl facts of a datum)
 obj_trait_alias(Alias, Traits) :-
     '$trait_alias'(Alias, Traits).
 
@@ -73,9 +71,9 @@ alias_trait(Trait0, Target, Head, Trait) :-
 :- export(obj_invoke/3).
 :- pred obj_invoke(Target, Trait, Head) # "Invoke the member @var{Head}
    of @var{Trait} (a trait, or an alias: its trait with @var{Head})
-   of the object @var{Target} (as @tt{(Target as Trait).Head}): its
-   clauses in the hooks (if @var{Target} defines it there), then its
-   facts in @tt{Manifest.pl}".
+   of the datum @var{Target} (as @tt{(Target as Trait).Head}): its
+   clauses (if @var{Target} defines it in a module), then its facts
+   stored at run time".
 
 obj_invoke(_Target, _Trait, Head) :- var(Head), !,
     throw(error(uninstantiated, obj_invoke/3)).
@@ -88,9 +86,10 @@ obj_invoke(Target, Trait0, Head) :-
     ).
 
 :- export(obj_defines/3).
-:- pred obj_defines(Target, Trait, Head) # "The object @var{Target}
+:- pred obj_defines(Target, Trait, Head) # "The datum @var{Target}
    defines @var{Head}, a member of @var{Trait} (a trait, or an alias:
-   its trait with @var{Head}), in the hooks or in @tt{Manifest.pl}".
+   its trait with @var{Head}), in a module or by facts stored at run
+   time".
 
 obj_defines(_Target, _Trait, Head) :- var(Head), !,
     throw(error(uninstantiated, obj_defines/3)).
@@ -106,9 +105,9 @@ defines_(Target, Trait, Head) :-
     ).
 
 :- export(obj_implements/2).
-:- pred obj_implements(Target, Trait) # "The object @var{Target}
-   implements @var{Trait} (declared in the hooks, or a bundle or item
-   of @tt{Manifest.pl})".
+:- pred obj_implements(Target, Trait) # "The datum @var{Target}
+   implements @var{Trait} (declared in a module, or by a fact stored
+   at run time)".
 
 obj_implements(Target, Trait) :-
     ( '$trait_impl'(Trait, Target) -> true

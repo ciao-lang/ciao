@@ -41,7 +41,7 @@
 :- use_module(ciaobld(bundle_scan), [scan_bundles_at_path/1]).
 :- use_module(ciaobld(manifest_compiler),
     [ensure_load_manifest_shallow/1]).
-:- use_module(ciaobld(bundlehooks/bundleobj_rt), [obj_invoke/3]).
+:- use_module(library(objtraits/objtraits_rt), [obj_invoke/3]).
 :- use_module(ciaobld(bundle_group), [bundle_group/2]).
 :- use_module(ciaobld(bundle_fetch),
     [fetch_src/3, archive_commit/2, git_head/2,

@@ -168,7 +168,7 @@ builder_cmd_nobndl(clean_mod(Base)) :- !,
 :- use_module(ciaobld(install_aux), [inst_prefix/1,
     activation_prefix/0, activate_inst/0, deactivate_inst/0,
     inst_is_active/0, inst_has_cmds/0]).
-:- use_module(ciaobld(bundlehooks/bundleobj_rt),
+:- use_module(library(objtraits/objtraits_rt),
     [obj_invoke/3, obj_defines/3, obj_implements/2]).
 :- use_module(ciaobld(manifest_compiler), [
     ensure_load_manifest/1,

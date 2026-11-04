@@ -16,7 +16,7 @@
 :- use_module(engine(internals), ['$bundle_id'/1]).
 :- use_module(ciaobld(manifest_compiler),
     [ensure_load_manifest/1, ensure_load_manifest_shallow/1]).
-:- use_module(ciaobld(bundlehooks/bundleobj_rt),
+:- use_module(library(objtraits/objtraits_rt),
     [obj_invoke/3, obj_defines/3]).
 :- use_module(library(bundle/bundle_flags), [current_bundle_flag/2]).
 

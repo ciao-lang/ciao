@@ -55,7 +55,7 @@
 
 :- doc(section, "Third-party libraries").
 
-:- use_module(ciaobld(bundlehooks/bundleobj_rt), [obj_invoke/3]).
+:- use_module(library(objtraits/objtraits_rt), [obj_invoke/3]).
 
 % A third-party library is referred to as Bundle:Lib, the element Lib
 % of the member third_party of Bundle, which implements third_party
