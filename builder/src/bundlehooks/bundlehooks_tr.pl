@@ -72,9 +72,6 @@ defdep((:- trait(Trait, Members)), Clauses, Mod) :- !,
 defdep((:- trait_alias(Alias, Traits)), Clauses, Mod) :- !,
     Clauses = [],
     record_alias(Alias, Traits, Mod).
-defdep((:- allow_shallow(Spec)), Clauses, Mod) :- !,
-    Clauses = [],
-    ( record_member_decl(allow_shallow(Spec), Mod) -> true ; true ).
 defdep((:- allow_undefined(Spec)), Clauses, Mod) :- !,
     Clauses = [],
     ( record_member_decl(allow_undefined(Spec), Mod) -> true ; true ).

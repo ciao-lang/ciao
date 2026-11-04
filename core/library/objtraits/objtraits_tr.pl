@@ -43,17 +43,13 @@
    the member of the unique @tt{Ti} that has it (no member is in two
    of them).  An alias is compile-time only; at run time it is only
    the multifile fact @tt{'$trait_alias'(A, [T1, ..., Tn])}, for
-   readers of data.
+   calls whose trait is known only at run time.
 
    A member is required (every datum that implements the trait in a
    module defines it, see @pred{check_required/1}) unless declared
-   otherwise, per member (@tt{T.F/N}) or per trait (@tt{T}):
-   @tt{:- allow_shallow(Spec)} (the member may have facts in the
-   shallow part of a datum, stored at run time; a datum may have none;
-   the multifile table @tt{'$trait_shallow_member'(Head, T)}), and
-   @tt{:- allow_undefined(Spec)} (a datum may leave the member
-   undefined, and calls fail; per trait, every member that is not
-   shallow).
+   @tt{:- allow_undefined(Spec)}, per member (@tt{T.F/N}) or per
+   trait (@tt{T}): a datum may leave the member undefined, and calls
+   fail.
 
    For the modules that implement the traits, it keeps the traits and
    aliases declared in the module (@pred{record_trait/3},
@@ -95,19 +91,8 @@ trait_sent((:- trait_alias(Alias, Traits)), Clauses, Mod) :- !,
                '$trait_alias'(Alias, Traits)].
 trait_sent((:- Decl), Clauses, Mod) :-
     member_decl(Decl), !,
-    ( record_member_decl(Decl, Mod), Decl = allow_shallow(Spec) ->
-        spec_members(Spec, Trait, FAs, Mod),
-        shallow_table(FAs, Trait, Facts),
-        Clauses = [(:- multifile('$trait_shallow_member'/2)),
-                   (:- discontiguous('$trait_shallow_member'/2))|Facts]
-    ; Clauses = []
-    ).
-
-% Facts '$trait_shallow_member'(Head, Trait) for the members FAs
-shallow_table([], _, []).
-shallow_table([F/A|FAs], Trait, ['$trait_shallow_member'(Head, Trait)|Facts]) :-
-    functor(Head, F, A),
-    shallow_table(FAs, Trait, Facts).
+    ( record_member_decl(Decl, Mod) -> true ; true ),
+    Clauses = [].
 
 % Clauses of '$trait_call'/3 and '$trait_defined'/3 for Members
 member_tables([], _, []).
@@ -170,13 +155,9 @@ impl_pred(Trait, IP) :-
 % declarations seen in Mod
 :- data trait_def/2.
 :- data trait_member/4.
-% trait_shallow(Trait, F, A, Mod), trait_undef(Trait, F, A, Mod): the
-% member F/A of Trait is declared shallow or allowed undefined (per
-% member); shallow_all(Trait, Mod), undef_all(Trait, Mod): the same per
-% trait
-:- data trait_shallow/4.
+% trait_undef(Trait, F, A, Mod): the member F/A of Trait is allowed
+% undefined (per member); undef_all(Trait, Mod): the same per trait
 :- data trait_undef/4.
-:- data shallow_all/2.
 :- data undef_all/2.
 % datum_member(Trait, F, A, Datum, Mod): Datum defines the member F/A
 % of Trait in Mod (its dispatch clause and defined fact are emitted)
@@ -206,11 +187,10 @@ record_members([M|Ms], Trait, Mod) :-
     record_members(Ms, Trait, Mod).
 
 % Declarations about members (:- Decl)
-member_decl(allow_shallow(_)).
 member_decl(allow_undefined(_)).
 
-% Record :- allow_shallow(Spec) or :- allow_undefined(Spec) in Mod
-% (Spec: T or T.F/N; T declared before); fails after an error
+% Record :- allow_undefined(Spec) in Mod (Spec: T or T.F/N; T declared
+% before); fails after an error
 record_member_decl(Decl, Mod) :-
     Decl =.. [D, Spec],
     ( spec_members(Spec, Trait, FAs, Mod) -> true
@@ -223,24 +203,11 @@ record_member_decl(Decl, Mod) :-
     ),
     record_member_decl_(D, Spec, Trait, FAs, Mod).
 
-record_member_decl_(allow_shallow, Spec, Trait, FAs, Mod) :-
-    ( member(F/A, FAs), trait_undef(Trait, F, A, Mod) ->
-        tr_error(['Member ', Trait, '.', F, '/', A, ' both allow_shallow and allow_undefined']),
-        fail
-    ; atom(Spec) ->
-        set_once(shallow_all(Trait, Mod))
-    ; FAs = [F/A],
-      set_once(trait_shallow(Trait, F, A, Mod))
-    ).
 record_member_decl_(allow_undefined, Spec, Trait, FAs, Mod) :-
     ( atom(Spec) ->
         set_once(undef_all(Trait, Mod))
     ; FAs = [F/A],
-      ( shallow_member(Trait, F, A, Mod) ->
-          tr_error(['Member ', Trait, '.', F, '/', A, ' both allow_shallow and allow_undefined (shallow members may be undefined)']),
-          fail
-      ; set_once(trait_undef(Trait, F, A, Mod))
-      )
+      set_once(trait_undef(Trait, F, A, Mod))
     ).
 
 set_once(Fact) :-
@@ -258,16 +225,9 @@ spec_members(Spec, Trait, FAs, Mod) :-
       FAs = [F/A]
     ).
 
-% F/A of Trait is shallow in Mod
-shallow_member(Trait, F, A, Mod) :-
-    ( trait_shallow(Trait, F, A, Mod) -> true
-    ; shallow_all(Trait, Mod)
-    ).
-
 % F/A of Trait is required in Mod
 required_member(Trait, F, A, Mod) :-
     trait_member(Trait, F, A, Mod),
-    \+ shallow_member(Trait, F, A, Mod),
     \+ trait_undef(Trait, F, A, Mod),
     \+ undef_all(Trait, Mod).
 
@@ -391,9 +351,7 @@ trait_impl_clauses(Trait, Datum, Clauses, Mod) :-
 clean_traits(Mod) :-
     retractall_fact(trait_def(_, Mod)),
     retractall_fact(trait_member(_, _, _, Mod)),
-    retractall_fact(trait_shallow(_, _, _, Mod)),
     retractall_fact(trait_undef(_, _, _, Mod)),
-    retractall_fact(shallow_all(_, Mod)),
     retractall_fact(undef_all(_, Mod)),
     retractall_fact(datum_member(_, _, _, _, Mod)),
     retractall_fact(datum_impl(_, _, Mod)),

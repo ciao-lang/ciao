@@ -79,10 +79,9 @@ NOTE: Configuration flags and nested definitions must be defined in a
 % (loading)
 :- data manifest_loaded/2.
 
-% (the facts of Manifest.pl, as facts of bundle objects)
+% (calls on members of bundles and items)
 :- use_module(library(objtraits/objtraits_rt), [
-    obj_fact/3, add_obj_fact/3, add_obj_impl/2, del_obj_facts/1,
-    obj_invoke/3, obj_defines/3, obj_implements/2, obj_trait_alias/2]).
+    obj_invoke/3, obj_defines/3, obj_implements/2]).
 % (the dispatch predicates and tables of the traits of bundle definitions)
 :- use_module(ciaobld(bundlehooks/bundledef_traits), []).
 
@@ -263,11 +262,19 @@ hooks_module_file(Bundle, BundleDir) := File :-
 
 % TODO: Use standard compiler? (with a package to delimit the language)
 
+% The reader of Manifest.pl that writes the bundle registry (see
+% make_bundlereg/3; a load compiles Manifest.pl with the hooks module of
+% its bundle, see bundlehooks_tr): it keeps, as reg_sent(Bundle, X),
+% only what the registry has (version/1, alias_paths/1, dep/2), and
+% checks every sentence against manifest_sents (with an error message,
+% as the compiled one does with an error)
+:- data reg_sent/2.
+
 % load_manifest(+Bundle, +BundleDir):
-%   Load Manifest of Bundle at BundleDir. Assert them in obj_fact/3.
-%   (shows an error message if bundle name does not coincide).
+%   Read the Manifest of Bundle at BundleDir into reg_sent/2 (shows an
+%   error message if bundle name does not coincide).
 load_manifest(Bundle, BundleDir) :-
-    clean_manifest_facts(Bundle),
+    retractall_fact(reg_sent(Bundle, _)),
     ( locate_manifest_file(BundleDir, ManifestFile) -> true
     ; throw(error_msg("no Manifest.pl for bundle `~w' at ~w", [Bundle, BundleDir]))
     ),
@@ -275,17 +282,6 @@ load_manifest(Bundle, BundleDir) :-
     once_port_reify(read_manifest(S, Bundle), Port),
     close(S),
     port_call(Port).
-
-% Remove the manifest facts of Target and of its nested items
-clean_manifest_facts(Target) :-
-    findall(Item, obj_fact(Target, bundledef_item, '$children'(_, Item)), Items),
-    del_obj_facts(Target),
-    clean_manifest_facts_(Items).
-
-clean_manifest_facts_([]).
-clean_manifest_facts_([Item|Items]) :-
-    clean_manifest_facts(Item),
-    clean_manifest_facts_(Items).
 
 :- use_module(library(operators), [op/3, current_op/3]).
 :- use_module(engine(runtime_control), [current_prolog_flag/2, set_prolog_flag/2]).
@@ -301,10 +297,8 @@ read_manifest(S, Bundle) :-
     op(Prec0, yfx, [(.)]),
     port_call(Port).
 
-% TODO: post process sentences here instead than in make_bundlereg/3?
 read_manifest_(S, Bundle) :-
     check_manifest(S, Bundle),
-    add_obj_impls(Bundle),
     read_loop(S, Bundle).
 
 % Check that the Manifest is well formed
@@ -341,62 +335,38 @@ treat_sentence(depends(Depends), Bundle) :- !,
     ( % (failure-driven loop)
       member(DepProps, Depends),
         normalize_depprop(DepProps, Dep, Props),
-        add_obj_fact(Bundle, bundledef_desc, dep(Dep, Props)),
+        assertz_fact(reg_sent(Bundle, dep(Dep, Props))),
         fail
     ; true
     ).
 treat_sentence(Sent, Bundle) :- Sent = '\6\dot'(Path, Def), !,
-    % Def for the item at Path (declared if new)
-    ( path_names(Path, Names), nonvar(Def) ->
-        declare_item(Names, Bundle, Item),
-        treat_item_def(Def, Item, Bundle)
+    % Def for the item at Path (only checked)
+    ( item_path(Path), nonvar(Def) ->
+        check_item_def(Def, Path, Bundle)
     ; error_message("Invalid item path in ~w at Manifest.pl for ~w", [Sent, Bundle])
     ).
-treat_sentence(Sent, Bundle) :- manifest_def(Sent, Trait), !,
-    add_obj_fact(Bundle, Trait, Sent).
+treat_sentence(Sent, Bundle) :- manifest_def(Sent, _), !,
+    ( reg_sentence(Sent) -> assertz_fact(reg_sent(Bundle, Sent)) ; true ).
 treat_sentence(Sent, Bundle) :-
     error_message("Unknown sentence ~w at Manifest.pl for ~w", [Sent, Bundle]).
 
-treat_item_def(Def, Item, Bundle) :-
+% Sentences that the registry has
+reg_sentence(version(_)).
+reg_sentence(alias_paths(_)).
+
+check_item_def(Def, _Path, Bundle) :-
     ( Def = item_dep(Path) ; Def = item_alias(Path) ), !,
     % (Path is relative to the bundle)
-    functor(Def, F, 1),
-    ( path_names(Path, Names) ->
-        Def2 =.. [F, ~names_target(Names, Bundle)],
-        add_obj_fact(Item, bundledef_item, Def2)
+    ( item_path(Path) -> true
     ; error_message("Invalid item path in ~w at Manifest.pl for ~w", [Def, Bundle])
     ).
-treat_item_def(Def, Item, _Bundle) :- manifest_item_def(Def, Trait), !,
-    add_obj_fact(Item, Trait, Def).
-treat_item_def(Def, Item, Bundle) :-
-    error_message("Unknown sentence ~w for item ~w at Manifest.pl for ~w", [Def, Item, Bundle]).
+check_item_def(Def, _Path, _Bundle) :- manifest_item_def(Def, _), !.
+check_item_def(Def, Path, Bundle) :-
+    error_message("Unknown sentence ~w for item ~w at Manifest.pl for ~w", [Def, Path, Bundle]).
 
-% Names of an item path (e.g., foo.bar -> [foo,bar])
-path_names(Path, Names) :- path_names_(Path, Names, []).
-
-path_names_(Name, [Name|Ns], Ns) :- atom(Name), !.
-path_names_('\6\dot'(Path, Name), Names, Ns) :- atom(Name),
-    path_names_(Path, Names, [Name|Ns]).
-
-% Target for an item path (e.g., [foo,bar] -> 'core.foo.bar')
-names_target([], Target) := Target.
-names_target([Name|Names], Target0) := ~names_target(Names, ~atom_concat([Target0, '.', Name])).
-
-% Declare (if new) each item of the path, nested in the previous one
-declare_item([], Item, Item).
-declare_item([Name|Names], Parent, Item) :-
-    Item0 = ~atom_concat([Parent, '.', Name]),
-    ( obj_fact(Parent, bundledef_item, '$children'(Name, Item0)) -> true
-    ; add_obj_fact(Parent, bundledef_item, '$children'(Name, Item0)),
-      add_obj_impls(Item0)
-    ),
-    declare_item(Names, Item0, Item).
-
-% Target implements the traits of the alias bundledef (as the bundle
-% and the items of a hooks module)
-add_obj_impls(Target) :-
-    obj_trait_alias(bundledef, Traits),
-    ( member(Trait, Traits), add_obj_impl(Target, Trait), fail ; true ).
+% An item path (e.g., foo.bar)
+item_path(Name) :- atom(Name), !.
+item_path('\6\dot'(Path, Name)) :- atom(Name), item_path(Path).
 
 % ===========================================================================
 :- doc(section, "Call predicates from manifests").
@@ -467,7 +437,7 @@ target_is_bundle(Target) :-
 make_bundlereg(Bundle, BundleDir, RegFile) :-
     load_manifest(Bundle, BundleDir),
     %
-    ( obj_fact(Bundle, bundledef_desc, alias_paths(AliasPaths)) ->
+    ( reg_sent(Bundle, alias_paths(AliasPaths)) ->
         true
     ; AliasPaths = []
     ),
@@ -487,7 +457,7 @@ make_bundlereg(Bundle, BundleDir, RegFile) :-
     ),
     % Dependencies
     ( % (failure-driven loop)
-      obj_fact(Bundle, bundledef_desc, dep(Dep, Props)),
+      reg_sent(Bundle, dep(Dep, Props)),
         % TODO: Use depends in bundlereg loading to ensure that
         %   all requirements are loaded
         fast_write(bundle_prop(Bundle, dep(Dep, Props))),
@@ -495,14 +465,13 @@ make_bundlereg(Bundle, BundleDir, RegFile) :-
     ; true
     ),
     % Version
-    ( obj_fact(Bundle, bundledef_desc, version(Ver)) ->
+    ( reg_sent(Bundle, version(Ver)) ->
         fast_write(bundle_prop(Bundle, version(Ver)))
     ; true
     ),
     %
     close_output(UO),
-    % (only the bundlereg reads them: a load reads the hooks module)
-    clean_manifest_facts(Bundle).
+    retractall_fact(reg_sent(Bundle, _)).
 
 write_alias_path(AliasName=AliasPath, Bundle) :- !,
     fast_write(bundle_alias_path(AliasName, Bundle, AliasPath)).

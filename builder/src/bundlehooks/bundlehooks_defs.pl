@@ -10,10 +10,9 @@
 % :- trait_children(T, CT): the member '$children'(Key, Item) of T is a
 % collection of nested objects that implement CT (see bundlenested_tr)
 :- new_declaration(trait_children/2).
-% Members are required unless declared otherwise (see objtraits_tr):
-% :- allow_shallow(T) or (T.F/N): may have facts in Manifest.pl (the
-% shallow part); :- allow_undefined(T) or (T.F/N): optional (every hook
-% is optional)
+% Members are required unless declared :- allow_undefined(T) or
+% (T.F/N), optional (see objtraits_tr; every hook is optional).  What
+% Manifest.pl may define is the policy of manifest_sents.
 
 % Description of the bundle (read by manifest_compiler, bundle_fetch,
 % bundle_update, bundle_group)
@@ -23,7 +22,7 @@
     dep/2,                   % (Dep, Props), from depends/1
     service/2
 ]).
-:- allow_shallow(bundledef_desc).
+:- allow_undefined(bundledef_desc).
 
 % Configuration (read by bundle_configure, third_party_*, bundle_group)
 :- trait(bundledef_config, [
@@ -51,7 +50,7 @@
     item_dep/1,
     explicit_only/0
 ]).
-:- allow_shallow(bundledef_item).
+:- allow_undefined(bundledef_item).
 :- trait_children(bundledef_item, bundledef).
 
 % The bin grade: its targets and steps (a step replaces the default of
@@ -74,10 +73,6 @@
     register/0,
     unregister/0
 ]).
-:- allow_shallow(bundledef_bin.lib/1).
-:- allow_shallow(bundledef_bin.cmd/1).
-:- allow_shallow(bundledef_bin.cmd/2).
-:- allow_shallow(bundledef_bin.eng/2).
 :- allow_undefined(bundledef_bin).
 
 % The docs grade: its targets and steps
@@ -90,8 +85,6 @@
     install_docs/0,
     uninstall_docs/0
 ]).
-:- allow_shallow(bundledef_docs.manual/2).
-:- allow_shallow(bundledef_docs.readme/2).
 :- allow_undefined(bundledef_docs).
 
 % The analyze grade (its targets: those of bin)
