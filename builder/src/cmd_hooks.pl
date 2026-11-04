@@ -20,6 +20,10 @@
 :- discontiguous('cmd.needs_grade_ready'/1).
 :- multifile 'cmd.needs_rescan'/1. % needs rescanned bundles
 :- discontiguous('cmd.needs_rescan'/1).
+:- multifile 'cmd.rescan_closure'/1. % (with needs_rescan) a bundle target rescans only its dependencies
+:- discontiguous('cmd.rescan_closure'/1).
+:- multifile 'cmd.rescan_force'/1. % (with needs_rescan) write every bundlereg again
+:- discontiguous('cmd.rescan_force'/1).
 :- multifile 'cmd.needs_config'/1. % needs a configuration
 :- discontiguous('cmd.needs_config'/1).
 :- multifile 'cmd.allow_unknown_targets'/1. % allow unknown targets (e.g., for 'fetch'); also allow default target (.)

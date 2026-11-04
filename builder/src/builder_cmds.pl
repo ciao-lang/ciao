@@ -79,7 +79,11 @@ run_cmd(cmd_on_set(Cmd, Targets0)) :-
     ; OnUnknown = error
     ),
     ( 'cmd.needs_rescan'(Cmd) ->
-        rescan_targets(Targets)
+        ( 'cmd.rescan_closure'(Cmd) -> Mode = closure
+        ; 'cmd.rescan_force'(Cmd) -> Mode = force
+        ; Mode = check
+        ),
+        rescan_targets(Mode, Targets)
     ; true
     ),
     maybe_enable_default_grades,
@@ -505,14 +509,17 @@ bundle_dep(ParentBundle, Bundle) :-
     ; fail
     ).
 
+% (from the registry: the manifest of Bundle may not be loaded yet,
+% e.g., the fragments of a host in forward_deps/3)
 bundle_dep_(Bundle, Dep) :-
-    obj_invoke(Bundle, bundledef_desc, dep(Dep, Props)),
+    bundle_dep(Bundle, Dep, Props),
     '$bundle_id'(Dep), % (so that missing (optional) bundles are ignored)
     ( member(optional, Props), bundle_has_config(Bundle) ->
         active_optional_dep(Bundle, Dep) % (see bundle_group.pl)
     ; true
     ).
 
+:- use_module(library(bundle/bundle_info), [bundle_dep/3]).
 :- use_module(library(bundle/bundle_paths), [bundle_path/4]).
 
 :- export(bundle_share_workspace/2).
@@ -754,6 +761,7 @@ docstgt(manual(_,_)).
 
 % Do nothing (it just needs rescan -- done by ciao_builder.pl)
 'cmd.needs_rescan'(rescan_bundles).
+'cmd.rescan_force'(rescan_bundles).
 'cmd.no_manifest_load'(rescan_bundles).
 'cmd.do.decl'(rescan_bundles).
 'cmd.do'(rescan_bundles, _Target) :- !.
@@ -815,6 +823,7 @@ docstgt(manual(_,_)).
 % ---------------------------------------------------------------------------
 
 'cmd.needs_rescan'(full_install(_)).
+'cmd.rescan_closure'(full_install(_)).
 'cmd.no_manifest_load'(full_install(_)).
 'cmd.do.decl'(full_install(_)).
 'cmd.do'(full_install(Flags), Target) :- !,
@@ -869,6 +878,7 @@ ask_promote_bootstrap(Eng) :-
 
 'cmd.comment'(configure(_), ["configuring", "configured"]).
 'cmd.needs_rescan'(configure(_)).
+'cmd.rescan_closure'(configure(_)).
 'cmd.no_manifest_load'(configure(_)).
 'cmd.do.decl'(configure(_)).
 'cmd.do'(configure(Flags), Target) :- !,
@@ -948,6 +958,7 @@ ask_promote_bootstrap(Eng) :-
 % build/clean
 
 'cmd.needs_rescan'(build).
+'cmd.rescan_closure'(build).
 %'cmd.needs_config'(build).
 %'cmd.recursive'(build, forward). % TODO: enable?
 'cmd.do.decl'(build).
@@ -989,6 +1000,7 @@ ask_promote_bootstrap(Eng) :-
 
 %'cmd.needs_grade_ready'(install).
 'cmd.needs_rescan'(install).
+'cmd.rescan_closure'(install).
 %'cmd.recursive'(install, forward). % TODO: enable?
 'cmd.do.decl'(install).
 'cmd.do'(install, Target) :- !,

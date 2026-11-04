@@ -211,6 +211,12 @@ Builder and installation:
    read them from the registry instead of reading the manifests.
    After updating, run `./ciao-boot.sh boot-rebuild` and then
    `./ciao-boot.sh build --bin`
+ - IMPROVED: the bundle registry is written again only for the bundles
+   whose `Manifest.pl` changed; `ciao build`, `install` and `configure`
+   of a bundle rescan only that bundle and the bundles it depends on in
+   its workspace (e.g., `ciao build --bin core` reads one manifest
+   instead of all of them); `ciao rescan-bundles` still writes the
+   whole registry again
  - CHANGED: the C headers of the engine are in the source tree, under
    `core/engine/ciao/` (included as `<ciao/...>`), instead of symbolic
    links in the build directory; foreign C code is compiled with an

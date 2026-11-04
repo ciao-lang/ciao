@@ -12,8 +12,8 @@
    and no syntactic sugar).
 ").
 
-:- use_module(library(lists), [member/2]).
-:- use_module(library(pathnames), [path_concat/3]).
+:- use_module(library(lists), [member/2, append/3]).
+:- use_module(library(pathnames), [path_concat/3, path_split/3]).
 :- use_module(library(system_extra), [mkpath/1, del_file_nofail/1]).
 :- use_module(library(system), [directory_files/2, file_exists/1, delete_file/1]).
 :- use_module(library(aggregates), [findall/3]).
@@ -34,23 +34,31 @@
 :- export(scan_bundles_at_path/1).
 :- pred scan_bundles_at_path(Path) # "Update the bundle registry for
    the given workspace at @var{Path} directory (and reload
-   bundleregs).".
+   bundleregs): only the bundleregs that are not up to date (see
+   @pred{create_bundlereg/4}).".
 
-% TODO: Allow a single bundle (use BundleSet?)
 scan_bundles_at_path(Path) :-
+    scan_bundles_at_path(Path, check).
+
+:- export(scan_bundles_at_path/2).
+:- pred scan_bundles_at_path(Path, Mode) # "Like
+   @pred{scan_bundles_at_path/1}; with @var{Mode} @tt{force} every
+   bundlereg is written again (e.g., for @tt{ciao rescan-bundles}).".
+
+scan_bundles_at_path(Path, Mode) :-
     % Find bundles under Path and scan
     find_bundles(Path),
-    once_port_reify(scan_bundles_at_path_(Path), Port),
+    once_port_reify(scan_bundles_at_path_(Path, Mode), Port),
     cleanup_find_bundles,
     port_call(Port).
 
 % TODO: Assumes that Path corresponds to some valid workspace
-scan_bundles_at_path_(Path) :- % (requires find_bundles/2 data)
+scan_bundles_at_path_(Path, Mode) :- % (requires find_bundles/2 data)
     % Create bundleregs
     ensure_bundlereg_dir(Path),
     ( % (failure-driven loop)
       found_bundle(Bundle, BundleDir),
-        create_bundlereg(Bundle, BundleDir, Path),
+        create_bundlereg(Mode, Bundle, BundleDir, Path, _),
         fail
     ; true
     ),
@@ -184,16 +192,119 @@ directory_has_mark(activate, Dir) :-
 % A bundlereg contains the processed manifest information (with no
 % path to the bundle, see find_bundles/1).
 
-:- use_module(ciaobld(manifest_compiler), [make_bundlereg/3]).
-:- use_module(engine(internals), [bundlereg_filename/3]).
+:- use_module(ciaobld(manifest_compiler),
+    [make_bundlereg/3, locate_manifest_file/2]).
+:- use_module(engine(internals), [bundlereg_filename/3, '$bundle_regfile'/2]).
+:- use_module(library(system), [modif_time_us/2]).
 
-:- export(create_bundlereg/3).
-% Create a bundlereg for bundle @var{Bundle} at @var{BundleDir} (for
-% workspace Wksp)
-create_bundlereg(Bundle, BundleDir, Wksp) :-
+% Create a bundlereg for bundle Bundle at BundleDir (for workspace
+% Wksp), unless (with Mode check) it is up to date; Made is yes if it
+% was written
+create_bundlereg(Mode, Bundle, BundleDir, Wksp, Made) :-
     get_bundlereg_dir(Wksp, BundleRegDir),
     bundlereg_filename(Bundle, BundleRegDir, RegFile),
-    make_bundlereg(Bundle, BundleDir, RegFile).
+    ( Mode = check, bundlereg_up_to_date(Bundle, BundleDir, RegFile) ->
+        Made = no
+    ; make_bundlereg(Bundle, BundleDir, RegFile),
+      Made = yes
+    ).
+
+% RegFile was loaded (so it has the current version: the loader skips
+% a file of another version) and is not older than the manifest (the
+% only source of a bundlereg)
+bundlereg_up_to_date(Bundle, BundleDir, RegFile) :-
+    '$bundle_regfile'(Bundle, RegFile),
+    locate_manifest_file(BundleDir, ManifestFile),
+    modif_time_us(ManifestFile, TM),
+    modif_time_us(RegFile, TR),
+    TM =< TR.
+
+% ---------------------------------------------------------------------------
+:- doc(section, "Rescan the dependencies of a bundle").
+
+:- use_module(library(bundle/bundle_info), [bundle_dep/3]).
+:- use_module(engine(internals), ['$bundle_srcdir'/2]).
+
+:- export(scan_bundle_closure/2).
+:- pred scan_bundle_closure(Bundle, Wksp) # "Update the bundle registry
+   of the workspace @var{Wksp} for @var{Bundle} and the bundles it
+   depends on there, transitively (see @pred{bundle_dep/3}): a bundle
+   found by name is registered again if not up to date, the registry
+   of one no longer found is removed; bundles of other workspaces are
+   not followed.  Repeated (after reloading bundleregs) until nothing
+   changes, so that a dependency added to a manifest is followed.".
+
+scan_bundle_closure(Bundle, Wksp) :-
+    ensure_bundlereg_dir(Wksp),
+    wksp_base(Wksp, WkspBase),
+    wksp_bundle_dirs(Wksp, WkspBase, Dirs),
+    closure_pass([Bundle], Dirs, Wksp, [], no, Changed),
+    ( Changed = yes ->
+        reload_wksps,
+        scan_bundle_closure(Bundle, Wksp)
+    ; true
+    ).
+
+closure_pass([], _, _, _, Changed, Changed).
+closure_pass([B|Bs], Dirs, Wksp, Seen, Changed0, Changed) :-
+    ( member(B, Seen) ->
+        closure_pass(Bs, Dirs, Wksp, Seen, Changed0, Changed)
+    ; closure_visit(B, Dirs, Wksp, Changed0, Changed1, Deps),
+      append(Deps, Bs, Bs1),
+      closure_pass(Bs1, Dirs, Wksp, [B|Seen], Changed1, Changed)
+    ).
+
+% Deps: the dependencies of B to follow (from the loaded bundlereg)
+closure_visit(B, Dirs, Wksp, Changed0, Changed, Deps) :-
+    bundle_lookup(Dirs, B, Dir),
+    ( is_bundledir(Dir), enabled_bundledir(Dir), bundle_at_dir(B, Dir) ->
+        create_bundlereg(check, B, Dir, Wksp, Made),
+        ( Made = yes -> Changed = yes ; Changed = Changed0 ),
+        Deps = ~findall(D, bundle_dep(B, D, _))
+    ; registered_at(B, Wksp) -> % (no longer found)
+        remove_reg_files(B, Wksp),
+        Changed = yes,
+        Deps = []
+    ; % (another workspace, or missing)
+      Changed = Changed0,
+      Deps = []
+    ).
+
+% A bundle directory found by name is one that find_bundles/1 finds
+% (see bundledirs_at_dir/3): not marked NOCOMPILE, and marked ACTIVATE
+% if it is in the catalog
+enabled_bundledir(Dir) :-
+    \+ directory_has_mark(nocompile, Dir),
+    path_split(Dir, Parent, _),
+    ( directory_has_mark(bundle_catalog, Parent) ->
+        directory_has_mark(activate, Dir)
+    ; true
+    ).
+
+% Dir (found by name) is the bundle B (it may be the bundle at the base
+% of an implicit workspace, see internals:bundle_lookup/3)
+bundle_at_dir(B, Dir) :-
+    ( '$bundle_srcdir'(B, Dir0) -> Dir0 == Dir
+    ; manifest_bundle_name(Dir, B0), B0 == B % (not registered yet)
+    ).
+
+% B has a bundlereg in Wksp
+registered_at(B, Wksp) :-
+    get_bundlereg_dir(Wksp, BundleRegDir),
+    bundlereg_filename(B, BundleRegDir, RegFile),
+    file_exists(RegFile).
+
+% Remove the .bundlereg, .bundlecfg, and .bundlecfg_sh files of B in
+% Wksp (see swipe_bundlereg_dir/1)
+remove_reg_files(B, Wksp) :-
+    get_bundlereg_dir(Wksp, BundleRegDir),
+    ( member(Ext, ['.bundlereg', '.bundlecfg', '.bundlecfg_sh']),
+        atom_concat(B, Ext, File),
+        path_concat(BundleRegDir, File, AbsFile),
+        del_file_nofail(AbsFile),
+        fail
+    ; true
+    ).
 
 :- export(remove_bundlereg/2).
 % Remove the bundlereg for bundle @var{Bundle} (for workspace Wksp)

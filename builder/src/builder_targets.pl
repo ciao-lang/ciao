@@ -30,7 +30,8 @@ workspace(X) :- atm(X).
 % ---------------------------------------------------------------------------
 :- doc(section, "Updating and resolving targets").
 
-:- use_module(ciaobld(bundle_scan), [scan_bundles_at_path/1]).
+:- use_module(ciaobld(bundle_scan),
+    [scan_bundles_at_path/2, scan_bundle_closure/2]).
 :- use_module(library(bundle/bundle_flags), [restore_missing_bundle_flags/0]).
 :- use_module(engine(internals),
     ['$bundle_id'/1,
@@ -44,31 +45,64 @@ workspace(X) :- atm(X).
 :- use_module(ciaobld(bundle_fetch),
     [resolve_bundle_alias/2]).
 
-:- data target_workspace/1. 
+:- data target_workspace/1. % (rescan the whole workspace)
+:- data target_bundle/2. % (rescan the closure of the bundle)
 
 % TODO: rescursive all_workspaces does not rescan all workspaces, fix
 
-:- export(rescan_targets/1).
-:- pred rescan_targets(+Targets) :: list(atm)
-   # "(Re)scan bundles at the workspaces where targets are located".
+:- export(rescan_targets/2).
+:- pred rescan_targets(+Mode, +Targets) :: atm * list(atm)
+   # "(Re)scan bundles at the workspaces where targets are located.
+     With @var{Mode} @tt{closure}, a bundle target (or the directory
+     of a registered bundle) rescans only that bundle and the bundles
+     it depends on in its workspace (see
+     @pred{bundle_scan:scan_bundle_closure/2}); other targets rescan
+     their workspace.  With @var{Mode} @tt{force}, every bundlereg of
+     the workspace is written again; with @tt{check} (and for
+     workspaces in @tt{closure}) only those not up to date.".
 
-rescan_targets(Targets) :-
+rescan_targets(Mode, Targets) :-
     retractall_fact(target_workspace(_)),
-    maplist(collect_workspace, Targets),
+    retractall_fact(target_bundle(_, _)),
+    maplist(collect_workspace(Mode), Targets),
+    ( Mode = force -> WsMode = force ; WsMode = check ),
     ( target_workspace(Path),
-        scan_bundles_at_path(Path),
+        scan_bundles_at_path(Path, WsMode),
+        fail
+    ; true
+    ),
+    ( target_bundle(Bundle, Path),
+        \+ target_workspace(Path), % (already rescanned)
+        scan_bundle_closure(Bundle, Path),
         fail
     ; true
     ),
     retractall_fact(target_workspace(_)),
+    retractall_fact(target_bundle(_, _)),
     restore_missing_bundle_flags.
 
-collect_workspace(Target) :-
-    ( target_to_workspace(Target, Path) ->
+collect_workspace(Mode, Target) :-
+    ( Mode = closure, target_registered_bundle(Target, Bundle),
+      '$bundle_srcdir'(Bundle, Dir),
+      lookup_workspace(Dir, Path, _) ->
+        ( target_bundle(Bundle, Path) -> true
+        ; assertz_fact(target_bundle(Bundle, Path))
+        )
+    ; target_to_workspace(Target, Path) ->
         ( target_workspace(Path) -> true
         ; assertz_fact(target_workspace(Path))
         )
     ; true
+    ).
+
+% Target is the registered bundle Bundle, by name (or a part of it) or
+% by its directory (as resolve_target/3)
+target_registered_bundle(Target, Bundle) :-
+    ( is_dir(Target) ->
+        lookup_bundle_root(Target, BundleDir),
+        dir_to_bundle(BundleDir, Bundle)
+    ; split_target(Target, Bundle, _Part),
+      '$bundle_id'(Bundle)
     ).
 
 % (Fail if target does not correspond to a directory known workspace
@@ -85,7 +119,7 @@ target_to_workspace(Target, Path) :-
 :- export(resolve_targets/3).
 :- pred resolve_targets(+Targets0, OnUnknown, -Targets) :: list(atm) * term * list(target)
    # "Resolve targets (which may be paths). This assumes that
-     @pred{rescan_targets/1} has been called".
+     @pred{rescan_targets/2} has been called".
 
 resolve_targets(Targets0, OnUnknown, Targets) :-
     maplist(resolve_target(OnUnknown), Targets0, Targets).
