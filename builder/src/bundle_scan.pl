@@ -192,8 +192,8 @@ directory_has_mark(activate, Dir) :-
 % A bundlereg contains the processed manifest information (with no
 % path to the bundle, see find_bundles/1).
 
-:- use_module(ciaobld(manifest_compiler),
-    [make_bundlereg/3, locate_manifest_file/2]).
+:- use_module(ciaobld(manifest_compiler), [make_bundlereg/3]).
+:- use_module(ciaobld(bundlehooks/manifest_sents), [locate_manifest_file/2]).
 :- use_module(engine(internals), [bundlereg_filename/3, '$bundle_regfile'/2]).
 :- use_module(library(system), [modif_time_us/2]).
 

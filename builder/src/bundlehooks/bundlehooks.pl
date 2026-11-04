@@ -28,3 +28,7 @@
 :- use_module(ciaobld(bundlehooks/bundlehooks_rt)).
 % (the target of calls on members)
 :- use_module(library(objtraits/objtraits_rt), [obj_invoke/3]).
+
+% Manifest.pl of the bundle, included here (before the hooks; see
+% bundlehooks_tr)
+:- '$bundle_manifest'.

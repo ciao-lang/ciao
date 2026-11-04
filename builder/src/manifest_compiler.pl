@@ -102,18 +102,7 @@ NOTE: Configuration flags and nested definitions must be defined in a
 is_bundledir(BundleDir) :-
     locate_manifest_file(BundleDir, _).
 
-:- export(locate_manifest_file/2).
-:- pred locate_manifest_file(BundleDir, ManifestFile) # "Given
-   @var{BundleDir} a bundle directory, @var{ManifestFile} is unified
-   with the name of the manifest file".
-
-locate_manifest_file(BundleDir, ManifestFile) :-
-    ( BundleDir2 = BundleDir
-    ; path_concat(BundleDir, 'Manifest', BundleDir2)
-    ),
-    path_concat(BundleDir2, 'Manifest.pl', ManifestFile),
-    file_exists(ManifestFile),
-    !.
+:- use_module(ciaobld(bundlehooks/manifest_sents), [locate_manifest_file/2]).
 
 :- export(manifest_bundle_name/2).
 :- pred manifest_bundle_name(BundleDir, Bundle) # "@var{Bundle} is
@@ -158,7 +147,7 @@ lookup_bundle_root_(File, BundleDir) :-
 
 :- use_module(library(system), [cd/1, working_directory/2, file_exists/1]).
 :- use_module(library(port_reify), [once_port_reify/2, port_call/1]).
-:- use_module(library(bundle/bundle_paths), [bundle_path/3]).
+:- use_module(library(bundle/bundle_paths), [bundle_path/3, bundle_path/4]).
 :- use_module(engine(internals), ['$bundle_id'/1]).
 :- use_module(ciaobld(builder_aux), [ensure_builddir/2]).
 
@@ -204,10 +193,10 @@ ensure_load_manifest_(Target) :-
       port_call(Port)
     ).
 
+% (the hooks module includes Manifest.pl, see bundlehooks_tr)
 load_manifest_full(Bundle) :-
     check_known_bundle(Bundle), % TODO: bundle must have been scanned before
     BundleDir = ~bundle_path(Bundle, '.'),
-    load_manifest(Bundle, BundleDir),
     ensure_builddir(Bundle, 'cache'), % (for out-of-tree builds) % TODO: create dir from ciaoc?
     load_manifest_hooks(Bundle, BundleDir).
 
@@ -217,19 +206,16 @@ set_manifest_loaded(Bundle, Status) :-
     ; assertz_fact(manifest_loaded(Bundle, Status))
     ).
 
-% Load manifest_hooks
+% Load the hooks module (with its Manifest.pl)
 load_manifest_hooks(Bundle, BundleDir) :-
-    HooksFile = ~hooks_file(Bundle, BundleDir),
-    ( file_exists(HooksFile) ->
-        working_directory(PWD, BundleDir), % TODO: Needed here?
-        once_port_reify(load_hooks(HooksFile), Port),
-        cd(PWD),
-        port_call(Port),
-        ( retract_fact(hooks_compilation_error) ->
-            throw(error_msg("the hooks of bundle `~w' do not compile (~w)", [Bundle, HooksFile]))
-        ; true
-        )
-    ; true % (no error if it does not exist)
+    HooksFile = ~hooks_module_file(Bundle, BundleDir),
+    working_directory(PWD, BundleDir), % TODO: Needed here?
+    once_port_reify(load_hooks(HooksFile), Port),
+    cd(PWD),
+    port_call(Port),
+    ( retract_fact(hooks_compilation_error) ->
+        throw(error_msg("the hooks of bundle `~w' do not compile (~w)", [Bundle, HooksFile]))
+    ; true
     ).
 
 :- data hooks_compilation_error/0.
@@ -243,7 +229,7 @@ load_hooks(HooksFile) :-
 % TODO: add unload_manifest/1
 % TODO: add reference counting or GC
 unload_manifest_hooks(Bundle, BundleDir) :-
-    HooksFile = ~hooks_file(Bundle, BundleDir),
+    HooksFile = ~hooks_module_file(Bundle, BundleDir),
     bundlehooks_holder:do_unload(HooksFile).
 
 % Module that implements manifest_hooks (.hooks.pl file) for Bundle
@@ -253,6 +239,22 @@ hooks_mod(Bundle) := ~atom_concat(Bundle, '.hooks').
 hooks_file(Bundle, BundleDir) := File :-
     Pl = ~atom_concat(~hooks_mod(Bundle), '.pl'),
     File = ~path_concat(~path_concat(BundleDir, 'Manifest'), Pl).
+
+% The hooks module of Bundle: its hooks file, or else a module of its
+% Manifest.pl alone, build/manifest/<bundle>.hooks.pl in the build
+% area of its workspace (written if missing; always the same text)
+hooks_module_file(Bundle, BundleDir) := File :-
+    File0 = ~hooks_file(Bundle, BundleDir),
+    ( file_exists(File0) -> File = File0
+    ; ensure_builddir(Bundle, 'manifest'),
+      Pl = ~atom_concat(~hooks_mod(Bundle), '.pl'),
+      File = ~bundle_path(Bundle, builddir, ~path_concat('manifest', Pl)),
+      ( file_exists(File) -> true
+      ; string_to_file(":- module(_, [], [ciaobld(bundlehooks)]).\n", File)
+      )
+    ).
+
+:- use_module(library(stream_utils), [string_to_file/2]).
 
 % ===========================================================================
 :- doc(section, "_Manifest reader").
@@ -329,17 +331,9 @@ read_loop(_S, _Bundle).
 % ---------------------------------------------------------------------------
 % Treat manifest sentences
 
-% Sentences allowed in Manifest.pl (data), with their trait
-manifest_def(version(_), bundledef_desc).
-manifest_def(alias_paths(_), bundledef_desc).
-%manifest_def(depends(_,_)). % (normalized as dep/2)
-manifest_def(lib(_), bundledef_bin). % TODO: bintgt/1?
-manifest_def(cmd(_), bundledef_bin). % TODO: bintgt/1?
-manifest_def(cmd(_,_), bundledef_bin). % TODO: bintgt/1?
-manifest_def(eng(_,_), bundledef_bin). % TODO: bintgt/1?
-manifest_def(readme(_,_), bundledef_docs). % TODO: docstgt/1?
-manifest_def(manual(_,_), bundledef_docs). % TODO: docstgt/1?
-manifest_def(service(_,_), bundledef_desc). % TODO: for service_registry.pl
+:- use_module(ciaobld(bundlehooks/manifest_sents),
+    [manifest_def/2, manifest_item_def/2, normalize_depprop/3]).
+:- use_module(library(aggregates), [findall/3]).
 
 treat_sentence(Sent, Bundle) :- var(Sent), !,
     error_message("Unbound variable is not a valid sentence at Manifest.pl for ~w", [Bundle]).
@@ -362,12 +356,6 @@ treat_sentence(Sent, Bundle) :- manifest_def(Sent, Trait), !,
     add_obj_fact(Bundle, Trait, Sent).
 treat_sentence(Sent, Bundle) :-
     error_message("Unknown sentence ~w at Manifest.pl for ~w", [Sent, Bundle]).
-
-% Sentences allowed for an item (Path.Def), with their trait
-manifest_item_def(cmd(_), bundledef_bin).
-manifest_item_def(cmd(_,_), bundledef_bin).
-manifest_item_def(eng(_,_), bundledef_bin).
-manifest_item_def(explicit_only, bundledef_item).
 
 treat_item_def(Def, Item, Bundle) :-
     ( Def = item_dep(Path) ; Def = item_alias(Path) ), !,
@@ -409,24 +397,6 @@ declare_item([Name|Names], Parent, Item) :-
 add_obj_impls(Target) :-
     obj_trait_alias(bundledef, Traits),
     ( member(Trait, Traits), add_obj_impl(Target, Trait), fail ; true ).
-
-% ---------------------------------------------------------------------------
-% Normalize a dependency:
-%  - add properties (possibly empty)
-%  - add origin=Origin to properties if Dep is a bundle_alias
-
-:- use_module(library(aggregates), [findall/3]).
-:- use_module(ciaobld(bundle_fetch), [check_bundle_alias/3]).
-
-normalize_depprop(DepProps, Dep2, Props2) :-
-    ( DepProps = Dep-Props -> true
-    ; Dep = DepProps, Props = []
-    ),
-    ( check_bundle_alias(Dep, DepOrigin, Dep2) ->
-        Props2 = [origin=DepOrigin|Props]
-    ; Dep2 = Dep,
-      Props2 = Props
-    ).
 
 % ===========================================================================
 :- doc(section, "Call predicates from manifests").
@@ -530,7 +500,9 @@ make_bundlereg(Bundle, BundleDir, RegFile) :-
     ; true
     ),
     %
-    close_output(UO).
+    close_output(UO),
+    % (only the bundlereg reads them: a load reads the hooks module)
+    clean_manifest_facts(Bundle).
 
 write_alias_path(AliasName=AliasPath, Bundle) :- !,
     fast_write(bundle_alias_path(AliasName, Bundle, AliasPath)).

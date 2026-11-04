@@ -17,6 +17,11 @@
     nested_member_traits/4,
     path_name/2, datum_path/3]).
 %:- use_module(engine(hiord_rt), [call/1]).
+:- use_module(engine(internals), ['$bundle_srcdir'/2]).
+:- use_module(library(compiler/c_itf), [location/1]).
+:- use_module(ciaobld(bundlehooks/manifest_sents), [
+    locate_manifest_file/2, manifest_def/2, manifest_item_def/2,
+    normalize_depprop/3]).
 
 % The traits implemented by a hooks module (for the bundle) and by its
 % nested implementations (an alias)
@@ -30,10 +35,26 @@ defdep(0, _, M) :- !,
     % goals, see defgoal/3)
     clean_traits(M),
     clean_nested(M),
+    retractall_fact(manifest_file(M, _)),
     fail.
 defdep(end_of_file, Clauses, M) :-
+    retractall_fact(manifest_file(M, _)),
     get_multifile_preds(Clauses, M),
     check_required(M).
+defdep((:- '$bundle_manifest'), Clauses, Mod) :- !,
+    % (the last sentence of the package) the Manifest.pl of the bundle,
+    % included here: before the hooks
+    get_bundle_name(Mod, Bundle),
+    ( '$bundle_srcdir'(Bundle, Dir),
+      locate_manifest_file(Dir, File) ->
+        assertz_fact(manifest_file(Mod, File)),
+        Clauses = [(:- include(File))]
+    ; tr_error(['No Manifest.pl found for bundle \'', Bundle, '\' (is it registered?)']),
+      Clauses = []
+    ).
+defdep(Sent, Clauses, Mod) :-
+    in_manifest(Mod), !,
+    manifest_sentence(Sent, Clauses, Mod).
 %
 defdep(Sent, Clauses, Mod) :-
     ( Sent = ('$builder_hook'(H) :- _) ; Sent = '$builder_hook'(H) ),
@@ -136,6 +157,96 @@ defdep((:- bundle_flag(Name, Opts)), Clauses, Mod) :- !,
 % allowed_import(.(_)). % (for local imports) % TODO: temporary?
 % allowed_import(library(_)).
 % allowed_import(ciaobld(_)).
+
+% ---------------------------------------------------------------------------
+
+% ---------------------------------------------------------------------------
+% The sentences of Manifest.pl (data), included in the hooks module of
+% the bundle: each as the same text written as a hook, except that
+% depends/1 gives one dep/2 per dependency, an item path declares its
+% items (if new), and only the sentences of manifest_sents are allowed
+
+% manifest_file(Mod, File): File, the Manifest.pl included in Mod
+:- data manifest_file/2.
+
+% The current sentence of Mod is one of its Manifest.pl
+in_manifest(Mod) :-
+    current_fact(manifest_file(Mod, File)),
+    location(Loc), nonvar(Loc),
+    Loc = loc(Src, _, _),
+    Src == File.
+
+manifest_sentence(Sent, Clauses, Mod) :- var(Sent), !,
+    manifest_error(['A variable is not a valid sentence'], Mod),
+    Clauses = [].
+manifest_sentence((:- bundle(B)), Clauses, Mod) :- !,
+    get_bundle_name(Mod, Bundle),
+    ( B == Bundle -> true
+    ; manifest_error(['Mismatch in bundle name ', ~~(B), ' (expected ', Bundle, ')'], Mod)
+    ),
+    Clauses = [].
+manifest_sentence(depends(Deps), Clauses, Mod) :- !,
+    ( nonvar(Deps), dep_clauses(Deps, Clauses, Mod) -> true
+    ; manifest_error(['Invalid depends/1 (a list of D or D-Props)'], Mod),
+      Clauses = []
+    ).
+manifest_sentence(Sent, Clauses, Mod) :- Sent = '\6\dot'(Path, Def), !,
+    get_bundle_name(Mod, Bundle),
+    ( nonvar(Def), path_prefixes(Path, Prefixes) ->
+        ( manifest_item_sent(Def) ->
+            declare_items(Prefixes, Bundle, Clauses0, Mod),
+            member_clause(Path, Def, true, Clauses1, Mod),
+            append(Clauses0, Clauses1, Clauses)
+        ; manifest_error(['Unknown sentence ', ~~(Def), ' for an item'], Mod),
+          Clauses = []
+        )
+    ; manifest_error(['Invalid item path'], Mod),
+      Clauses = []
+    ).
+manifest_sentence(Sent, Clauses, Mod) :- manifest_def(Sent, _), !,
+    member_clause('', Sent, true, Clauses, Mod).
+manifest_sentence(Sent, Clauses, Mod) :-
+    manifest_error(['Unknown sentence ', ~~(Sent)], Mod),
+    Clauses = [].
+
+manifest_item_sent(Def) :- manifest_item_def(Def, _), !.
+manifest_item_sent(item_dep(_)).
+manifest_item_sent(item_alias(_)).
+
+dep_clauses([], [], _).
+dep_clauses([DepProps|Deps], Clauses, Mod) :-
+    nonvar(DepProps),
+    normalize_depprop(DepProps, Dep, Props),
+    member_clause('', dep(Dep, Props), true, Clauses0, Mod),
+    dep_clauses(Deps, Clauses1, Mod),
+    append(Clauses0, Clauses1, Clauses).
+
+% Prefixes of an item path, shortest first (e.g., a.b.c -> [a, a.b, a.b.c])
+path_prefixes(Name, [Name]) :- atom(Name), !.
+path_prefixes(Path, Prefixes) :-
+    nonvar(Path), Path = '\6\dot'(Parent, Name), atom(Name),
+    path_prefixes(Parent, Prefixes0),
+    append(Prefixes0, [Path], Prefixes).
+
+% Declare each item of the path (declaring one again has no effect)
+declare_items([], _, [], _).
+declare_items([Path|Paths], Bundle, Clauses, Mod) :-
+    ( declare_nested(Bundle, nested, Path, _, Clauses0, Mod) -> true
+    ; Clauses0 = []
+    ),
+    declare_items(Paths, Bundle, Clauses1, Mod),
+    append(Clauses0, Clauses1, Clauses).
+
+manifest_error(Msg, Mod) :-
+    get_bundle_name(Mod, Bundle),
+    ( current_fact(manifest_file(Mod, File)) -> true ; File = 'Manifest.pl' ),
+    ( location(Loc), nonvar(Loc), Loc = loc(_, Ln0, Ln1) ->
+        Where = [' (lines ', Ln0, '-', Ln1, ')']
+    ; Where = []
+    ),
+    append(Msg, [' at ', File|Where], Msg1),
+    append(Msg1, [' for \'', Bundle, '\''], Msg2),
+    tr_error(Msg2).
 
 % ---------------------------------------------------------------------------
 

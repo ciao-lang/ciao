@@ -225,12 +225,13 @@ a hook), the builder stops with an error.
 A declaration @tt{:- nested(I)} declares the item at the path
 @tt{I}, whose parent (the path without its last name) must be the
 bundle or an item declared before; a hook @tt{I.T} needs that
-declaration before it, even for an item of the manifest (the hooks
-module does not read the manifest). Declaring an item more than once
+declaration before it, or the item in the manifest (the manifest is
+part of the hooks module: its sentences come before the hooks, and an
+item path in it declares its items). Declaring an item more than once
 (in the hooks module or in the manifest) has the effect of declaring
-it once. The items of the hooks module come before those of the
-manifest, in the order of their declarations. @tt{T} is one of the
-targets of the manifest or one of these:
+it once. The items come in the order of their declarations, those of
+the manifest first. @tt{T} is one of the targets of the manifest or
+one of these:
 
 @begin{itemize}
 @item @tt{cmd_raw(Kind, File, Props)}: a command that is not compiled
