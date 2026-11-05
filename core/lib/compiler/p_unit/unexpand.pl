@@ -226,12 +226,18 @@ remove_extra_args(N, A0, A) :-
 
 % ---------------------------------------------------------------------------
 
-% TODO: do not drop _M when we allow multifile predicates with non 'multifile:' qualifier
-transform_head(H, _M, HT) :- % any M (could be multifile:)
+% A head QM:H that M imports (a clause for the exported multifile
+% predicate of QM) keeps QM; other heads (M's own predicates,
+% multifile:) drop the qualification
+transform_head(H, M, HT) :-
     H =.. [F|A],
-    module_split(F, _MIgnore, FT),
+    module_split(F, QM, FT),
     !,
-    HT =.. [FT|A].
+    HT0 =.. [FT|A],
+    ( QM \== multifile, length(A, N), unexpanded_import(FT, N, _, M) ->
+        HT = QM:HT0
+    ; HT = HT0
+    ).
 transform_head(H, _M, H).
 
 % ---------------------------------------------------------------------------
