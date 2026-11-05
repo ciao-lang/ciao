@@ -255,23 +255,29 @@ Builder and installation:
    whole registry again
  - CHANGED: bundle hooks (`Manifest/<bundle>.hooks.pl`, package
    `ciaobld(bundlehooks)`) are the clauses whose head is a hook (a
-   member of the traits grouped by the alias `bundledef`): `H` for the
-   bundle and `I.H` for its item `I` (declared with `:- nested(I)` or
-   by the manifest), also in blocks `nested(I) @{ ... @}`; configuration
-   flags are `flag(Name) @{ ... @}` blocks or `:- bundle_flag(Name,
-   Props)`, and third-party libraries `:- def_third_party(Lib,
-   Props)`; a hook of a bundle is called as `(B as bundledef).H`.  The
-   old form `'$builder_hook'(H)` is an error, and a hooks module that
-   does not compile stops the build.  See "Bundle hooks" in the
-   reference manual
+   member of the traits grouped by the alias `bundledef`, defined in
+   the builder module `bundledef_traits` with `library(objtraits)`):
+   `H` for the bundle and `I.H` for its item `I` (declared with `:-
+   nested(I)` or by the manifest), also in blocks `nested(I) @{ ... @}`;
+   configuration flags are `flag(Name) @{ ... @}` blocks or `:-
+   bundle_flag(Name, Props)`, and third-party libraries
+   `third_party(Lib) @{ ... @}` blocks or `:- def_third_party(Lib,
+   Props)`; a hook of a bundle is called as `(B as bundledef).H`.  An
+   unknown hook or property is an error with its lines.  The old form
+   `'$builder_hook'(H)` is an error, and a hooks module that does not
+   compile stops the build.  See "Bundle hooks" in the reference
+   manual.  A tree built before this change is built again with
+   `./ciao-boot.sh boot-rebuild` and then `./ciao-boot.sh build --bin`
+   (an older builder does not see the hooks and builds nothing)
  - CHANGED: `Manifest.pl` is compiled with the hooks module of its
    bundle (its sentences come first): an unknown sentence stops the
    build, with its file and lines (it was reported and ignored); a
    bundle without hooks gets a module of its manifest in
    `build/manifest/`
  - NEW: a grade defined outside the builder has a trait for its steps,
-   implemented in hooks modules with `:- impl(T)` (e.g., `build_wasm`
-   and `install_wasm` of the `wasm` grade of ciaowasm)
+   defined in a module that hooks modules import, and implemented with
+   `:- impl(T)` (e.g., `build_wasm` and `install_wasm` of the `wasm`
+   grade of ciaowasm, in `ciaobld(grade_wasm)`)
  - CHANGED: the C headers of the engine are in the source tree, under
    `core/engine/ciao/` (included as `<ciao/...>`), instead of symbolic
    links in the build directory; foreign C code is compiled with an

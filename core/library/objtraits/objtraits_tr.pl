@@ -1,12 +1,5 @@
 :- module(objtraits_tr, [
-    trait_sent/3, trait_goal/3, trait_decls/3, member_call/4,
-    record_trait/3, trait_has_member/3, trait_member_spec/4,
-    record_member_decl/2, check_required/1,
-    record_alias/3, resolve_member/4, record_module_impl/2, module_impl/2,
-    datum_clauses/6, datum_impl_clauses/4, tas_impl_clauses/4,
-    datum_implements/3, clean_traits/1,
-    tr_error/1,
-    impl_sent/3, impl_clause/3
+    trait_sent/3, trait_goal/3, impl_sent/3, impl_clause/3
 ], [assertions, datafacts]).
 
 :- doc(title, "Translation for objtraits").
@@ -71,18 +64,10 @@
    calls whose trait is known only at run time.
 
    A member is required (every datum that implements the trait in a
-   module defines it, see @pred{check_required/1}) unless declared
+   module defines it, checked at the end of the module) unless declared
    @tt{:- allow_undefined(Spec)}, per member (@tt{T.F/N}) or per
    trait (@tt{T}): a datum may leave the member undefined, and calls
-   fail.
-
-   For the modules that implement the traits, it keeps the traits and
-   aliases declared in the module (@pred{record_trait/3},
-   @pred{record_alias/3}), the traits of the module's object
-   (@tt{:- impl(T)}, @pred{record_module_impl/2}), and gives the
-   clauses for the definition of a member by a datum
-   (@pred{datum_clauses/6}) and for a datum implementing a trait
-   (@pred{datum_impl_clauses/4}).").
+   fail.").
 
 :- use_module(library(terms), [atom_concat/2]).
 :- use_module(library(lists), [member/2, append/3]).
@@ -97,45 +82,28 @@ trait_sent(0, _, Mod) :- !,
     clean_traits(Mod),
     fail.
 trait_sent(end_of_file, Clauses, Mod) :- !,
-    check_required(Mod),
-    ( ( current_fact(tables_here(Mod)) ; current_fact(defining_here(Mod)) ) ->
+    ( current_fact(defining_here(Mod)) ->
         module_tables(Mod, Tables),
         map_impl_entries(Mod, Entries),
         append(Entries, [end_of_file], Clauses0),
         append(Tables, Clauses0, Clauses)
     ; Clauses = [end_of_file]
     ).
-trait_sent((:- trait_tables), Clauses, Mod) :- !,
-    % the tables of the traits of Mod for objtraits_rt, from this
-    % module (once; other modules that include the traits only call)
-    Clauses = [],
-    set_once(tables_here(Mod)),
-    set_once(include_model(Mod)).
-trait_sent((:- trait_calls_only), Clauses, Mod) :- !,
-    % the traits included only to call them (no tables)
-    Clauses = [],
-    set_once(include_model(Mod)).
 trait_sent((:- trait(Trait, Members)), Clauses, Mod) :- !,
+    % Mod defines Trait: its hooks exported, the trait in the .itf
     record_trait(Members, Trait, Mod),
     trait_decls(Trait, Members, Decls),
-    ( current_fact(include_model(Mod)) ->
-        Clauses = Decls
-    ; % Mod defines Trait: its hooks exported, the trait in the .itf
-      set_once(trait_owner(Trait, local, Mod)),
-      set_once(defining_here(Mod)),
-      trait_exports(Trait, Members, Exports),
-      append(Decls, [(:- 'itf$trait'(Trait, Members))|Exports], Clauses)
-    ).
+    set_once(trait_owner(Trait, local, Mod)),
+    set_once(defining_here(Mod)),
+    trait_exports(Trait, Members, Exports),
+    append(Decls, [(:- 'itf$trait'(Trait, Members))|Exports], Clauses).
 trait_sent((:- trait_alias(Alias, Traits)), Clauses, Mod) :- !,
     record_alias(Alias, Traits, Mod),
-    ( current_fact(include_model(Mod)) -> Clauses = []
-    ; Clauses = [(:- 'itf$trait_alias'(Alias, Traits))]
-    ).
+    Clauses = [(:- 'itf$trait_alias'(Alias, Traits))].
 trait_sent((:- Decl), Clauses, Mod) :-
     member_decl(Decl), !,
     ( record_member_decl(Decl, Mod) -> true ; true ),
-    ( current_fact(include_model(Mod)) -> Clauses = []
-    ; Decl = allow_undefined(Spec) -> Clauses = [(:- 'itf$allow_undefined'(Spec))]
+    ( Decl = allow_undefined(Spec) -> Clauses = [(:- 'itf$allow_undefined'(Spec))]
     ; Clauses = []
     ).
 
@@ -168,8 +136,6 @@ member_call(Trait, X, H, Goal) :-
     mangle_member(Trait, F, NF),
     Goal =.. [NF, X|Args].
 
-% tables_here(Mod): Mod emits the tables of its traits (:- trait_tables)
-:- data tables_here/1.
 
 % The entries of the tables of objtraits_rt for the traits and aliases
 % recorded in Mod (its exported multifile predicates: several modules
@@ -207,7 +173,7 @@ table_clause(alias, Mod, objtraits_rt:'$trait_alias'(Alias, Traits)) :-
 % "the objects of the map implement its trait" (see impl_clause/3)
 map_impl_entries(Mod, Entries) :-
     ( current_fact(defining_here(Mod)) ->
-        findall('$map_impl'(ET, T, M), (trait_def(T, Mod), trait_map(T, M, ET, Mod)), Entries)
+        findall('$map_impl'(ET, T, M), (trait_def(T, Mod), trait_map(T, M, ET, _, Mod)), Entries)
     ; Entries = []
     ).
 
@@ -248,7 +214,13 @@ member_decls([M|Ms], Trait, Decls) :-
     member_decls(Ms, Trait, Decls0).
 
 member_spec(M, F, A) :- nonvar(M), M = F/A, atom(F), integer(A), !.
-member_spec(M, F, 2) :- nonvar(M), M = map(F, ET), atom(F), atom(ET).
+member_spec(M, F, 2) :- nonvar(M), M = map(F, ET), atom(F), atom(ET), !.
+member_spec(M, F, 2) :- nonvar(M), M = map(F, ET, Opts), atom(F), atom(ET), map_opts(Opts).
+
+% Options of a map member: key_path (the datum of the element K of the
+% map M of D is D.K, not D.M.K)
+map_opts(Opts) :- nonvar(Opts), Opts = [], !.
+map_opts([O|Os]) :- nonvar(O), O = key_path, map_opts(Os).
 
 % The dispatch predicate of the member F of Trait
 mangle_member(Trait, F, NF) :-
@@ -277,17 +249,8 @@ impl_pred(Trait, IP) :-
 % undefined (per member); undef_all(Trait, Mod): the same per trait
 :- data trait_undef/4.
 :- data undef_all/2.
-% datum_member(Trait, F, A, Datum, Mod): Datum defines the member F/A
-% of Trait in Mod (its dispatch clause and defined fact are emitted)
-:- data datum_member/5.
-% datum_impl(Trait, Datum, Mod): Datum implements Trait in Mod (its
-% impl fact is emitted)
-:- data datum_impl/3.
 % trait_alias(Alias, Traits, Mod): the alias declared in Mod
 :- data trait_alias/3.
-% module_impl(Trait, Mod): the module's object implements Trait
-% (:- impl(Trait) in Mod)
-:- data module_impl/2.
 
 % Record the members of the trait Trait declared in Mod
 record_trait(Ms, Trait, Mod) :-
@@ -300,14 +263,18 @@ record_members([], _, _).
 record_members([M|Ms], Trait, Mod) :-
     ( member_spec(M, F, A) ->
         assertz_fact(trait_member(Trait, F, A, Mod)),
-        ( M = map(_, ET) -> assertz_fact(trait_map(Trait, F, ET, Mod)) ; true )
+        ( M = map(_, ET) -> assertz_fact(trait_map(Trait, F, ET, [], Mod))
+        ; M = map(_, ET, Opts) -> assertz_fact(trait_map(Trait, F, ET, Opts, Mod))
+        ; true
+        )
     ; tr_error(['Invalid member ', M, ' of trait ', Trait])
     ),
     record_members(Ms, Trait, Mod).
 
-% trait_map(Trait, M, ET, Mod): the member M/2 of Trait is a map from
-% keys to objects that implement ET (map(M, ET) in its declaration)
-:- data trait_map/4.
+% trait_map(Trait, M, ET, Opts, Mod): the member M/2 of Trait is a map
+% from keys to objects that implement ET, a trait or an alias (map(M,
+% ET, Opts) in its declaration, see map_opts/1)
+:- data trait_map/5.
 
 % Declarations about members (:- Decl)
 member_decl(allow_undefined(_)).
@@ -354,17 +321,6 @@ required_member(Trait, F, A, Mod) :-
     \+ trait_undef(Trait, F, A, Mod),
     \+ undef_all(Trait, Mod).
 
-% Errors for the required members not defined by the datums that
-% implement their traits in Mod (at its end)
-check_required(Mod) :-
-    ( datum_impl(Trait, Datum, Mod),
-      required_member(Trait, F, A, Mod),
-      \+ datum_member(Trait, F, A, Datum, Mod),
-      tr_error([Datum, ' implements ', Trait, ' but does not define the required member ', F, '/', A]),
-      fail
-    ; true
-    ).
-
 % Record the alias Alias of the traits Traits (declared before, with
 % no member in two of them) declared in Mod
 record_alias(Alias, Traits, Mod) :-
@@ -374,18 +330,6 @@ record_alias(Alias, Traits, Mod) :-
       trait_member(T1, F, A, Mod), trait_member(T2, F, A, Mod) ->
         tr_error(['Member ', F, '/', A, ' in the traits ', T1, ' and ', T2, ' of the alias ', Alias])
     ; assertz_fact(trait_alias(Alias, Traits, Mod))
-    ).
-
-% :- impl(Trait) in Mod: the module's object implements Trait (Trait
-% declared before); fails after an error
-record_module_impl(Trait, Mod) :-
-    ( \+ atom(Trait) ; \+ trait_def(Trait, Mod) ),
-    !,
-    tr_error(['Unknown trait ', Trait, ' in :- impl(', Trait, ')']),
-    fail.
-record_module_impl(Trait, Mod) :-
-    ( module_impl(Trait, Mod) -> true
-    ; assertz_fact(module_impl(Trait, Mod))
     ).
 
 % The traits of TA, an alias or a trait, in Mod
@@ -408,96 +352,25 @@ trait_has_member(Trait, Head, Mod) :-
     functor(Head, F, A),
     trait_member(Trait, F, A, Mod).
 
-% F/A is a member of Trait in Mod
-trait_member_spec(Trait, F, A, Mod) :-
-    trait_member(Trait, F, A, Mod).
-
-% Datum implements Trait in Mod (its impl fact was emitted)
-datum_implements(Trait, Datum, Mod) :-
-    datum_impl(Trait, Datum, Mod).
-
-% Clauses for the definition Head :- Body of a member of Trait by
-% Datum, as library(traits) compiles them: its implementation clause,
-% and, the first time for the member and Datum, the dispatch clause and
-% the defined fact
-datum_clauses(Trait, Head, Datum, Body, Clauses, Mod) :-
-    functor(Head, F, A),
-    Head =.. [_|Args],
-    mangle_impl(Datum, Trait, F, NF),
-    Impl =.. [NF|Args],
-    Clauses0 = [(Impl :- Body)],
-    ( datum_member(Trait, F, A, Datum, Mod) ->
-        Clauses = Clauses0
-    ; assertz_fact(datum_member(Trait, F, A, Datum, Mod)),
-      functor(Impl0, NF, A),
-      Impl0 =.. [_|Xs],
-      mangle_member(Trait, F, NM),
-      Dispatch =.. [NM, Datum|Xs],
-      defined_pred(Trait, DP),
-      Defined =.. [DP, Datum, F, A],
-      % (members of the same name, e.g., cmd/1 and cmd/2, give
-      % predicates of the same name)
-      Clauses = [(:- push_prolog_flag(multi_arity_warnings, off)),
-                 (:- discontiguous(NF/A)), Defined, (Dispatch :- Impl0)|Clauses1],
-      append(Clauses0, [(:- pop_prolog_flag(multi_arity_warnings))], Clauses1)
-    ).
-
-% Clauses for "Datum implements TA" (an alias: each of its traits;
-% once for each trait and Datum)
-datum_impl_clauses(TA, Datum, Clauses, Mod) :-
-    alias_traits(TA, Traits, Mod),
-    traits_impl_clauses(Traits, Datum, Clauses, Mod).
-
-% (TAs: traits or aliases)
-tas_impl_clauses([], _, [], _).
-tas_impl_clauses([TA|TAs], Datum, Clauses, Mod) :-
-    datum_impl_clauses(TA, Datum, Clauses0, Mod),
-    tas_impl_clauses(TAs, Datum, Clauses1, Mod),
-    append(Clauses0, Clauses1, Clauses).
-
-traits_impl_clauses([], _, [], _).
-traits_impl_clauses([T|Ts], Datum, Clauses, Mod) :-
-    trait_impl_clauses(T, Datum, Clauses0, Mod),
-    traits_impl_clauses(Ts, Datum, Clauses1, Mod),
-    append(Clauses0, Clauses1, Clauses).
-
-trait_impl_clauses(Trait, Datum, Clauses, Mod) :-
-    ( datum_impl(Trait, Datum, Mod) ->
-        Clauses = []
-    ; assertz_fact(datum_impl(Trait, Datum, Mod)),
-      impl_pred(Trait, IP),
-      Impl =.. [IP, Datum],
-      Clauses = [Impl]
-    ).
-
 % Forget the traits and definitions of Mod (at its end)
 clean_traits(Mod) :-
     retractall_fact(trait_def(_, Mod)),
     retractall_fact(trait_member(_, _, _, Mod)),
     retractall_fact(trait_undef(_, _, _, Mod)),
     retractall_fact(undef_all(_, Mod)),
-    retractall_fact(datum_member(_, _, _, _, Mod)),
-    retractall_fact(datum_impl(_, _, Mod)),
     retractall_fact(trait_alias(_, _, Mod)),
-    retractall_fact(module_impl(_, Mod)),
-    retractall_fact(tables_here(Mod)),
-    retractall_fact(include_model(Mod)),
     retractall_fact(defining_here(Mod)),
     retractall_fact(trait_owner(_, _, Mod)),
     retractall_fact(imported_loaded(Mod)),
     retractall_fact(entry_impl(_, _, Mod)),
     retractall_fact(entry_member(_, _, _, _, Mod)),
-    retractall_fact(trait_map(_, _, _, Mod)),
+    retractall_fact(trait_map(_, _, _, _, Mod)),
     clean_impl(Mod).
 
 % ---------------------------------------------------------------------------
 % Traits defined in a module, imported by the modules that implement or
 % call them
 
-% include_model(Mod): Mod includes the declarations of the traits
-% (:- trait_tables: and has their tables; :- trait_calls_only: only
-% to call them), it defines none
-:- data include_model/1.
 % defining_here(Mod): Mod defines traits (their tables are emitted here)
 :- data defining_here/1.
 % trait_owner(Trait, Owner, Mod): Trait is defined in the module Owner
@@ -593,11 +466,12 @@ impl_sent(end_of_file, Clauses, Mod) :- !,
 impl_sent((:- '$impl_module'(T, D)), Clauses, Mod) :- !,
     % the module implements D for T: its bare heads are candidates, the
     % receiver of '$elem'(M, K) is D
-    ( atom(T), atom(D), \+ impl_module(_, _, Mod) ->
+    % (several, for several traits of the same D)
+    ( atom(T), atom(D), \+ ( impl_module(_, D0, Mod), D0 \== D ) ->
         assertz_fact(impl_module(T, D, Mod)),
         impl_decls(Mod, Decls),
         append(Decls, ['$impl_entry'(T, D)], Clauses)
-    ; tr_error(['Invalid :- \'$impl_module\'(', ~~(T), ', ', ~~(D), ') (a trait and a datum, atoms; once)']),
+    ; tr_error(['Invalid :- \'$impl_module\'(', ~~(T), ', ', ~~(D), ') (a trait and a datum, atoms; the same datum each time)']),
       Clauses = []
     ).
 impl_sent((:- impl(T, D)), Clauses, Mod) :- !,
@@ -652,7 +526,9 @@ impl_decls(Mod, Decls) :-
     ( current_fact(impl_here(Mod)) -> Decls = []
     ; assertz_fact(impl_here(Mod)),
       Decls = [(:- discontiguous('$impl_entry'/2)),
-               (:- discontiguous('$member_entry'/3))]
+               (:- discontiguous('$member_entry'/3)),
+               (:- discontiguous('$elem_entry'/4)),
+               (:- discontiguous('$elem_member_entry'/3))]
     ).
 
 clean_impl(Mod) :-
@@ -663,6 +539,10 @@ clean_impl(Mod) :-
 
 % impl_module(T, D, Mod): Mod implements D for T (:- '$impl_module'(T, D))
 :- data impl_module/3.
+
+% D, the object of Mod (the same for each :- '$impl_module'(T, D))
+module_object(D, Mod) :-
+    impl_module(_, D, Mod), !.
 % elem_member_seen(Datum, F, A, Mod): the entry of the member F/A of the
 % element Datum was emitted
 :- data elem_member_seen/4.
@@ -672,8 +552,8 @@ clean_impl(Mod) :-
 % translation, e.g., fsyntax heads), a candidate entry, which pass 2
 % makes a member of the object or drops
 cand_entries(Mod, Cands) :-
-    ( impl_module(T, D, Mod), defines_module(Base, Mod) ->
-        findall(('$cand'(D, T, H) :- H), cand_pred(Base, H), Cands)
+    ( impl_module(_, _, Mod), defines_module(Base, Mod) ->
+        findall(('$cand'(D, T, H) :- H), (impl_module(T, D, Mod), cand_pred(Base, H)), Cands)
     ; Cands = []
     ).
 
@@ -703,7 +583,7 @@ elem_sent(H, B, Clauses, Mod) :-
     ( \+ impl_module(_, _, Mod) ->
         tr_error(['An element ', ~~(H), ' with no object (:- \'$impl_module\'(T, D) before)']),
         Clauses = []
-    ; impl_module(_, D, Mod),
+    ; module_object(D, Mod),
       ( nonvar(Decl) ->
           ( B == true, Decl = M-K, atom(M), atom(K) ->
               impl_decls(Mod, Decls),
@@ -792,39 +672,43 @@ impl_clause(clause('$cand'(D, TA, H), B), clauses(Cls), Mod) :- !,
     ).
 impl_clause(clause('$elem_entry'(D, Path, M, K), _), clauses(Cls), Mod) :- !,
     load_imported_traits(Mod),
-    ( path_traits(Path, D, Datum, Ts, Mod),
-      map_trait(M, Ts, PT, _ET, Mod) ->
-        path_datum([M-K], Datum, EDatum),
+    ( path_traits(Path, D, Datum, Ts, Shown, Mod),
+      map_trait(M, Ts, Shown, PT, ET, Opts, Mod) ->
+        elem_datum(Opts, Datum, M, K, EDatum),
         functor(H, M, 2), arg(1, H, K), arg(2, H, EDatum),
-        member_clauses(PT, Datum, H, true, Cls0, Mod),
-        % (the element implements the trait of the map: its impl fact is
+        member_clauses(PT, Datum, H, true, Cls, Mod),
+        % (the element implements the trait of the map: its impl facts are
         % derived by the defining module, see map_impl_entries/2)
-        map_trait(M, Ts, _, ET, Mod),
-        set_once(entry_impl(ET, EDatum, Mod)),
-        Cls = Cls0
+        ( known_traits(ET, ETs, Mod) -> true ; ETs = [] ),
+        ( member(T, ETs), set_once(entry_impl(T, EDatum, Mod)), fail ; true )
     ; Cls = []
     ).
 impl_clause(clause('$elem_member_entry'(D, Path, H), B), clauses(Cls), Mod) :- !,
     load_imported_traits(Mod),
     functor(H, F, A),
-    ( path_traits(Path, D, Datum, [ET], Mod) ->
-        ( resolve_member(ET, H, T, Mod) ->
+    ( path_traits(Path, D, Datum, Ts, Shown, Mod) ->
+        ( member(TA, Ts), resolve_member(TA, H, T, Mod) ->
             member_clauses(T, Datum, H, B, Cls, Mod)
-        ; translation_error(['Unknown member ', F, '/', A, ' of trait ', ET]),
+        ; translation_error(['Unknown member ', F, '/', A, ' of trait ', Shown]),
           Cls = []
         )
     ; Cls = []
     ).
-impl_clause(clause('$map_impl'(ET, T, M), _), clauses([clause(QH, Body)]), Mod) :- !,
-    % the objects of the map M of T implement ET
+impl_clause(clause('$map_impl'(ET, T, M), _), clauses(Cls), Mod) :- !,
+    % the objects of the map M of T implement ET (each trait of an alias)
     load_imported_traits(Mod),
+    ( known_traits(ET, ETs, Mod) -> true ; ETs = [] ),
+    findall(clause(QH, Body), map_impl_clause(ETs, T, M, QH, Body, Mod), Cls).
+impl_clause(clause('$impl_end', _), clauses([]), Mod) :- !,
+    check_entry_required(Mod).
+
+map_impl_clause(ETs, T, M, QH, Body, Mod) :-
+    member(ET, ETs),
     impl_pred(ET, IP),
     H =.. [IP, X],
     owner_head(ET, H, QH, Mod),
     mangle_member(T, M, NM),
     Body =.. [NM, _, _, X].
-impl_clause(clause('$impl_end', _), clauses([]), Mod) :- !,
-    check_entry_required(Mod).
 
 % The clauses of the member H (of Trait) for D: its dispatch clause with
 % body B and (once for D and the member) its defined fact
@@ -843,28 +727,37 @@ member_clauses(T, D, H, B, Cls, Mod) :-
       Cls = [clause(H1, B), clause(H2, true)]
     ).
 
-% Datum and its traits Ts at Path from D (the traits of the module's
-% object for []); an error for a member that is not a map
-path_traits([], D, D, Ts, Mod) :-
-    impl_entry_traits(D, Ts, Mod).
-path_traits(Path, D, Datum, Ts, Mod) :-
+% Datum, the object at Path from D, its traits Ts (those of the map
+% that has it, and those it implements by entries, e.g., :- impl(T,
+% Datum)), and Shown, how messages name them (the trait or alias as
+% declared); an error for a member that is not a map
+path_traits([], D, D, Ts, Shown, Mod) :-
+    findall(T, entry_impl(T, D, Mod), Ts),
+    ( impl_module(Shown0, D, Mod) -> Shown = Shown0
+    ; Ts = [Shown|_] -> true
+    ; Shown = '?'
+    ).
+path_traits(Path, D, Datum, Ts, ET, Mod) :-
     append(Path0, [M-K], Path), !,
-    path_traits(Path0, D, Datum0, Ts0, Mod),
-    map_trait(M, Ts0, _, ET, Mod),
-    path_datum([M-K], Datum0, Datum),
-    Ts = [ET].
+    path_traits(Path0, D, Datum0, Ts0, Shown0, Mod),
+    map_trait(M, Ts0, Shown0, _, ET, Opts, Mod),
+    elem_datum(Opts, Datum0, M, K, Datum),
+    ( known_traits(ET, ETs, Mod) -> true ; ETs = [] ),
+    findall(T, (entry_impl(T, Datum, Mod), \+ member(T, ETs)), Extra),
+    append(ETs, Extra, Ts).
 
-% The traits of the module's object D (recorded by its '$impl_entry',
-% see entry_impl/3)
-impl_entry_traits(D, Ts, Mod) :-
-    findall(T, entry_impl(T, D, Mod), Ts).
+% The datum of the element K of the map M of D (see map_opts/1)
+elem_datum(Opts, D, M, K, Datum) :-
+    ( member(key_path, Opts) -> atom_concat([D, '.', K], Datum)
+    ; atom_concat([D, '.', M, '.', K], Datum)
+    ).
 
-% PT, the trait among Ts with the map member M, of elements of ET; an
-% error otherwise
-map_trait(M, Ts, PT, ET, Mod) :-
-    ( member(PT, Ts), trait_map(PT, M, ET, Mod) -> true
-    ; ( Ts = [T0|_] -> true ; T0 = '?' ),
-      translation_error(['Unknown map member ', M, ' of ', T0]),
+% PT, the trait among Ts with the map member M, of elements of ET (a
+% trait or an alias), with the options Opts; an error otherwise (Shown:
+% how the message names the traits)
+map_trait(M, Ts, Shown, PT, ET, Opts, Mod) :-
+    ( member(PT, Ts), trait_map(PT, M, ET, Opts, Mod) -> true
+    ; translation_error(['Unknown map member ', M, ' of ', Shown]),
       fail
     ).
 

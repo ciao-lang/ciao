@@ -188,7 +188,8 @@ the @tt{ciaobld(bundlehooks)} package:
 
 Hooks are the clauses whose head is one of the hooks listed in
 @ref{Reference of hooks} (the members of the traits grouped by the
-alias @tt{bundledef}, see @tt{bundlehooks_defs.pl} in the builder). A hook @tt{H} applies to the
+alias @tt{bundledef}, defined in the module @tt{bundledef_traits} of the
+builder). A hook @tt{H} applies to the
 bundle, and @tt{I.H} to its item at the path @tt{I} (as in the
 manifest, e.g., @tt{engine} or @tt{tools.extra}); a hook can have a
 body (@tt{H :- Body}), which is run when the builder uses it. Any other
@@ -203,9 +204,9 @@ libraries).
 A grade defined outside the builder has a trait of its own for its
 steps (e.g., the @tt{wasm} grade of the @tt{ciaowasm} bundle, the
 trait @tt{bundledef_wasm}: @tt{build_wasm/0} and
-@tt{install_wasm/0}). A hooks module that defines those steps
-includes the definition of the trait
-(@tt{:- include(ciaobld(grade_wasm_defs))}) and declares
+@tt{install_wasm/0}), defined in a module (here @tt{grade_wasm}). A
+hooks module that defines those steps imports that module
+(@tt{:- use_module(ciaobld(grade_wasm))}) and declares
 @tt{:- impl(bundledef_wasm)}: the bundle and all its items (also
 those declared before) implement it, and its steps are written as
 other hooks (@tt{H} or @tt{I.H}).
@@ -214,7 +215,8 @@ The hooks of an item can also be written together, in a block:
 @tt{nested(I) @{ H1. ... Hn. @}} declares the item @tt{I} and defines
 its hooks @tt{H1}, ..., @tt{Hn} (the same as @tt{:- nested(I)} and
 @tt{I.H1}, ..., @tt{I.Hn}); configuration flags have a block of their
-own, @tt{flag(Name) @{ ... @}} (see below).
+own, @tt{flag(Name) @{ ... @}} (see below), and so do third-party
+libraries, @tt{third_party(Lib) @{ ... @}}.
 
 If the hooks module does not compile (e.g., a hook @tt{I.H} for an
 item that is not declared, or a clause @tt{I.H} where @tt{H} is not

@@ -2,9 +2,154 @@
 
 :- doc(title, "The traits of bundle definitions").
 
-:- doc(module, "The home of the traits of bundle definitions (see
-   @tt{bundlehooks_defs.pl}): their dispatch predicates and the tables
-   for @lib{objtraits_rt} are compiled here, once.").
+:- doc(module, "The traits of a bundle definition (@tt{Manifest.pl} and
+   its hooks module, see @tt{bundlehooks_tr}) and of its nested items,
+   one per part of the builder that reads them, grouped by the alias
+   @tt{bundledef}: this module defines them (see @lib{objtraits}); the
+   hooks modules and the parts of the builder that call them import
+   it.  Members are required unless declared @tt{:- allow_undefined(T)}
+   or @tt{(T.F/N)}, optional (every hook is optional).  What
+   @tt{Manifest.pl} may define is the policy of @tt{manifest_sents}.").
 
-:- trait_tables.
-:- include(ciaobld(bundlehooks/bundlehooks_defs)).
+% Description of the bundle (read by manifest_compiler, bundle_fetch,
+% bundle_update, bundle_group)
+:- trait(bundledef_desc, [
+    version/1,
+    alias_paths/1,
+    dep/2,                   % (Dep, Props), from depends/1
+    service/2
+]).
+:- allow_undefined(bundledef_desc).
+
+% Configuration (read by bundle_configure, third_party_*, bundle_group)
+:- trait(bundledef_config, [
+    % Flags: flag(Key, Datum), objects of bundle_flag (flag(K) { ... }
+    % or :- bundle_flag(K, Props) in hooks, see bundlehooks_tr)
+    map(flag, bundle_flag),
+    % Third-party libraries: third_party(Key, Datum), objects of
+    % third_party (third_party(K) { ... } or :- def_third_party(K, Props))
+    map(third_party, third_party),
+    foreign_dep/3,           % (Kind, Name, Desc), Kind is cmd or npm
+    foreign_config_tool/2,   % (Lib, Tool)
+    third_party_preinstalled/0,
+    cond_config_fact/3,
+    optional_dep_active/1,
+    check_config/0
+]).
+:- allow_undefined(bundledef_config).
+
+% Structure (read by the traversal of builder_cmds and ciao info)
+:- trait(bundledef_item, [
+    % Children: '$children'(Key, Item), the items (nested objects, named
+    % by their path: core.engine), which implement bundledef (:-
+    % nested(K) or a block nested(K) { ... } in hooks)
+    map('$children', bundledef, [key_path]),
+    item_alias/1,
+    item_dep/1,
+    explicit_only/0
+]).
+:- allow_undefined(bundledef_item).
+
+% The bin grade: its targets and steps (a step replaces the default of
+% the grade, if any)
+:- trait(bundledef_bin, [
+    lib/1,
+    lib_force_build/1,
+    src/1,
+    assets/1,
+    assets/2,
+    cmd/1,
+    cmd/2,
+    cmd_raw/3,
+    eng/2,
+    prepare_build_bin/0,
+    build_bin/0,
+    clean_bin/0,
+    install_bin/0,
+    uninstall_bin/0,
+    register/0,
+    unregister/0
+]).
+:- allow_undefined(bundledef_bin).
+
+% The docs grade: its targets and steps
+:- trait(bundledef_docs, [
+    manual/2,
+    readme/2,
+    prepare_build_docs/0,
+    build_docs/0,
+    clean_docs/0,
+    install_docs/0,
+    uninstall_docs/0
+]).
+:- allow_undefined(bundledef_docs).
+
+% The analyze grade (its targets: those of bin)
+:- trait(bundledef_analyze, [
+    analyze_/0 % TODO: the step of the command analyze (rename?)
+]).
+:- allow_undefined(bundledef_analyze).
+
+% Tasks (read by builder_cmds)
+:- trait(bundledef_tasks, [
+    test/0,
+    bench/0,
+    custom_run/2
+]).
+:- allow_undefined(bundledef_tasks).
+
+:- trait_alias(bundledef, [
+    bundledef_desc,
+    bundledef_config,
+    bundledef_item,
+    bundledef_bin,
+    bundledef_docs,
+    bundledef_analyze,
+    bundledef_tasks
+]).
+
+
+% % Third-party libraries
+
+% The trait of a third-party library: :- def_third_party(Lib, Props)
+% or the block third_party(Lib) { ... } declare the element Lib of the
+% map third_party of the bundle, with these members, all optional
+:- trait(third_party, [
+    version/1,
+    source_url/1,
+    source_url/2,            % (Platform, URL)
+    source_md5/1,
+    source_md5/2,            % (Platform, MD5)
+    libdir/1,
+    patch/1,
+    build_system/1,
+    update_config_scripts/0,
+    option1/1,
+    option2/2,
+    custom_configure/1,
+    custom_build/1,
+    custom_install/1
+]).
+:- allow_undefined(third_party).
+
+% % Bundle flags (configuration)
+
+% The trait of a bundle flag: :- bundle_flag(Name, Props) or the
+% block flag(Name) { ... } declare the element Name of the map flag of
+% the bundle, with these members, all optional (needed_if holds if not
+% defined)
+:- trait(bundle_flag, [
+    comment/1,
+    details/1,
+    valid_values/1,
+    default_comment/1,
+    default_value_comment/2, % (Value, Comment)
+    rule_default/1,
+    rule_set_value/1,
+    needed_if/0,
+    needs/2,                 % (Value, Needs)
+    interactive/0,           % (= interactive([basic, advanced]))
+    interactive/1,           % (ConfigModes)
+    config_prolog_flag/3     % (FlagName, Values, Default)
+]).
+:- allow_undefined(bundle_flag).

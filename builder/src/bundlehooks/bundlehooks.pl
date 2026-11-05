@@ -1,11 +1,14 @@
 :- package(bundlehooks).
 
-% Package for the definition of bundle hooks
+% Package for the definition of bundle hooks: a syntax layer over
+% library(objtraits) (see bundlehooks_tr); the module implements the
+% bundle for the traits of bundledef (defined in bundledef_traits)
 :- use_package(fsyntax).
 :- use_package(hiord).
 :- use_package(assertions).
 :- use_package(regtypes).
 :- use_package(isomodes).
+:- use_package(library(objtraits)).
 
 :- load_compilation_module(ciaobld(bundlehooks/bundlehooks_tr)).
 % Infix dot for item paths (e.g., engine.build_bin),
@@ -17,17 +20,12 @@
 :- set_prolog_flag(read_postfix_blocks, on).
 :- op(50, yf, ({})).
 :- add_sentence_trans(bundlehooks_tr:defdep/3, 320).
-% Calls on members (e.g., (ciao_gsl as bundledef).foreign_config_tool(gsl,
-% Tool) in a body), as library(traits)
-:- op(800, xfx, [(as)]).
-:- add_goal_trans(bundlehooks_tr:defgoal/3, 8110).
+% (the clauses of a hook are often written next to their helpers)
+:- set_prolog_flag(discontiguous_warnings, off).
 
-% Hooks for bundle description
-:- include(ciaobld(bundlehooks/bundlehooks_defs)).
-
+% The traits of bundle definitions
+:- use_module(ciaobld(bundlehooks/bundledef_traits)).
 :- use_module(ciaobld(bundlehooks/bundlehooks_rt)).
-% (the target of calls on members)
-:- use_module(library(objtraits/objtraits_rt), [obj_invoke/3]).
 
 % Manifest.pl of the bundle, included here (before the hooks; see
 % bundlehooks_tr)
