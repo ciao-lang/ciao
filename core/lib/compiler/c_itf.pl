@@ -1919,13 +1919,13 @@ changed_dependencies(Base, ItfTime) :-
     % Assume that if any of the imported files have changed our
     % dependencies have potentially changed too (which is faster than
     % comparing the imported predicates with their exports, although it
-    % may raise some false positives)
+    % may raise some false positives); a module that the imported one
+    % reexports counts too (its exports are part of the imported ones)
     ( uses(Base, File)
     ; adds(Base, File)
     ),
-    file_data(File, PlName, _),
-    src_time(PlName, PlTime),
-    PlTime > ItfTime.
+    base_name(File, BFile),
+    changed_since(BFile, ItfTime, [BFile]).
 changed_dependencies(Base, ItfTime) :-
     includes(Base, File),
     base_name(File, BFile),
@@ -1933,15 +1933,35 @@ changed_dependencies(Base, ItfTime) :-
     src_time(PlName, PlTime),
     PlTime > ItfTime.
 changed_dependencies(Base, ItfTime) :-
+    % A compilation module counts by sources too: its own, or those of
+    % the modules it imports (as above), never by the time of its .itf,
+    % which changes only when it is compiled again during the build (so
+    % the outcome would depend on the order of the files)
     loads(Base, File),
     base_name(File, Base2),
-    ( file_data(Base2, PlName2, _),
-      src_time(PlName2, PlTime2),
-      PlTime2 > ItfTime
-    ; itf_filename(Base2, ItfName),
-      modif_time0_us(ItfName, ItfTime2),
-      ItfTime2 > ItfTime
-    ).
+    ( changed_since(Base2, ItfTime, [Base2]) -> true
+    ; get_file_deps(Base2, module), % (its dependencies)
+      ( uses(Base2, File2)
+      ; adds(Base2, File2)
+      ),
+      base_name(File2, BFile2),
+      changed_since(BFile2, ItfTime, [BFile2])
+    ),
+    !.
+
+% The source of BFile, or of a module it reexports (transitively), is
+% newer than ItfTime (Covered: the modules visited, against loops)
+changed_since(BFile, ItfTime, _) :-
+    file_data(BFile, PlName, _),
+    src_time(PlName, PlTime),
+    PlTime > ItfTime,
+    !.
+changed_since(BFile, ItfTime, Covered) :-
+    reexports_from(BFile, File),
+    base_name(File, BFile2),
+    \+ member(BFile2, Covered),
+    changed_since(BFile2, ItfTime, [BFile2|Covered]),
+    !.
 
 % Modification time of source PlName, read once for all the modules
 % that depend on it (until cleanup_file_data/0)
