@@ -38,6 +38,12 @@ Compiler:
    data and dynamic ones too.  A qualified head that names no such
    predicate is an error (it defined a local `(:)/2` silently).
    Non-exported multifile predicates are unchanged
+ - NEW: clause translations may write such qualified heads, checked
+   and declared as those in the source (the multifile declaration
+   before the first clause, with the owner's dynamic mode); and report
+   errors with `translation_error/1` (`library(compiler/c_itf)`), with
+   the lines of the clause: the module is not compiled (before, clause
+   and goal translations had no way to stop it)
  - FIXED: a module whose `.itf` names a module that no longer exists
    (e.g., removed with its bundle) stopped the build with "not found"
    instead of being compiled again from its source

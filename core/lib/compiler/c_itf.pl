@@ -1693,17 +1693,21 @@ check_exports(_).
 check_qualified_heads(Base) :-
     qualified_head(Base, QM, F, A, Ln0, Ln1),
     \+ hook_owner(Base, F, A, QM, _),
-    ( hook_owner(Base, F, A, OM, _) ->
-        error_in_lns(Ln0, Ln1, error,
-            ['Clause for ',~~(QM:F/A),': the multifile predicate ',~~(F/A),
-             ' is owned by ',OM,' (name it ',~~(OM:F/A),')'])
-    ; error_in_lns(Ln0, Ln1, error,
-            ['Clause for ',~~(QM:F/A),': not an exported multifile ',
-             'predicate of an imported module'])
-    ),
+    qualified_head_error(Base, QM, F, A, Msg),
+    error_in_lns(Ln0, Ln1, error, Msg),
     set_fact(module_error), % (the compilation is aborted)
     fail.
 check_qualified_heads(_).
+
+% The error for a qualified head QM:H (H of F/A) when QM does not own
+% an exported multifile F/A visible through the imports of Base
+qualified_head_error(Base, QM, F, A, Msg) :-
+    ( hook_owner(Base, F, A, OM, _) ->
+        Msg = ['Clause for ',~~(QM:F/A),': the multifile predicate ',~~(F/A),
+               ' is owned by ',OM,' (name it ',~~(OM:F/A),')']
+    ; Msg = ['Clause for ',~~(QM:F/A),': not an exported multifile ',
+             'predicate of an imported module']
+    ).
 
 % OM (with source OBase) owns the multifile predicate F/A that Base
 % imports: the module where the import ends (following reexports)
@@ -2280,6 +2284,7 @@ compiler_pass(Source, Base, Module, Mode, OK) :-
     asserta_fact(compiling_src(Source)),
     flatten_mod_name(Module, FlatModule), % TODO: use flat name in more places?
     compile_set_currmod(Mode, FlatModule),
+    retractall_fact(translated_hook_decl(Module, _, _, _)),
     compile_multifile_decls(Base, Module, Mode),
     compile_dyn_decls(Base, Module, Mode),
     activate_translation(Base, Module, add_clause_trans),
@@ -2364,12 +2369,39 @@ compile_clauses(Base, Module, Mode) :-
       ; H = '\3\rawbody'(H0) -> % (special case, do not expand body)
           head_expansion(H0, Module, H2),
           compile_clause(Mode, H2, B, Module) % (do not expand body)
-      ; module_expansion(H, B, Module, Dict, Mode, _, _, H2, B2),
-        compile_clause(Mode, H2, B2, Module)
+      ; module_expansion(H, B, Module, Dict, Mode, H0, _, H2, B2),
+        ( translated_hook(H0, Base, Module, Mode) ->
+            compile_clause(Mode, H2, B2, Module)
+        ; true % (an error, the compilation is aborted)
+        )
       ),
       erase(Ref),
     fail.
 compile_clauses(_, _, _).
+
+% translated_hook_decl(Module, QM, F, A): QM:F/A is declared in Module
+% (see translated_hook/4)
+:- data translated_hook_decl/4.
+
+% A qualified head QM:H (H of F/A) that a clause translation made (not
+% in the source, see qualified_head/6) is treated as one in the source:
+% QM must own an exported multifile F/A visible through the imports of
+% Base (an error otherwise), declared here before its first clause
+translated_hook(H0, Base, Module, Mode) :-
+    nonvar(H0), H0 = QM:H1, atom(QM), nonvar(H1),
+    functor(H1, F, A),
+    \+ qualified_head(Base, QM, F, A, _, _),
+    !,
+    ( current_fact(translated_hook_decl(Module, QM, F, A)) ->
+        true
+    ; hook_owner(Base, F, A, QM, _) ->
+        assertz_fact(translated_hook_decl(Module, QM, F, A)),
+        compile_hook_decls(Base, QM, F, A, Module, Mode)
+    ; qualified_head_error(Base, QM, F, A, Msg),
+      translation_error(Msg),
+      fail
+    ).
+translated_hook(_, _, _, _).
 
 :- export(module_expansion/9).
 module_expansion(H, B, Module, Dict, Mode, H0, B0, H2, B2) :-
@@ -2609,19 +2641,24 @@ compile_multifile_decls(Base, Module, Mode) :-
     fail.
 compile_multifile_decls(Base, Module, Mode) :-
     % the multifile predicates of other modules with clauses here
-    % (qualified heads), with the dynamic mode their owners declare
+    % (qualified heads in the source)
     qualified_head(Base, QM, F, A, _, _),
-      module_concat(QM, F, MF),
-      functor(MP, MF, A),
-      compile_decl(Mode, multifile, MP, MF, A, Module),
-      ( hook_owner(Base, F, A, QM, OBase),
-        def_multifile(OBase, F, A, D),
-        low_dyn_decl(D, D0) ->
-          compile_decl(Mode, D0, MP, MF, A, Module)
-      ; true
-      ),
+      compile_hook_decls(Base, QM, F, A, Module, Mode),
     fail.
 compile_multifile_decls(_, _, _).
+
+% The declarations of QM:F/A, the multifile predicate of the module QM
+% with clauses here: multifile, with the dynamic mode its owner declares
+compile_hook_decls(Base, QM, F, A, Module, Mode) :-
+    module_concat(QM, F, MF),
+    functor(MP, MF, A),
+    compile_decl(Mode, multifile, MP, MF, A, Module),
+    ( hook_owner(Base, F, A, QM, OBase),
+      def_multifile(OBase, F, A, D),
+      low_dyn_decl(D, D0) ->
+        compile_decl(Mode, D0, MP, MF, A, Module)
+    ; true
+    ).
 
 compile_dyn_decls(Base, Module, Mode) :-
     dyn_decl(Base, F, A, D),
@@ -2889,6 +2926,22 @@ del_compiler_pass_data :-
 
 % ---------------------------------------------------------------------------
 :- doc(section, "_Errors for compiler_pass").
+
+:- export(translation_error/1).
+:- pred translation_error(Msg) # "Reports the error @var{Msg} (a
+   message as for @pred{message/2}) found by a clause or goal
+   translation, with the lines of the clause being compiled, and aborts
+   the compilation of the module: no object file is written, so the
+   next compilation reports it again.  Sentence translations report
+   errors asserting @pred{module_error/0} instead.".
+
+translation_error(Msg) :-
+    set_mexpand_error,
+    ( current_fact(location(Src,L0,L1)) ->
+        put_src_if_needed(error, Src),
+        message_lns(error, L0, L1, Msg)
+    ; message(error, Msg)
+    ).
 
 % This predicate is called from mexpand
 module_warning(Error) :-
