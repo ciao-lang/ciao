@@ -56,7 +56,7 @@
 @end{verbatim}
 
    @tt{:- trait_alias(A, [T1, ..., Tn])} names a group of traits,
-   without an identity of its own (as a trait alias in Rust): a datum
+   without an identity of its own: a datum
    implements A if it implements each @tt{Ti}, and a member of A is
    the member of the unique @tt{Ti} that has it (no member is in two
    of them).  An alias is compile-time only; at run time it is only
@@ -650,7 +650,17 @@ impl_clause(clause('$impl_entry'(TA, D), _), clauses(Cls), Mod) :- !,
 impl_clause(clause('$member_entry'(D, TA, M), B), clauses(Cls), Mod) :- !,
     load_imported_traits(Mod),
     functor(M, F, A),
-    ( resolve_member(TA, M, T, Mod) ->
+    ( \+ resolve_member(TA, M, _, Mod) ->
+        translation_error(['Unknown member ', F, '/', A, ' of trait ', TA]),
+        Cls = []
+    ; \+ entry_impl(_, D, Mod) ->
+        % (the entries are in the order of the source)
+        translation_error(['A head for ', D, ' before its :- impl(T, ', D, ')']),
+        Cls = []
+    ; resolve_member(TA, M, T, Mod), \+ entry_impl(T, D, Mod) ->
+        translation_error([D, ' does not implement ', T]),
+        Cls = []
+    ; resolve_member(TA, M, T, Mod),
         M =.. [_|Xs],
         mangle_member(T, F, NM),
         Dispatch =.. [NM, D|Xs],
@@ -660,8 +670,6 @@ impl_clause(clause('$member_entry'(D, TA, M), B), clauses(Cls), Mod) :- !,
         owner_head(T, Defined, H2, Mod),
         set_once(entry_member(T, F, A, D, Mod)),
         Cls = [clause(H1, B), clause(H2, true)]
-    ; translation_error(['Unknown member ', F, '/', A, ' of trait ', TA]),
-      Cls = []
     ).
 impl_clause(clause('$cand'(D, TA, H), B), clauses(Cls), Mod) :- !,
     % a member of D, or dropped (a helper)

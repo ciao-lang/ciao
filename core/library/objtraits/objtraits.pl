@@ -3,8 +3,8 @@
 % Package for modules that define traits (:- trait/2, :- trait_alias/2,
 % see objtraits_tr), implement them (:- impl(T, D), (D as T).m(...)
 % heads) or call them ((X as T).m(...)); a trait is defined in one
-% module and imported by the others, as in Rust; the same names and
-% operators as library(traits).
+% module and imported by the others (see objtraits_doc); the same names
+% and operators as library(traits).
 :- include(library(traits/traits_ops)).
 :- load_compilation_module(library(objtraits/objtraits_tr)).
 :- add_sentence_trans(objtraits_tr:trait_sent/3, 320).

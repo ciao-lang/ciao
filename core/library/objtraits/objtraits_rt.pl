@@ -3,9 +3,9 @@
 :- doc(title, "Run time of objtraits").
 
 :- doc(module, "Calls on the members of traits of a datum (an atom)
-   when the trait or the member is known only at run time.  A member
-   is defined by the clauses of a module, compiled as @lib{traits}
-   does (see @tt{objtraits_tr}).").
+   when the trait or the member is known only at run time (see
+   @tt{objtraits_doc}: the members are defined by the modules that
+   implement a trait).").
 
 % (the tables of the traits, see objtraits_tr; the modules that declare
 % the traits add their entries, objtraits_rt:'$trait_call'(...) :- ...)
