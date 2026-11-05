@@ -22,6 +22,15 @@ Compiler:
  - FIXED: `ciao build` did not compile again a module when only a file it
    includes changed (e.g., a generated `*_config_auto.pl`); the same for
    `.asr` files
+ - FIXED: a module was not compiled again when a module it imports
+   changed (since 1.21): e.g., the imported module stopped exporting a
+   predicate, declared it a meta-predicate, or changed a declaration in
+   its interface; the same through reexports, for modules loaded with
+   `use_module/1` at run time, and for a module whose compilation
+   module (e.g., the translation of a package) imports a module that
+   changed, which before was compiled again only by a later build.
+   Any change of the source of an imported module compiles the
+   importers again, even when its interface stays the same
  - FIXED: a module whose `.itf` names a module that no longer exists
    (e.g., removed with its bundle) stopped the build with "not found"
    instead of being compiled again from its source
@@ -217,6 +226,25 @@ Builder and installation:
    its workspace (e.g., `ciao build --bin core` reads one manifest
    instead of all of them); `ciao rescan-bundles` still writes the
    whole registry again
+ - CHANGED: bundle hooks (`Manifest/<bundle>.hooks.pl`, package
+   `ciaobld(bundlehooks)`) are the clauses whose head is a hook (a
+   member of the traits grouped by the alias `bundledef`): `H` for the
+   bundle and `I.H` for its item `I` (declared with `:- nested(I)` or
+   by the manifest), also in blocks `nested(I) @{ ... @}`; configuration
+   flags are `flag(Name) @{ ... @}` blocks or `:- bundle_flag(Name,
+   Props)`, and third-party libraries `:- def_third_party(Lib,
+   Props)`; a hook of a bundle is called as `(B as bundledef).H`.  The
+   old form `'$builder_hook'(H)` is an error, and a hooks module that
+   does not compile stops the build.  See "Bundle hooks" in the
+   reference manual
+ - CHANGED: `Manifest.pl` is compiled with the hooks module of its
+   bundle (its sentences come first): an unknown sentence stops the
+   build, with its file and lines (it was reported and ignored); a
+   bundle without hooks gets a module of its manifest in
+   `build/manifest/`
+ - NEW: a grade defined outside the builder has a trait for its steps,
+   implemented in hooks modules with `:- impl(T)` (e.g., `build_wasm`
+   and `install_wasm` of the `wasm` grade of ciaowasm)
  - CHANGED: the C headers of the engine are in the source tree, under
    `core/engine/ciao/` (included as `<ciao/...>`), instead of symbolic
    links in the build directory; foreign C code is compiled with an
