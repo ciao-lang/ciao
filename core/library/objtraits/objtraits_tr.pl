@@ -5,7 +5,8 @@
     record_alias/3, resolve_member/4, record_module_impl/2, module_impl/2,
     datum_clauses/6, datum_impl_clauses/4, tas_impl_clauses/4,
     datum_implements/3, clean_traits/1,
-    tr_error/1
+    tr_error/1,
+    impl_sent/3, impl_clause/3
 ], [assertions, datafacts]).
 
 :- doc(title, "Translation for objtraits").
@@ -20,11 +21,23 @@
    @tt{'T$impl'(D)} says that @tt{D} implements @tt{T} (also when it
    defines no member).
 
-   @pred{trait_sent/3} translates @tt{:- trait(T, Members)} into the
-   declarations of those predicates, for modules that call them, and
-   into two indirection tables, so that no predicate name is built at
-   run time (multifile, so that several modules contribute the
-   entries of their traits): for each member @tt{M/A},
+   A trait is defined in a module, which exports those predicates and
+   puts the trait in its @tt{.itf} (@tt{'itf$trait'(T, Members)},
+   @tt{'itf$trait_alias'/2}, @tt{'itf$allow_undefined'/1}); the
+   modules that implement or call it import it, and read the traits of
+   their imports in pass 2 (@pred{load_imported_traits/1}): pass 1 does
+   not see them, so an implementation, @tt{:- impl(T, D)} or a head
+   @tt{(D as T).m(...) :- Body}, gives an entry in pass 1
+   (@pred{impl_sent/3}, after the translations of other packages, so
+   that e.g. fsyntax heads have their final arity), which pass 2 makes
+   the clauses of the hooks of the defining module, or an error
+   (@pred{impl_clause/3}).  The members that a datum must define are
+   checked at the end of the module.
+
+   The defining module emits two indirection tables, so that no
+   predicate name is built at run time (exported multifile predicates
+   of @lib{objtraits_rt}, so that several modules add the entries of
+   their traits): for each member @tt{M/A},
 
 @begin{verbatim}
 '$trait_call'(M(X1,...,XA), T, D) :- 'T.M'(D, X1,...,XA).
@@ -42,7 +55,7 @@
    implements A if it implements each @tt{Ti}, and a member of A is
    the member of the unique @tt{Ti} that has it (no member is in two
    of them).  An alias is compile-time only; at run time it is only
-   the multifile fact @tt{'$trait_alias'(A, [T1, ..., Tn])}, for
+   the fact @tt{'$trait_alias'(A, [T1, ..., Tn])}, for
    calls whose trait is known only at run time.
 
    A member is required (every datum that implements the trait in a
@@ -63,7 +76,8 @@
 :- use_module(library(lists), [member/2, append/3]).
 :- use_module(library(aggregates), [findall/3]).
 :- use_module(engine(messages_basic), [message/2]).
-:- use_module(library(compiler/c_itf), [module_error/0, translation_error/1]).
+:- use_module(library(compiler/c_itf), [module_error/0, translation_error/1,
+    defines_module/2, uses/2, base_name/2, decl/2]).
 
 % (sentence translation; the traits of Mod are kept for its goals, see
 % trait_goal/3)
@@ -72,7 +86,7 @@ trait_sent(0, _, Mod) :- !,
     fail.
 trait_sent(end_of_file, Clauses, Mod) :- !,
     check_required(Mod),
-    ( current_fact(tables_here(Mod)) ->
+    ( ( current_fact(tables_here(Mod)) ; current_fact(defining_here(Mod)) ) ->
         module_tables(Mod, Tables),
         append(Tables, [end_of_file], Clauses)
     ; Clauses = [end_of_file]
@@ -81,19 +95,35 @@ trait_sent((:- trait_tables), Clauses, Mod) :- !,
     % the tables of the traits of Mod for objtraits_rt, from this
     % module (once; other modules that include the traits only call)
     Clauses = [],
-    ( current_fact(tables_here(Mod)) -> true
-    ; assertz_fact(tables_here(Mod))
-    ).
+    set_once(tables_here(Mod)),
+    set_once(include_model(Mod)).
+trait_sent((:- trait_calls_only), Clauses, Mod) :- !,
+    % the traits included only to call them (no tables)
+    Clauses = [],
+    set_once(include_model(Mod)).
 trait_sent((:- trait(Trait, Members)), Clauses, Mod) :- !,
     record_trait(Members, Trait, Mod),
-    trait_decls(Trait, Members, Clauses).
+    trait_decls(Trait, Members, Decls),
+    ( current_fact(include_model(Mod)) ->
+        Clauses = Decls
+    ; % Mod defines Trait: its hooks exported, the trait in the .itf
+      set_once(trait_owner(Trait, local, Mod)),
+      set_once(defining_here(Mod)),
+      trait_exports(Trait, Members, Exports),
+      append(Decls, [(:- 'itf$trait'(Trait, Members))|Exports], Clauses)
+    ).
 trait_sent((:- trait_alias(Alias, Traits)), Clauses, Mod) :- !,
-    Clauses = [],
-    record_alias(Alias, Traits, Mod).
+    record_alias(Alias, Traits, Mod),
+    ( current_fact(include_model(Mod)) -> Clauses = []
+    ; Clauses = [(:- 'itf$trait_alias'(Alias, Traits))]
+    ).
 trait_sent((:- Decl), Clauses, Mod) :-
     member_decl(Decl), !,
     ( record_member_decl(Decl, Mod) -> true ; true ),
-    Clauses = [].
+    ( current_fact(include_model(Mod)) -> Clauses = []
+    ; Decl = allow_undefined(Spec) -> Clauses = [(:- 'itf$allow_undefined'(Spec))]
+    ; Clauses = []
+    ).
 
 % (goal translation) A call (X as T).H on the member H of T (a trait or
 % an alias: its trait with H) for the datum X: the direct call of its
@@ -106,6 +136,7 @@ trait_goal(end_of_file, _, Mod) :- !,
 trait_goal(Goal, Goal2, Mod) :-
     nonvar(Goal), Goal = '\6\dot'(Recv, H),
     nonvar(Recv), Recv = as(X, T), !,
+    load_imported_traits(Mod),
     ( atom(T), nonvar(H) ->
         ( resolve_member(T, H, T1, Mod) ->
             member_call(T1, X, H, Goal2)
@@ -126,42 +157,37 @@ member_call(Trait, X, H, Goal) :-
 % tables_here(Mod): Mod emits the tables of its traits (:- trait_tables)
 :- data tables_here/1.
 
-% The tables of the traits and aliases recorded in Mod (multifile:
-% several modules contribute the entries of their traits)
+% The entries of the tables of objtraits_rt for the traits and aliases
+% recorded in Mod (its exported multifile predicates: several modules
+% add the entries of their traits), the clauses of each table together
 module_tables(Mod, Clauses) :-
-    Decls = [(:- multifile('$trait_call'/3)), (:- discontiguous('$trait_call'/3)),
-             (:- multifile('$trait_defined'/3)), (:- discontiguous('$trait_defined'/3)),
-             (:- multifile('$trait_impl'/2)), (:- discontiguous('$trait_impl'/2)),
-             (:- multifile('$trait_alias'/2)), (:- discontiguous('$trait_alias'/2))],
-    findall(C, module_table_clause(Mod, C), Cs),
-    append(Decls, Cs, Clauses).
+    findall(C, table_clause(call, Mod, C), Cs1),
+    findall(C, table_clause(defined, Mod, C), Cs2),
+    findall(C, table_clause(impl, Mod, C), Cs3),
+    findall(C, table_clause(alias, Mod, C), Cs4),
+    append(Cs1, Cs2, Cs12),
+    append(Cs3, Cs4, Cs34),
+    append(Cs12, Cs34, Clauses).
 
-module_table_clause(Mod, C) :-
+table_clause(call, Mod, (objtraits_rt:'$trait_call'(Head, Trait, D) :- Dispatch)) :-
     trait_def(Trait, Mod),
-    findall(F/A, trait_member(Trait, F, A, Mod), Members),
+    trait_member(Trait, F, A, Mod),
+    functor(Head, F, A),
+    Head =.. [_|Xs],
+    mangle_member(Trait, F, NF),
+    Dispatch =.. [NF, D|Xs].
+table_clause(defined, Mod, (objtraits_rt:'$trait_defined'(Head, Trait, D) :- Defined)) :-
+    trait_def(Trait, Mod),
+    trait_member(Trait, F, A, Mod),
+    functor(Head, F, A),
+    defined_pred(Trait, DP),
+    Defined =.. [DP, D, F, A].
+table_clause(impl, Mod, (objtraits_rt:'$trait_impl'(Trait, D) :- Impl)) :-
+    trait_def(Trait, Mod),
     impl_pred(Trait, IP),
-    Impl =.. [IP, D],
-    member_tables(Members, Trait, Tables0),
-    member(C, [('$trait_impl'(Trait, D) :- Impl)|Tables0]).
-module_table_clause(Mod, '$trait_alias'(Alias, Traits)) :-
+    Impl =.. [IP, D].
+table_clause(alias, Mod, objtraits_rt:'$trait_alias'(Alias, Traits)) :-
     trait_alias(Alias, Traits, Mod).
-
-% Clauses of '$trait_call'/3 and '$trait_defined'/3 for Members
-member_tables([], _, []).
-member_tables([M|Ms], Trait, Clauses) :-
-    ( member_spec(M, F, A) ->
-        functor(Head, F, A),
-        Head =.. [_|Xs],
-        mangle_member(Trait, F, NF),
-        Dispatch =.. [NF, D|Xs],
-        defined_pred(Trait, DP),
-        Defined =.. [DP, D, F, A],
-        functor(Head0, F, A),
-        Clauses = [('$trait_call'(Head, Trait, D) :- Dispatch),
-                   ('$trait_defined'(Head0, Trait, D) :- Defined)|Clauses0]
-    ; Clauses = Clauses0
-    ),
-    member_tables(Ms, Trait, Clauses0).
 
 % Decls for the dispatch predicates of the trait Trait, whose members
 % are Members (F/A)
@@ -171,6 +197,23 @@ trait_decls(Trait, Members, Decls) :-
     Decls = [(:- multifile(DP/3)), (:- discontiguous(DP/3)),
              (:- multifile(IP/1)), (:- discontiguous(IP/1))|Decls0],
     member_decls(Members, Trait, Decls0).
+
+% Exports of the dispatch predicates of the trait Trait (Members: F/A)
+trait_exports(Trait, Members, Exports) :-
+    defined_pred(Trait, DP),
+    impl_pred(Trait, IP),
+    Exports = [(:- export(DP/3)), (:- export(IP/1))|Exports0],
+    member_exports(Members, Trait, Exports0).
+
+member_exports([], _, []).
+member_exports([M|Ms], Trait, Exports) :-
+    ( member_spec(M, F, A) ->
+        A1 is A + 1,
+        mangle_member(Trait, F, NF),
+        Exports = [(:- export(NF/A1))|Exports0]
+    ; Exports = Exports0
+    ),
+    member_exports(Ms, Trait, Exports0).
 
 member_decls([], _, []).
 member_decls([M|Ms], Trait, Decls) :-
@@ -409,7 +452,224 @@ clean_traits(Mod) :-
     retractall_fact(datum_impl(_, _, Mod)),
     retractall_fact(trait_alias(_, _, Mod)),
     retractall_fact(module_impl(_, Mod)),
-    retractall_fact(tables_here(Mod)).
+    retractall_fact(tables_here(Mod)),
+    retractall_fact(include_model(Mod)),
+    retractall_fact(defining_here(Mod)),
+    retractall_fact(trait_owner(_, _, Mod)),
+    retractall_fact(imported_loaded(Mod)),
+    retractall_fact(entry_impl(_, _, Mod)),
+    retractall_fact(entry_member(_, _, _, _, Mod)),
+    clean_impl(Mod).
+
+% ---------------------------------------------------------------------------
+% Traits defined in a module, imported by the modules that implement or
+% call them
+
+% include_model(Mod): Mod includes the declarations of the traits
+% (:- trait_tables: and has their tables; :- trait_calls_only: only
+% to call them), it defines none
+:- data include_model/1.
+% defining_here(Mod): Mod defines traits (their tables are emitted here)
+:- data defining_here/1.
+% trait_owner(Trait, Owner, Mod): Trait is defined in the module Owner
+% (local: in Mod) and known in Mod
+:- data trait_owner/3.
+% imported_loaded(Mod): the traits that Mod imports are recorded
+:- data imported_loaded/1.
+
+% Record the traits, aliases and allow_undefined declarations in the
+% .itf of the modules that Mod imports (once, in pass 2); a trait
+% defined in two of them (or in Mod and one of them) is an error
+load_imported_traits(Mod) :-
+    current_fact(imported_loaded(Mod)), !.
+load_imported_traits(Mod) :-
+    assertz_fact(imported_loaded(Mod)),
+    ( defines_module(Base, Mod) ->
+        findall(OM-D, imported_decl(Base, OM, D), Ds),
+        ( member(OM-'itf$trait'(T, Ms), Ds),
+            load_trait(T, Ms, OM, Mod),
+          fail
+        ; true
+        ),
+        ( member(_-'itf$trait_alias'(A, Ts), Ds),
+            set_once(trait_alias(A, Ts, Mod)),
+          fail
+        ; true
+        ),
+        ( member(_-'itf$allow_undefined'(Spec), Ds),
+            ( record_member_decl(allow_undefined(Spec), Mod) -> true ; true ),
+          fail
+        ; true
+        )
+    ; true
+    ).
+
+% D, a declaration of the traits of OM, the module of an import of Base
+imported_decl(Base, OM, D) :-
+    uses(Base, File),
+    base_name(File, IBase),
+    defines_module(IBase, OM),
+    decl(IBase, D),
+    itf_trait_decl(D).
+
+itf_trait_decl('itf$trait'(_, _)).
+itf_trait_decl('itf$trait_alias'(_, _)).
+itf_trait_decl('itf$allow_undefined'(_)).
+
+load_trait(T, Ms, OM, Mod) :-
+    ( trait_owner(T, O, Mod) ->
+        ( O == OM -> true
+        ; O == local ->
+            translation_error(['The trait ', T, ' is defined in this module and in the imported module ', OM])
+        ; translation_error(['The trait ', T, ' is defined in two imported modules, ', O, ' and ', OM])
+        )
+    ; assertz_fact(trait_owner(T, OM, Mod)),
+      record_trait(Ms, T, Mod)
+    ).
+
+% QH: the head H of a predicate of the trait Trait, qualified by its
+% defining module (none if it is Mod)
+owner_head(Trait, H, QH, Mod) :-
+    ( trait_owner(Trait, O, Mod), O \== local -> QH = O:H
+    ; QH = H
+    ).
+
+% ---------------------------------------------------------------------------
+% Implementations: :- impl(T, D) and (D as T).m(...) :- Body
+
+% (sentence translation, after the translations of other packages) Pass 1
+% does not see the imported traits: each implementation gives an entry,
+% which pass 2 makes clauses of the hooks of the trait (impl_clause/3):
+%  - :- impl(T, D): the entry '$impl_entry'(T, D);
+%  - (D as T).m(X1, ..., Xn) :- Body: the clause '<D as T>.m'(X1, ..., Xn)
+%    :- Body, and (the first time for the member) the entry
+%    '$member_entry'(D, T, m(X1, ..., Xn)) :- '<D as T>.m'(X1, ..., Xn);
+%  - at the end, '$impl_end', for the checks of the required members.
+
+% impl_here(Mod): Mod has implementations
+:- data impl_here/1.
+% member_seen(D, T, F, A, Mod): the entry of the member F/A of T for D
+% was emitted
+:- data member_seen/5.
+
+impl_sent(0, _, Mod) :- !,
+    clean_impl(Mod),
+    fail.
+impl_sent(end_of_file, Clauses, Mod) :- !,
+    ( current_fact(impl_here(Mod)) -> Clauses = ['$impl_end', end_of_file]
+    ; Clauses = [end_of_file]
+    ).
+impl_sent((:- impl(T, D)), Clauses, Mod) :- !,
+    ( atom(T), atom(D) ->
+        impl_decls(Mod, Decls),
+        append(Decls, ['$impl_entry'(T, D)], Clauses)
+    ; tr_error(['Invalid :- impl(', ~~(T), ', ', ~~(D), ') (a trait and a datum, atoms)']),
+      Clauses = []
+    ).
+impl_sent(Sent, Clauses, Mod) :-
+    nonvar(Sent),
+    ( Sent = (H :- B) -> true ; H = Sent, B = true ),
+    nonvar(H), H = '\6\dot'(Recv, M),
+    nonvar(Recv), Recv = as(D, T),
+    !,
+    ( atom(D), atom(T), callable(M) ->
+        M =.. [F|Args],
+        functor(M, F, A),
+        mangle_impl(D, T, F, NF),
+        Impl =.. [NF|Args],
+        Cl = (Impl :- B),
+        ( current_fact(member_seen(D, T, F, A, Mod)) ->
+            Clauses = [Cl]
+        ; assertz_fact(member_seen(D, T, F, A, Mod)),
+          impl_decls(Mod, Decls),
+          functor(M0, F, A),
+          M0 =.. [_|Xs],
+          Impl0 =.. [NF|Xs],
+          % (members of the same name, e.g., cmd/1 and cmd/2, give
+          % predicates of the same name)
+          append(Decls,
+                 [(:- push_prolog_flag(multi_arity_warnings, off)),
+                  (:- discontiguous(NF/A)),
+                  ('$member_entry'(D, T, M0) :- Impl0),
+                  Cl,
+                  (:- pop_prolog_flag(multi_arity_warnings))],
+                 Clauses)
+        )
+    ; tr_error(['Invalid head ', ~~(H), ' (expected (D as T).m(...), D and T atoms)']),
+      Clauses = []
+    ).
+
+% The declarations of the entries (the first time in Mod)
+impl_decls(Mod, Decls) :-
+    ( current_fact(impl_here(Mod)) -> Decls = []
+    ; assertz_fact(impl_here(Mod)),
+      Decls = [(:- discontiguous('$impl_entry'/2)),
+               (:- discontiguous('$member_entry'/3))]
+    ).
+
+clean_impl(Mod) :-
+    retractall_fact(impl_here(Mod)),
+    retractall_fact(member_seen(_, _, _, _, Mod)).
+
+% entry_impl(Trait, D, Mod), entry_member(Trait, F, A, D, Mod): the
+% entries of Mod made in pass 2 (for the required members)
+:- data entry_impl/3.
+:- data entry_member/5.
+
+% (clause translation, pass 2) The clauses of the hooks for an entry
+% (of the trait's defining module if imported, see owner_head/4), or an
+% error
+impl_clause(clause('$impl_entry'(TA, D), _), clauses(Cls), Mod) :- !,
+    load_imported_traits(Mod),
+    ( known_traits(TA, Traits, Mod) ->
+        impl_clauses(Traits, D, Cls, Mod)
+    ; translation_error(['Unknown trait ', TA, ' in :- impl(', TA, ', ', D, ')']),
+      Cls = []
+    ).
+impl_clause(clause('$member_entry'(D, TA, M), B), clauses(Cls), Mod) :- !,
+    load_imported_traits(Mod),
+    functor(M, F, A),
+    ( resolve_member(TA, M, T, Mod) ->
+        M =.. [_|Xs],
+        mangle_member(T, F, NM),
+        Dispatch =.. [NM, D|Xs],
+        defined_pred(T, DP),
+        Defined =.. [DP, D, F, A],
+        owner_head(T, Dispatch, H1, Mod),
+        owner_head(T, Defined, H2, Mod),
+        set_once(entry_member(T, F, A, D, Mod)),
+        Cls = [clause(H1, B), clause(H2, true)]
+    ; translation_error(['Unknown member ', F, '/', A, ' of trait ', TA]),
+      Cls = []
+    ).
+impl_clause(clause('$impl_end', _), clauses([]), Mod) :- !,
+    check_entry_required(Mod).
+
+% Traits: the traits of TA, an alias or a trait, known in Mod
+known_traits(TA, Traits, Mod) :-
+    atom(TA),
+    ( trait_alias(TA, Traits0, Mod) -> Traits = Traits0
+    ; trait_def(TA, Mod) -> Traits = [TA]
+    ).
+
+impl_clauses([], _, [], _).
+impl_clauses([T|Ts], D, [clause(QH, true)|Cls], Mod) :-
+    impl_pred(T, IP),
+    H =.. [IP, D],
+    owner_head(T, H, QH, Mod),
+    set_once(entry_impl(T, D, Mod)),
+    impl_clauses(Ts, D, Cls, Mod).
+
+% Errors for the required members not defined by the datums that
+% implement their traits by entries of Mod
+check_entry_required(Mod) :-
+    ( entry_impl(Trait, Datum, Mod),
+      required_member(Trait, F, A, Mod),
+      \+ entry_member(Trait, F, A, Datum, Mod),
+      translation_error([Datum, ' implements ', Trait, ' but does not define the required member ', F, '/', A]),
+      fail
+    ; true
+    ).
 
 % An error in the module (it stops its compilation), from a sentence
 % translation (from goal translations: translation_error/1)

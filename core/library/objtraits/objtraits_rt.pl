@@ -7,11 +7,15 @@
    is defined by the clauses of a module, compiled as @lib{traits}
    does (see @tt{objtraits_tr}).").
 
-% (the tables of the traits, see objtraits_tr; their entries come from
-% the modules that declare the traits)
+% (the tables of the traits, see objtraits_tr; the modules that declare
+% the traits add their entries, objtraits_rt:'$trait_call'(...) :- ...)
+:- export('$trait_call'/3).
 :- multifile('$trait_call'/3).
+:- export('$trait_defined'/3).
 :- multifile('$trait_defined'/3).
+:- export('$trait_impl'/2).
 :- multifile('$trait_impl'/2).
+:- export('$trait_alias'/2).
 :- multifile('$trait_alias'/2).
 
 % ---------------------------------------------------------------------------

@@ -6,4 +6,5 @@
 % predicate (see library(objtraits)); obj_invoke/3 stays for a trait or
 % member known only at run time
 :- use_package(library(objtraits)).
+:- trait_calls_only. % (the declarations to call them, see objtraits_tr)
 :- include(ciaobld(bundlehooks/bundlehooks_defs)).
