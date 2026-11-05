@@ -1,0 +1,49 @@
+:- module(_, [], [ciaobld(bundlehooks)]).
+:- use_module(engine(io_basic), [display/1, nl/0]).
+:- use_module(library(aggregates), [findall/3]).
+:- use_module(mytr).
+
+% (the bundle and its items also implement mytr)
+:- impl(mytr).
+hello(world).
+
+% items, nested
+:- nested(engine).
+engine.explicit_only.
+engine.hello(eng).
+:- nested(engine.sub).
+
+% flags, as a block and as a declaration
+flag(with_x) {
+    comment("Use X").
+    valid_values(['yes', 'no']).
+    rule_default(no).
+}.
+:- bundle_flag(other, [
+    comment("Other"),
+    valid_values(['a', 'b']),
+    rule_default(a)
+]).
+
+% third-party libraries, as a block
+third_party(libx) {
+    version('1.0').
+}.
+
+% (what the builder reads, printed by a custom command)
+custom_run(show, []) :-
+    findall(K, (tb as bundledef).flag(K, _), Fs), display(flags(Fs)), nl,
+    findall(K-V, flag_default(K, V), Ds), display(defaults(Ds)), nl,
+    findall(L-V, tp_version(L, V), Ts), display(third_party(Ts)), nl,
+    findall(K, (tb as bundledef_item).'$children'(K, _), Is), display(items(Is)), nl,
+    findall(K, ('tb.engine' as bundledef_item).'$children'(K, _), Js), display(engine_items(Js)), nl,
+    findall(W, (tb as mytr).hello(W), Ws), display(hello(Ws)), nl,
+    findall(W, ('tb.engine' as mytr).hello(W), Es), display(engine_hello(Es)), nl.
+
+flag_default(K, V) :-
+    (tb as bundledef).flag(K, D),
+    (D as bundle_flag).rule_default(V).
+
+tp_version(L, V) :-
+    (tb as bundledef).third_party(L, D),
+    (D as third_party).version(V).
