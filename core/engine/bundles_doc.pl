@@ -331,10 +331,6 @@ flag(register_shell) {
 }.
 @end{verbatim}
 
-@tt{:- bundle_flag(Name, Props)} declares a flag with a list of the
-same properties, where a rule is written as @tt{rule_default(V,
-Goal)}, @tt{rule_set_value(V, Goal)} or @tt{needed_if(Cond)}.
-
 @subsection{Foreign dependencies and third-party code}
 
 External tools needed by a bundle are declared with the hook
@@ -351,10 +347,18 @@ hook. A bundle that binds a third-party library declares:
   @tt{enabled}, and @tt{auto_install} (download and build it), as
   allowed by @tt{Props} (@tt{allow_auto_install}, @tt{allow_dummy}
   for bindings that work without the library);
-@item @tt{:- def_third_party(Name, Props)}: how to download and build
-  the library (@tt{version/1}, @tt{source_url/1},
-  @tt{source_md5/1}, @tt{build_system/1}, ...), used by
-  @pred{auto_install/2} (from @lib{ciaobld(third_party_install)});
+@item a block @tt{third_party(Name) @{ ... @}}: how to download and
+  build the library, used by @pred{auto_install/2} (from
+  @lib{ciaobld(third_party_install)}); its facts are the properties
+  @tt{version(V)}, @tt{source_url(URL)} and @tt{source_md5(MD5)} (or
+  @tt{source_url(Platform, URL)} and @tt{source_md5(Platform, MD5)},
+  for a platform), @tt{patch(File)}, @tt{build_system(S)}
+  (@tt{gnu_build_system}, @tt{prebuilt} or @tt{custom}),
+  @tt{option1(Opt)} and @tt{option2(Opt, V)} (the options
+  @tt{--Opt} and @tt{--Opt=V} of its @tt{configure}),
+  @tt{update_config_scripts}, @tt{libdir(Dir)} (for @tt{prebuilt}),
+  and, for @tt{custom}, the rules @tt{custom_configure(Env)},
+  @tt{custom_build(Env)} and @tt{custom_install(Env)};
 @item the hook @tt{foreign_config_tool(Lib, Tool)}: the
   configuration tool of the library (e.g., @tt{gsl-config}), for its
   compiler and linker options;
@@ -384,6 +388,13 @@ foreign_config_tool(gsl, 'gsl-config').
 third_party_preinstalled :-
     (ciao_gsl as bundledef).foreign_config_tool(gsl, Tool),
     find_executable(Tool, _).
+
+third_party(gsl) {
+    version('2.6').
+    source_url(tar('http://ftp.gnu.org/gnu/gsl/gsl-2.6.tar.gz')).
+    source_md5(\"bda73a3dd5ff2f30b5956764399db6e7\").
+    build_system(gnu_build_system).
+}.
 @end{verbatim}
 
 @subsection{Reference of hooks}
@@ -458,9 +469,8 @@ uses the bundle, when its flag @tt{Flag} has value @tt{Value}) and
 only if this hook accepts it, when the bundle defines it).
 Foreign dependencies (see above): @tt{foreign_dep(Kind, Name,
 Description)}, @tt{foreign_config_tool(Lib, Tool)},
-@tt{third_party_preinstalled}. Declarations: @tt{flag(Name) @{ ... @}}
-(or @tt{bundle_flag/2}), @tt{third_party_flags/1},
-@tt{def_third_party/2}.
+@tt{third_party_preinstalled}. Declarations: @tt{flag(Name) @{ ... @}},
+@tt{third_party(Name) @{ ... @}}, @tt{third_party_flags/1}.
 
 @section{Layout of the build directory}
 

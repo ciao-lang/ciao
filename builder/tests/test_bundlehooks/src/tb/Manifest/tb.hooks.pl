@@ -13,17 +13,17 @@ engine.explicit_only.
 engine.hello(eng).
 :- nested(engine.sub).
 
-% flags, as a block and as a declaration
+% flags
 flag(with_x) {
     comment("Use X").
     valid_values(['yes', 'no']).
     rule_default(no).
 }.
-:- bundle_flag(other, [
-    comment("Other"),
-    valid_values(['a', 'b']),
-    rule_default(a)
-]).
+flag(other) {
+    comment("Other").
+    valid_values(['a', 'b']).
+    rule_default(a).
+}.
 
 % third-party libraries, as a block
 third_party(libx) {

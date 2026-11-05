@@ -24,10 +24,10 @@
 % Configuration (read by bundle_configure, third_party_*, bundle_group)
 :- trait(bundledef_config, [
     % Flags: flag(Key, Datum), objects of bundle_flag (flag(K) { ... }
-    % or :- bundle_flag(K, Props) in hooks, see bundlehooks_tr)
+    % in hooks, see bundlehooks_tr)
     map(flag, bundle_flag),
     % Third-party libraries: third_party(Key, Datum), objects of
-    % third_party (third_party(K) { ... } or :- def_third_party(K, Props))
+    % third_party (third_party(K) { ... })
     map(third_party, third_party),
     foreign_dep/3,           % (Kind, Name, Desc), Kind is cmd or npm
     foreign_config_tool/2,   % (Lib, Tool)
@@ -111,9 +111,9 @@
 
 % % Third-party libraries
 
-% The trait of a third-party library: :- def_third_party(Lib, Props)
-% or the block third_party(Lib) { ... } declare the element Lib of the
-% map third_party of the bundle, with these members, all optional
+% The trait of a third-party library: the block third_party(Lib) { ... }
+% declares the element Lib of the map third_party of the bundle, with
+% these members, all optional
 :- trait(third_party, [
     version/1,
     source_url/1,
@@ -134,8 +134,8 @@
 
 % % Bundle flags (configuration)
 
-% The trait of a bundle flag: :- bundle_flag(Name, Props) or the
-% block flag(Name) { ... } declare the element Name of the map flag of
+% The trait of a bundle flag: the block flag(Name) { ... } declares
+% the element Name of the map flag of
 % the bundle, with these members, all optional (needed_if holds if not
 % defined)
 :- trait(bundle_flag, [

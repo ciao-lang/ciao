@@ -1,6 +1,6 @@
 :- module(test_bundlehooks,
     [members/0, info/0, err_path_member/0, err_flag_prop/0, err_block/0,
-     err_call/0],
+     err_call/0, err_old_forms/0],
     [assertions, fsyntax]).
 
 :- doc(title, "Bundle hooks").
@@ -14,14 +14,14 @@
 :- use_module(library(process), [process_call/3]).
 :- use_module(library(system_extra), [mktempdir_in_tmp/2, rmtempdir/1]).
 :- use_module(library(pathnames), [path_concat/3]).
-:- use_module(library(lists), [append/3]).
+:- use_module(library(lists), [append/3, member/2]).
 :- use_module(library(format), [format/3]).
 :- use_module(library(bundle/bundle_paths), [bundle_path/3]).
 :- use_module(ciaobld(config_common), [cmd_path/4]).
 
 :- test members + not_fails
-   # "Bare members, path heads on items, nested items, flags (a block
-      and a declaration), a third-party library (a block), and :-
+   # "Bare members, path heads on items, nested items, flags and a
+      third-party library (blocks), and :-
       impl(T) for a trait defined in an imported module (the bundle and
       its items implement it)".
 members :-
@@ -45,22 +45,29 @@ info :-
 :- test err_path_member + not_fails
    # "A path head for a member that no trait of the item has".
 err_path_member :-
-    bad_ws(tberr1, "(lns 3-3) Unknown member nope/1 of trait bundledef").
+    bad_ws(tberr1, ["(lns 3-3) Unknown member nope/1 of trait bundledef"]).
 
 :- test err_flag_prop + not_fails
    # "A bundle flag with an unknown property".
 err_flag_prop :-
-    bad_ws(tberr2, "Unknown member nope/1 of trait bundle_flag").
+    bad_ws(tberr2, ["Unknown member nope/1 of trait bundle_flag"]).
 
 :- test err_block + not_fails
    # "A block for a member that is not a map".
 err_block :-
-    bad_ws(tberr3, "Unknown map member foo of bundledef").
+    bad_ws(tberr3, ["Unknown map member foo of bundledef"]).
 
 :- test err_call + not_fails
    # "A call to a member that its trait does not have".
 err_call :-
-    bad_ws(tberr4, "(lns 2-2) Unknown member nope/1 of trait bundledef in a call").
+    bad_ws(tberr4, ["(lns 2-2) Unknown member nope/1 of trait bundledef in a call"]).
+
+:- test err_old_forms + not_fails
+   # "The list forms of flags and third-party libraries: errors that
+      show the blocks".
+err_old_forms :-
+    bad_ws(tberr5, ["Old form :- bundle_flag(f, Props) at 'tberr5' (write flag(f) { P1. ... Pn. })",
+                    "Old form :- def_third_party(libx, Props) at 'tberr5' (write third_party(libx) { P1. ... Pn. })"]).
 
 % ---------------------------------------------------------------------------
 
@@ -81,23 +88,23 @@ ciao(WS, Args, St, Out) :-
          stdout(string(O)), stderr(string(E)), status(St)]),
     append(O, E, Out).
 
-% Building the bundle Case fails, with Msg in its output, twice (the
-% error is reported again)
-bad_ws(Case, Msg) :-
+% Building the bundle Case fails, with each of Msgs in its output, twice
+% (the errors are reported again)
+bad_ws(Case, Msgs) :-
     mktempdir_in_tmp('test_bundlehooks_XXXXXX', WS),
     bundle_path(builder, ~path_concat('tests/test_bundlehooks/src', Case), Src),
     process_call(path(cp), ['-R', Src, WS], [status(_)]),
     ciao(WS, ['rescan-bundles', WS], _, _),
-    ( bad_build(WS, Case, Msg), bad_build(WS, Case, Msg) -> OK = yes ; OK = no ),
+    ( bad_build(WS, Case, Msgs), bad_build(WS, Case, Msgs) -> OK = yes ; OK = no ),
     rmtempdir(WS),
     OK = yes.
 
-bad_build(WS, Case, Msg) :-
+bad_build(WS, Case, Msgs) :-
     ciao(WS, [build, Case], St, Out),
     ( St \== 0 -> true
     ; format(user_error, "expected the build to fail, got:~n~s~n", [Out]), fail
     ),
-    has(Out, Msg).
+    \+ ( member(Msg, Msgs), \+ has(Out, Msg) ).
 
 status_ok(St, Out) :-
     ( St == 0 -> true

@@ -259,13 +259,13 @@ Builder and installation:
    the builder module `bundledef_traits` with `library(objtraits)`):
    `H` for the bundle and `I.H` for its item `I` (declared with `:-
    nested(I)` or by the manifest), also in blocks `nested(I) @{ ... @}`;
-   configuration flags are `flag(Name) @{ ... @}` blocks or `:-
-   bundle_flag(Name, Props)`, and third-party libraries
-   `third_party(Lib) @{ ... @}` blocks or `:- def_third_party(Lib,
-   Props)`; a hook of a bundle is called as `(B as bundledef).H`.  An
-   unknown hook or property is an error with its lines.  The old form
-   `'$builder_hook'(H)` is an error, and a hooks module that does not
-   compile stops the build.  See "Bundle hooks" in the reference
+   configuration flags are `flag(Name) @{ ... @}` blocks, and
+   third-party libraries `third_party(Lib) @{ ... @}` blocks; a hook of
+   a bundle is called as `(B as bundledef).H`.  An unknown hook or
+   property is an error with its lines.  The old forms
+   `'$builder_hook'(H)`, `:- bundle_flag(Name, Props)` and `:-
+   def_third_party(Lib, Props)` are errors, and a hooks module that
+   does not compile stops the build.  See "Bundle hooks" in the reference
    manual.  A tree built before this change is built again with
    `./ciao-boot.sh boot-rebuild` and then `./ciao-boot.sh build --bin`
    (an older builder does not see the hooks and builds nothing)
