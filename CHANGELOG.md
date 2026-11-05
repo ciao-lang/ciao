@@ -31,6 +31,13 @@ Compiler:
    changed, which before was compiled again only by a later build.
    Any change of the source of an imported module compiles the
    importers again, even when its interface stays the same
+ - NEW: a multifile predicate that its module exports belongs to that
+   module: its importers call it as any imported predicate (no
+   multifile declaration), and add clauses to it with a head qualified
+   by the owner, `owner:area(S, A) :- ...`, also when it is reexported;
+   data and dynamic ones too.  A qualified head that names no such
+   predicate is an error (it defined a local `(:)/2` silently).
+   Non-exported multifile predicates are unchanged
  - FIXED: a module whose `.itf` names a module that no longer exists
    (e.g., removed with its bundle) stopped the build with "not found"
    instead of being compiled again from its source

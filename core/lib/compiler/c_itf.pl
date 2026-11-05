@@ -402,6 +402,7 @@ store_reexport(Bad, _, _, Ln0, Ln1) :-
 
 delete_file_data(Base) :-
     retractall_fact(clause_of(Base,_,_,_,_,_,_)),
+    retractall_fact(qualified_head(Base,_,_,_,_,_)),
     retractall_fact(package(Base,_)),
     retractall_fact(imports_nocheck(Base,_,_,_)),
     retractall_fact(defines_pred(Base,_,_)),
@@ -1181,7 +1182,14 @@ delete_read_record_data :-
     retractall_fact(module_error(_)),
     retractall_fact(syntax_error_in(_)).
 
+% qualified_head(Base, QM, F, A, Ln0, Ln1): Base.pl has clauses with
+% head QM:H (H of F/A), the first at lines Ln0-Ln1; QM:F/A must be an
+% exported multifile predicate visible through the imports of Base (see
+% check_qualified_heads/1)
+:- data qualified_head/6.
+
 read_record_file(PlName, Base, Dir, Type) :-
+    retractall_fact(qualified_head(Base,_,_,_,_,_)),
     delete_time_of_itf_data(Base),
     delete_itf_data_opt(Base),
     asserta_fact(itf_data_of(Base)),
@@ -1450,6 +1458,18 @@ process_expanded_data((:- Decl), Base, M, VNs,_Sings, Pl, Ln0, Ln1) :- !,
     ; true
     ),
     assertz_fact(clause_of(Base, 1, Decl, VNs, Pl, Ln0, Ln1)).
+process_expanded_data((H :- B), Base, _M, VNs, Sings, Pl, Ln0, Ln1) :-
+    nonvar(H), H = QM:H0, atom(QM), nonvar(H0), callable(H0), !,
+    % a clause for the multifile predicate F/A of the module QM
+    functor(H0, F, A),
+    ( wellformed_body(B, +, B1) -> true
+    ; error_in_lns(Ln0, Ln1, error, ['malformed body in ',''(QM:F/A)]), fail
+    ),
+    singleton_check(Sings, F, A, Ln0, Ln1),
+    ( qualified_head(Base, QM, F, A, _, _) -> true
+    ; assertz_fact(qualified_head(Base, QM, F, A, Ln0, Ln1))
+    ),
+    assertz_fact(clause_of(Base, H, B1, VNs, Pl, Ln0, Ln1)).
 process_expanded_data((H :- B), Base, _M, VNs, Sings, Pl, Ln0, Ln1) :- !,
     nonvar(H),
     callable(H),
@@ -1556,11 +1576,9 @@ gen_exports(Base) :-
     ).
 gen_exports(Base) :-
     retract_fact(exports_pred(Base, F, A)),
-      ( multifile_pred(Base, F, A) ->
-          error_in_lns(_,_,warning,
-                       ['no need to export multifile predicate ',~~(F/A)])
-      ; gen_export(Base, F, A)
-      ),
+      % (a multifile predicate too: it is then the module's own, see
+      % generate_module_data/2)
+      gen_export(Base, F, A),
     fail.
 gen_exports(_Base).
 
@@ -1593,6 +1611,7 @@ check_itf_data(Base, PlName) :-
     gen_imports(Base),
     check_exports(Base),
     check_multifile(Base),
+    check_qualified_heads(Base),
     do_expansion_checks(Base),
     \+ current_fact(module_error),
     \+ current_fact(syntax_error_in(Base)),
@@ -1659,6 +1678,7 @@ reexports_pred(Base, File,_F,_A) :-
 
 check_exports(Base) :-
     direct_export(Base, F, A, _, Meta),
+      \+ def_multifile(Base, F, A, _), % (defined by clauses in several modules)
       meta_inc_args(Meta, A, A1),
       ( defines_pred(Base, F, A1) -> true
       ; error_in_lns(_,_,warning, ['exported predicate ',~~(F/A),
@@ -1666,6 +1686,34 @@ check_exports(Base) :-
       ),
     fail.
 check_exports(_).
+
+% A qualified head QM:H (H of F/A) adds clauses to the multifile
+% predicate F/A that its owner QM exports, visible through the imports
+% of Base (directly or reexported)
+check_qualified_heads(Base) :-
+    qualified_head(Base, QM, F, A, Ln0, Ln1),
+    \+ hook_owner(Base, F, A, QM, _),
+    ( hook_owner(Base, F, A, OM, _) ->
+        error_in_lns(Ln0, Ln1, error,
+            ['Clause for ',~~(QM:F/A),': the multifile predicate ',~~(F/A),
+             ' is owned by ',OM,' (name it ',~~(OM:F/A),')'])
+    ; error_in_lns(Ln0, Ln1, error,
+            ['Clause for ',~~(QM:F/A),': not an exported multifile ',
+             'predicate of an imported module'])
+    ),
+    set_fact(module_error), % (the compilation is aborted)
+    fail.
+check_qualified_heads(_).
+
+% OM (with source OBase) owns the multifile predicate F/A that Base
+% imports: the module where the import ends (following reexports)
+% declares it multifile
+hook_owner(Base, F, A, OM, OBase) :-
+    imports_pred(Base, File, F, A, _, _, EndFile),
+    ( EndFile == '.' -> OFile = File ; OFile = EndFile ),
+    base_name(OFile, OBase),
+    def_multifile(OBase, F, A, _),
+    defines_module(OBase, OM).
 
 check_multifile(Base) :-
     def_multifile(Base, F, A, T),
@@ -1892,7 +1940,10 @@ generate_module_data(Base, M) :-
     fail.
 generate_module_data(Base, M) :-
     def_multifile(Base, F, A, Def),
-      assertz_fact(multifile(M, F, A, Def)),
+      ( direct_export(Base, F, A, _, _) -> % (exported: M:F, see compile_multifile_decls/3)
+          assertz_fact(defines(M, F, A))
+      ; assertz_fact(multifile(M, F, A, Def))
+      ),
     fail.
 generate_module_data(Base, M) :-
     meta_pred(Base, _, _, Meta),
@@ -2547,11 +2598,28 @@ flatten_mod_name(Module0, Module) :-
 
 compile_multifile_decls(Base, Module, Mode) :-
     def_multifile(Base, F, A, D),
-      module_concat(multifile, F, MF),
+      ( direct_export(Base, F, A, _, _) -> % (the module's own)
+          module_concat(Module, F, MF)
+      ; module_concat(multifile, F, MF)
+      ),
       functor(MP, MF, A),
       compile_decl(Mode, multifile, MP, MF, A, Module),
       low_dyn_decl(D, D0),
         compile_decl(Mode, D0, MP, MF, A, Module),
+    fail.
+compile_multifile_decls(Base, Module, Mode) :-
+    % the multifile predicates of other modules with clauses here
+    % (qualified heads), with the dynamic mode their owners declare
+    qualified_head(Base, QM, F, A, _, _),
+      module_concat(QM, F, MF),
+      functor(MP, MF, A),
+      compile_decl(Mode, multifile, MP, MF, A, Module),
+      ( hook_owner(Base, F, A, QM, OBase),
+        def_multifile(OBase, F, A, D),
+        low_dyn_decl(D, D0) ->
+          compile_decl(Mode, D0, MP, MF, A, Module)
+      ; true
+      ),
     fail.
 compile_multifile_decls(_, _, _).
 
@@ -2893,6 +2961,8 @@ multifile(M, F, N) :- multifile(M, F, N, _DynMode).
 :- doc(section, "_Head module expansion").
 
 head_expansion('$:'(H), _, H) :- !. % For use by code translators
+head_expansion(QM:H, _, NH) :- atom(QM), nonvar(H), !, % (see check_qualified_heads/1)
+    module_concat(QM, H, NH).
 head_expansion(H, M, NH) :-
     functor(H, F, N),
     head_expansion0(H, F, N, M, H1),

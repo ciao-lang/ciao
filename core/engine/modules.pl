@@ -75,6 +75,27 @@
    name space of multifile predicates is independent, as if they
    belonged to the special module @tt{multifile}.
 
+   A multifile predicate that its module exports belongs instead to
+   that module.  The modules that import it call it as any imported
+   predicate (they need no @decl{multifile/1} declaration), and add
+   clauses to it with heads qualified by the module that owns it, also
+   when they import it through a reexport:
+
+@begin{verbatim}
+:- module(shapes, [area/2], []).
+:- multifile area/2.
+area(unit, 1).
+
+:- module(square, [], []).
+:- use_module(shapes).
+shapes:area(square(L), A) :- A is L*L.
+@end{verbatim}
+
+   A qualified head that does not name such a predicate of an imported
+   module is an error.  Data and dynamic multifile predicates can be
+   exported too (clauses and @pred{assertz/1} from any of those modules
+   reach the same predicate).
+
    @subsubsection{Basic directives}
 
    Unlike in other Prolog systems, directives in Ciao are not goals to
@@ -299,7 +320,10 @@ main(X) :-
     # "Specifies that each predicate in @var{Predicates} may have
       clauses in more than one file.  Each file that contains
       clauses for a @concept{multifile predicate} must contain a
-      directive multifile for the predicate.  The directive should
+      directive multifile for the predicate (except for the clauses,
+      with qualified heads, of an exported multifile predicate of an
+      imported module, see the section on multifile predicates).  The
+      directive should
       precede all clauses of the affected predicates, and also
       dynamic/data declarations for the predicate.  This directive
       is defined as a prefix operator in the compiler.".
