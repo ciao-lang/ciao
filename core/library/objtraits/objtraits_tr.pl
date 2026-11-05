@@ -63,7 +63,7 @@
 :- use_module(library(lists), [member/2, append/3]).
 :- use_module(library(aggregates), [findall/3]).
 :- use_module(engine(messages_basic), [message/2]).
-:- use_module(library(compiler/c_itf), [module_error/0]).
+:- use_module(library(compiler/c_itf), [module_error/0, translation_error/1]).
 
 % (sentence translation; the traits of Mod are kept for its goals, see
 % trait_goal/3)
@@ -111,7 +111,7 @@ trait_goal(Goal, Goal2, Mod) :-
             member_call(T1, X, H, Goal2)
         ; ( callable(H) -> functor(H, F, A), Shown = [F, '/', A] ; Shown = [~~(H)] ),
           append(['Unknown member '|Shown], [' of trait ', T, ' in a call'], Msg),
-          tr_error(Msg),
+          translation_error(Msg),
           Goal2 = fail
         )
     ; Goal2 = obj_invoke(X, T, H)
@@ -411,7 +411,8 @@ clean_traits(Mod) :-
     retractall_fact(module_impl(_, Mod)),
     retractall_fact(tables_here(Mod)).
 
-% An error in the module (it stops its compilation)
+% An error in the module (it stops its compilation), from a sentence
+% translation (from goal translations: translation_error/1)
 tr_error(Msg) :-
     message(error, Msg),
     set_fact(module_error).

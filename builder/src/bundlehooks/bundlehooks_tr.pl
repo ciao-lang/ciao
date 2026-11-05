@@ -18,7 +18,7 @@
     path_name/2, datum_path/3]).
 %:- use_module(engine(hiord_rt), [call/1]).
 :- use_module(engine(internals), ['$bundle_srcdir'/2]).
-:- use_module(library(compiler/c_itf), [location/1]).
+:- use_module(library(compiler/c_itf), [location/1, translation_error/1]).
 :- use_module(ciaobld(bundlehooks/manifest_sents), [
     locate_manifest_file/2, manifest_def/2, manifest_item_def/2,
     normalize_depprop/3]).
@@ -414,7 +414,7 @@ defgoal(Goal, Goal2, Mod) :-
         ; get_bundle_name(Mod, Bundle),
           ( callable(H) -> functor(H, F, A), Shown = [F, '/', A] ; Shown = [H] ),
           append(['Unknown member '|Shown], [' of trait ', T, ' in a call at \'', Bundle, '\''], Msg),
-          tr_error(Msg),
+          translation_error(Msg),
           Goal2 = fail
         )
     ; % (the trait or the member known only at run time)
