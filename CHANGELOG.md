@@ -44,6 +44,11 @@ Compiler:
    errors with `translation_error/1` (`library(compiler/c_itf)`), with
    the lines of the clause: the module is not compiled (before, clause
    and goal translations had no way to stop it)
+ - NEW: a clause translation may answer `clauses(L)`, a list of
+   clauses, possibly empty, instead of one clause (`expand_clauses/6` in
+   `library(compiler/translation)`, `module_expansions/6` in
+   `library(compiler/c_itf)`); the compiler, CiaoPP and LPdoc read each
+   of them
  - FIXED: fsyntax: a functional head qualified by a module,
    `owner:area(S) := ...`, or dotted (with `read_infix_dot`),
    `a.b(X) := ...`, puts the result in the predicate (the result went

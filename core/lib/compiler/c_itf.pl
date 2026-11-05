@@ -2369,10 +2369,14 @@ compile_clauses(Base, Module, Mode) :-
       ; H = '\3\rawbody'(H0) -> % (special case, do not expand body)
           head_expansion(H0, Module, H2),
           compile_clause(Mode, H2, B, Module) % (do not expand body)
-      ; module_expansion(H, B, Module, Dict, Mode, H0, _, H2, B2),
-        ( translated_hook(H0, Base, Module, Mode) ->
-            compile_clause(Mode, H2, B2, Module)
-        ; true % (an error, the compilation is aborted)
+      ; module_expansions(H, B, Module, Dict, Mode, Cls),
+        ( member(c(H0, H2, B2), Cls),
+            ( translated_hook(H0, Base, Module, Mode) ->
+                compile_clause(Mode, H2, B2, Module)
+            ; true % (an error, the compilation is aborted)
+            ),
+          fail
+        ; true
         )
       ),
       erase(Ref),
@@ -2403,7 +2407,28 @@ translated_hook(H0, Base, Module, Mode) :-
     ).
 translated_hook(_, _, _, _).
 
+:- export(module_expansions/6).
+% Cls: c(H0, H2, B2) for each clause that the translations give for
+% H :- B (see expand_clauses/6): H0 its head after the before_mexp
+% translations, H2 :- B2 after module expansion and the after_mexp
+% translations
+module_expansions(H, B, Module, Dict, Mode, Cls) :-
+    expand_clauses(before_mexp, H, B, Module, Dict, Cls0),
+    module_expansions_(Cls0, Module, Dict, Mode, Cls).
+
+module_expansions_([], _, _, _, []).
+module_expansions_([clause(H0, B0)|Cls0], Module, Dict, Mode, Cls) :-
+    expand_head_body(H0, B0, Module, Dict, Mode, H1, B1),
+    expand_clauses(after_mexp, H1, B1, Module, Dict, Cls1),
+    head_clauses(Cls1, H0, Cls, Cls2), % (no copy: Dict keeps the variables)
+    module_expansions_(Cls0, Module, Dict, Mode, Cls2).
+
+head_clauses([], _, Cls, Cls).
+head_clauses([clause(H2, B2)|Cs], H0, [c(H0, H2, B2)|Cls], Cls0) :-
+    head_clauses(Cs, H0, Cls, Cls0).
+
 :- export(module_expansion/9).
+% As module_expansions/6, for one clause (an error otherwise)
 module_expansion(H, B, Module, Dict, Mode, H0, B0, H2, B2) :-
     expand_clause(before_mexp, H, B, Module, Dict, H0, B0),
     expand_head_body(H0, B0, Module, Dict, Mode, H1, B1),

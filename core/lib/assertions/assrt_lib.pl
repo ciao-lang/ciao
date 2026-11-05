@@ -85,7 +85,7 @@ library @lib{compiler/c_itf}.
 :- use_module(library(lists), [member/2]).
 :- use_module(library(system), [fmode/2,chmod/2,delete_file/1]).
 :- use_module(library(compiler/translation), 
-    [expand_clause/7,del_goal_trans/1,del_clause_trans/1]).
+    [expand_clause/7,expand_clauses/6,del_goal_trans/1,del_clause_trans/1]).
 
 %% ---------------------------------------------------------------------------
 :- pred asr_version/1 :: int # "Contains a version number which identifies
@@ -356,7 +356,8 @@ save_clause_of(Base,M):-
         B=Body
     ; % do the "second expansion"
 %         messages_basic:message(user, ['{Original: ',(Head:-Body)]),
-      expand_clause(before_mexp,Head,Body,M,VarNames,H,B)
+      expand_clauses(before_mexp,Head,Body,M,VarNames,Cls),
+      member(clause(H,B), Cls)
 %         ,messages_basic:message(user, ['{Expanded: ',(H:-B)])
     ),
     % one more patch!!

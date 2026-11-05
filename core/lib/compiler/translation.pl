@@ -1,6 +1,7 @@
 :- module(translation, [
     expand_term/4,
     expand_clause/7,
+    expand_clauses/6,
     goal_trans/3,
     add_sentence_trans_and_init/3,
     add_sentence_trans/3,
@@ -124,12 +125,38 @@ term_trans_args(N, X, Ts, Dict, Y) :-
 
 % ---------------------------------------------------------------------------
 
-expand_clause(Phase, H, B, M, Dict, H1, B1) :-
+% Cls: the clauses clause(H1, B1) that the clause translations of
+% Phase give for H :- B; a translation answers a clause clause(H1, B1)
+% or clauses(L), a list of them (possibly empty), each going on through
+% the remaining translations
+expand_clauses(Phase, H, B, M, Dict, Cls) :-
     clause_translations(M, Phase, KVs),
     pqueue_values(KVs, Ts),
     !,
-    do_translations(Ts, clause(H,B), Dict, clause(H1,B1)).
-expand_clause(_Phase, H, B,_M,_Dict, H, B).
+    clause_trans(Ts, clause(H,B), Dict, Cls).
+expand_clauses(_Phase, H, B,_M,_Dict, [clause(H,B)]).
+
+clause_trans([], C, _, [C]).
+clause_trans([T|Ts], C, Dict, Cls) :-
+    do_translation(T, C, Dict, C1),
+    ( nonvar(C1), C1 = clauses(L) ->
+        clauses_trans(L, Ts, Dict, Cls)
+    ; clause_trans(Ts, C1, Dict, Cls)
+    ).
+
+clauses_trans([], _, _, []).
+clauses_trans([C|Cs], Ts, Dict, Cls) :-
+    clause_trans(Ts, C, Dict, Cls0),
+    clauses_trans(Cs, Ts, Dict, Cls1),
+    append(Cls0, Cls1, Cls).
+
+% As expand_clauses/6, for a caller that takes one clause: an error
+% (thrown) if the translations give another number of clauses
+expand_clause(Phase, H, B, M, Dict, H1, B1) :-
+    expand_clauses(Phase, H, B, M, Dict, Cls),
+    ( Cls = [clause(H1, B1)] -> true
+    ; throw(error(domain_error(one_clause, Cls), expand_clause/7))
+    ).
 
 % ---------------------------------------------------------------------------
 % Goal and clause translations

@@ -971,7 +971,7 @@ write_asr_assrts([A|As]) :-
 
 :- use_module(library(compiler/c_itf), [
     activate_translation/3,
-    module_expansion/9, location/3,
+    module_expansion/9, module_expansions/6, location/3,
     clause_of/7,
     defines/3, defines/5, def_multifile/4,
     c_itf_internal_pred/2, c_itf_internal_pred_decl/1,
@@ -1089,7 +1089,7 @@ db_clause_of(Head, Base, M, H, B, VarNames, Source, Line0, Line1) :-
         \+ c_itf_internal_pred_decl(Body),
         H = Head,
         B = Body
-    ; module_expand(Head,Body,M,VarNames,H,B,Source,Line0,Line1)
+    ; module_expand_clauses(Head,Body,M,VarNames,H,B,Source,Line0,Line1)
     ).
 
 activate_second_translation(Base, M) :-
@@ -1117,6 +1117,24 @@ module_expand(Head, Body, M, VarNames, H, B, Source, Line0, Line1) :-
 % Error recovery
         Body=B,
         Head=H
+    ).
+
+% (on backtracking) H :- B, each clause that the translations give for
+% Head :- Body (see c_itf:module_expansions/6), as module_expand/9
+module_expand_clauses(Head, Body, M, VarNames, H, B, Source, Line0, Line1) :-
+    asserta_fact(location(Source,Line0,Line1), Ref),
+    ( c_itf:module_expansions(Head, Body, M, VarNames, asr, Cls) -> true
+    ; Cls = none
+    ),
+    erase(Ref),
+    ( Cls == none ->
+        error_message(loc(Source, Line0, Line1),
+            "INTERNAL ERROR: Unable to expand~n  ~p",
+            ['$clause'(Head, Body, VarNames)]),
+        H = Head, B = Body % (error recovery, as module_expand/9)
+    ; ( VarNames = [] -> true ; true ),
+      member(c(_, H, B0), Cls),
+      unexpand_control(B0, B)
     ).
 
 module_expansion(H, B, Module, Dict, Mode, Src, Ln0, Ln1, H1, B1, H2, B2):-
