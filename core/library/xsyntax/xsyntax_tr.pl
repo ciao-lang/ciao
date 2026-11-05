@@ -189,8 +189,21 @@ defunc_lazy_decl(fun_return(Spec), LazySpec, Mod) :- !,
     ).
 
 defunc_funhead(Head, Mod, NPred, Ret_Arg, AddBody, RestBody) :-
+    head_wrapper(Head, Head1, NPred1, NPred), !,
+    defunc_funhead(Head1, Mod, NPred1, Ret_Arg, AddBody, RestBody).
+defunc_funhead(Head, Mod, NPred, Ret_Arg, AddBody, RestBody) :-
     fun_to_pred_ret(Head, (-), Mod, Pred, Ret_Arg),
     defunc_nrf_predargs(Pred, NPred, AddBody, RestBody).
+
+% The head H under a wrapper W of a functional head: QM:H (a qualified
+% head) or Recv.H (a dotted head, see read_infix_dot); the result goes
+% into H (NW is W around the translated NH)
+head_wrapper(W, H, NH, NW) :-
+    nonvar(W),
+    ( W = QM:H, atom(QM) -> NW = QM:NH
+    ; W = '\6\dot'(Recv, H) -> NW = '\6\dot'(Recv, NH)
+    ),
+    nonvar(H).
 
 defunc_head(Head, Mod, NewHead, AddBody, RestBody) :-
     functor(Head, F, A),
@@ -685,7 +698,9 @@ make_fun_eval(P, Mod, QM) :-
     asserta_fact(fun_eval(P, Mod, QM)).
 
 make_tmp_fun_eval(Fun, Mod, Ref) :-
-    enabled_flag(deffun, Mod), !,
+    enabled_flag(deffun, Mod),
+    \+ head_wrapper(Fun, _, _, _), % (a wrapped head defines no local function)
+    !,
     functor(Fun, F, A),
     functor(P, F, A),
     ( current_fact(fun_eval(P, Mod, (-))) ->

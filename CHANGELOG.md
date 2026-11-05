@@ -44,6 +44,11 @@ Compiler:
    errors with `translation_error/1` (`library(compiler/c_itf)`), with
    the lines of the clause: the module is not compiled (before, clause
    and goal translations had no way to stop it)
+ - FIXED: fsyntax: a functional head qualified by a module,
+   `owner:area(S) := ...`, or dotted (with `read_infix_dot`),
+   `a.b(X) := ...`, puts the result in the predicate (the result went
+   into the qualification or the dot: a local `:/3`, or a dot with
+   three arguments)
  - FIXED: a module whose `.itf` names a module that no longer exists
    (e.g., removed with its bundle) stopped the build with "not found"
    instead of being compiled again from its source
