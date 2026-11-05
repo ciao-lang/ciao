@@ -1,4 +1,4 @@
-:- module(third_party_custom, [], [assertions, basicmodes, fsyntax, hiord]).
+:- module(third_party_custom, [], [assertions, basicmodes, fsyntax, hiord, ciaobld(bundledef_calls)]).
 
 :- doc(title, "Installation of custom third-party components").
 :- doc(author, "The Ciao Development Team").
@@ -21,20 +21,19 @@
 :- use_module(library(port_reify)).
 %
 :- use_module(ciaobld(third_party_install), [third_party_path/2]).
-:- use_module(library(objtraits/objtraits_rt), [obj_invoke/3]).
 
 :- export(third_party_custom_install/1).
 % Other installation methods for third party code
 third_party_custom_install(Bundle) :-
     check_foreign_cmd(Bundle),
-    findall(X, obj_invoke(Bundle, bundledef_config, foreign_dep(npm, X, _)), As),
+    findall(X, (Bundle as bundledef_config).foreign_dep(npm, X, _), As),
     install_npm_deps(As).
 
 % Check that foreign commands are available (where no automatic
 % installation is available)
 check_foreign_cmd(Bundle) :-
     ( % (failure-driven loop)
-      obj_invoke(Bundle, bundledef_config, foreign_dep(cmd, Cmd, Desc)),
+      (Bundle as bundledef_config).foreign_dep(cmd, Cmd, Desc),
         ( find_executable(Cmd, _) ->
             true
         ; format(user_error, "ERROR: Missing '~w'. Required: ~w~n", [Cmd, Desc]),
@@ -66,7 +65,7 @@ install_npm_deps_(Deps) :-
 % is missing (so that builds do not need the network once fetched)
 third_party_custom_ensure(Bundle) :-
     NodePath = ~third_party_custom_path(node_modules),
-    ( obj_invoke(Bundle, bundledef_config, foreign_dep(npm, Dep, _)),
+    ( (Bundle as bundledef_config).foreign_dep(npm, Dep, _),
       \+ file_exists(~path_concat(NodePath, ~npm_package_name(Dep))) ->
         third_party_custom_install(Bundle)
     ; true

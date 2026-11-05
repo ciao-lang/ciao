@@ -1,4 +1,4 @@
-:- module(bundle_group, [], [assertions, fsyntax]).
+:- module(bundle_group, [], [assertions, fsyntax, ciaobld(bundledef_calls)]).
 
 :- doc(title, "Groups of a host bundle and its fragments").
 
@@ -17,7 +17,7 @@
 :- use_module(library(bundle/bundle_info), [bundle_dep/3]).
 :- use_module(ciaobld(manifest_compiler), [ensure_load_manifest/1]).
 :- use_module(library(objtraits/objtraits_rt),
-    [obj_invoke/3, obj_defines/3]).
+    [obj_defines/3]).
 :- use_module(library(bundle/bundle_flags), [current_bundle_flag/2]).
 
 :- export(bundle_host/2).
@@ -84,7 +84,7 @@ active_optional_dep(Bundle, D) :-
     ensure_load_manifest(Bundle), % (for optional_dep_active/1)
     dep_enabled(D),
     ( obj_defines(Bundle, bundledef_config, optional_dep_active(_)) ->
-        ( obj_invoke(Bundle, bundledef_config, optional_dep_active(D)) -> true ; fail )
+        ( (Bundle as bundledef_config).optional_dep_active(D) -> true ; fail )
     ; true
     ).
 

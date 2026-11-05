@@ -1,4 +1,4 @@
-:- module(third_party_install, [], [assertions]).
+:- module(third_party_install, [], [assertions, ciaobld(bundledef_calls)]).
 
 :- doc(title, "Installation of third-party components").
 :- doc(author, "Remy Haemmerle").
@@ -65,7 +65,7 @@
 
 % The datum of the library Bundle:Lib
 tp_datum(Bundle:Lib, Datum) :-
-    obj_invoke(Bundle, bundledef_config, third_party(Lib, Datum)), !.
+    (Bundle as bundledef_config).third_party(Lib, Datum), !.
 
 % A property P of the library (a member of third_party)
 tp_prop(Ref, P) :-

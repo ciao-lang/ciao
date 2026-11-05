@@ -1,4 +1,4 @@
-:- module(_, [], [fsyntax, hiord, assertions, regtypes, isomodes, datafacts]).
+:- module(_, [], [fsyntax, hiord, assertions, regtypes, isomodes, datafacts, ciaobld(bundledef_calls)]).
 
 :- doc(title, "Builder commands").
 :- doc(author, "Jose F. Morales").
@@ -424,11 +424,11 @@ get_nested_items(Target, Defs) :-
     Defs = ~remove_repeated(Defs0).
 
 get_nested_item(Target, Def) :-
-    ( obj_invoke(Target, bundledef_item, '$children'(_, X)),
+    ( (Target as bundledef_item).'$children'(_, X),
       obj_implements(X, bundledef_item),
-      \+ obj_invoke(X, bundledef_item, explicit_only),
+      \+ (X as bundledef_item).explicit_only,
       Def = child(X)
-    ; obj_invoke(Target, bundledef_item, item_alias(X)),
+    ; (Target as bundledef_item).item_alias(X),
       Def = item_alias(X)
     ).
 
@@ -453,7 +453,7 @@ target_dep(Target, Dep) :-
 target_dep(Target, Dep) :-
     split_target(Target, Bundle, Part),
     ( Part = '' -> bundle_dep(Bundle, Dep)
-    ; obj_invoke(Target, bundledef_item, item_dep(Dep))
+    ; (Target as bundledef_item).item_dep(Dep)
     ).
 
 % Special case for the root build structure
@@ -1196,7 +1196,7 @@ builder_cmd_nobndl(deactivate) :- !,
     DocFormat = html, % TODO: customize?
     % just open all manuals
     ( % (failure-driven loop)
-      obj_invoke(Target, bundledef_docs, manual(_Base, Props)),
+      (Target as bundledef_docs).manual(_Base, Props),
         show_doc(Bundle, ~main_file_relpath(Props), DocFormat),
         fail
     ; true

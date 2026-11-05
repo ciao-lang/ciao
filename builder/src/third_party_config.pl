@@ -1,4 +1,4 @@
-:- module(third_party_config, [], [assertions, basicmodes, fsyntax, dcg, hiord]).
+:- module(third_party_config, [], [assertions, basicmodes, fsyntax, dcg, hiord, ciaobld(bundledef_calls)]).
 
 :- doc(title, "Query configuration of third-party components").
 :- doc(author, "The Ciao Development Team").
@@ -20,7 +20,6 @@
 
 :- use_module(library(bundle/bundle_flags), [current_bundle_flag/2]).
 :- use_module(ciaobld(third_party_install), [third_party_path/2]).
-:- use_module(library(objtraits/objtraits_rt), [obj_invoke/3]).
 
 % (Support for GNU pkg-config based libraries)
 
@@ -97,7 +96,7 @@ replace_all(Xs, From, To, Ys) :-
 % TODO: cache path
 foreign_config_tool_path(Bundle, Foreign, CfgToolPath) :-
     % TODO: do not use foreign_config_tool? use third party decls instead?
-    obj_invoke(Bundle, bundledef_config, foreign_config_tool(Foreign, CfgTool)),
+    (Bundle as bundledef_config).foreign_config_tool(Foreign, CfgTool),
     ( current_bundle_flag(Bundle:auto_install, 'yes') ->
         % Look in third-party bin
         third_party_path(bindir, ThirdPartyBinDir),

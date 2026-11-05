@@ -1,4 +1,4 @@
-:- module(bundle_configure, [], [assertions, basicmodes, fsyntax, hiord, datafacts]).
+:- module(bundle_configure, [], [assertions, basicmodes, fsyntax, hiord, datafacts, ciaobld(bundledef_calls)]).
 
 :- doc(title, "Bundle configuration").
 :- doc(author, "The Ciao Development Team").
@@ -81,7 +81,7 @@ set_input_flag(Bundle:Name, Value) :-
 % Bundle (in its hooks), which implements bundle_flag (see
 % bundlehooks_defs.pl)
 flag_datum(Bundle:Name, Datum) :-
-    obj_invoke(Bundle, bundledef_config, flag(Name, Datum)), !.
+    (Bundle as bundledef_config).flag(Name, Datum), !.
 
 % Flag is a flag
 is_flag(Flag) :-
@@ -89,7 +89,7 @@ is_flag(Flag) :-
 
 % Enumerate the flags of Bundle (in declaration order)
 bundle_flag_name(Bundle, Name) :-
-    obj_invoke(Bundle, bundledef_config, flag(Name, _)).
+    (Bundle as bundledef_config).flag(Name, _).
 
 % The (first) property X of Flag
 flag_def(Flag, X) :-
@@ -106,17 +106,17 @@ flag_def(Flag, X) :-
 % config_prolog_flag/3)
 flag_needed(Datum) :-
     ( obj_defines(Datum, bundle_flag, needed_if) ->
-        obj_invoke(Datum, bundle_flag, needed_if)
+        (Datum as bundle_flag).needed_if
     ; true
     ).
 
 flag_set_value(Datum, Value) :-
-    obj_invoke(Datum, bundle_flag, rule_set_value(Value)).
+    (Datum as bundle_flag).rule_set_value(Value).
 
 flag_default(Datum, Value) :-
     ( obj_defines(Datum, bundle_flag, rule_default(_)) ->
-        obj_invoke(Datum, bundle_flag, rule_default(Value))
-    ; obj_invoke(Datum, bundle_flag, config_prolog_flag(_, _, Value))
+        (Datum as bundle_flag).rule_default(Value)
+    ; (Datum as bundle_flag).config_prolog_flag(_, _, Value)
     ).
 
 % ---------------------------------------------------------------------------
@@ -353,7 +353,7 @@ check_bundle_config(BundleSet) :-
     ( % (failure-driven loop)
       in_bundleset(BundleSet, Bundle),
         check_bundle_flag_needs(Bundle),
-        ( obj_invoke(Bundle, bundledef_config, check_config) -> true ; true ),
+        ( (Bundle as bundledef_config).check_config -> true ; true ),
         fail
     ; true
     ).
@@ -373,7 +373,7 @@ check_bundle_flag_needs(Bundle) :-
     ( % (failure-driven loop)
       bundle_flag_name(Bundle, Name),
         flag_datum(Bundle:Name, Datum),
-        obj_invoke(Datum, bundle_flag, needs(Value, Needs)),
+        (Datum as bundle_flag).needs(Value, Needs),
         current_bundle_flag(Bundle:Name, Value),
         member(Need, Needs),
         \+ flag_need_holds(Bundle, Need),
@@ -517,7 +517,7 @@ check_bundle_deps_(Bundle) :-
     % show_message(warning, "checking deps for `~w'", [Bundle]),
     check_fragment_decls(Bundle),
     ( % (failure-driven loop)
-      obj_invoke(Bundle, bundledef_desc, dep(Dep, Props)),
+      (Bundle as bundledef_desc).dep(Dep, Props),
         check_bundle_deps__(Bundle, Dep, Props),
         fail
     ; true
@@ -970,8 +970,8 @@ set_prolog_flags_from_bundle_flags(Gs) :-
 config_flag_entry(Flag, Values, Default, CurrValue) :-
     % (the bundles with flags)
     obj_defines(Bundle, bundledef_config, flag(_, _)),
-    obj_invoke(Bundle, bundledef_config, flag(Name, Datum)),
-    obj_invoke(Datum, bundle_flag, config_prolog_flag(Flag, Values, Default)),
+    (Bundle as bundledef_config).flag(Name, Datum),
+    (Datum as bundle_flag).config_prolog_flag(Flag, Values, Default),
     CurrValue = ~get_bundle_flag(Bundle:Name).
 
 

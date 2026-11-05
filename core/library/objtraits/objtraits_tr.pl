@@ -1,5 +1,5 @@
 :- module(objtraits_tr, [
-    trait_sent/3, trait_decls/3,
+    trait_sent/3, trait_goal/3, trait_decls/3, member_call/4,
     record_trait/3, trait_has_member/3, trait_member_spec/4,
     record_member_decl/2, check_required/1,
     record_alias/3, resolve_member/4, record_module_impl/2, module_impl/2,
@@ -65,34 +65,86 @@
 :- use_module(engine(messages_basic), [message/2]).
 :- use_module(library(compiler/c_itf), [module_error/0]).
 
-% (sentence translation)
+% (sentence translation; the traits of Mod are kept for its goals, see
+% trait_goal/3)
 trait_sent(0, _, Mod) :- !,
     clean_traits(Mod),
     fail.
 trait_sent(end_of_file, Clauses, Mod) :- !,
     check_required(Mod),
-    clean_traits(Mod),
-    Clauses = [end_of_file].
+    ( current_fact(tables_here(Mod)) ->
+        module_tables(Mod, Tables),
+        append(Tables, [end_of_file], Clauses)
+    ; Clauses = [end_of_file]
+    ).
+trait_sent((:- trait_tables), Clauses, Mod) :- !,
+    % the tables of the traits of Mod for objtraits_rt, from this
+    % module (once; other modules that include the traits only call)
+    Clauses = [],
+    ( current_fact(tables_here(Mod)) -> true
+    ; assertz_fact(tables_here(Mod))
+    ).
 trait_sent((:- trait(Trait, Members)), Clauses, Mod) :- !,
     record_trait(Members, Trait, Mod),
-    trait_decls(Trait, Members, Decls),
-    impl_pred(Trait, IP),
-    Impl =.. [IP, D],
-    % (multifile: several modules contribute the entries of their traits)
-    Tables = [(:- multifile('$trait_call'/3)), (:- discontiguous('$trait_call'/3)),
-              (:- multifile('$trait_defined'/3)), (:- discontiguous('$trait_defined'/3)),
-              (:- multifile('$trait_impl'/2)), (:- discontiguous('$trait_impl'/2)),
-              ('$trait_impl'(Trait, D) :- Impl)|Tables0],
-    member_tables(Members, Trait, Tables0),
-    append(Decls, Tables, Clauses).
+    trait_decls(Trait, Members, Clauses).
 trait_sent((:- trait_alias(Alias, Traits)), Clauses, Mod) :- !,
-    record_alias(Alias, Traits, Mod),
-    Clauses = [(:- multifile('$trait_alias'/2)), (:- discontiguous('$trait_alias'/2)),
-               '$trait_alias'(Alias, Traits)].
+    Clauses = [],
+    record_alias(Alias, Traits, Mod).
 trait_sent((:- Decl), Clauses, Mod) :-
     member_decl(Decl), !,
     ( record_member_decl(Decl, Mod) -> true ; true ),
     Clauses = [].
+
+% (goal translation) A call (X as T).H on the member H of T (a trait or
+% an alias: its trait with H) for the datum X: the direct call of its
+% dispatch predicate, as library(traits), or obj_invoke/3 if T or H is
+% known only at run time; the traits of Mod are forgotten after its
+% last goal
+trait_goal(end_of_file, _, Mod) :- !,
+    clean_traits(Mod),
+    fail.
+trait_goal(Goal, Goal2, Mod) :-
+    nonvar(Goal), Goal = '\6\dot'(Recv, H),
+    nonvar(Recv), Recv = as(X, T), !,
+    ( atom(T), nonvar(H) ->
+        ( resolve_member(T, H, T1, Mod) ->
+            member_call(T1, X, H, Goal2)
+        ; ( callable(H) -> functor(H, F, A), Shown = [F, '/', A] ; Shown = [~~(H)] ),
+          append(['Unknown member '|Shown], [' of trait ', T, ' in a call'], Msg),
+          tr_error(Msg),
+          Goal2 = fail
+        )
+    ; Goal2 = obj_invoke(X, T, H)
+    ).
+
+% Goal: the call of the member H of the trait Trait for the datum X
+member_call(Trait, X, H, Goal) :-
+    H =.. [F|Args],
+    mangle_member(Trait, F, NF),
+    Goal =.. [NF, X|Args].
+
+% tables_here(Mod): Mod emits the tables of its traits (:- trait_tables)
+:- data tables_here/1.
+
+% The tables of the traits and aliases recorded in Mod (multifile:
+% several modules contribute the entries of their traits)
+module_tables(Mod, Clauses) :-
+    Decls = [(:- multifile('$trait_call'/3)), (:- discontiguous('$trait_call'/3)),
+             (:- multifile('$trait_defined'/3)), (:- discontiguous('$trait_defined'/3)),
+             (:- multifile('$trait_impl'/2)), (:- discontiguous('$trait_impl'/2)),
+             (:- multifile('$trait_alias'/2)), (:- discontiguous('$trait_alias'/2))],
+    findall(C, module_table_clause(Mod, C), Cs),
+    append(Decls, Cs, Clauses).
+
+module_table_clause(Mod, C) :-
+    trait_def(Trait, Mod),
+    findall(F/A, trait_member(Trait, F, A, Mod), Members),
+    impl_pred(Trait, IP),
+    Impl =.. [IP, D],
+    member_tables(Members, Trait, Tables0),
+    member(C, [('$trait_impl'(Trait, D) :- Impl)|Tables0]).
+module_table_clause(Mod, '$trait_alias'(Alias, Traits)) :-
+    trait_alias(Alias, Traits, Mod).
 
 % Clauses of '$trait_call'/3 and '$trait_defined'/3 for Members
 member_tables([], _, []).
@@ -356,7 +408,8 @@ clean_traits(Mod) :-
     retractall_fact(datum_member(_, _, _, _, Mod)),
     retractall_fact(datum_impl(_, _, Mod)),
     retractall_fact(trait_alias(_, _, Mod)),
-    retractall_fact(module_impl(_, Mod)).
+    retractall_fact(module_impl(_, Mod)),
+    retractall_fact(tables_here(Mod)).
 
 % An error in the module (it stops its compilation)
 tr_error(Msg) :-

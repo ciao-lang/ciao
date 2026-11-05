@@ -7,7 +7,7 @@
     trait_decls/3, record_trait/3, trait_has_member/3,
     record_member_decl/2, check_required/1,
     record_alias/3, resolve_member/4, record_module_impl/2, module_impl/2,
-    datum_clauses/6, tas_impl_clauses/4,
+    datum_clauses/6, tas_impl_clauses/4, member_call/4,
     clean_traits/1, tr_error/1]).
 :- use_module(ciaobld(bundlehooks/bundlenested_tr), [
     record_children/3, module_impl_items/3, clean_nested/1,
@@ -398,9 +398,9 @@ full_item_names(item_alias(X), Bundle, Cmd) :- path_name(X, N), !,
 full_item_names(Cmd, _Bundle, Cmd).
 
 % A call (X as T).H on a member H of T (a trait or an alias: its trait
-% with H) for the object X (as library(traits)), through obj_invoke/3
-% (H may be defined in the hooks or in Manifest.pl); the traits of Mod
-% are forgotten after its last goal
+% with H) for the object X: the direct call of its dispatch predicate,
+% as library(traits) (the multifile declarations come from the included
+% traits); the traits of Mod are forgotten after its last goal
 defgoal(end_of_file, _, Mod) :- !,
     clean_traits(Mod),
     clean_nested(Mod),
@@ -409,16 +409,17 @@ defgoal(Goal, Goal2, Mod) :-
     nonvar(Goal), Goal = '\6\dot'(Recv, H),
     nonvar(Recv), Recv = as(X, T), !,
     ( atom(T), nonvar(H) ->
-        ( resolve_member(T, H, T1, Mod) -> true
+        ( resolve_member(T, H, T1, Mod) ->
+            member_call(T1, X, H, Goal2)
         ; get_bundle_name(Mod, Bundle),
           ( callable(H) -> functor(H, F, A), Shown = [F, '/', A] ; Shown = [H] ),
           append(['Unknown member '|Shown], [' of trait ', T, ' in a call at \'', Bundle, '\''], Msg),
           tr_error(Msg),
-          T1 = T
+          Goal2 = fail
         )
-    ; T1 = T
-    ),
-    Goal2 = obj_invoke(X, T1, H).
+    ; % (the trait or the member known only at run time)
+      Goal2 = obj_invoke(X, T, H)
+    ).
 
 get_multifile_preds(Clauses, M) :-
     % (the bundle implements the traits of the module)
@@ -474,11 +475,10 @@ gen_third_party_flag_(Bundle, Props, preinstalled, [
     comment("Use system-preinstalled "||Name3rd),
     valid_values(ValidValues),
     rule_default(Value,
-    default_preinstalled(obj_invoke(Bundle, bundledef_config,
-                                    third_party_preinstalled),
-                         AllowAutoInstall, Value)),
+    default_preinstalled(IsPreinstalled, AllowAutoInstall, Value)),
     interactive([advanced])
 ]) :-
+    preinstalled_call(Bundle, IsPreinstalled),
     third_party_name(Props, Name3rd),
     ( member(allow_auto_install, Props) ->
         AllowAutoInstall = yes
@@ -492,11 +492,10 @@ gen_third_party_flag_(Bundle, Props, enabled, [
     default_value_comment(no, DetailsNo),
     rule_default(Value, (
     flag(preinstalled(UsePreinstalled)),
-    default_enabled(obj_invoke(Bundle, bundledef_config,
-                               third_party_preinstalled),
-                    UsePreinstalled, Value))),
+    default_enabled(IsPreinstalled, UsePreinstalled, Value))),
     interactive([advanced])
 ]) :-
+    preinstalled_call(Bundle, IsPreinstalled),
     third_party_bindings_name(Props, NameBindings),
     ( member(allow_dummy, Props) ->
         ValidValues = ['yes', 'no'],
@@ -522,3 +521,7 @@ gen_third_party_flag_(_Bundle, Props, auto_install, [
       Opts = [default_value_comment(yes, DetailsYes)|Opts1],
       DetailsYes = "Auto-installation is not available for "||Name3rd
     ).
+
+% The call (Bundle as bundledef_config).third_party_preinstalled, for the
+% rules of the flags (made a direct call by defgoal/3)
+preinstalled_call(Bundle, '\6\dot'(as(Bundle, bundledef_config), third_party_preinstalled)).

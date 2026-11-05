@@ -6,4 +6,5 @@
    @tt{bundlehooks_defs.pl}): their dispatch predicates and the tables
    for @lib{objtraits_rt} are compiled here, once.").
 
+:- trait_tables.
 :- include(ciaobld(bundlehooks/bundlehooks_defs)).

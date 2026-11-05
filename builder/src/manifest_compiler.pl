@@ -1,4 +1,4 @@
-:- module(_, [], [fsyntax, hiord, assertions, regtypes, isomodes, datafacts]).
+:- module(_, [], [fsyntax, hiord, assertions, regtypes, isomodes, datafacts, ciaobld(bundledef_calls)]).
 
 :- doc(title, "Manifest compiler").
 :- doc(author, "Jose F. Morales").
@@ -511,10 +511,10 @@ bundle_info(Bundle) :-
     Status = ~bundle_status(Bundle),
     format("  src: ~w\n", [SrcDir]),
     format("  status: ~w\n", [Status]), % TODO: status is not a good name
-    ( obj_invoke(Bundle, bundledef_desc, dep(_, _)) -> % some dependencies
+    ( (Bundle as bundledef_desc).dep(_, _) -> % some dependencies
         format("  depends:\n", []),
         ( % (failure-driven loop)
-          obj_invoke(Bundle, bundledef_desc, dep(Dep, Props)),
+          (Bundle as bundledef_desc).dep(Dep, Props),
             format("  - ~w", [Dep]),
             ( Props = [] -> true
             ; format(" ~w", [Props])
@@ -526,7 +526,7 @@ bundle_info(Bundle) :-
     ; true
     ),
     % (an item may be declared in the manifest and in the hooks)
-    findall(X, (obj_invoke(Bundle, bundledef_item, '$children'(_, X)),
+    findall(X, ((Bundle as bundledef_item).'$children'(_, X),
                 obj_implements(X, bundledef_item)), Xs0),
     Xs = ~remove_repeated(Xs0),
     ( Xs = [_|_] -> % some items
@@ -534,7 +534,7 @@ bundle_info(Bundle) :-
         ( % (failure-driven loop)
             member(X, Xs),
             format("  - ~w", [X]),
-            ( obj_invoke(X, bundledef_item, explicit_only) -> format(" (explicit only)", []) ; true ),
+            ( (X as bundledef_item).explicit_only -> format(" (explicit only)", []) ; true ),
             nl,
             fail
         ; true
@@ -556,13 +556,13 @@ remove_repeated([X|Xs]) := [X| ~remove_repeated(~delete(Xs, X))].
 :- export(get_bundle_readme/2).
 % Output for bundle README files
 get_bundle_readme(Bundle, R) :-
-    obj_invoke(Bundle, bundledef_docs, readme(OutName, _Props)), % (nondet)
+    (Bundle as bundledef_docs).readme(OutName, _Props), % (nondet)
     R = ~bundle_path(Bundle, OutName).
 
 :- export(bundle_manual_base/2).
 % Base name for manuals of Bundle
 bundle_manual_base(Bundle) := R :-
-    obj_invoke(Bundle, bundledef_docs, manual(Base, _Props)), % (nondet)
+    (Bundle as bundledef_docs).manual(Base, _Props), % (nondet)
     R = Base.
 
 :- export(main_file_relpath/2).
