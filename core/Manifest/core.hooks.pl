@@ -238,23 +238,30 @@ test :- !,
     % This allows the test hook to fail, and exit `ciao test core` with a non-zero errcode.
     Dirs = [~bundle_path(core, 'lib')|Dirs1], runtests_dir(core, 'lib'),
     Dirs1 = [~bundle_path(core, 'library')|Dirs0], runtests_dir(core, 'library'),
-    % TODO: allow failure (e.g. using status in ciaosh call) to catch failing tests in CI jobs
     CoreTestsDir = ~bundle_path(core, 'tests'),
-    ( exists_and_compilable(CoreTestsDir) -> do_ciaotests(CoreTestsDir), Dirs0 = [CoreTestsDir] ; Dirs0 = [] ),
-    show_test_stats(Dirs).
+    ( exists_and_compilable(CoreTestsDir) ->
+        do_ciaotests(CoreTestsDir, St), Dirs0 = [CoreTestsDir]
+    ; St = 0, Dirs0 = []
+    ),
+    show_test_stats(Dirs),
+    % (fails, after the summary, if a test of core/tests did not pass)
+    St = 0.
 
 :- use_module(library(system), [working_directory/2]).
 :- use_module(ciaobld(ciaoc_aux), [
     exists_and_compilable/1,
-    invoke_ciaosh_batch/1]).
+    invoke_ciaosh_batch/1,
+    invoke_ciaosh_batch/2]).
 
-do_ciaotests(CoreTestsDir) :-
+% St is the exit status of core/tests/run_tests.pl (not 0 if a test did
+% not pass)
+do_ciaotests(CoreTestsDir, St) :-
     % TODO: missing cleaning code! (see below)
     working_directory(ThisDir, CoreTestsDir),
     invoke_ciaosh_batch([
-      use_module(core_tests(run_tests), [run_tests/0]),
-      run_tests:run_tests
-    ]),
+      use_module(core_tests(run_tests), [run_tests/1]),
+      (run_tests:run_tests(St0), halt(St0))
+    ], [status(St)]),
     working_directory(_, ThisDir).
 
 show_test_stats(Target) :-
