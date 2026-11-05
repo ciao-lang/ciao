@@ -3120,6 +3120,14 @@ use_mod(File, Imports, ByThisModule) :-
     use_mod_common(File, module, Imports, ByThisModule).
 
 use_mod_common(File, Type, Imports, ByThisModule) :-
+    % (a module_error of a compilation in progress, e.g., of a module whose
+    % imports load this one as a compilation module, is not an error of
+    % this load: set apart, then restored)
+    ( retract_fact(module_error) -> HadModError = yes ; HadModError = no ),
+    use_mod_common_(File, Type, Imports, ByThisModule),
+    ( HadModError = yes -> set_fact(module_error) ; true ).
+
+use_mod_common_(File, Type, Imports, ByThisModule) :-
     Fake_Base = executable(ByThisModule, File),
     store_imports(Imports, File, Fake_Base, 0, 0),
     new_in_mode(In),

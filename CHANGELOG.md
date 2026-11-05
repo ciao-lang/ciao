@@ -49,6 +49,10 @@ Compiler:
    `library(compiler/translation)`, `module_expansions/6` in
    `library(compiler/c_itf)`); the compiler, CiaoPP and LPdoc read each
    of them
+ - FIXED: loading a module at run time (`use_module/1`, the toplevel,
+   the builder's bundle hooks) whose reading reports an error, and that
+   imports a module with a package not loaded yet, stopped with "Bad
+   module qualification" instead of reporting the error
  - FIXED: fsyntax: a functional head qualified by a module,
    `owner:area(S) := ...`, or dotted (with `read_infix_dot`),
    `a.b(X) := ...`, puts the result in the predicate (the result went
