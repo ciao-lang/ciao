@@ -34,6 +34,18 @@
    (@pred{impl_clause/3}).  The members that a datum must define are
    checked at the end of the module.
 
+   A member @tt{map(M, ET)} of a trait is the member @tt{M/2}, a map from
+   keys to objects that implement @tt{ET} (the defining module derives
+   @tt{'ET$impl'/1} from it).  For packages that compile a module as the
+   implementation of an object (e.g., bundle hooks),
+   @tt{:- '$impl_module'(T, D)} says that the module implements @tt{D}
+   for @tt{T}: each predicate it defines is a candidate member, made a
+   member of @tt{D} in pass 2 or dropped (a helper), and
+   @tt{'$elem'(M, K)} names the element @tt{K} of the map @tt{M} of
+   @tt{D} (the datum @tt{D.M.K}): as a fact it declares the element, as
+   a receiver (@tt{'$elem'(M, K).m(...) :- Body}, also nested) it
+   defines its members.
+
    The defining module emits two indirection tables, so that no
    predicate name is built at run time (exported multifile predicates
    of @lib{objtraits_rt}, so that several modules add the entries of
@@ -77,7 +89,7 @@
 :- use_module(library(aggregates), [findall/3]).
 :- use_module(engine(messages_basic), [message/2]).
 :- use_module(library(compiler/c_itf), [module_error/0, translation_error/1,
-    defines_module/2, uses/2, base_name/2, decl/2]).
+    defines_module/2, uses/2, base_name/2, decl/2, defines_pred/3]).
 
 % (sentence translation; the traits of Mod are kept for its goals, see
 % trait_goal/3)
@@ -88,7 +100,9 @@ trait_sent(end_of_file, Clauses, Mod) :- !,
     check_required(Mod),
     ( ( current_fact(tables_here(Mod)) ; current_fact(defining_here(Mod)) ) ->
         module_tables(Mod, Tables),
-        append(Tables, [end_of_file], Clauses)
+        map_impl_entries(Mod, Entries),
+        append(Entries, [end_of_file], Clauses0),
+        append(Tables, Clauses0, Clauses)
     ; Clauses = [end_of_file]
     ).
 trait_sent((:- trait_tables), Clauses, Mod) :- !,
@@ -189,6 +203,14 @@ table_clause(impl, Mod, (objtraits_rt:'$trait_impl'(Trait, D) :- Impl)) :-
 table_clause(alias, Mod, objtraits_rt:'$trait_alias'(Alias, Traits)) :-
     trait_alias(Alias, Traits, Mod).
 
+% For each map member M of the traits defined in Mod, an entry for
+% "the objects of the map implement its trait" (see impl_clause/3)
+map_impl_entries(Mod, Entries) :-
+    ( current_fact(defining_here(Mod)) ->
+        findall('$map_impl'(ET, T, M), (trait_def(T, Mod), trait_map(T, M, ET, Mod)), Entries)
+    ; Entries = []
+    ).
+
 % Decls for the dispatch predicates of the trait Trait, whose members
 % are Members (F/A)
 trait_decls(Trait, Members, Decls) :-
@@ -225,7 +247,8 @@ member_decls([M|Ms], Trait, Decls) :-
     ),
     member_decls(Ms, Trait, Decls0).
 
-member_spec(M, F, A) :- nonvar(M), M = F/A, atom(F), integer(A).
+member_spec(M, F, A) :- nonvar(M), M = F/A, atom(F), integer(A), !.
+member_spec(M, F, 2) :- nonvar(M), M = map(F, ET), atom(F), atom(ET).
 
 % The dispatch predicate of the member F of Trait
 mangle_member(Trait, F, NF) :-
@@ -276,10 +299,15 @@ record_trait(Ms, Trait, Mod) :-
 record_members([], _, _).
 record_members([M|Ms], Trait, Mod) :-
     ( member_spec(M, F, A) ->
-        assertz_fact(trait_member(Trait, F, A, Mod))
+        assertz_fact(trait_member(Trait, F, A, Mod)),
+        ( M = map(_, ET) -> assertz_fact(trait_map(Trait, F, ET, Mod)) ; true )
     ; tr_error(['Invalid member ', M, ' of trait ', Trait])
     ),
     record_members(Ms, Trait, Mod).
+
+% trait_map(Trait, M, ET, Mod): the member M/2 of Trait is a map from
+% keys to objects that implement ET (map(M, ET) in its declaration)
+:- data trait_map/4.
 
 % Declarations about members (:- Decl)
 member_decl(allow_undefined(_)).
@@ -459,6 +487,7 @@ clean_traits(Mod) :-
     retractall_fact(imported_loaded(Mod)),
     retractall_fact(entry_impl(_, _, Mod)),
     retractall_fact(entry_member(_, _, _, _, Mod)),
+    retractall_fact(trait_map(_, _, _, Mod)),
     clean_impl(Mod).
 
 % ---------------------------------------------------------------------------
@@ -556,8 +585,20 @@ impl_sent(0, _, Mod) :- !,
     clean_impl(Mod),
     fail.
 impl_sent(end_of_file, Clauses, Mod) :- !,
-    ( current_fact(impl_here(Mod)) -> Clauses = ['$impl_end', end_of_file]
+    ( current_fact(impl_here(Mod)) ->
+        cand_entries(Mod, Cands),
+        append(Cands, ['$impl_end', end_of_file], Clauses)
     ; Clauses = [end_of_file]
+    ).
+impl_sent((:- '$impl_module'(T, D)), Clauses, Mod) :- !,
+    % the module implements D for T: its bare heads are candidates, the
+    % receiver of '$elem'(M, K) is D
+    ( atom(T), atom(D), \+ impl_module(_, _, Mod) ->
+        assertz_fact(impl_module(T, D, Mod)),
+        impl_decls(Mod, Decls),
+        append(Decls, ['$impl_entry'(T, D)], Clauses)
+    ; tr_error(['Invalid :- \'$impl_module\'(', ~~(T), ', ', ~~(D), ') (a trait and a datum, atoms; once)']),
+      Clauses = []
     ).
 impl_sent((:- impl(T, D)), Clauses, Mod) :- !,
     ( atom(T), atom(D) ->
@@ -566,6 +607,13 @@ impl_sent((:- impl(T, D)), Clauses, Mod) :- !,
     ; tr_error(['Invalid :- impl(', ~~(T), ', ', ~~(D), ') (a trait and a datum, atoms)']),
       Clauses = []
     ).
+impl_sent(Sent, Clauses, Mod) :-
+    % elements of maps: '$elem'(M, K), Path.'$elem'(M, K) (facts), and
+    % Path.m(...) :- Body (clauses), Path a sequence of '$elem'(M, K)
+    nonvar(Sent),
+    ( Sent = (H :- B) -> true ; H = Sent, B = true ),
+    elem_sent(H, B, Clauses, Mod),
+    !.
 impl_sent(Sent, Clauses, Mod) :-
     nonvar(Sent),
     ( Sent = (H :- B) -> true ; H = Sent, B = true ),
@@ -609,7 +657,100 @@ impl_decls(Mod, Decls) :-
 
 clean_impl(Mod) :-
     retractall_fact(impl_here(Mod)),
-    retractall_fact(member_seen(_, _, _, _, Mod)).
+    retractall_fact(member_seen(_, _, _, _, Mod)),
+    retractall_fact(elem_member_seen(_, _, _, Mod)),
+    retractall_fact(impl_module(_, _, Mod)).
+
+% impl_module(T, D, Mod): Mod implements D for T (:- '$impl_module'(T, D))
+:- data impl_module/3.
+% elem_member_seen(Datum, F, A, Mod): the entry of the member F/A of the
+% element Datum was emitted
+:- data elem_member_seen/4.
+
+% Bare heads (a module that implements its object): at the end, for each
+% predicate that Mod defines (as recorded by c_itf, after every sentence
+% translation, e.g., fsyntax heads), a candidate entry, which pass 2
+% makes a member of the object or drops
+cand_entries(Mod, Cands) :-
+    ( impl_module(T, D, Mod), defines_module(Base, Mod) ->
+        findall(('$cand'(D, T, H) :- H), cand_pred(Base, H), Cands)
+    ; Cands = []
+    ).
+
+cand_pred(Base, H) :-
+    defines_pred(Base, F, A),
+    \+ internal_name(F),
+    functor(H, F, A).
+
+internal_name(F) :- atom_concat('$', _, F).
+internal_name(F) :- atom_concat('<', _, F).
+
+% Elements of maps (receivers relative to the module's object D, see
+% impl_module/3): Path, the keys from D, [M1-K1, ..., Mn-Kn], gives the
+% datum D.M1.K1....Mn.Kn
+%  - a fact Path.'$elem'(M, K) declares the element K of the map M of
+%    the object at Path: the entry '$elem_entry'(D, Path, M, K);
+%  - Path.m(...) :- Body (Path not empty): the clause '<Datum>.m'(...) :-
+%    Body and (once) the entry '$elem_member_entry'(D, Path, m(...)) :-
+%    '<Datum>.m'(...)
+elem_sent(H, B, Clauses, Mod) :-
+    nonvar(H),
+    ( H = '$elem'(M, K) -> Path = [], Decl = M-K
+    ; H = '\6\dot'(Recv, Last), elem_path(Recv, Path),
+      ( nonvar(Last), Last = '$elem'(M, K) -> Decl = M-K ; true )
+    ),
+    !,
+    ( \+ impl_module(_, _, Mod) ->
+        tr_error(['An element ', ~~(H), ' with no object (:- \'$impl_module\'(T, D) before)']),
+        Clauses = []
+    ; impl_module(_, D, Mod),
+      ( nonvar(Decl) ->
+          ( B == true, Decl = M-K, atom(M), atom(K) ->
+              impl_decls(Mod, Decls),
+              append(Decls, ['$elem_entry'(D, Path, M, K)], Clauses)
+          ; tr_error(['Invalid element ', ~~(H), ' (a fact, with atoms)']),
+            Clauses = []
+          )
+      ; callable(Last), Path \== [] ->
+          path_datum(Path, D, Datum),
+          Last =.. [F|Args],
+          functor(Last, F, A),
+          atom_concat(['<', Datum, '>.', F], NF),
+          Impl =.. [NF|Args],
+          Cl = (Impl :- B),
+          ( current_fact(elem_member_seen(Datum, F, A, Mod)) ->
+              Clauses = [Cl]
+          ; assertz_fact(elem_member_seen(Datum, F, A, Mod)),
+            impl_decls(Mod, Decls),
+            functor(M0, F, A),
+            M0 =.. [_|Xs],
+            Impl0 =.. [NF|Xs],
+            append(Decls,
+                   [(:- push_prolog_flag(multi_arity_warnings, off)),
+                    (:- discontiguous(NF/A)),
+                    ('$elem_member_entry'(D, Path, M0) :- Impl0),
+                    Cl,
+                    (:- pop_prolog_flag(multi_arity_warnings))],
+                   Clauses)
+          )
+      ; tr_error(['Invalid element head ', ~~(H)]),
+        Clauses = []
+      )
+    ).
+
+% Path: the keys of a receiver '$elem'(M1, K1). ... .'$elem'(Mn, Kn)
+elem_path(R, _) :- var(R), !, fail.
+elem_path('$elem'(M, K), [M-K]) :- atom(M), atom(K).
+elem_path('\6\dot'(R, '$elem'(M, K)), Path) :-
+    atom(M), atom(K),
+    elem_path(R, Path0),
+    append(Path0, [M-K], Path).
+
+% The datum at Path from D
+path_datum([], D, D).
+path_datum([M-K|Path], D, Datum) :-
+    atom_concat([D, '.', M, '.', K], D1),
+    path_datum(Path, D1, Datum).
 
 % entry_impl(Trait, D, Mod), entry_member(Trait, F, A, D, Mod): the
 % entries of Mod made in pass 2 (for the required members)
@@ -642,8 +783,90 @@ impl_clause(clause('$member_entry'(D, TA, M), B), clauses(Cls), Mod) :- !,
     ; translation_error(['Unknown member ', F, '/', A, ' of trait ', TA]),
       Cls = []
     ).
+impl_clause(clause('$cand'(D, TA, H), B), clauses(Cls), Mod) :- !,
+    % a member of D, or dropped (a helper)
+    load_imported_traits(Mod),
+    ( resolve_member(TA, H, T, Mod) ->
+        member_clauses(T, D, H, B, Cls, Mod)
+    ; Cls = []
+    ).
+impl_clause(clause('$elem_entry'(D, Path, M, K), _), clauses(Cls), Mod) :- !,
+    load_imported_traits(Mod),
+    ( path_traits(Path, D, Datum, Ts, Mod),
+      map_trait(M, Ts, PT, _ET, Mod) ->
+        path_datum([M-K], Datum, EDatum),
+        functor(H, M, 2), arg(1, H, K), arg(2, H, EDatum),
+        member_clauses(PT, Datum, H, true, Cls0, Mod),
+        % (the element implements the trait of the map: its impl fact is
+        % derived by the defining module, see map_impl_entries/2)
+        map_trait(M, Ts, _, ET, Mod),
+        set_once(entry_impl(ET, EDatum, Mod)),
+        Cls = Cls0
+    ; Cls = []
+    ).
+impl_clause(clause('$elem_member_entry'(D, Path, H), B), clauses(Cls), Mod) :- !,
+    load_imported_traits(Mod),
+    functor(H, F, A),
+    ( path_traits(Path, D, Datum, [ET], Mod) ->
+        ( resolve_member(ET, H, T, Mod) ->
+            member_clauses(T, Datum, H, B, Cls, Mod)
+        ; translation_error(['Unknown member ', F, '/', A, ' of trait ', ET]),
+          Cls = []
+        )
+    ; Cls = []
+    ).
+impl_clause(clause('$map_impl'(ET, T, M), _), clauses([clause(QH, Body)]), Mod) :- !,
+    % the objects of the map M of T implement ET
+    load_imported_traits(Mod),
+    impl_pred(ET, IP),
+    H =.. [IP, X],
+    owner_head(ET, H, QH, Mod),
+    mangle_member(T, M, NM),
+    Body =.. [NM, _, _, X].
 impl_clause(clause('$impl_end', _), clauses([]), Mod) :- !,
     check_entry_required(Mod).
+
+% The clauses of the member H (of Trait) for D: its dispatch clause with
+% body B and (once for D and the member) its defined fact
+member_clauses(T, D, H, B, Cls, Mod) :-
+    functor(H, F, A),
+    H =.. [_|Xs],
+    mangle_member(T, F, NM),
+    Dispatch =.. [NM, D|Xs],
+    owner_head(T, Dispatch, H1, Mod),
+    ( entry_member(T, F, A, D, Mod) ->
+        Cls = [clause(H1, B)]
+    ; assertz_fact(entry_member(T, F, A, D, Mod)),
+      defined_pred(T, DP),
+      Defined =.. [DP, D, F, A],
+      owner_head(T, Defined, H2, Mod),
+      Cls = [clause(H1, B), clause(H2, true)]
+    ).
+
+% Datum and its traits Ts at Path from D (the traits of the module's
+% object for []); an error for a member that is not a map
+path_traits([], D, D, Ts, Mod) :-
+    impl_entry_traits(D, Ts, Mod).
+path_traits(Path, D, Datum, Ts, Mod) :-
+    append(Path0, [M-K], Path), !,
+    path_traits(Path0, D, Datum0, Ts0, Mod),
+    map_trait(M, Ts0, _, ET, Mod),
+    path_datum([M-K], Datum0, Datum),
+    Ts = [ET].
+
+% The traits of the module's object D (recorded by its '$impl_entry',
+% see entry_impl/3)
+impl_entry_traits(D, Ts, Mod) :-
+    findall(T, entry_impl(T, D, Mod), Ts).
+
+% PT, the trait among Ts with the map member M, of elements of ET; an
+% error otherwise
+map_trait(M, Ts, PT, ET, Mod) :-
+    ( member(PT, Ts), trait_map(PT, M, ET, Mod) -> true
+    ; ( Ts = [T0|_] -> true ; T0 = '?' ),
+      translation_error(['Unknown map member ', M, ' of ', T0]),
+      fail
+    ).
 
 % Traits: the traits of TA, an alias or a trait, known in Mod
 known_traits(TA, Traits, Mod) :-
