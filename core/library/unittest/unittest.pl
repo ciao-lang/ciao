@@ -367,6 +367,7 @@ run_tests(Target, Opts0, Actions) :-
     %
     cleanup_test_results,
     cleanup_test_db,
+    retractall_fact(compile_failed(_)),
     ( DoCheck = no, ShowRes = no, DoSummary = no -> true % do nothing?
     ; maplist(run_tests_one_mod(Filter, Opts, DoCheck, ShowRes, DoSummary, SelVers), Modules)
     ),
@@ -376,7 +377,8 @@ run_tests(Target, Opts0, Actions) :-
     % (free memory)
     cleanup_modules_under_test,
     cleanup_test_db,
-    cleanup_test_results.
+    cleanup_test_results,
+    retractall_fact(compile_failed(_)).
 
 % Load and run the tests. Keep (or restore) tests results (for summaries). Show results if required.
 run_tests_one_mod(Filter, Opts, DoCheck, ShowRes, DoSummary, SelVers, Module) :-
@@ -546,6 +548,10 @@ assert_module_under_test(AbsFileName, Base) :- % arg is a module
 
 :- data compilation_error/0.
 
+% compile_failed(Module): Module did not compile, so its tests did not
+% run (the status of run_tests/3 is then 1, see do_summary/4)
+:- data compile_failed/1.
+
 % Load the module and fill test_db/8 with tests assertions.
 % Keep the program loaded in memory (it will be required for checking assertions later).
 % Save test_db/8 in .testin file (required to show the test results).
@@ -561,6 +567,8 @@ load_tests(Module) :-
     ( retract_fact(compilation_error) -> !, % TODO: cut should not be needed here
         % compilation failed, make sure there is no testin file and fail
         remove_test_input(Module,new),
+        assertz_fact(compile_failed(Module)),
+        message(error, ['Module ', Module, ' did not compile: its tests did not run']),
         fail
     ; true
     ),
@@ -701,10 +709,11 @@ get_test_results(Module, Filter, TestId, TestIn-TestResults) :-
     get_test_in(Module, Filter, TestId, TestIn),
     findall(TRes, test_output_db(TestId, TRes), TestResults).
 
+% (1 also if a module did not compile, whatever the counts)
 get_summary_status(ModResults, TestStatus) :-
     get_statistical_summary(ModResults, Stats),
     Stats=stats(NTotal,NSuccess,_,_,_,_,_),
-    ( NTotal=NSuccess ->
+    ( NTotal=NSuccess, \+ compile_failed(_) ->
         TestStatus=0
     ; TestStatus=1
     ).
