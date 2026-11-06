@@ -1549,7 +1549,8 @@ process_decl(D, Base,_M,_VNs,_Ln0,_Ln1) :-
     new_decl(Base, D, ITF), !,
     ( ITF = on -> assertz_fact(decl(Base, D)) ; true).
 process_decl(D, _Base,_M,_VNs, Ln0, Ln1) :-
-    error_in_lns(Ln0, Ln1, error, ['unknown declaration ',~~(D)]).
+    error_in_lns(Ln0, Ln1, error, ['unknown declaration ',~~(D)]),
+    set_fact(module_error). % (the compilation is aborted)
 
 warning_failed_decl(Ln0, Ln1, Decl) :-
     error_in_lns(Ln0, Ln1, warning, [Decl,' - declaration failed']).

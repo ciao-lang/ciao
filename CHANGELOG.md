@@ -8,6 +8,9 @@ Compiler:
    `+(T)` now expands to `+(T,X)` instead of `+(X,T)`; user-defined
    modes with arguments must be declared as e.g.
    `:- modedef +(P,A) : (nonvar(A),P(A)).`
+ - FIXED: an unknown declaration was reported as an error but the
+   compilation went on (the declaration ignored); it now stops the
+   compilation of its module
  - FIXED: when only an included file changed and the change brought in
    a different module (e.g., a `use_module` under `:- if`), the first
    recompilation failed with "undefined in source" or did not load the
