@@ -20,9 +20,7 @@
      @tt{third_party(K) @{ ... @}} and @tt{:- third_party_flags(Props)}
      declare the elements of the maps @tt{flag} and @tt{third_party}
      (@tt{'$elem'(flag, K)}) and their members; any block @tt{M(K) @{
-     ... @}} is an element of the map @tt{M}; the old forms
-     @tt{:- bundle_flag(K, Props)} and @tt{:- def_third_party(K, Props)}
-     are errors;
+     ... @}} is an element of the map @tt{M};
    @item @tt{:- impl(T)}: the bundle and its items also implement
      @tt{T} (e.g., the trait of a grade defined outside the builder);
    @item @tt{Manifest.pl}: its sentences, the facts of the bundle
@@ -90,10 +88,6 @@ defdep((:- impl(T)), Clauses, Mod) :- !,
     ).
 defdep((:- nested(Path)), Clauses, Mod) :- !,
     declare_item(Path, Clauses, Mod).
-defdep((:- bundle_flag(Name, _)), [], Mod) :- !,
-    old_list_form(bundle_flag, flag, Name, Mod).
-defdep((:- def_third_party(Name, _)), [], Mod) :- !,
-    old_list_form(def_third_party, third_party, Name, Mod).
 defdep((:- third_party_flags(Props)), Clauses, Mod) :- !,
     get_bundle_name(Mod, M),
     findall(Name-Opts, gen_third_party_flag_(M, Props, Name, Opts), Flags),
@@ -202,12 +196,6 @@ block_sentences(D, K, Sents, Clauses, Mod) :-
     ; findall(('\6\dot'('$elem'(D, K), H) :- B), member((H :- B), Sents), Clauses0),
       Clauses = ['$elem'(D, K)|Clauses0]
     ).
-
-% The old form :- Decl(Name, Props) of the block D(Name) { ... }
-old_list_form(Decl, D, Name, Mod) :-
-    get_bundle_name(Mod, Bundle),
-    tr_error(['Old form :- ', Decl, '(', ~~(Name), ', Props) at \'', Bundle,
-              '\' (write ', D, '(', ~~(Name), ') { P1. ... Pn. })']).
 
 % Clauses for the flag Name with the properties Props (for
 % :- third_party_flags): the element Name of the map flag of the bundle,

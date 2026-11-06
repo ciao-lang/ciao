@@ -63,11 +63,11 @@ err_call :-
     bad_ws(tberr4, ["(lns 2-2) Unknown member nope/1 of trait bundledef in a call"]).
 
 :- test err_old_forms + not_fails
-   # "The list forms of flags and third-party libraries: errors that
-      show the blocks".
+   # "The list forms of flags and third-party libraries: unknown
+      declarations, which stop the build".
 err_old_forms :-
-    bad_ws(tberr5, ["Old form :- bundle_flag(f, Props) at 'tberr5' (write flag(f) { P1. ... Pn. })",
-                    "Old form :- def_third_party(libx, Props) at 'tberr5' (write third_party(libx) { P1. ... Pn. })"]).
+    bad_ws(tberr5, ["(lns 2-4) unknown declaration bundle_flag(f,",
+                    "(lns 5-7) unknown declaration def_third_party(libx,"]).
 
 % ---------------------------------------------------------------------------
 
