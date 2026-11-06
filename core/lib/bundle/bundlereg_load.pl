@@ -94,29 +94,44 @@ wksp_base(Wksp, WkspBase) :-
 % (Re)Load all bundleregs (registered bundles)
 reload_bundleregs :-
     clean_bundlereg_db,
-    % Load bundle regs in ciao_path/1 and local (or installed) path
+    load_wksps_bundleregs(on).
+
+:- export(reload_bundleregs_off/0).
+% Load the bundleregs of the disabled bundles (B.bundlereg-off),
+% after reload_bundleregs/0; only the builder calls it, for the
+% commands that act on disabled bundles
+reload_bundleregs_off :-
+    load_wksps_bundleregs(off).
+
+% Load the bundleregs of Kind (on or off) in ciao_path/1 and local (or
+% installed) path
+load_wksps_bundleregs(Kind) :-
     ( % (failure-driven loop)
       ciao_wksp(Wksp, WkspBase),
         get_bundlereg_dir(Wksp, BundleRegDir),
-        reload_bundleregs_(BundleRegDir, Wksp, WkspBase),
+        reload_bundleregs_(BundleRegDir, Wksp, WkspBase, Kind),
         fail
     ; true
     ).
 
-reload_bundleregs_(BundleRegDir, Wksp, WkspBase) :-
+reload_bundleregs_(BundleRegDir, Wksp, WkspBase, Kind) :-
     ( file_exists(BundleRegDir, 0) ->
         directory_files(BundleRegDir, Files),
         wksp_bundle_dirs(Wksp, WkspBase, Dirs),
+        bundlereg_suffix(Kind, Suffix),
         ( % (failure-driven loop)
           member(File, Files),
-          atom_concat(_, '.bundlereg', File),
+          atom_concat(_, Suffix, File),
           path_concat(BundleRegDir, File, BundleRegFile),
-          load_bundlereg(BundleRegFile, Dirs),
+          load_bundlereg_kind(BundleRegFile, Dirs, Kind),
           fail
         ; true
         )
     ; true
     ).
+
+bundlereg_suffix(on, '.bundlereg').
+bundlereg_suffix(off, '.bundlereg-off').
 
 :- export(wksp_bundle_dirs/3).
 % Dirs is the bundle search path of the workspace Wksp with prefix
@@ -159,32 +174,36 @@ bundle_lookup_([], Main, _, Main).
 % Load the bundlereg File of a workspace with bundle search path Dirs
 % (see wksp_bundle_dirs/3)
 load_bundlereg(File, Dirs) :-
+    load_bundlereg_kind(File, Dirs, on).
+
+% (Kind: on, or off for a disabled bundle)
+load_bundlereg_kind(File, Dirs, Kind) :-
     '$open'(File, r, Stream),
     current_input(OldIn),
     set_input(Stream),
-    ( catch(load_bundlereg_(File, Dirs), E, true) -> true
+    ( catch(load_bundlereg_(File, Dirs, Kind), E, true) -> true
     ; E = error(load_bundlereg/2, unexpected_failure(File))
     ),
     close(Stream),
     set_input(OldIn),
     ( nonvar(E) -> throw(E) ; true ).
 
-load_bundlereg_(File, Dirs) :-
+load_bundlereg_(File, Dirs, Kind) :-
     % Get version
     fast_read(Data),
     ( Data = bundlereg_version(Version) -> true
     ; throw(error(load_bundlereg/2, not_a_bundlereg(File)))
     ),
     % Load items
-    load_bundlereg_v(Version, File, Dirs).
+    load_bundlereg_v(Version, File, Dirs, Kind).
 
-load_bundlereg_v(Version, File, Dirs) :- bundlereg_version(Version), !,
-    ( new_bundlereg_id(File, Bundle) ->
+load_bundlereg_v(Version, File, Dirs, Kind) :- bundlereg_version(Version), !,
+    ( new_bundlereg_id(File, Kind, Bundle) ->
         % (the bundle is found by name, its alias paths are relative
         % to it)
         bundle_lookup(Dirs, Bundle, BundleDir),
         assertz_fact('$bundle_srcdir'(Bundle, BundleDir)),
-        load_bundlereg_loop(BundleDir)
+        load_bundlereg_loop(BundleDir, Kind)
     ; true
     ).
 % load_bundlereg_v(2, _File) :- !,
@@ -192,37 +211,43 @@ load_bundlereg_v(Version, File, Dirs) :- bundlereg_version(Version), !,
 % (other versions are skipped, not thrown, so that the builder can
 % start and rescan; version 3 had absolute paths, version 4 no
 % properties of dependencies)
-load_bundlereg_v(Version, File, _) :- !,
+load_bundlereg_v(Version, File, _, _) :- !,
     bundlereg_version(Expected),
     message(error, ['Bundle registry ', File, ' has version ', Version,
                     ', expected ', Expected,
                     ': run `ciao rescan-bundles\' to update it']).
 
-% Read the bundle_id of File, fail if that bundle is already loaded
-% (silently ignored)
-new_bundlereg_id(File, Bundle) :-
+% Read the bundle_id of File, fail if that bundle is already loaded,
+% on or off (silently ignored)
+new_bundlereg_id(File, Kind, Bundle) :-
     fast_read(Data),
     Data = bundle_id(Bundle),
     \+ '$bundle_id'(Bundle),
-    assertz_fact('$bundle_id'(Bundle)),
+    \+ '$bundle_id_off'(Bundle),
+    ( Kind = on -> assertz_fact('$bundle_id'(Bundle))
+    ; assertz_fact('$bundle_id_off'(Bundle))
+    ),
     assertz_fact('$bundle_regfile'(Bundle, File)).
 
 % (Base: the directory to which the paths of the items are relative)
-load_bundlereg_loop(Base) :-
+load_bundlereg_loop(Base, Kind) :-
     repeat,
     ( fast_read(Data) ->
-        process_bundlereg(Data, Base),
+        process_bundlereg(Data, Base, Kind),
         fail % loop
     ; true % finish
     ),
     !.
 
-process_bundlereg(bundle_prop(Bundle, Prop), _) :- !,
+process_bundlereg(bundle_prop(Bundle, Prop), _, _) :- !,
     assertz_fact('$bundle_prop'(Bundle, Prop)).
-process_bundlereg(bundle_alias_path(Alias, Bundle, RelPath), Base) :- !,
-    bundlereg_path(RelPath, Base, Path),
-    assertz_fact('$bundle_alias_path'(Alias, Bundle, Path)).
-process_bundlereg(X, _) :-
+process_bundlereg(bundle_alias_path(Alias, Bundle, RelPath), Base, Kind) :- !,
+    ( Kind = on ->
+        bundlereg_path(RelPath, Base, Path),
+        assertz_fact('$bundle_alias_path'(Alias, Bundle, Path))
+    ; true % (an off bundle has no alias paths)
+    ).
+process_bundlereg(X, _, _) :-
     throw(error(load_bundlereg/2, unrecognized_data(X))).
 
 % A path of a bundlereg: relative to Base, '.' for Base itself, or

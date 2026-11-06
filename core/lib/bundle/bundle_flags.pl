@@ -76,7 +76,8 @@ clean_bundle_flags(Bundle) :-
 :- doc(bug, "Use fastrw, like in bundle registries, to minimize dependencies").
 
 :- use_module(library(pathnames), [path_concat/3, path_split/3]).
-:- use_module(engine(internals), ['$bundle_id'/1, '$bundle_regfile'/2]).
+:- use_module(engine(internals),
+    ['$bundle_id'/1, '$bundle_id_off'/1, '$bundle_regfile'/2]).
 
 :- export(bundle_flags_file/2).
 % Obtain the path to the bundlecfg for the specified (registered) bundle
@@ -111,10 +112,11 @@ restore_all_bundle_flags :-
 :- export(restore_missing_bundle_flags/0).
 :- pred restore_missing_bundle_flags # "Restore the bundle
    configuration values of the registered bundles that have none
-   loaded (those registered after start-up, e.g., by a rescan)".
+   loaded (those registered after start-up, e.g., by a rescan), enabled or
+   disabled (if loaded, see internals:reload_bundleregs_off/0)".
 
 restore_missing_bundle_flags :-
-    ( '$bundle_id'(Bundle),
+    ( ( '$bundle_id'(Bundle) ; '$bundle_id_off'(Bundle) ),
       \+ bundle_flag_(_, Bundle, _),
         restore_bundle_flags(Bundle),
         fail
