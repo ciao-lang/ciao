@@ -36,6 +36,7 @@
 :- use_module(engine(internals), ['$bundle_srcdir'/2]).
 :- use_module(engine(messages_basic), [message/2]).
 :- use_module(library(compiler/c_itf), [location/1, module_error/0]).
+:- use_module(ciaobld(bundlehooks/third_party_flags), [third_party_flags_clauses/3]).
 :- use_module(ciaobld(bundlehooks/manifest_sents), [
     locate_manifest_file/2, manifest_def/2, manifest_item_def/2,
     normalize_depprop/3]).
@@ -88,10 +89,9 @@ defdep((:- impl(T)), Clauses, Mod) :- !,
     ).
 defdep((:- nested(Path)), Clauses, Mod) :- !,
     declare_item(Path, Clauses, Mod).
-defdep((:- third_party_flags(Props)), Clauses, Mod) :- !,
-    get_bundle_name(Mod, M),
-    findall(Name-Opts, gen_third_party_flag_(M, Props, Name, Opts), Flags),
-    bundle_flags_clauses(Flags, Clauses, Mod).
+defdep((:- third_party_flags(Opts)), Clauses, Mod) :- !,
+    get_bundle_name(Mod, Bundle),
+    third_party_flags_clauses(Bundle, Opts, Clauses).
 defdep(Sent, Clauses, Mod) :-
     nonvar(Sent), Sent = '\6\postfix_block'(Recv, Block), !,
     % a block D(K) { S1. ... Sn. }: the item K (nested), or the element K
@@ -196,33 +196,6 @@ block_sentences(D, K, Sents, Clauses, Mod) :-
     ; findall(('\6\dot'('$elem'(D, K), H) :- B), member((H :- B), Sents), Clauses0),
       Clauses = ['$elem'(D, K)|Clauses0]
     ).
-
-% Clauses for the flag Name with the properties Props (for
-% :- third_party_flags): the element Name of the map flag of the bundle,
-% with a member clause per property (P(V, G) is the rule P(V) :- G for
-% rule_default and rule_set_value, needed_if(G) is needed_if :- G, the
-% others are facts)
-bundle_flag_clauses(Name, Props, Clauses, Mod) :-
-    get_bundle_name(Mod, Bundle),
-    ( check_bundle_flag_name(Name, Bundle), nonvar(Props) ->
-        findall(('\6\dot'('$elem'(flag, Name), H) :- B),
-                (member(P, Props), flag_prop_clause(P, H, B)), Clauses0),
-        Clauses = ['$elem'(flag, Name)|Clauses0]
-    ; Clauses = []
-    ).
-
-bundle_flags_clauses([], [], _).
-bundle_flags_clauses([Name-Props|Flags], Clauses, Mod) :-
-    bundle_flag_clauses(Name, Props, Clauses0, Mod),
-    bundle_flags_clauses(Flags, Clauses1, Mod),
-    append(Clauses0, Clauses1, Clauses).
-
-% The clause H :- B for the property P of a bundle flag
-flag_prop_clause(P, _, _) :- var(P), !, fail.
-flag_prop_clause(rule_default(V, G), rule_default(V), G) :- !.
-flag_prop_clause(rule_set_value(V, G), rule_set_value(V), G) :- !.
-flag_prop_clause(needed_if(G), needed_if, G) :- !.
-flag_prop_clause(P, P, true).
 
 check_bundle_flag_name(Name, _M) :-
     atom(Name), valid_bundle_flag_name(Name), !.
@@ -394,78 +367,3 @@ get_bundle_name(M1, M) :-
 tr_error(Msg) :-
     message(error, Msg),
     set_fact(module_error).
-
-% ---------------------------------------------------------------------------
-% Templates for the default bundle flags for installation of bindings
-% for third-party code. E.g.,
-%
-%   :- third_party_flags([
-%   name("SomeLib (third party)"), 
-%   bindings_name("SomeLib bindings"),
-%   allow_auto_install, % allow auto-installation
-%   allow_dummy % allow dummy bindings
-%   ]).
-
-third_party_name(Props, Name) :- 
-    ( member(name(Name), Props) -> true
-    ; Name = "third-party code"
-    ).
-third_party_bindings_name(Props, Name) :- 
-    ( member(bindings_name(Name), Props) -> true
-    ; Name = "bindings"
-    ).
-
-gen_third_party_flag_(Bundle, Props, preinstalled, [
-    comment("Use system-preinstalled "||Name3rd),
-    valid_values(ValidValues),
-    rule_default(Value,
-    default_preinstalled(IsPreinstalled, AllowAutoInstall, Value)),
-    interactive([advanced])
-]) :-
-    preinstalled_call(Bundle, IsPreinstalled),
-    third_party_name(Props, Name3rd),
-    ( member(allow_auto_install, Props) ->
-        AllowAutoInstall = yes
-    ; AllowAutoInstall = no
-    ),
-    ValidValues = ['yes', 'no'].
-% NOTE: setting to 'yes' overrides all checks!
-gen_third_party_flag_(Bundle, Props, enabled, [
-    comment("Enable "||NameBindings),
-    valid_values(ValidValues),
-    default_value_comment(no, DetailsNo),
-    rule_default(Value, (
-    flag(preinstalled(UsePreinstalled)),
-    default_enabled(IsPreinstalled, UsePreinstalled, Value))),
-    interactive([advanced])
-]) :-
-    preinstalled_call(Bundle, IsPreinstalled),
-    third_party_bindings_name(Props, NameBindings),
-    ( member(allow_dummy, Props) ->
-        ValidValues = ['yes', 'no'],
-        DetailsNo = "Using dummy version for "||NameBindings
-    ; ValidValues = ['yes'],
-      DetailsNo = "Third-party code is missing for "||NameBindings
-    ).
-% (Not configurable setting)
-gen_third_party_flag_(_Bundle, Props, auto_install, [
-    comment("Auto-install "||Name3rd),
-    valid_values(ValidValues)|Opts
-]) :-
-    Opts1 = [
-      rule_default(Value, (
-        flag(enabled(Enabled)),
-        flag(preinstalled(UsePreinstalled)),
-        need_auto_install(Enabled, UsePreinstalled, Value)))],
-    third_party_name(Props, Name3rd),
-    ( member(allow_auto_install, Props) ->
-        ValidValues = ['yes', 'no'],
-        Opts = Opts1
-    ; ValidValues = ['no'],
-      Opts = [default_value_comment(yes, DetailsYes)|Opts1],
-      DetailsYes = "Auto-installation is not available for "||Name3rd
-    ).
-
-% The call (Bundle as bundledef_config).third_party_preinstalled, for the
-% rules of the flags (a direct call, by the call translation of objtraits)
-preinstalled_call(Bundle, '\6\dot'(as(Bundle, bundledef_config), third_party_preinstalled)).
