@@ -148,15 +148,16 @@ lookup_bundle_root_(File, BundleDir) :-
 :- use_module(library(port_reify), [once_port_reify/2, port_call/1]).
 :- use_module(library(bundle/bundle_paths), [bundle_path/3, bundle_path/4]).
 :- use_module(engine(internals), ['$bundle_id'/1]).
-:- use_module(ciaobld(builder_aux), [ensure_builddir/2]).
+:- use_module(ciaobld(builder_aux), [ensure_builddir/2, known_bundle/1]).
 
 :- doc(bug, "ensure_load_manifest/1 requires previous make_bundlereg").
 :- doc(bug, "ensure_load_manifest/1 not unloaded; no refcount or module GC").
 
 %:- export(check_known_bundle/1).
-:- pred check_known_bundle(Bundle) # "Check that Bundle is registered".
+:- pred check_known_bundle(Bundle) # "Check that Bundle is registered
+   (enabled or disabled)".
 check_known_bundle(Bundle) :-
-    ( nonvar(Bundle), '$bundle_id'(Bundle) ->
+    ( nonvar(Bundle), known_bundle(Bundle) ->
         true
     ; throw(unknown_bundle(Bundle))
     ).

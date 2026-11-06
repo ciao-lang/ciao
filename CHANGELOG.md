@@ -272,6 +272,35 @@ Builder and installation:
    hooks" in the reference manual.  A tree built before this change is built again with
    `./ciao-boot.sh boot-rebuild` and then `./ciao-boot.sh build --bin`
    (an older builder does not see the hooks and builds nothing)
+ - NEW: `ciao configure --disable B` and `--enable B` (repeatable)
+   switch bundles off and on, without removing anything, before the
+   bundles are configured; the choice is kept until changed (it is not
+   a configuration flag).  A disabled bundle is not loaded (its modules
+   are not visible, `has_B` does not hold for the bundles that depend
+   on it); the builder lists it (`ciao list`), configures it, cleans
+   and uninstalls what an earlier build left, and skips it for every
+   other command.  `--disable` refuses a bundle that an enabled bundle
+   requires (not `-[optional]`), and `--enable` one that requires a
+   disabled bundle; each error prints the options for the whole chain.
+ - NEW: the bundle hook `can_enable(R)` (`yes` or `no(Why)`): whether
+   the bundle can be enabled here (e.g., Java is installed), asked
+   after its flags are configured.  `configure` asks it for the
+   bundles that it names, those given a flag on the command line, and
+   those not configured yet: with `no(Why)` the bundle is disabled,
+   with the bundles that require it, each with its reason; a disabled
+   one is enabled when it can be.  A bundle given `--enable` that
+   cannot be enabled is an error, with the reason.
+ - CHANGED: the configuration flag `enabled` is gone: `ciao_java`,
+   `ciao_python`, `ciao_emacs`, `mathematica`, `persdb_mysql` and the
+   bundles with `:- third_party_flags` (e.g., `ciao_gsl`, `ciao_ppl`)
+   define `can_enable/1` instead, and a disabled bundle is not built at
+   all (before, only its foreign part was skipped).  The dummy bindings
+   of `ciao_gsl` and `ciao_ppl` and the options `allow_dummy` and
+   `bindings_name` of `:- third_party_flags` are gone: a dependent
+   declares the dependency `-[optional]` and guards its code with
+   `has_B`.  `--B:enabled=no` and `--B:enabled=yes` are now `--disable
+   B` and `--enable B`.  A tree configured before this change must be
+   built again from a clean state
  - CHANGED: `Manifest.pl` is compiled with the hooks module of its
    bundle (its sentences come first): an unknown sentence stops the
    build, with its file and lines (it was reported and ignored); a

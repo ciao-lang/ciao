@@ -13,12 +13,11 @@
 
 :- use_module(library(lists), [member/2]).
 :- use_module(library(aggregates), [findall/3]).
-:- use_module(engine(internals), ['$bundle_id'/1]).
+:- use_module(engine(internals), ['$bundle_id'/1, '$bundle_id_off'/1]).
 :- use_module(library(bundle/bundle_info), [bundle_dep/3]).
 :- use_module(ciaobld(manifest_compiler), [ensure_load_manifest/1]).
 :- use_module(library(objtraits/objtraits_rt),
     [obj_defines/3]).
-:- use_module(library(bundle/bundle_flags), [current_bundle_flag/2]).
 
 :- export(bundle_host/2).
 % Host is the host of the fragment Bundle (both present)
@@ -82,16 +81,17 @@ active_optional_dep(Bundle, D) :-
     member(optional, Props),
     '$bundle_id'(D),
     ensure_load_manifest(Bundle), % (for optional_dep_active/1)
-    dep_enabled(D),
+    bundle_enabled(D),
     ( obj_defines(Bundle, bundledef_config, optional_dep_active(_)) ->
         ( (Bundle as bundledef_config).optional_dep_active(D) -> true ; fail )
     ; true
     ).
 
-dep_enabled(D) :-
-    ( current_bundle_flag(D:enabled, Enabled) -> Enabled = yes
-    ; true % (no `enabled' flag)
-    ).
+:- export(bundle_enabled/1).
+% Bundle is not disabled (no B.bundlereg-off, see
+% internals:reload_bundleregs_off/0)
+bundle_enabled(Bundle) :-
+    \+ '$bundle_id_off'(Bundle).
 
 :- export(active_fragments/2).
 % Fragments: the fragments of Host that are present and, if optional,

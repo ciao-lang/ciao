@@ -14,13 +14,21 @@
 
 % ===========================================================================
 
-:- use_module(engine(internals), ['$bundle_id'/1]).
+:- use_module(engine(internals), ['$bundle_id'/1, '$bundle_id_off'/1]).
+
+:- export(known_bundle/1).
+% Bundle is registered, enabled or disabled (B.bundlereg-off, loaded by
+% the builder, see internals:reload_bundleregs_off/0); only where a
+% command must reach a disabled bundle (elsewhere '$bundle_id'/1:
+% a disabled bundle is absent)
+known_bundle(Bundle) :- '$bundle_id'(Bundle).
+known_bundle(Bundle) :- '$bundle_id_off'(Bundle).
 
 :- export(dir_to_bundle/2).
-% Lookup Bundle defined at BundleDir
+% Lookup Bundle defined at BundleDir (enabled or disabled)
 dir_to_bundle(BundleDir, Bundle) :-
     % (backtracks until we find a match)
-    '$bundle_id'(Bundle0),
+    known_bundle(Bundle0),
     Dir = ~bundle_path(Bundle0, '.'),
     Dir == BundleDir,
     !,
@@ -187,7 +195,6 @@ generate_version_auto(Bundle, File) :-
 
 % ---------------------------------------------------------------------------
 
-:- use_module(library(bundle/bundle_flags), [current_bundle_flag/2]).
 :- use_module(engine(internals), ['$bundle_id'/1]).
 :- use_module(library(aggregates), [findall/3]).
 :- use_module(ciaobld(manifest_compiler), [ensure_load_manifest/1]).
@@ -224,10 +231,7 @@ emit_config(Bundle, HasBundles, C) :-
 
 emit_config_has_bundle(HasBundles, Fact) :-
     member(B, HasBundles),
-    '$bundle_id'(B),
-    ( Enabled = ~current_bundle_flag(B:enabled) -> Enabled = yes % flag is 'yes'
-    ; true % enabled by default (no 'enabled' flag)
-    ),
+    '$bundle_id'(B), % (present and enabled)
     ( atom_concat('has_', B, Fact)
     ; bundle_config_facts(B, Facts),
       member(Fact, Facts)

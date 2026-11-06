@@ -209,6 +209,13 @@ cmd_details(configure, Text) :-
       "                          (existing previous configuration is consulted)",
       "  --fresh                 Do not use the recorded flags",
       "  --unset <flag>          Forget the recorded value of the flag",
+      "                          (repeatable)",
+      "  --disable <bundle>      Disable the bundle (repeatable): it is not",
+      "                          loaded, and it is skipped by every command",
+      "                          but configure, list and clean (kept until",
+      "                          --enable; not a configuration flag)",
+      "  --enable <bundle>       Enable the bundle (repeatable): an error if",
+      "                          it cannot be enabled here",
       "  --show-input            Show the recorded flags",
       "  --list-flags            List the bundle configuration flags",
       "  --describe-flag <flag>  Describe the configuration flag",
@@ -249,7 +256,7 @@ cmd_usage(configclean, "[<targets>]", [
 
 common_opts_details([
     %2........................________________________________________________
-    "  --grade=Grade          Select grade (default: bin, docs)",
+    "  --grade=Grade          Select grade (repeatable; default: bin, docs)",
     "  --bin                  Alias for --grade=bin (binaries)",
     "  --docs                 Alias for --grade=docs (documentation)",
     "  -r                     Treat dependencies (same workspace)",

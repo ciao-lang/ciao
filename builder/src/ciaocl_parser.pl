@@ -70,6 +70,8 @@ cmd_fmt(configure, [
        opts([interactive,
              fresh,
              (unset,f),
+             (disable,v),
+             (enable,v),
              list_flags,
              show_input,
              (describe_flag,f),

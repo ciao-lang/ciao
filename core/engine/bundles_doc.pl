@@ -343,10 +343,11 @@ hook. A bundle that binds a third-party library declares:
 
 @begin{itemize}
 @item @tt{:- third_party_flags(Props)}: the configuration flags
-  @tt{preinstalled} (use the library installed in the system),
-  @tt{enabled}, and @tt{auto_install} (download and build it), as
-  allowed by @tt{Props} (@tt{allow_auto_install}, @tt{allow_dummy}
-  for bindings that work without the library);
+  @tt{preinstalled} (use the library installed in the system) and
+  @tt{auto_install} (download and build it), as allowed by
+  @tt{Props} (@tt{allow_auto_install}), and the hook
+  @tt{can_enable/1}: the bundle can be enabled if the library is
+  preinstalled (and used) or built;
 @item a block @tt{third_party(Name) @{ ... @}}: how to download and
   build the library, used by @pred{auto_install/2} (from
   @lib{ciaobld(third_party_install)}); its facts are the properties
@@ -376,9 +377,7 @@ E.g., from the @tt{ciao_gsl} bundle:
 @begin{verbatim}
 :- third_party_flags([
     name(\"GSL (third party)\"),
-    bindings_name(\"GSL bindings\"),
-    allow_auto_install,
-    allow_dummy
+    allow_auto_install
 ]).
 
 % (hook)
@@ -463,10 +462,17 @@ item; in the traits @tt{bundledef_bin}, @tt{bundledef_docs},
 Configuration (the trait @tt{bundledef_config}):
 @tt{cond_config_fact(Flag, Value, Fact)} (@tt{Fact} is
 one of the configuration facts generated for compiling the code that
-uses the bundle, when its flag @tt{Flag} has value @tt{Value}) and
+uses the bundle, when its flag @tt{Flag} has value @tt{Value}),
 @tt{optional_dep_active(Dep)} (an optional dependency, declared with
 @tt{optional} in @tt{depends/1}, that is present and enabled, is used
-only if this hook accepts it, when the bundle defines it).
+only if this hook accepts it, when the bundle defines it), and
+@tt{can_enable(R)} (@tt{R} is @tt{yes} or @tt{no(Why)}: whether the
+bundle can be enabled here, asked after its flags are configured, when
+configure tries to enable it (the bundle is named, given a flag on the
+command line or @tt{--enable}, or not configured yet); with
+@tt{no(Why)} it is disabled, with the bundles that require it, and it
+is an error if it was given @tt{--enable}; see the options
+@tt{--disable} and @tt{--enable} of @tt{ciao configure}).
 Foreign dependencies (see above): @tt{foreign_dep(Kind, Name,
 Description)}, @tt{foreign_config_tool(Lib, Tool)},
 @tt{third_party_preinstalled}. Declarations: @tt{flag(Name) @{ ... @}},

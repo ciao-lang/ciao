@@ -3,6 +3,7 @@
 :- use_module(engine(hiord_rt), [call/1]).
 
 :- use_module(ciaobld(bundle_configure), [config_flag_lit/1]).
+:- use_module(library(bundle/bundle_flags), [get_bundle_flag/2]).
 
 :- export(flag/1).
 % flag(F(V)) in the rules of a bundle flag: the flag F (of the same
@@ -31,8 +32,20 @@ default_enabled(IsPreinstalled, UsePreinstalled, Value) :-
     ; Value = no
     ).
 
+:- export(third_party_can_enable/4).
+% R: whether Bundle (with :- third_party_flags) can be enabled: the
+% library is used preinstalled and it is, or it is built (preinstalled=no);
+% Why: the reason, if not
+:- meta_predicate third_party_can_enable(?, goal, ?, ?).
+third_party_can_enable(Bundle, IsPreinstalled, Why, R) :-
+    get_bundle_flag(Bundle:preinstalled, UsePreinstalled),
+    ( default_enabled(IsPreinstalled, UsePreinstalled, yes) -> R = yes
+    ; R = no(Why)
+    ).
+
 :- export(need_auto_install/3).
 % need_auto_install(Enabled, UsePreinstalled, Value):
-%   Auto-install if enabled and we do not want the preinstalled version
+%   Auto-install if enabled (yes, for the rule of an enabled bundle) and
+%   we do not want the preinstalled version
 need_auto_install(yes, no, yes) :- !.
 need_auto_install(_, _, no).

@@ -503,11 +503,12 @@ add_new([X|Xs], Acc) := ~add_new(Xs, Acc2) :-
 % TODO: Mark errors, abort configuration
 % TODO: Hang on cyclic dependencies
 
-:- use_module(engine(internals), ['$bundle_id'/1]).
+:- use_module(engine(internals), ['$bundle_id'/1, '$bundle_id_off'/1]).
 :- use_module(library(bundle/bundle_info), [bundle_version/2]).
 
 check_bundle_deps(BundleSet) :-
     ( in_bundleset(BundleSet, Bundle),
+      \+ '$bundle_id_off'(Bundle), % (a disabled bundle: when enabled)
         check_bundle_deps_(Bundle),
         fail
     ; true
@@ -530,6 +531,9 @@ check_bundle_deps__(Bundle, Dep, Props) :- '$bundle_id'(Dep), !, % bundle is ava
     ).
 check_bundle_deps__(_Bundle, _Dep, Props) :-
     member(optional, Props), !. % ignore missing bundle if it was optional
+check_bundle_deps__(Bundle, Dep, _Props) :-
+    '$bundle_id_off'(Dep), !,
+    throw(error_msg("bundle `~w' (required by `~w') is disabled (ciao enable ~w)", [Dep, Bundle, Dep])).
 check_bundle_deps__(Bundle, Dep, _Props) :-
     throw(error_msg("missing bundle `~w' (required by `~w')", [Dep, Bundle])).
 

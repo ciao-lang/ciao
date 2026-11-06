@@ -34,6 +34,9 @@
     third_party_preinstalled/0,
     cond_config_fact/3,
     optional_dep_active/1,
+    can_enable/1,            % yes or no(Why): whether the bundle can be
+                             % enabled here, after its flags are
+                             % configured (none: yes; see bundle_switch)
     check_config/0
 ]).
 :- allow_undefined(bundledef_config).

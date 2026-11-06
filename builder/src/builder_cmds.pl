@@ -46,6 +46,12 @@ set_opt(opt(fresh)) :- !,
 set_opt(opt(unset, Flag)) :- !,
     ( get_builder_flag(configure_unset, Flags) -> true ; Flags = [] ),
     set_builder_flag(configure_unset, [Flag|Flags]).
+set_opt(opt(disable, Bundle)) :- !,
+    ( get_builder_flag(configure_disable, Bs) -> true ; Bs = [] ),
+    set_builder_flag(configure_disable, ~append(Bs, [Bundle])).
+set_opt(opt(enable, Bundle)) :- !,
+    ( get_builder_flag(configure_enable, Bs) -> true ; Bs = [] ),
+    set_builder_flag(configure_enable, ~append(Bs, [Bundle])).
 set_opt(opt(docs)) :- !,
     set_opt(opt(grade, docs)).
 set_opt(opt(bin)) :- !,
@@ -86,6 +92,8 @@ run_cmd(cmd_on_set(Cmd, Targets0)) :-
         rescan_targets(Mode, Targets)
     ; true
     ),
+    reload_bundleregs_off, % (after a rescan, which reloads; see known_bundle/1)
+    restore_missing_bundle_flags, % (of the disabled bundles)
     maybe_enable_default_grades,
     resolve_targets(Targets, OnUnknown, Targets2),
     set_default_recursive(Targets2),
@@ -116,9 +124,13 @@ default_targets(Cmd, Targets0, Targets) :-
 
 :- use_module(library(format), [format/2]).
 :- use_module(library(sort), [sort/2]).
-:- use_module(engine(internals), ['$bundle_id'/1]).
+:- use_module(engine(internals),
+    ['$bundle_id'/1, '$bundle_id_off'/1, reload_bundleregs_off/0]).
+:- use_module(library(bundle/bundle_flags), [restore_missing_bundle_flags/0]).
+:- use_module(ciaobld(builder_aux), [known_bundle/1]).
 
 builder_cmd_nobndl(list) :- !,
+    reload_bundleregs_off,
     list_bundles.
 
 :- use_module(ciaobld(bundle_update), [bundle_update/1, bundle_update_done/0]).
@@ -137,11 +149,14 @@ builder_cmd_nobndl(update) :- !,
     bundle_update_done.
 
 :- export(list_bundles/0).
-:- pred list_bundles # "List all registered bundles".
+:- pred list_bundles # "List all registered bundles (marked if
+   disabled)".
 list_bundles :-
     ( % (failure-driven loop)
-      member(Bundle, ~sort(~findall(X, '$bundle_id'(X)))),
-        format("~w\n", [Bundle]),
+      member(Bundle, ~sort(~findall(X, known_bundle(X)))),
+        ( '$bundle_id_off'(Bundle) -> format("~w (disabled)\n", [Bundle])
+        ; format("~w\n", [Bundle])
+        ),
         fail
     ; true
     ).
@@ -166,7 +181,7 @@ builder_cmd_nobndl(clean_mod(Base)) :- !,
 :- doc(section, "Execute a builder command (with targets)").
 
 :- use_module(library(aggregates), [findall/3]).
-:- use_module(library(lists), [member/2, reverse/2, delete/3]).
+:- use_module(library(lists), [member/2, reverse/2, delete/3, append/3]).
 
 :- use_module(ciaobld(messages_aux), [cmd_message/3, dmc_message/3]).
 :- use_module(ciaobld(install_aux), [inst_prefix/1,
@@ -253,6 +268,17 @@ builder_cmd_(Cmd, _Target) :-
     !,
     % Skip this command (grade is not enabled)
     true.
+builder_cmd_(Cmd, Target) :-
+    \+ 'cmd.runs_when_off'(Cmd),
+    \+ target_is_workspace(Target),
+    split_target(Target, Bundle, _Part),
+    \+ bundle_enabled(Bundle),
+    !,
+    % Skip this command (the bundle is disabled)
+    ( 'cmd.notes_when_off'(Cmd) ->
+        cmd_message(Target, "skipped: disabled", [])
+    ; true
+    ).
 builder_cmd_(Cmd, _Target) :-
     'cmd.needs_inst_prefix'(Cmd), \+ inst_prefix(_), !,
     % Skip this command (needs an installation prefix)
@@ -308,12 +334,46 @@ builder_cmd_(Cmd, Target) :-
     ).
 
 % ---------------------------------------------------------------------------
+% Disabled bundles (see bundle_switch.pl): listed, configured (also to
+% enable them), their sources fetched or removed, and what an earlier
+% build left removed; every other command skips them
+
+'cmd.runs_when_off'(info).
+'cmd.runs_when_off'(configure(_)).
+'cmd.runs_when_off'(configclean).
+'cmd.runs_when_off'(config_list_flags).
+'cmd.runs_when_off'(config_get_flag(_)).
+'cmd.runs_when_off'(config_describe_flag(_)).
+'cmd.runs_when_off'(config_force_flag(_)).
+'cmd.runs_when_off'(config_show_input).
+'cmd.runs_when_off'(rescan_bundles).
+'cmd.runs_when_off'(fetch).
+'cmd.runs_when_off'(get(_)).
+'cmd.runs_when_off'(rm).
+'cmd.runs_when_off'(clean).
+'cmd.runs_when_off'(clean_bin).
+'cmd.runs_when_off'(clean_docs).
+'cmd.runs_when_off'(distclean).
+'cmd.runs_when_off'(uninstall).
+'cmd.runs_when_off'(uninstall_bin).
+'cmd.runs_when_off'(uninstall_docs).
+'cmd.runs_when_off'(unregister).
+
+% (a skip of these is reported)
+'cmd.notes_when_off'(build).
+'cmd.notes_when_off'(install).
+'cmd.notes_when_off'(build_bin).
+'cmd.notes_when_off'(build_docs).
+'cmd.notes_when_off'(install_bin).
+'cmd.notes_when_off'(install_docs).
+
+% ---------------------------------------------------------------------------
 % Groups of a host and its fragments, built together (only for the
 % binaries of whole bundles)
 
 :- use_module(ciaobld(bundle_group),
     [bundle_group/2, bundle_host/2, declared_host/2, active_fragments/2,
-     active_optional_dep/2]).
+     active_optional_dep/2, bundle_enabled/1]).
 
 group_before(build_bin, Target) :-
     split_target(Target, Bundle, ''),
@@ -542,7 +602,7 @@ bundle_share_workspace(BundleA, BundleB) :-
 workspace_bundles(Wksp, Bundle) :- ciao_root(Wksp), !,
     sys_bundles(Bundle).
 workspace_bundles(Wksp, Bundle) :-
-    '$bundle_id'(Bundle),
+    known_bundle(Bundle),
     bundle_in_workspace(Wksp, Bundle).
 
 bundle_in_workspace(Wksp, Bundle) :-
@@ -550,10 +610,10 @@ bundle_in_workspace(Wksp, Bundle) :-
     '$bundle_srcdir'(Bundle, SrcDir),
     path_get_relative(Wksp, SrcDir, _).
 
-sys_bundles(Bundle) :- fix_order_sys_bundle(Bundle), '$bundle_id'(Bundle).
+sys_bundles(Bundle) :- fix_order_sys_bundle(Bundle), known_bundle(Bundle).
 sys_bundles(Bundle) :-
     ciao_root(CiaoRoot),
-    '$bundle_id'(Bundle),
+    known_bundle(Bundle),
     \+ fix_order_sys_bundle(Bundle),
     bundle_in_workspace(CiaoRoot, Bundle).
 
@@ -562,7 +622,7 @@ fix_order_sys_bundle(core).
 
 is_sys_bundle(Bundle) :-
     ciao_root(CiaoRoot),
-    '$bundle_id'(Bundle),
+    known_bundle(Bundle),
     bundle_in_workspace(CiaoRoot, Bundle).
 
 % ---------------------------------------------------------------------------
@@ -875,6 +935,7 @@ ask_promote_bootstrap(Eng) :-
 % configure
 
 :- use_module(ciaobld(bundle_configure), [bundleset_configure/2]).
+:- use_module(ciaobld(bundle_switch), [apply_switches/3, try_enable_bundles/2]).
 
 'cmd.comment'(configure(_), ["configuring", "configured"]).
 'cmd.needs_rescan'(configure(_)).
@@ -886,10 +947,36 @@ ask_promote_bootstrap(Eng) :-
     % Invoke configuration (pre: bundles have been scanned)
     % TODO: configure dependencies too? (same workspace? missing config?)
     ( target_is_workspace(Target) ->
-        BundleSet = set(~findall(B, workspace_bundles(Target, B)))
-    ; BundleSet = set([Target])
+        Bs = ~findall(B, workspace_bundles(Target, B)),
+        Named = []
+    ; Bs = [Target],
+      Named = [Target]
     ),
-    bundleset_configure(BundleSet, Flags).
+    % --disable B and --enable B, first (see bundle_switch.pl)
+    ( get_builder_flag(configure_disable, Off) -> true ; Off = [] ),
+    ( get_builder_flag(configure_enable, On) -> true ; On = [] ),
+    check_known_bundles(~append(Off, On)),
+    apply_switches(Off, On, Bs),
+    New = ~findall(B, ( member(B, Bs), \+ bundle_has_config(B) )),
+    bundleset_configure(set(Bs), Flags),
+    % Try to enable the named bundles, those given a flag or --enable
+    % here, and the new ones, but not those given --disable; one given
+    % --enable that cannot be enabled is an error
+    try_enable_bundles(~tried_bundles(Named, Flags, On, New, Off), On).
+
+% The bundles that configure tries to enable: Named, those of the flags
+% given in Flags (not the recorded input), On, and New (no previous
+% configuration), but not those in Off, each once
+tried_bundles(Named, Flags, On, New, Off) := Bs :-
+    Given = ~findall(B, member(flag(B:_, _), Flags)),
+    Bs0 = ~sort(~append(Named, ~append(Given, ~append(On, New)))),
+    Bs = ~findall(B, ( member(B, Bs0), \+ member(B, Off) )).
+
+check_known_bundles(Bs) :-
+    ( member(B, Bs), \+ known_bundle(B) ->
+        throw(error_msg("unknown bundle `~w' (in --disable or --enable)", [B]))
+    ; true
+    ).
 
 % ---------------------------------------------------------------------------
 % configclean

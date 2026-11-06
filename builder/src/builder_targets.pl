@@ -33,12 +33,11 @@ workspace(X) :- atm(X).
 :- use_module(ciaobld(bundle_scan),
     [scan_bundles_at_path/2, scan_bundle_closure/2]).
 :- use_module(library(bundle/bundle_flags), [restore_missing_bundle_flags/0]).
-:- use_module(engine(internals),
-    ['$bundle_id'/1,
-     '$bundle_srcdir'/2]).
+:- use_module(engine(internals), ['$bundle_srcdir'/2]).
 :- use_module(ciaobld(builder_aux),
     [lookup_workspace/3,
-     dir_to_bundle/2]).
+     dir_to_bundle/2,
+     known_bundle/1]).
 :- use_module(ciaobld(manifest_compiler),
     [lookup_bundle_root/2,
      split_target/3]).
@@ -102,7 +101,7 @@ target_registered_bundle(Target, Bundle) :-
         lookup_bundle_root(Target, BundleDir),
         dir_to_bundle(BundleDir, Bundle)
     ; split_target(Target, Bundle, _Part),
-      '$bundle_id'(Bundle)
+      known_bundle(Bundle)
     ).
 
 % (Fail if target does not correspond to a directory known workspace
@@ -111,7 +110,7 @@ target_to_workspace(Target, Path) :-
     ( is_dir(Target) ->
         Path0 = Target
     ; split_target(Target, Bundle, _Part),
-      '$bundle_id'(Bundle),
+      known_bundle(Bundle),
       '$bundle_srcdir'(Bundle, Path0)
     ),
     lookup_workspace(Path0, Path, _).
@@ -136,7 +135,7 @@ resolve_target(OnUnknown, Target0, Target) :-
     ; resolve_bundle_alias(Target0, Bundle) ->
         Target = Bundle
     ; split_target(Target0, Bundle, _Part),
-      '$bundle_id'(Bundle) ->
+      known_bundle(Bundle) ->
         Target = Target0 % TODO: missing check that _Part is a valid item
     ; ( OnUnknown = error ->
           throw(unknown_target(Target0))

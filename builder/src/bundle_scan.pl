@@ -80,10 +80,11 @@ swipe_bundlereg_dir(Wksp) :-
     ; true
     ).
 
-% A .bundlereg, .bundlecfg, or .bundlecfg_sh file for a bundle that is
-% no longer available.
+% A .bundlereg, .bundlereg-off, .bundlecfg, or .bundlecfg_sh file for a
+% bundle that is no longer available.
 orphan_reg_file(File) :-
     ( atom_concat(Name, '.bundlereg', File) -> true
+    ; atom_concat(Name, '.bundlereg-off', File) -> true
     ; atom_concat(Name, '.bundlecfg', File) -> true
     ; atom_concat(Name, '.bundlecfg_sh', File) -> true
     ),
@@ -199,10 +200,13 @@ directory_has_mark(activate, Dir) :-
 
 % Create a bundlereg for bundle Bundle at BundleDir (for workspace
 % Wksp), unless (with Mode check) it is up to date; Made is yes if it
-% was written
+% was written; a disabled bundle stays disabled (its B.bundlereg-off is
+% written)
 create_bundlereg(Mode, Bundle, BundleDir, Wksp, Made) :-
     get_bundlereg_dir(Wksp, BundleRegDir),
-    bundlereg_filename(Bundle, BundleRegDir, RegFile),
+    bundlereg_filename(Bundle, BundleRegDir, OnFile),
+    atom_concat(OnFile, '-off', OffFile),
+    ( file_exists(OffFile) -> RegFile = OffFile ; RegFile = OnFile ),
     ( Mode = check, bundlereg_up_to_date(Bundle, BundleDir, RegFile) ->
         Made = no
     ; make_bundlereg(Bundle, BundleDir, RegFile),
@@ -210,10 +214,13 @@ create_bundlereg(Mode, Bundle, BundleDir, Wksp, Made) :-
     ).
 
 % RegFile was loaded (so it has the current version: the loader skips
-% a file of another version) and is not older than the manifest (the
-% only source of a bundlereg)
+% a file of another version), or is the B.bundlereg-off of a
+% disabled bundle (not loaded by a rescan), and is not older than
+% the manifest (the only source of a bundlereg)
 bundlereg_up_to_date(Bundle, BundleDir, RegFile) :-
-    '$bundle_regfile'(Bundle, RegFile),
+    ( '$bundle_regfile'(Bundle, RegFile) -> true
+    ; atom_concat(_, '-off', RegFile)
+    ),
     locate_manifest_file(BundleDir, ManifestFile),
     modif_time_us(ManifestFile, TM),
     modif_time_us(RegFile, TR),
@@ -288,17 +295,20 @@ bundle_at_dir(B, Dir) :-
     ; manifest_bundle_name(Dir, B0), B0 == B % (not registered yet)
     ).
 
-% B has a bundlereg in Wksp
+% B has a bundlereg in Wksp (enabled or disabled)
 registered_at(B, Wksp) :-
     get_bundlereg_dir(Wksp, BundleRegDir),
     bundlereg_filename(B, BundleRegDir, RegFile),
-    file_exists(RegFile).
+    ( file_exists(RegFile) -> true
+    ; atom_concat(RegFile, '-off', OffFile),
+      file_exists(OffFile)
+    ).
 
-% Remove the .bundlereg, .bundlecfg, and .bundlecfg_sh files of B in
-% Wksp (see swipe_bundlereg_dir/1)
+% Remove the .bundlereg, .bundlereg-off, .bundlecfg, and .bundlecfg_sh
+% files of B in Wksp (see swipe_bundlereg_dir/1)
 remove_reg_files(B, Wksp) :-
     get_bundlereg_dir(Wksp, BundleRegDir),
-    ( member(Ext, ['.bundlereg', '.bundlecfg', '.bundlecfg_sh']),
+    ( member(Ext, ['.bundlereg', '.bundlereg-off', '.bundlecfg', '.bundlecfg_sh']),
         atom_concat(B, Ext, File),
         path_concat(BundleRegDir, File, AbsFile),
         del_file_nofail(AbsFile),
