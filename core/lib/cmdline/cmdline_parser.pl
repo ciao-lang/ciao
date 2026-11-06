@@ -19,9 +19,13 @@ parse_cmd([Cmd0|Args], Cmd, Opts) :-
     ; throw(unknown_cmd(Cmd1))
     ),
     % Parse command and options
-    parse_fmt(CmdFmt, Flags, Opts0, Targets0, Args, RestArgs),
+    ( member(raw_args, CmdFmt) ->
+        parse_fmt(CmdFmt, Flags, Opts0, Targets0, Args, RestArgs)
+    ; parse_any(CmdFmt, Flags, Opts0, Targets0, Args, RestArgs)
+    ),
     ( RestArgs = [] -> true
-    ; throw(error_msg("Invalid additional arguments ('~w')", [RestArgs]))
+    ; RestArgs = [Arg|_],
+      throw(error_msg("Unknown option or flag '~w'", [Arg]))
     ),
     ( var(Opts0) -> Opts0 = [] ; true ), % (no opts)
     % Add flags as command argument (if needed)
@@ -62,21 +66,54 @@ parse_fmt([raw_args|CmdFmt], Flags, Opts, Targets) --> !,
     parse_fmt(CmdFmt, Flags, Opts, Targets).
 parse_fmt([], _, _, _) --> !.
 
+% Parse the arguments of a command whose format CmdFmt has no raw_args:
+% its options (opts(OptsFmt)), configuration flags (config_flags) and
+% targets (target_args), in any order (as GNU getopt_long), each kind
+% in the given order; '--' ends options and flags (the rest are
+% targets)
+parse_any(CmdFmt, Flags, Opts, Targets) -->
+    { ( member(opts(OptsFmt), CmdFmt) -> true ; OptsFmt = [] ) },
+    parse_any_(CmdFmt, OptsFmt, Flags, Opts, Targets).
+
+parse_any_(CmdFmt, _, [], [], Targets) -->
+    ['--'], !,
+    parse_rest_targets(CmdFmt, Targets).
+parse_any_(CmdFmt, OptsFmt, Flags, [Opt|Opts], Targets) -->
+    parse_opt(OptsFmt, Opt), !,
+    parse_any_(CmdFmt, OptsFmt, Flags, Opts, Targets).
+parse_any_(CmdFmt, OptsFmt, [Flag|Flags], Opts, Targets) -->
+    { member(config_flags, CmdFmt) },
+    parse_flag(Flag), !,
+    parse_any_(CmdFmt, OptsFmt, Flags, Opts, Targets).
+parse_any_(CmdFmt, OptsFmt, Flags, Opts, [T|Targets]) -->
+    { member(target_args, CmdFmt) },
+    [T], { \+ atom_concat('-', _, T) }, !,
+    parse_any_(CmdFmt, OptsFmt, Flags, Opts, Targets).
+parse_any_(_, _, [], [], []) --> [].
+
+% After '--': every argument is a target
+parse_rest_targets(CmdFmt, Targets) -->
+    ( { member(target_args, CmdFmt) } -> parse_raw(Targets)
+    ; { Targets = [] }
+    ).
+
 % ---------------------------------------------------------------------------
 :- doc(section, "_Hooks for definition of command formats").
 
 :- discontiguous(cmd_fmt/2).
 % cmd_fmt(Cmd, CmdFmt):
 %
-%   CmdFmt specifies how command arguments are parsed:
+%   CmdFmt specifies how command arguments are parsed (without
+%   raw_args, options, flags and targets may come in any order, see
+%   parse_any/6):
 %
 %    - raw_args: raw arguments (may look like flags or options)
 %    - target_args: first non-flag argument is the target (bundle or bundle part)
 %    - config_flags: parse configuration flags (pass all as argument of command)
 %    - opts(...): parse list of options with given format
 %        name (atom): an option (--name)
-%        name=V: an option assignment (--name=value)
-%        (name,V): an option assignment (with space) (--name value)
+%        name=V, (name,V): an option with a value (--name=value or
+%          --name value)
 %        s(n): a short option (-n)
 %
 %      Values V can be one of:
@@ -109,8 +146,11 @@ parse_opt(OptsFmt, Opt) --> % long option syntax
     !,
     ( { Name0 = '' } ->
         { Opt = end } % No more options (--)
-    ; { parse_opt_assign_atm(Name0, Name, Value) } ->
+    ; { parse_opt_assign_atm(Name0, Name, Value0) } ->
         ( { member(Name=v, OptsFmt) } -> % --Name=Value syntax
+            { Opt = opt(Name, Value0) }
+        ; { member((Name,V), OptsFmt) } -> % --Name=Value, for --Name V
+            { parse_val(V, Value0, Value) },
             { Opt = opt(Name, Value) }
         ; { fail }
         )
@@ -121,6 +161,8 @@ parse_opt(OptsFmt, Opt) --> % long option syntax
         ( { member((Name,V), OptsFmt) } -> % --Name V syntax
             { parse_val(V, Arg1, Value) },
             { Opt = opt(Name, Value) }
+        ; { member(Name=v, OptsFmt) } -> % --Name Value, for --Name=Value
+            { Opt = opt(Name, Arg1) }
         ; { fail }
         )
       )

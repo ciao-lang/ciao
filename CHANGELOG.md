@@ -301,6 +301,12 @@ Builder and installation:
    `has_B`.  `--B:enabled=no` and `--B:enabled=yes` are now `--disable
    B` and `--enable B`.  A tree configured before this change must be
    built again from a clean state
+ - CHANGED: the arguments of a builder command (`ciao`,
+   `ciao-boot.sh`) are options, configuration flags and targets in any
+   order (as GNU `getopt_long`): e.g., `ciao build ciaopp --bin` (before,
+   options came first, then targets, then flags); `--` ends options and
+   flags; an option with a value accepts both `--name=value` and
+   `--name value`
  - CHANGED: `Manifest.pl` is compiled with the hooks module of its
    bundle (its sentences come first): an unknown sentence stops the
    build, with its file and lines (it was reported and ignored); a

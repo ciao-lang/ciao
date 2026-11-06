@@ -22,7 +22,12 @@ top_cmd_name_('ciao') :- help_mode(_, normal), !.
 top_cmd_name_('ciao-boot.bat') :- using_windows, !.
 top_cmd_name_('ciao-boot.sh').
 
-top_cmd_details(_) :- fail.
+top_cmd_details([
+    %2........................________________________________________________
+    "Options, configuration flags (--<bundle>:<flag>=<value>) and targets",
+    "may come in any order; '--' ends options and flags (the rest are",
+    "targets)"
+]).
 
 % ---------------------------------------------------------------------------
 
