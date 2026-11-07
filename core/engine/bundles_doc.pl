@@ -414,6 +414,9 @@ manifest and in the hooks; the traits @tt{bundledef_bin} and
 @item{@tt{lib(Dir)}} (grade @tt{bin}) modules compiled by @tt{build}
 @item{@tt{lib_force_build(Dir)}} (@tt{bin}) force the build of
   @tt{Dir} (with @tt{lib/1})
+@item{@tt{skip_lib(Dir)}} (@tt{bin}) a subdirectory that @tt{lib/1}
+  does not compile (e.g., a part switched off by its flag; a rule, as
+  @tt{lib/1})
 @item{@tt{src(Dir)}} (@tt{bin}) sources that are not compiled
 @item{@tt{assets(Dir)}, @tt{assets(Dir, Files)}} (@tt{bin}) other files
 @item{@tt{cmd(Main)}, @tt{cmd(Name, Props)}} (@tt{bin}) a command

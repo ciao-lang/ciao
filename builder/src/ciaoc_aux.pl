@@ -440,8 +440,10 @@ cmd_build_link(Bundle, Kind, Src, Dest) :-
 
 :- use_module(library(sort), [sort/2]).
         
-:- export(build_libs/2).
-build_libs(Bundle, BaseDir) :-
+:- export(build_libs/3).
+% Compile the modules under BaseDir of Bundle, except those under the
+% directories (absolute) in Skip
+build_libs(Bundle, BaseDir, Skip) :-
     ensure_builddir(Bundle, 'cache'), % (for out-of-tree builds) % TODO: create dir from ciaoc?
     % Relative dir for messages
     BundleDir = ~bundle_path(Bundle, '.'),
@@ -451,20 +453,21 @@ build_libs(Bundle, BaseDir) :-
       ; RelDir = BaseDir
       )
     ),
-    compile_modules(BaseDir, RelDir).
+    compile_modules(BaseDir, Skip, RelDir).
 
 :- use_module(library(bundle/bundle_flags), [get_bundle_flag/2]).
 
 % TODO: is Filter needed now?
-compile_modules(BaseDir, RelDir) :-
+compile_modules(BaseDir, Skip, RelDir) :-
     findall(m(Dir, File, FileName),
-      compilable_modules(BaseDir, Dir, File, FileName), ModulesU),
+      compilable_modules(BaseDir, Skip, Dir, File, FileName), ModulesU),
     sort(ModulesU, Modules),
     show_duplicates(Modules),
     compile_module_list(Modules, BaseDir, RelDir).
 
-compilable_modules(BaseDir, Dir, File, FileName) :-
+compilable_modules(BaseDir, Skip, Dir, File, FileName) :-
     current_file_find(compilable_module, BaseDir, FileName),
+    \+ ( member(D, Skip), path_get_relative(D, FileName, _) ),
     path_split(FileName, Dir, File).
 
 show_duplicates(Modules) :-

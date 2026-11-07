@@ -58,6 +58,7 @@
 :- trait(bundledef_bin, [
     lib/1,
     lib_force_build/1,
+    skip_lib/1,              % (Path) a subdirectory that lib/1 leaves out
     src/1,
     assets/1,
     assets/2,

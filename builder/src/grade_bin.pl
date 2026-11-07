@@ -130,9 +130,19 @@ do_clean_bundle(Bundle) :-
 :- use_module(ciaobld(messages_aux), [normal_message/2]).
 % (build)
 :- use_module(ciaobld(ciaoc_aux), [
-    build_libs/2,
+    build_libs/3,
     cmd_build/1
 ]).
+:- use_module(library(objtraits/objtraits_rt), [obj_invoke/3, obj_defines/3]).
+:- use_module(library(aggregates), [findall/3]).
+
+% The directories (absolute) of the hook skip_lib/1 of Bundle
+skip_lib_dirs(Bundle) := Ds :-
+    ( obj_defines(Bundle, bundledef_bin, skip_lib(_)) ->
+        Ds = ~findall(D, ( obj_invoke(Bundle, bundledef_bin, skip_lib(P)),
+                           bundle_path(Bundle, P, D) )) % (not ~bundle_path: it would run before findall)
+    ; Ds = []
+    ).
 :- use_module(ciaobld(car_maker), [
     eng_build/1,
     eng_clean/1
@@ -157,9 +167,9 @@ do_clean_bundle(Bundle) :-
 prim(_, _, prebuild_bin) :- !. % (default is nop)
 prim(_, _, register) :- !. % (default is nop)
 prim(_, _, unregister) :- !. % (default is nop)
-% lib/1
+% lib/1 (without its subdirectories in skip_lib/1)
 prim(lib(Path), Bundle, build_bin) :- !,
-    build_libs(Bundle, ~bundle_path(Bundle, Path)).
+    build_libs(Bundle, ~bundle_path(Bundle, Path), ~skip_lib_dirs(Bundle)).
 prim(lib(_), _Bundle, clean_bin) :- !.
 % (lib/1, src/1, assets/1,2 are installed and uninstalled with the
 % bundle directory, see install_bundle_tree/1 and uninstall_bin_dirs/1)
@@ -167,7 +177,7 @@ prim(lib(_), _Bundle, install_bin) :- !.
 prim(lib(_), _Bundle, uninstall_bin) :- !.
 % lib_force_build/1
 prim(lib_force_build(Path), Bundle, build_bin) :- !, % TODO: hack for library/clpq, library/clpr (see core bundle)
-    build_libs(Bundle, ~bundle_path(Bundle, Path)).
+    build_libs(Bundle, ~bundle_path(Bundle, Path), []).
 prim(lib_force_build(_), _Bundle, clean_bin) :- !.
 prim(lib_force_build(_), _Bundle, install_bin) :- !. % TODO: assume installed with lib()
 prim(lib_force_build(_), _Bundle, uninstall_bin) :- !. % TODO: assume installed with lib()
