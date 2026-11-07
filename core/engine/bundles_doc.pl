@@ -353,10 +353,15 @@ hook. A bundle that binds a third-party library declares:
   be enabled if its mode can be satisfied here (else configure
   disables it, with the reason); @tt{Props} may have @tt{name(Str)},
   for the comment and the reasons;
-@item a block @tt{foreign_dep(Name) @{ ... @}}: how to download and
-  build the library, used by @pred{auto_install/2} (from
-  @lib{ciaobld(third_party_install)}); its facts are the properties
-  @tt{version(V)}, @tt{source_url(URL)} and @tt{source_md5(MD5)} (or
+@item a block @tt{foreign_dep(Name) @{ ... @}}: how the system's copy
+  of the library is detected, and how to download and build it, used
+  by @pred{auto_install/2} (from @lib{ciaobld(third_party_install)});
+  its facts are the properties @tt{config_tool(Tool)} (a
+  configuration tool, e.g., @tt{gsl-config}: found in the
+  @tt{PATH}, it gives the location and version of the system's copy,
+  with @tt{--prefix} and @tt{--version}, and the compiler and linker
+  options of the library) or @tt{pkg_config(Name)} (the same through
+  @apl{pkg-config}), @tt{version(V)}, @tt{source_url(URL)} and @tt{source_md5(MD5)} (or
   @tt{source_url(Platform, URL)} and @tt{source_md5(Platform, MD5)},
   for a platform), @tt{patch(File)}, @tt{build_system(S)}
   (@tt{gnu_build_system}, @tt{prebuilt} or @tt{custom}),
@@ -365,12 +370,14 @@ hook. A bundle that binds a third-party library declares:
   @tt{update_config_scripts}, @tt{libdir(Dir)} (for @tt{prebuilt}),
   and, for @tt{custom}, the rules @tt{custom_configure(Env)},
   @tt{custom_build(Env)} and @tt{custom_install(Env)};
-@item the hook @tt{foreign_config_tool(Lib, Tool)}: the
-  configuration tool of the library (e.g., @tt{gsl-config}), for its
-  compiler and linker options;
-@item the hook @tt{foreign_dep_preinstalled}: the library is
-  installed in the system (for @tt{foreign_mode}).
 @end{itemize}
+
+The system's copy is available when every block of the bundle finds
+it.  For a detection that the blocks cannot express, the hooks
+@tt{foreign_dep_preinstalled} (the system has the libraries; used
+when no block declares a detection) and @tt{foreign_config_tool(Lib,
+Tool)} (the configuration tool of @tt{Lib}, when its block declares
+none) remain.
 
 The commands @tt{ciao foreign:install B.L} (download, build and install
 the library @tt{L} of the bundle @tt{B}, as described by its block
@@ -391,15 +398,8 @@ E.g., from the @tt{ciao_gsl} bundle:
     name(\"GSL (third party)\")
 ]).
 
-% (hook)
-foreign_config_tool(gsl, 'gsl-config').
-
-% (hook)
-foreign_dep_preinstalled :-
-    (ciao_gsl as bundledef).foreign_config_tool(gsl, Tool),
-    find_executable(Tool, _).
-
 foreign_dep(gsl) {
+    config_tool('gsl-config').
     version('2.6').
     source_url(tar('http://ftp.gnu.org/gnu/gsl/gsl-2.6.tar.gz')).
     source_md5(\"bda73a3dd5ff2f30b5956764399db6e7\").

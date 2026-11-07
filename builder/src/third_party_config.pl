@@ -95,8 +95,7 @@ replace_all(Xs, From, To, Ys) :-
 
 % TODO: cache path
 foreign_config_tool_path(Bundle, Foreign, CfgToolPath) :-
-    % TODO: do not use foreign_config_tool? use third party decls instead?
-    (Bundle as bundledef_config).foreign_config_tool(Foreign, CfgTool),
+    config_tool_of(Bundle, Foreign, CfgTool),
     ( foreign_dep_use_fallback(Bundle) ->
         % Look in third-party bin
         third_party_path(bindir, ThirdPartyBinDir),
@@ -149,6 +148,8 @@ foreign_config_atm(Bundle, ForeignConfig, Var, Val) :-
 
 :- use_module(library(objtraits/objtraits_rt), [obj_defines/3, obj_invoke/3]).
 :- use_module(engine(system_info), [get_platform/1]).
+:- use_module(library(lists), [member/2]).
+:- use_module(library(aggregates), [findall/3]).
 
 :- export(foreign_dep_choice/2).
 % Choice: how Bundle gets its foreign dependencies, system, fallback or
@@ -174,15 +175,71 @@ foreign_dep_use_fallback(Bundle) :-
     current_bundle_flag(Bundle:foreign_mode, _),
     foreign_dep_choice(Bundle, fallback).
 
+% The system has a copy of every foreign dependency of Bundle (each
+% block detects it, see foreign_dep_detect/2); with no detection in
+% its blocks, what its hook foreign_dep_preinstalled says (if any)
 foreign_dep_in_system(Bundle) :-
-    obj_defines(Bundle, bundledef_config, foreign_dep_preinstalled),
-    obj_invoke(Bundle, bundledef_config, foreign_dep_preinstalled).
+    Ds = ~findall(D, ( foreign_dep_block(Bundle, L, _),
+                       foreign_dep_detect(Bundle:L, D) )),
+    ( member(D0, Ds), D0 \== no_detection ->
+        \+ ( member(D, Ds), \+ D = found(_, _) )
+    ; obj_defines(Bundle, bundledef_config, foreign_dep_preinstalled),
+      obj_invoke(Bundle, bundledef_config, foreign_dep_preinstalled)
+    ).
+
+% The block foreign_dep(L) { ... } of Bundle, with datum Dat
+foreign_dep_block(Bundle, L, Dat) :-
+    obj_defines(Bundle, bundledef_config, foreign_dep(_, _)),
+    obj_invoke(Bundle, bundledef_config, foreign_dep(L, Dat)).
+
+:- export(foreign_dep_detect/2).
+% D: the system's copy of the foreign dependency Bundle:L, as its block
+% detects it: found(Prefix, Version) (each an atom, or unknown if the
+% tool does not give it), not_found, or no_detection (no config_tool/1
+% nor pkg_config/1 in the block)
+foreign_dep_detect(Bundle:L, D) :-
+    foreign_dep_block(Bundle, L, Dat), !,
+    ( obj_invoke(Dat, foreign_dep, config_tool(Tool)) ->
+        ( find_executable(Tool, Path) ->
+            D = found(~tool_value(Path, ['--prefix']), ~tool_value(Path, ['--version']))
+        ; D = not_found
+        )
+    ; obj_invoke(Dat, foreign_dep, pkg_config(Name)) ->
+        ( find_executable('pkg-config', PC),
+          tool_ok(PC, ['--exists', Name]) ->
+            D = found(~tool_value(PC, ['--variable=prefix', Name]),
+                      ~tool_value(PC, ['--modversion', Name]))
+        ; D = not_found
+        )
+    ; D = no_detection
+    ).
+
+% The first line of the output of Path with Args, as an atom (unknown if
+% it fails or prints nothing)
+tool_value(Path, Args) := V :-
+    ( catch(process_call(Path, Args, [stdout(line(Cs)), stderr(null), status(0)]), _, fail),
+      Cs = [_|_] ->
+        atom_codes(V, Cs)
+    ; V = unknown
+    ).
+
+tool_ok(Path, Args) :-
+    catch(process_call(Path, Args, [stdout(null), stderr(null), status(0)]), _, fail).
+
+% The configuration tool of Foreign in Bundle: config_tool/1 of its
+% block, else the hook foreign_config_tool/2
+config_tool_of(Bundle, Foreign, Tool) :-
+    ( foreign_dep_block(Bundle, Foreign, Dat),
+      obj_invoke(Dat, foreign_dep, config_tool(Tool0)) ->
+        Tool = Tool0
+    ; (Bundle as bundledef_config).foreign_config_tool(Foreign, Tool)
+    ).
 
 % Every block foreign_dep(L) { ... } of Bundle has a source for the
 % platform (source_url(Platform, URL), or source_url(URL))
 foreign_dep_fallback(Bundle) :-
     obj_defines(Bundle, bundledef_config, foreign_dep(_, _)),
     get_platform(Platform),
-    \+ ( obj_invoke(Bundle, bundledef_config, foreign_dep(_, D)),
+    \+ ( foreign_dep_block(Bundle, _, D),
           \+ ( obj_invoke(D, foreign_dep, source_url(Platform, _))
               ; obj_invoke(D, foreign_dep, source_url(_)) ) ).

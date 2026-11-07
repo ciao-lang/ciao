@@ -115,12 +115,15 @@
 ]).
 
 
-% % Third-party libraries
+% % Foreign dependencies
 
-% The trait of a third-party library: the block foreign_dep(Lib) { ... }
-% declares the element Lib of the map third_party of the bundle, with
-% these members, all optional
+% The trait of a foreign dependency: the block foreign_dep(Lib) { ... }
+% declares the element Lib of the map foreign_dep of the bundle, with
+% these members, all optional (config_tool/1 and pkg_config/1: how the
+% system's copy is detected, with its location and version)
 :- trait(foreign_dep, [
+    config_tool/1,           % (Tool) e.g. 'gsl-config', with --prefix, --version
+    pkg_config/1,            % (Name) for pkg-config
     version/1,
     source_url/1,
     source_url/2,            % (Platform, URL)
