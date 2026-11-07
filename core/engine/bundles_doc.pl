@@ -346,10 +346,10 @@ hook. A bundle that binds a third-party library declares:
 @begin{itemize}
 @item @tt{:- foreign_dep_flags(Props)}: the configuration flag
   @tt{foreign_mode}, how the library is obtained:
-  @tt{system_then_fallback} (the default: the system's copy if
+  @tt{system_then_own} (the default: the system's copy if
   found, else our own build from its blocks below, when each of them
   has a source for the platform), @tt{only_system} or
-  @tt{only_fallback}; and the hook @tt{can_enable/1}: the bundle can
+  @tt{only_own}; and the hook @tt{can_enable/1}: the bundle can
   be enabled if its mode can be satisfied here (else configure
   disables it, with the reason); @tt{Props} may have @tt{name(Str)},
   for the comment and the reasons;

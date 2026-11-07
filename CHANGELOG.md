@@ -310,15 +310,15 @@ Builder and installation:
  - CHANGED: the commands for foreign third-party code are
    `foreign:install B.L`, `foreign:uninstall`, `foreign:activate` and
    `foreign:deactivate` (were `third-party-install`, ...), for the block
-   `foreign_dep(L) { ... }` of the bundle `B` (an error if `B` has none);
+   `foreign_dep(L) @{ ... @}` of the bundle `B` (an error if `B` has none);
    `foreign:info B` (or `B.L`) shows how its foreign dependencies are
    obtained: the system's copy found, our own build, and the choice
  - CHANGED: the configuration flags `preinstalled` and `auto_install`
    of a bundle with `:- foreign_dep_flags` (and its option
    `allow_auto_install`) are now the flag `foreign_mode`:
-   `system_then_fallback` (the default: the system's copy if found, else
-   our own build, when its blocks `foreign_dep(L) { ... }` have a source
-   for the platform), `only_system` or `only_fallback`; a mode that
+   `system_then_own` (the default: the system's copy if found, else
+   our own build, when its blocks `foreign_dep(L) @{ ... @}` have a source
+   for the platform), `only_system` or `only_own`; a mode that
    cannot be satisfied disables the bundle, with the reason.  The
    system's copy is detected by the blocks: `config_tool(Tool)` (e.g.,
    `gsl-config`, also for the location and version, `--prefix` and

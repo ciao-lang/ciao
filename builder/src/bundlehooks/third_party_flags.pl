@@ -5,9 +5,9 @@
 :- doc(module, "The template behind @tt{:- foreign_dep_flags(Opts)} in
    bundle hooks (see @tt{bundlehooks_tr}): the flag @tt{foreign_mode}
    of the bundle (how its foreign dependencies are obtained:
-   @tt{system_then_fallback}, the system's copy if found, else our own
+   @tt{system_then_own}, the system's copy if found, else our own
    build from the blocks @tt{foreign_dep(L) @{ ... @}};
-   @tt{only_system}; or @tt{only_fallback}), as the member clauses of
+   @tt{only_system}; or @tt{only_own}), as the member clauses of
    an element of its map @tt{flag}, and its hook @tt{can_enable/1}
    (the bundle can be enabled if the mode can be satisfied here; see
    @tt{third_party_config:foreign_dep_choice/2} and
@@ -37,12 +37,12 @@ flag_clause(K, Ms, ('\6\dot'('$elem'(flag, K), H) :- B)) :-
 flag_members(Opts, foreign_mode, [
     comment("How to get "||Name3rd),
     details(
-      "system_then_fallback: the system's copy if found, else our own\n"||
-      "build (from the blocks foreign_dep(L) { ... }); only_system: the\n"||
-      "system's copy, or the bundle is disabled; only_fallback: our own\n"||
+      "system_then_own: the system's copy if found, else our own\n"||
+      "build (from the sources that the bundle names); only_system: the\n"||
+      "system's copy, or the bundle is disabled; only_own: our own\n"||
       "build, or the bundle is disabled."),
-    valid_values([system_then_fallback, only_system, only_fallback]),
-    rule_default(system_then_fallback),
+    valid_values([system_then_own, only_system, only_own]),
+    rule_default(system_then_own),
     interactive([advanced])
 ]) :-
     name_3rd(Opts, Name3rd).

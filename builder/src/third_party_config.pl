@@ -30,7 +30,7 @@ foreign_config_str(Bundle, Foreign, Var, Value) :-
     ( foreign_config_tool_path(Bundle, Foreign, CfgToolPath) -> true
     ; throw(error(missing_foreign_config_tool(Bundle,Foreign), foreign_config_str/4))
     ),
-    ( foreign_dep_use_fallback(Bundle),
+    ( foreign_dep_use_own(Bundle),
       answers_file(CfgToolPath, File) ->
         recorded_answer(File, CfgToolPath, Var, Value)
     ; tool_answer(CfgToolPath, Var, Value)
@@ -96,7 +96,7 @@ replace_all(Xs, From, To, Ys) :-
 % TODO: cache path
 foreign_config_tool_path(Bundle, Foreign, CfgToolPath) :-
     config_tool_of(Bundle, Foreign, CfgTool),
-    ( foreign_dep_use_fallback(Bundle) ->
+    ( foreign_dep_use_own(Bundle) ->
         % Look in third-party bin
         third_party_path(bindir, ThirdPartyBinDir),
         path_concat(ThirdPartyBinDir, CfgTool, CfgToolPath),
@@ -142,7 +142,7 @@ foreign_config_atm(Bundle, ForeignConfig, Var, Val) :-
 :- doc(section, "How foreign dependencies are obtained").
 % For a bundle with :- foreign_dep_flags (see
 % bundlehooks/third_party_flags.pl): its flag foreign_mode, the system's
-% copy (its hook foreign_dep_preinstalled), and a fallback (our own
+% copy (its hook foreign_dep_preinstalled), and its own copy (our own
 % build: every block foreign_dep(L) { ... } has a source for the
 % platform)
 
@@ -153,33 +153,33 @@ foreign_config_atm(Bundle, ForeignConfig, Var, Val) :-
 :- use_module(library(aggregates), [findall/3]).
 
 :- export(foreign_dep_choice/2).
-% Choice: how Bundle gets its foreign dependencies, system, fallback or
+% Choice: how Bundle gets its foreign dependencies, system, own or
 % none(Why) (Why a string), for its mode
 foreign_dep_choice(Bundle, Choice) :-
     current_bundle_flag(Bundle:foreign_mode, Mode),
     ( foreign_dep_in_system(Bundle) -> Sys = yes ; Sys = no ),
-    ( foreign_dep_fallback(Bundle) -> Fb = yes ; Fb = no ),
-    mode_choice(Mode, Sys, Fb, Choice0),
+    ( foreign_dep_own(Bundle) -> Own = yes ; Own = no ),
+    mode_choice(Mode, Sys, Own, Choice0),
     ( Choice0 = none(Why0) ->
         atom_codes(Bundle, BCs),
         Choice = none(~append(Why0, ~append("; see ciao foreign:info ", BCs)))
     ; Choice = Choice0
     ).
 
-mode_choice(system_then_fallback, yes, _, system) :- !.
-mode_choice(system_then_fallback, no, yes, fallback) :- !.
-mode_choice(system_then_fallback, no, no, none("no usable copy in the system, and no source for this platform")).
+mode_choice(system_then_own, yes, _, system) :- !.
+mode_choice(system_then_own, no, yes, own) :- !.
+mode_choice(system_then_own, no, no, none("no usable copy in the system, and no source for this platform")).
 mode_choice(only_system, yes, _, system) :- !.
 mode_choice(only_system, no, _, none("no usable copy in the system (foreign_mode=only_system)")).
-mode_choice(only_fallback, _, yes, fallback) :- !.
-mode_choice(only_fallback, _, no, none("no source for this platform (foreign_mode=only_fallback)")).
+mode_choice(only_own, _, yes, own) :- !.
+mode_choice(only_own, _, no, none("no source for this platform (foreign_mode=only_own)")).
 
-:- export(foreign_dep_use_fallback/1).
+:- export(foreign_dep_use_own/1).
 % Bundle (with the flag foreign_mode) uses its own build of its foreign
 % dependencies (else the system's, or none)
-foreign_dep_use_fallback(Bundle) :-
+foreign_dep_use_own(Bundle) :-
     current_bundle_flag(Bundle:foreign_mode, _),
-    foreign_dep_choice(Bundle, fallback).
+    foreign_dep_choice(Bundle, own).
 
 % The system has a usable copy of every foreign dependency of Bundle
 % (see foreign_dep_usable/2); with no detection in its blocks, what its
@@ -262,7 +262,7 @@ config_tool_of(Bundle, Foreign, Tool) :-
 
 % Every block foreign_dep(L) { ... } of Bundle has a source for the
 % platform (see foreign_dep_source/3)
-foreign_dep_fallback(Bundle) :-
+foreign_dep_own(Bundle) :-
     obj_defines(Bundle, bundledef_config, foreign_dep(_, _)),
     \+ ( foreign_dep_block(Bundle, L, _),
           foreign_dep_source(Bundle, L, none) ).

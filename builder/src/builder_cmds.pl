@@ -1192,7 +1192,7 @@ builder_cmd_nobndl(deactivate) :- !,
 
 % For Bundle (all its foreign dependencies if Lib is '', else only Lib):
 % its mode and choice, and per dependency the system's copy found and
-% our own build (its version, a source for the platform, installed,
+% our own copy (its version, a source for the platform, installed,
 % active)
 show_foreign_info(Bundle, _Lib) :-
     \+ obj_defines(Bundle, bundledef_config, foreign_dep(_, _)),
@@ -1219,8 +1219,8 @@ show_foreign_info(Bundle, Lib) :-
         ; format("  ~w: system: no detection in its block~n", [L])
         ),
         foreign_dep_source(Bundle, L, Src),
-        ( Src = source(V) -> format("  ~w: our own build: ~w, a source for this platform", [L, V])
-        ; format("  ~w: our own build: no source for this platform", [L])
+        ( Src = source(V) -> format("  ~w: own: ~w, a source for this platform", [L, V])
+        ; format("  ~w: own: no source for this platform", [L])
         ),
         ( installed(Bundle:L) -> format(", installed", []) ; true ),
         ( activated(Bundle:L) -> format(", active", []) ; true ),
