@@ -384,7 +384,11 @@ the library @tt{L} of the bundle @tt{B}, as described by its block
 @tt{foreign_dep(L) @{ ... @}}), @tt{foreign:uninstall},
 @tt{foreign:activate} and @tt{foreign:deactivate} (link the installed
 copy into @tt{third-party/}, or remove those links) act on one foreign
-library (see @tt{ciao help-all}, \"Foreign third-party code\").
+library, and @tt{foreign:info B} (or @tt{B.L}) shows how they are
+obtained: the system's copy found (location and version), our own
+build (version, a source for the platform, installed, active), and the
+choice for @tt{foreign_mode} (see @tt{ciao help-all}, \"Foreign
+third-party code\").
 
 A body calls a hook @tt{H} of a bundle @tt{B} explicitly, with
 @tt{(B as bundledef).H}, as in @lib{traits} (the hook as defined in

@@ -435,6 +435,14 @@ cmd_usage(analyze, "[<targets>]", [
 
 grp_def(third_party_grp, "Foreign third-party code") :- advanced.
 %
+cmd_grp('foreign:info', third_party_grp).
+cmd_usage('foreign:info', "<bundle>[.<lib>]", [
+    %1_______________________________________________
+    "How the foreign dependencies of <bundle> (or only",
+    "<lib>) are obtained: the system's copy found, our",
+    "own build, and the choice"
+]).
+%
 cmd_grp('foreign:install', third_party_grp).
 cmd_usage('foreign:install', "<bundle>.<lib>", [
     %1_______________________________________________

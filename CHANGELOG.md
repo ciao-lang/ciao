@@ -310,7 +310,9 @@ Builder and installation:
  - CHANGED: the commands for foreign third-party code are
    `foreign:install B.L`, `foreign:uninstall`, `foreign:activate` and
    `foreign:deactivate` (were `third-party-install`, ...), for the block
-   `foreign_dep(L) { ... }` of the bundle `B` (an error if `B` has none)
+   `foreign_dep(L) { ... }` of the bundle `B` (an error if `B` has none);
+   `foreign:info B` (or `B.L`) shows how its foreign dependencies are
+   obtained: the system's copy found, our own build, and the choice
  - CHANGED: the configuration flags `preinstalled` and `auto_install`
    of a bundle with `:- foreign_dep_flags` (and its option
    `allow_auto_install`) are now the flag `foreign_mode`:

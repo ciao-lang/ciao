@@ -214,6 +214,10 @@ cmd_fmt('foreign:deactivate', [raw_args]).
 cmd_rw('foreign:deactivate', Cmd2, Opts, Opts2, Args, Args2, CmdFmt2) :- !,
     third_party_cmd_rw('foreign:deactivate', third_party_deactivate, Cmd2, Opts, Opts2, Args, Args2, CmdFmt2).
 
+cmd_fmt('foreign:info', [raw_args]).
+cmd_rw('foreign:info', Cmd2, Opts, Opts2, Args, Args2, CmdFmt2) :- !,
+    third_party_cmd_rw('foreign:info', third_party_info, Cmd2, Opts, Opts2, Args, Args2, CmdFmt2).
+
 % (Name: the command as written; Cmd: the builder command)
 third_party_cmd_rw(Name, Cmd, Cmd2, Opts, Opts2, Args, Args2, CmdFmt2) :-
     ( Args = [Target|CustomArgs] -> true

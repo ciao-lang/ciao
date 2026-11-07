@@ -339,6 +339,7 @@ builder_cmd_(Cmd, Target) :-
 % build left removed; every other command skips them
 
 'cmd.runs_when_off'(info).
+'cmd.runs_when_off'(third_party_info(_)).
 'cmd.runs_when_off'(configure(_)).
 'cmd.runs_when_off'(configclean).
 'cmd.runs_when_off'(config_list_flags).
@@ -1182,7 +1183,47 @@ builder_cmd_nobndl(deactivate) :- !,
 % third_party commands
 
 :- use_module(ciaobld(third_party_install), [
-    auto_install/2, uninstall/1, activate/1, deactivate/1]).
+    auto_install/2, uninstall/1, activate/1, deactivate/1,
+    installed/1, activated/1]).
+:- use_module(ciaobld(third_party_config),
+    [foreign_dep_detect/2, foreign_dep_choice/2, foreign_dep_source/3]).
+:- use_module(library(bundle/bundle_flags), [current_bundle_flag/2]).
+
+% For Bundle (all its foreign dependencies if Lib is '', else only Lib):
+% its mode and choice, and per dependency the system's copy found and
+% our own build (its version, a source for the platform, installed,
+% active)
+show_foreign_info(Bundle, _Lib) :-
+    \+ obj_defines(Bundle, bundledef_config, foreign_dep(_, _)),
+    !,
+    format("~w: no foreign dependencies (blocks foreign_dep(L) { ... })~n", [Bundle]).
+show_foreign_info(Bundle, Lib) :-
+    ( current_bundle_flag(Bundle:foreign_mode, Mode) ->
+        foreign_dep_choice(Bundle, Choice),
+        ( Choice = none(Why) -> format("~w: foreign_mode=~w: none (~s)~n", [Bundle, Mode, Why])
+        ; format("~w: foreign_mode=~w: ~w~n", [Bundle, Mode, Choice])
+        )
+    ; format("~w: no foreign_mode (its hooks decide how they are obtained)~n", [Bundle])
+    ),
+    ( % (failure-driven loop)
+      obj_defines(Bundle, bundledef_config, foreign_dep(_, _)),
+      obj_invoke(Bundle, bundledef_config, foreign_dep(L, _)),
+      ( Lib == '' -> true ; L == Lib ),
+        foreign_dep_detect(Bundle:L, D),
+        ( D = found(Prefix, Version) -> format("  ~w: system: found ~w at ~w~n", [L, Version, Prefix])
+        ; D = not_found -> format("  ~w: system: not found~n", [L])
+        ; format("  ~w: system: no detection in its block~n", [L])
+        ),
+        foreign_dep_source(Bundle, L, Src),
+        ( Src = source(V) -> format("  ~w: our own build: ~w, a source for this platform", [L, V])
+        ; format("  ~w: our own build: no source for this platform", [L])
+        ),
+        ( installed(Bundle:L) -> format(", installed", []) ; true ),
+        ( activated(Bundle:L) -> format(", active", []) ; true ),
+        nl,
+        fail
+    ; true
+    ).
 % TODO: reuse 'build' command for this?
 
 % Target is Bundle.Lib, a foreign library of Bundle (a block
@@ -1200,6 +1241,13 @@ foreign_target(Target, Bundle, Lib) :-
         throw(error_msg("expected <bundle>.<lib>; the foreign libraries of `~w' are ~w", [Bundle, Ls]))
     ; throw(error_msg("`~w' has no foreign library `~w'; its foreign libraries are ~w", [Bundle, Lib, Ls]))
     ).
+
+% foreign:info B or B.L (see show_foreign_info/2)
+'cmd.do.decl'(third_party_info(_)).
+'cmd.do'(third_party_info(_Args), Target) :- !,
+    split_target(Target, Bundle, Part),
+    ( Part == '' -> true ; foreign_target(Target, _, _) ),
+    show_foreign_info(Bundle, Part).
 
 'cmd.do.decl'(third_party_install(_)).
 'cmd.do'(third_party_install(_Args), Target) :- !,

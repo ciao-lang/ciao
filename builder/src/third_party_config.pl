@@ -236,10 +236,22 @@ config_tool_of(Bundle, Foreign, Tool) :-
     ).
 
 % Every block foreign_dep(L) { ... } of Bundle has a source for the
-% platform (source_url(Platform, URL), or source_url(URL))
+% platform (see foreign_dep_source/3)
 foreign_dep_fallback(Bundle) :-
     obj_defines(Bundle, bundledef_config, foreign_dep(_, _)),
+    \+ ( foreign_dep_block(Bundle, L, _),
+          foreign_dep_source(Bundle, L, none) ).
+
+:- export(foreign_dep_source/3).
+% Src: source(Version) if the block foreign_dep(L) { ... } of Bundle has
+% a source for the platform (source_url(Platform, URL) or
+% source_url(URL); Version from version/1, else unknown), else none
+foreign_dep_source(Bundle, L, Src) :-
+    foreign_dep_block(Bundle, L, D),
     get_platform(Platform),
-    \+ ( foreign_dep_block(Bundle, _, D),
-          \+ ( obj_invoke(D, foreign_dep, source_url(Platform, _))
-              ; obj_invoke(D, foreign_dep, source_url(_)) ) ).
+    ( ( obj_invoke(D, foreign_dep, source_url(Platform, _))
+      ; obj_invoke(D, foreign_dep, source_url(_)) ) ->
+        ( obj_invoke(D, foreign_dep, version(V0)) -> V = V0 ; V = unknown ),
+        Src = source(V)
+    ; Src = none
+    ).
