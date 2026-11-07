@@ -262,16 +262,22 @@ Builder and installation:
    the builder module `bundledef_traits` with `library(objtraits)`):
    `H` for the bundle and `I.H` for its item `I` (declared with `:-
    nested(I)` or by the manifest), also in blocks `nested(I) @{ ... @}`;
-   configuration flags are `flag(Name) @{ ... @}` blocks, and
-   third-party libraries `foreign_dep(Lib) @{ ... @}` blocks; a hook of
-   a bundle is called as `(B as bundledef).H`.  An unknown hook or
+   configuration flags are `flag(Name) @{ ... @}` blocks, and foreign
+   dependencies that the builder can download and build
+   `foreign_dep(Lib) @{ ... @}` blocks (see below); commands and npm
+   packages from the system are the hook `foreign_dep(Kind, Name,
+   Desc)` and configuration tools the hook `foreign_config_tool(Lib,
+   Tool)` (were the multifile `m_bundle_foreign_dep/4` and
+   `m_bundle_foreign_config_tool/3`, with the bundle name); a hook of a
+   bundle is called as `(B as bundledef).H`.  An unknown hook or
    property is an error with its lines.  The old form
    `'$builder_hook'(H)` is an error, `:- bundle_flag(Name, Props)` and
    `:- def_third_party(Lib, Props)` are unknown declarations, and a
    hooks module that does not compile stops the build.  See "Bundle
-   hooks" in the reference manual.  A tree built before this change is built again with
-   `./ciao-boot.sh boot-rebuild` and then `./ciao-boot.sh build --bin`
-   (an older builder does not see the hooks and builds nothing)
+   hooks" in the reference manual.  A tree built before this change is
+   built again with `./ciao-boot.sh boot-rebuild` and then
+   `./ciao-boot.sh build --bin` (an older builder does not see the
+   hooks and builds nothing)
  - NEW: `ciao configure --disable B` and `--enable B` (repeatable)
    switch bundles off and on, without removing anything, before the
    bundles are configured; the choice is kept until changed (it is not
@@ -347,6 +353,9 @@ Builder and installation:
    build, with its file and lines (it was reported and ignored); a
    bundle without hooks gets a module of its manifest in
    `build/manifest/`
+ - NEW: the bundle hook `skip_lib(Dir)` (bin grade): a subdirectory
+   that `lib/1` leaves out (e.g., a part of the bundle switched off by a
+   flag: ciaopp's `tr_parallel`, the parts of `ciaopp_cost`)
  - NEW: a grade defined outside the builder has a trait for its steps,
    defined in a module that hooks modules import, and implemented with
    `:- impl(T)` (e.g., `build_wasm` and `install_wasm` of the `wasm`
