@@ -361,7 +361,9 @@ hook. A bundle that binds a third-party library declares:
   @tt{PATH}, it gives the location and version of the system's copy,
   with @tt{--prefix} and @tt{--version}, and the compiler and linker
   options of the library) or @tt{pkg_config(Name)} (the same through
-  @apl{pkg-config}), @tt{version(V)}, @tt{source_url(URL)} and @tt{source_md5(MD5)} (or
+  @apl{pkg-config}), @tt{version(V)} (the version of our own build,
+  and the oldest system copy accepted: an older one is not used),
+  @tt{source_url(URL)} and @tt{source_md5(MD5)} (or
   @tt{source_url(Platform, URL)} and @tt{source_md5(Platform, MD5)},
   for a platform), @tt{patch(File)}, @tt{build_system(S)}
   (@tt{gnu_build_system}, @tt{prebuilt} or @tt{custom}),

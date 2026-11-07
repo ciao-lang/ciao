@@ -1186,7 +1186,8 @@ builder_cmd_nobndl(deactivate) :- !,
     auto_install/2, uninstall/1, activate/1, deactivate/1,
     installed/1, activated/1]).
 :- use_module(ciaobld(third_party_config),
-    [foreign_dep_detect/2, foreign_dep_choice/2, foreign_dep_source/3]).
+    [foreign_dep_detect/2, foreign_dep_usable/2, foreign_dep_choice/2,
+     foreign_dep_source/3]).
 :- use_module(library(bundle/bundle_flags), [current_bundle_flag/2]).
 
 % For Bundle (all its foreign dependencies if Lib is '', else only Lib):
@@ -1210,7 +1211,10 @@ show_foreign_info(Bundle, Lib) :-
       obj_invoke(Bundle, bundledef_config, foreign_dep(L, _)),
       ( Lib == '' -> true ; L == Lib ),
         foreign_dep_detect(Bundle:L, D),
-        ( D = found(Prefix, Version) -> format("  ~w: system: found ~w at ~w~n", [L, Version, Prefix])
+        foreign_dep_usable(Bundle:L, U),
+        ( D = found(Prefix, Version) ->
+            format("  ~w: system: found ~w at ~w", [L, Version, Prefix]),
+            ( U = too_old(_, Req) -> format(" (older than ~w: not used)~n", [Req]) ; nl )
         ; D = not_found -> format("  ~w: system: not found~n", [L])
         ; format("  ~w: system: no detection in its block~n", [L])
         ),

@@ -319,11 +319,13 @@ Builder and installation:
    `system_then_fallback` (the default: the system's copy if found, else
    our own build, when its blocks `foreign_dep(L) { ... }` have a source
    for the platform), `only_system` or `only_fallback`; a mode that
-   cannot be satisfied disables the bundle, with the reason
-   The system's copy is detected by the blocks: `config_tool(Tool)` (e.g.,
+   cannot be satisfied disables the bundle, with the reason.  The
+   system's copy is detected by the blocks: `config_tool(Tool)` (e.g.,
    `gsl-config`, also for the location and version, `--prefix` and
-   `--version`) or `pkg_config(Name)`; the hooks `foreign_config_tool/2`
-   and `foreign_dep_preinstalled` remain for other detections
+   `--version`) or `pkg_config(Name)`; the block's `version(V)` is also
+   the oldest system copy accepted (an older one is not used); the
+   hooks `foreign_config_tool/2` and `foreign_dep_preinstalled` remain
+   for other detections
  - CHANGED: `Manifest.pl` is compiled with the hooks module of its
    bundle (its sentences come first): an unknown sentence stops the
    build, with its file and lines (it was reported and ignored); a

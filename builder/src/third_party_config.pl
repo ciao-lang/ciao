@@ -149,6 +149,7 @@ foreign_config_atm(Bundle, ForeignConfig, Var, Val) :-
 :- use_module(library(objtraits/objtraits_rt), [obj_defines/3, obj_invoke/3]).
 :- use_module(engine(system_info), [get_platform/1]).
 :- use_module(library(lists), [member/2]).
+:- use_module(library(version_strings), [version_compare/3]).
 :- use_module(library(aggregates), [findall/3]).
 
 :- export(foreign_dep_choice/2).
@@ -158,13 +159,18 @@ foreign_dep_choice(Bundle, Choice) :-
     current_bundle_flag(Bundle:foreign_mode, Mode),
     ( foreign_dep_in_system(Bundle) -> Sys = yes ; Sys = no ),
     ( foreign_dep_fallback(Bundle) -> Fb = yes ; Fb = no ),
-    mode_choice(Mode, Sys, Fb, Choice).
+    mode_choice(Mode, Sys, Fb, Choice0),
+    ( Choice0 = none(Why0) ->
+        atom_codes(Bundle, BCs),
+        Choice = none(~append(Why0, ~append("; see ciao foreign:info ", BCs)))
+    ; Choice = Choice0
+    ).
 
 mode_choice(system_then_fallback, yes, _, system) :- !.
 mode_choice(system_then_fallback, no, yes, fallback) :- !.
-mode_choice(system_then_fallback, no, no, none("not found in the system, and no source for this platform")).
+mode_choice(system_then_fallback, no, no, none("no usable copy in the system, and no source for this platform")).
 mode_choice(only_system, yes, _, system) :- !.
-mode_choice(only_system, no, _, none("not found in the system (foreign_mode=only_system)")).
+mode_choice(only_system, no, _, none("no usable copy in the system (foreign_mode=only_system)")).
 mode_choice(only_fallback, _, yes, fallback) :- !.
 mode_choice(only_fallback, _, no, none("no source for this platform (foreign_mode=only_fallback)")).
 
@@ -175,16 +181,35 @@ foreign_dep_use_fallback(Bundle) :-
     current_bundle_flag(Bundle:foreign_mode, _),
     foreign_dep_choice(Bundle, fallback).
 
-% The system has a copy of every foreign dependency of Bundle (each
-% block detects it, see foreign_dep_detect/2); with no detection in
-% its blocks, what its hook foreign_dep_preinstalled says (if any)
+% The system has a usable copy of every foreign dependency of Bundle
+% (see foreign_dep_usable/2); with no detection in its blocks, what its
+% hook foreign_dep_preinstalled says (if any)
 foreign_dep_in_system(Bundle) :-
-    Ds = ~findall(D, ( foreign_dep_block(Bundle, L, _),
-                       foreign_dep_detect(Bundle:L, D) )),
-    ( member(D0, Ds), D0 \== no_detection ->
-        \+ ( member(D, Ds), \+ D = found(_, _) )
+    Us = ~findall(U, ( foreign_dep_block(Bundle, L, _),
+                       foreign_dep_usable(Bundle:L, U) )),
+    ( member(U0, Us), U0 \== no_detection ->
+        \+ ( member(U, Us), U \== yes )
     ; obj_defines(Bundle, bundledef_config, foreign_dep_preinstalled),
       obj_invoke(Bundle, bundledef_config, foreign_dep_preinstalled)
+    ).
+
+:- export(foreign_dep_usable/2).
+% U: whether the system's copy of Bundle:L can be used: yes, too_old(V,
+% Req) (its version V is older than version(Req) of the block, the
+% oldest accepted), not_found, or no_detection (a version that is
+% unknown or cannot be compared is accepted)
+foreign_dep_usable(Ref, U) :-
+    foreign_dep_detect(Ref, D),
+    ( D = found(_, V) ->
+        ( Ref = Bundle:L,
+          foreign_dep_block(Bundle, L, Dat),
+          obj_invoke(Dat, foreign_dep, version(Req)),
+          V \== unknown,
+          catch(version_compare(<, V, Req), _, fail) ->
+            U = too_old(V, Req)
+        ; U = yes
+        )
+    ; U = D
     ).
 
 % The block foreign_dep(L) { ... } of Bundle, with datum Dat
