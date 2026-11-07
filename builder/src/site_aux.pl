@@ -5,7 +5,7 @@
 :- use_module(ciaobld(config_common), [site_root_dir/1]).
 
 :- use_module(library(system), [file_exists/1]).
-:- use_module(ciaobld(third_party_custom), [third_party_custom_path/2]).
+:- use_module(ciaobld(foreign_custom), [foreign_custom_path/2]).
 
 :- use_module(library(persdb/datadir), [ensure_datadir/2]). % TODO: sure?
 
@@ -59,7 +59,7 @@ bundle_site_url(Bundle, URL0, URL) :-
 :- export(site_link_npm_node_modules/0).
 % Symbolic link from 3rd party npm to build/site
 site_link_npm_node_modules :-
-    Path = ~third_party_custom_path(node_modules),
+    Path = ~foreign_custom_path(node_modules),
     site_link_dir_(core, Path, '/node_modules').
  
 :- export(site_link_builddoc/0).

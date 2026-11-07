@@ -1,4 +1,4 @@
-:- module(third_party_config, [], [assertions, basicmodes, fsyntax, dcg, hiord, ciaobld(bundledef_calls)]).
+:- module(foreign_config, [], [assertions, basicmodes, fsyntax, dcg, hiord, ciaobld(bundledef_calls)]).
 
 :- doc(title, "Query configuration of third-party components").
 :- doc(author, "The Ciao Development Team").
@@ -19,7 +19,7 @@
 :- use_module(library(parse_shell_args), [parse_shell_args/2]).
 
 :- use_module(library(bundle/bundle_flags), [current_bundle_flag/2]).
-:- use_module(ciaobld(third_party_install), [third_party_path/2]).
+:- use_module(ciaobld(foreign_install), [third_party_path/2]).
 
 % (Support for GNU pkg-config based libraries)
 
@@ -141,7 +141,7 @@ foreign_config_atm(Bundle, ForeignConfig, Var, Val) :-
 % ---------------------------------------------------------------------------
 :- doc(section, "How foreign dependencies are obtained").
 % For each block foreign_dep(L) { ... } of a bundle (see
-% bundlehooks/third_party_flags.pl): its flag L.origin, the system's
+% bundlehooks/foreign_dep_flags.pl): its flag L.origin, the system's
 % copy (detected by the block), our own build (a source for the platform
 % in the block), and the blocks it depends on (depends/1; one copy of
 % each in the bundle: a system copy brings the system's copies of its
@@ -152,7 +152,7 @@ foreign_config_atm(Bundle, ForeignConfig, Var, Val) :-
 :- use_module(library(lists), [member/2, list_concat/2]).
 :- use_module(library(version_strings), [version_compare/3]).
 :- use_module(library(aggregates), [findall/3]).
-:- use_module(ciaobld(bundlehooks/third_party_flags), [origin_flag/2]).
+:- use_module(ciaobld(bundlehooks/foreign_dep_flags), [origin_flag/2]).
 
 :- export(foreign_dep_origin/2).
 % Mode: the value of the flag L.origin of Bundle:L (fails if it is not

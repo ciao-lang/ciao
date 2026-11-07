@@ -433,9 +433,9 @@ cmd_usage(analyze, "[<targets>]", [
     "Analyze"
 ]).
 
-grp_def(third_party_grp, "Foreign third-party code") :- advanced.
+grp_def(foreign_grp, "Foreign third-party code") :- advanced.
 %
-cmd_grp('foreign:info', third_party_grp).
+cmd_grp('foreign:info', foreign_grp).
 cmd_usage('foreign:info', "<bundle>[.<lib>]", [
     %1_______________________________________________
     "How the foreign dependencies of <bundle> (or only",
@@ -443,27 +443,27 @@ cmd_usage('foreign:info', "<bundle>[.<lib>]", [
     "own build, and the choice"
 ]).
 %
-cmd_grp('foreign:install', third_party_grp).
+cmd_grp('foreign:install', foreign_grp).
 cmd_usage('foreign:install', "<bundle>.<lib>", [
     %1_______________________________________________
     "Download, build and install the foreign library",
     "<lib> of <bundle> (its block foreign_dep(<lib>))"
 ]).
 %
-cmd_grp('foreign:uninstall', third_party_grp).
+cmd_grp('foreign:uninstall', foreign_grp).
 cmd_usage('foreign:uninstall', "<bundle>.<lib>", [
     %1_______________________________________________
     "Remove the installed copy of the foreign library"
 ]).
 %
-cmd_grp('foreign:activate', third_party_grp).
+cmd_grp('foreign:activate', foreign_grp).
 cmd_usage('foreign:activate', "<bundle>.<lib>", [
     %1_______________________________________________
     "Link the installed foreign library into the build",
     "(third-party/)"
 ]).
 %
-cmd_grp('foreign:deactivate', third_party_grp).
+cmd_grp('foreign:deactivate', foreign_grp).
 cmd_usage('foreign:deactivate', "<bundle>.<lib>", [
     %1_______________________________________________
     "Remove the links of the foreign library"

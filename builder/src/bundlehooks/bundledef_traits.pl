@@ -21,7 +21,7 @@
 ]).
 :- allow_undefined(bundledef_desc).
 
-% Configuration (read by bundle_configure, third_party_*, bundle_group)
+% Configuration (read by bundle_configure, foreign_*, bundle_group)
 :- trait(bundledef_config, [
     % Flags: flag(Key, Datum), objects of bundle_flag (flag(K) { ... }
     % in hooks, see bundlehooks_tr)

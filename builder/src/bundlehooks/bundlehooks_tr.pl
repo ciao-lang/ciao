@@ -20,7 +20,7 @@
      @tt{foreign_dep(K) @{ ... @}} declare the elements of the maps
      @tt{flag} and @tt{foreign_dep} (@tt{'$elem'(flag, K)}) and their
      members, and each @tt{foreign_dep(K)} also the flag
-     @tt{K.origin} (see @tt{third_party_flags}); any block @tt{M(K) @{
+     @tt{K.origin} (see @tt{foreign_dep_flags}); any block @tt{M(K) @{
      ... @}} is an element of the map @tt{M};
    @item @tt{:- impl(T)}: the bundle and its items also implement
      @tt{T} (e.g., the trait of a grade defined outside the builder);
@@ -37,7 +37,7 @@
 :- use_module(engine(internals), ['$bundle_srcdir'/2]).
 :- use_module(engine(messages_basic), [message/2]).
 :- use_module(library(compiler/c_itf), [location/1, module_error/0]).
-:- use_module(ciaobld(bundlehooks/third_party_flags), [foreign_dep_flag_clauses/2]).
+:- use_module(ciaobld(bundlehooks/foreign_dep_flags), [foreign_dep_flag_clauses/2]).
 :- use_module(ciaobld(bundlehooks/manifest_sents), [
     locate_manifest_file/2, manifest_def/2, manifest_item_def/2,
     normalize_depprop/3]).

@@ -1,4 +1,4 @@
-:- module(third_party_install, [], [assertions, ciaobld(bundledef_calls)]).
+:- module(foreign_install, [], [assertions, ciaobld(bundledef_calls)]).
 
 :- doc(title, "Installation of third-party components").
 :- doc(author, "Remy Haemmerle").
@@ -56,7 +56,7 @@
 :- doc(section, "Third-party libraries").
 
 :- use_module(library(objtraits/objtraits_rt), [obj_invoke/3]).
-:- use_module(ciaobld(third_party_config),
+:- use_module(ciaobld(foreign_config),
     [foreign_dep_depends/3, foreign_dep_choice/2, foreign_dep_detect/2]).
 
 % A foreign package is referred to as Bundle:Lib, the element Lib of
@@ -66,16 +66,16 @@
 % messages
 
 % The datum of the library Bundle:Lib
-tp_datum(Bundle:Lib, Datum) :-
+dep_datum(Bundle:Lib, Datum) :-
     (Bundle as bundledef_config).foreign_dep(Lib, Datum), !.
 
 % A property P of the library (a member of foreign_dep)
-tp_prop(Ref, P) :-
-    tp_datum(Ref, Datum),
+dep_prop(Ref, P) :-
+    dep_datum(Ref, Datum),
     obj_invoke(Datum, foreign_dep, P).
 
 % The key of the library (its name)
-tp_key(_:Lib, Lib).
+dep_key(_:Lib, Lib).
 
 :- doc(section, "Default options").
 
@@ -98,9 +98,9 @@ env('PATH', Paths):-
     append(PathStr, ":"|| Paths1, Paths2),
     atom_codes(Paths, Paths2).
 
-option1(Lib, Opt) :- tp_prop(Lib, option1(Opt)).
+option1(Lib, Opt) :- dep_prop(Lib, option1(Opt)).
 
-option2(Lib, Opt, Val) :- tp_prop(Lib, option2(Opt, Val)).
+option2(Lib, Opt, Val) :- dep_prop(Lib, option2(Opt, Val)).
 % (32-bit builds, see env/2; native builds let configure guess the host)
 option2(_Lib, host, 'i386-apple-darwin') :-   get_os('DARWIN'), get_arch('i686').
 option2(_Lib, host, 'i386-pc-linux') :-   get_os('LINUX'), get_arch('i686').
@@ -109,32 +109,32 @@ option2(Lib, prefix, Prefix) :- third_party_path(private(Lib, storedir), Prefix)
 :- doc(section, "Paths").
 
 third_party_name_instance(Lib, Id) :-
-    tp_prop(Lib, version(Version)),
-    tp_key(Lib, Key),
+    dep_prop(Lib, version(Version)),
+    dep_key(Lib, Key),
     atom_concat([Key, -, Version], Id).
 
 % The source of Lib: source_url(Platform, TypedURL) for the current
 % platform if there is one, else source_url(TypedURL)
 source_url(Lib, TypedURL) :-
     get_platform(Platform),
-    tp_prop(Lib, source_url(Platform, TypedURL0)), !,
+    dep_prop(Lib, source_url(Platform, TypedURL0)), !,
     TypedURL = TypedURL0.
 source_url(Lib, TypedURL) :-
-    tp_prop(Lib, source_url(TypedURL0)), !,
+    dep_prop(Lib, source_url(TypedURL0)), !,
     TypedURL = TypedURL0.
 source_url(Lib, _) :-
     get_platform(Platform),
-    tp_key(Lib, Key),
+    dep_key(Lib, Key),
     message(error, ['No source for third-party \'', Key, '\' in platform ', Platform]),
     fail.
 
 % (the same for the checksum)
 source_md5(Lib, Sum) :-
     get_platform(Platform),
-    tp_prop(Lib, source_md5(Platform, Sum0)), !,
+    dep_prop(Lib, source_md5(Platform, Sum0)), !,
     Sum = Sum0.
 source_md5(Lib, Sum) :-
-    tp_prop(Lib, source_md5(Sum0)), !,
+    dep_prop(Lib, source_md5(Sum0)), !,
     Sum = Sum0.
 
 source_tar(Lib, File) :-
@@ -144,9 +144,9 @@ source_tar(Lib, File) :-
     ; ( TypedURL = tar(_URL, File0) ; TypedURL = zip(_URL, File0) ) ->
         File = File0
     ; TypedURL = git(_URL, Branch) ->
-        tp_key(Lib, Key),
+        dep_key(Lib, Key),
         atom_concat([Key, '-', Branch, '.tgz'], File)
-    ; throw(error(bad_third_party_source_url(Lib), third_party_install:source_tar/2))
+    ; throw(error(bad_foreign_source_url(Lib), foreign_install:source_tar/2))
     ).
 
 % level1(DirId, Base): Paths in level-1 (in third-party prefix)
@@ -203,7 +203,7 @@ third_party_path(real_sourcedir(Lib), Path) :- !,
         third_party_path(private(Lib, srcdir), PrivateSrcDir),
         directory_files(PrivateSrcDir, List),
         ( member(SourceDir, List), \+ dotdir(SourceDir) -> true
-        ; throw(error(empty_source(Lib), third_party_install:third_party_path/2))
+        ; throw(error(empty_source(Lib), foreign_install:third_party_path/2))
         ),
         path_concat(PrivateSrcDir, SourceDir, Path)
     ; member(TypedURL, [git(_, _)]) ->
@@ -363,7 +363,7 @@ download(Lib) :-
         process_call(path(git),
                      ['archive', '--format', 'tgz', '--remote', URL, '--output', TarPath, Ref],
                      [status(0)])
-    ; throw(error(bad_third_party_source_url(Lib), third_party_install:download/1))
+    ; throw(error(bad_foreign_source_url(Lib), foreign_install:download/1))
     ),
     message_end(Lib, Operation),!.
 
@@ -383,7 +383,7 @@ decompress_and_patch(Lib) :-
 
 % (assume patches are local to the bundle root dir)
 patch(Lib) :-
-    tp_prop(Lib, patch(PatchFile)), !,
+    dep_prop(Lib, patch(PatchFile)), !,
     Lib = Bundle:_,
     Operation = "patch source",
     message_start(Lib, Operation),
@@ -425,8 +425,8 @@ configure(Lib) :-
     ; BuildSystem = prebuilt ->
         true
     ; BuildSystem = custom ->
-        tp_prop(Lib, custom_configure(Env))
-    ; tp_key(Lib, Key),
+        dep_prop(Lib, custom_configure(Env))
+    ; dep_key(Lib, Key),
       message(error, ['Unknown build system \'', BuildSystem, '\' for third-party \'', Key, '\'']),
       fail
     ),
@@ -436,11 +436,11 @@ configure(Lib) :-
 % the sources are replaced by the ones of automake, since old copies do
 % not know newer platforms (e.g., arm64 macOS)
 update_config_scripts(Lib, SrcDir) :-
-    tp_prop(Lib, update_config_scripts), !,
+    dep_prop(Lib, update_config_scripts), !,
     ( catch(process_call(path(automake), ['--print-libdir'],
                          [stdout(line(Cs)), stderr(null), status(0)]), _, fail) ->
         atom_codes(AmDir, Cs)
-    ; tp_key(Lib, Key),
+    ; dep_key(Lib, Key),
       message(error, ['automake is needed to update config.guess and config.sub of \'', Key, '\'']),
       fail
     ),
@@ -464,8 +464,8 @@ build(Lib) :-
         true
     ; BuildSystem = custom ->
         get_env(Lib, Env),
-        tp_prop(Lib, custom_build(Env))
-    ; tp_key(Lib, Key),
+        dep_prop(Lib, custom_build(Env))
+    ; dep_key(Lib, Key),
       message(error, ['Unknown build system \'', BuildSystem, '\' for third-party \'', Key, '\'']),
       fail
     ),
@@ -489,8 +489,8 @@ install(Lib) :- Operation = "install",
         install_prebuilt(Lib)
     ; BuildSystem = custom ->
         get_env(Lib, Env),
-        tp_prop(Lib, custom_install(Env))
-    ; tp_key(Lib, Key),
+        dep_prop(Lib, custom_install(Env))
+    ; dep_key(Lib, Key),
       message(error, ['Unknown build system \'', BuildSystem, '\' for third-party \'', Key, '\'']),
       fail
     ),
@@ -507,7 +507,7 @@ install_prebuilt(Lib) :-
     mkdir(StoreDir),
     atom_concat(SrcDir, '/.', SrcDirContents), % (its contents, for cp -R)
     process_call(path(cp), ['-R', SrcDirContents, StoreDir], [status(0)]),
-    ( tp_prop(Lib, libdir(Dir)) ->
+    ( dep_prop(Lib, libdir(Dir)) ->
         process_call(path(ln), ['-s', Dir, lib], [cwd(StoreDir), status(0)])
     ; true
     ),
@@ -704,7 +704,7 @@ auto_install_(Lib) :-
     activate(Lib).
 
 get_build_system(Lib, BuildSystem) :-
-    ( tp_prop(Lib, build_system(BuildSystem0)) ->
+    ( dep_prop(Lib, build_system(BuildSystem0)) ->
         BuildSystem = BuildSystem0
     ; BuildSystem = unknown
     ).
@@ -721,7 +721,7 @@ rec_delete_file_nofail(FILE) :-
 % TODO: merge with normal_message
 message_status(Lib, Msg, Status) :-
     % message(user, ['**',  ' ', Lib, ' ', 'auto', ' ', 'installation', ':', ' ', $$(Msg), ' ', [Status], ' ', '**']).
-    tp_key(Lib, Key),
+    dep_key(Lib, Key),
     message(user, ['   ', Key, ' auto-installation', ':', ' ', $$(Msg), ' (', Status, ')']).
     
 message_start(Lib, Msg) :- message_status(Lib, Msg, start).

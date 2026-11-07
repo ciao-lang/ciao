@@ -339,7 +339,7 @@ builder_cmd_(Cmd, Target) :-
 % build left removed; every other command skips them
 
 'cmd.runs_when_off'(info).
-'cmd.runs_when_off'(third_party_info(_)).
+'cmd.runs_when_off'(foreign_info(_)).
 'cmd.runs_when_off'(configure(_)).
 'cmd.runs_when_off'(configclean).
 'cmd.runs_when_off'(config_list_flags).
@@ -1182,10 +1182,10 @@ builder_cmd_nobndl(deactivate) :- !,
 % ---------------------------------------------------------------------------
 % third_party commands
 
-:- use_module(ciaobld(third_party_install), [
+:- use_module(ciaobld(foreign_install), [
     auto_install/2, uninstall/1, activate/1, deactivate/1,
     installed/1, activated/1]).
-:- use_module(ciaobld(third_party_config),
+:- use_module(ciaobld(foreign_config),
     [foreign_dep_detect/2, foreign_dep_usable/2, foreign_dep_origin/2,
      foreign_dep_choice/2, foreign_dep_source/3, foreign_dep_depends/3,
      foreign_dep_indirect/2, foreign_dep_user/3]).
@@ -1259,31 +1259,31 @@ foreign_target(Target, Bundle, Lib) :-
     ).
 
 % foreign:info B or B.L (see show_foreign_info/2)
-'cmd.do.decl'(third_party_info(_)).
-'cmd.do'(third_party_info(_Args), Target) :- !,
+'cmd.do.decl'(foreign_info(_)).
+'cmd.do'(foreign_info(_Args), Target) :- !,
     split_target(Target, Bundle, Part),
     ( Part == '' -> true ; foreign_target(Target, _, _) ),
     show_foreign_info(Bundle, Part).
 
-'cmd.do.decl'(third_party_install(_)).
-'cmd.do'(third_party_install(_Args), Target) :- !,
+'cmd.do.decl'(foreign_install(_)).
+'cmd.do'(foreign_install(_Args), Target) :- !,
     foreign_target(Target, Bundle, Part),
-    third_party_install:auto_install(Bundle, Part).
+    foreign_install:auto_install(Bundle, Part).
 
-'cmd.do.decl'(third_party_uninstall(_)).
-'cmd.do'(third_party_uninstall(_Args), Target) :- !,
+'cmd.do.decl'(foreign_uninstall(_)).
+'cmd.do'(foreign_uninstall(_Args), Target) :- !,
     foreign_target(Target, Bundle, Part),
-    third_party_install:uninstall(Bundle:Part).
+    foreign_install:uninstall(Bundle:Part).
 
-'cmd.do.decl'(third_party_activate(_)).
-'cmd.do'(third_party_activate(_Args), Target) :- !,
+'cmd.do.decl'(foreign_activate(_)).
+'cmd.do'(foreign_activate(_Args), Target) :- !,
     foreign_target(Target, Bundle, Part),
-    third_party_install:activate(Bundle:Part).
+    foreign_install:activate(Bundle:Part).
 
-'cmd.do.decl'(third_party_deactivate(_)).
-'cmd.do'(third_party_deactivate(_Args), Target) :- !,
+'cmd.do.decl'(foreign_deactivate(_)).
+'cmd.do'(foreign_deactivate(_Args), Target) :- !,
     foreign_target(Target, Bundle, Part),
-    third_party_install:deactivate(Bundle:Part).
+    foreign_install:deactivate(Bundle:Part).
 
 % ---------------------------------------------------------------------------
 % gen_pbundle

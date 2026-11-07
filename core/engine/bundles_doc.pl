@@ -339,12 +339,12 @@ the system or from @apl{npm}, or as a block @tt{foreign_dep(Name) @{
 ... @}} (below) when the builder can also download and build it.  The
 first form is a command (@tt{Kind = cmd}) that must be available, or
 an @apl{npm} package (@tt{Kind = npm}) that is installed in the
-@tt{third-party/} directory of the root, both by @pred{third_party_custom_install/1}
-(from @lib{ciaobld(third_party_custom)}), usually called from a
+@tt{third-party/} directory of the root, both by @pred{foreign_custom_install/1}
+(from @lib{ciaobld(foreign_custom)}), usually called from a
 hook. A bundle that binds a third-party library declares, for each
 library, a block @tt{foreign_dep(Name) @{ ... @}}: how the system's
 copy of the library is detected, and how to download and build it,
-used by @pred{auto_install/2} (from @lib{ciaobld(third_party_install)}).
+used by @pred{auto_install/2} (from @lib{ciaobld(foreign_install)}).
 Its facts are the properties @tt{config_tool(Tool)} (a configuration
 tool, e.g., @tt{gsl-config}: found in the @tt{PATH}, it gives the
 location and version of the system's copy, with @tt{--prefix} and
@@ -395,7 +395,7 @@ their shared libraries made by @tt{ciaoc_sdyn}) needs every foreign
 dependency built here, with @tt{--builder:foreign_origin=only_own}.
 
 The hooks ask for the choice with @pred{foreign_dep_use_own/1} (from
-@lib{ciaobld(third_party_config)}): @tt{foreign_dep_use_own(B:L)}, the
+@lib{ciaobld(foreign_config)}): @tt{foreign_dep_use_own(B:L)}, the
 library @tt{L} of @tt{B} is our own build (with @tt{L} unbound, some
 library of @tt{B} is).  A block with no detection has no usable system
 copy.  For a configuration tool that the block cannot name, the hook

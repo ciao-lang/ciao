@@ -28,8 +28,8 @@ doc_structure :=
         % Target names and resolution
         'builder_targets',
         % Build
-        'third_party_install',
-        'third_party_custom',
+        'foreign_install',
+        'foreign_custom',
         'ciaoc_aux',
         'lpdoc_aux',
         'car_maker',

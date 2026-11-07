@@ -995,7 +995,7 @@ precomp_builddir_yield_(noa) := ~bundle_path(core, bootbuilddir, 'bundlereg'). %
 precomp_builddir_yield_(noa) := ~bundle_path(core, builddir, 'cache'). % noa level produces cache/
 precomp_builddir_yield_(noa) := ~bundle_path(core, bootbuilddir, 'cache'). % noa level produces cache/
 % TODO: add a level to include third-party source?
-% (see third_party_install.pl)
+% (see foreign_install.pl)
 precomp_builddir_yield_(bin) := ~path_concat(~ciao_root, 'third-party'). % bin level produces third-party/
 % precomp_builddir_yield_(full) := _ :- fail. % full level produces nothing (more)
 

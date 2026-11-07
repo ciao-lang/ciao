@@ -321,6 +321,14 @@ Builder and installation:
    `foreign:info B` (or `B.L`) shows how its foreign dependencies are
    obtained: per dependency its flag `L.origin` and the choice, the
    system's copy found, and our own build
+ - CHANGED: the builder modules for foreign dependencies are
+   `ciaobld(foreign_config)`, `ciaobld(foreign_install)` and
+   `ciaobld(foreign_custom)` (were `third_party_config`,
+   `third_party_install` and `third_party_custom`), and
+   `third_party_custom_install/1`, `_ensure/1` and `_path/2` are
+   `foreign_custom_install/1`, `_ensure/1` and `_path/2`;
+   `third_party_path/2` and the `third-party/` directory keep their
+   names
  - CHANGED: the configuration flags `preinstalled` and `auto_install`
    of a bundle with `:- foreign_dep_flags` (and its option
    `allow_auto_install`) are now a flag per foreign dependency, from

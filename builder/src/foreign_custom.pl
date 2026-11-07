@@ -1,4 +1,4 @@
-:- module(third_party_custom, [], [assertions, basicmodes, fsyntax, hiord, ciaobld(bundledef_calls)]).
+:- module(foreign_custom, [], [assertions, basicmodes, fsyntax, hiord, ciaobld(bundledef_calls)]).
 
 :- doc(title, "Installation of custom third-party components").
 :- doc(author, "The Ciao Development Team").
@@ -20,11 +20,11 @@
 :- use_module(library(process), [process_call/3]).
 :- use_module(library(port_reify)).
 %
-:- use_module(ciaobld(third_party_install), [third_party_path/2]).
+:- use_module(ciaobld(foreign_install), [third_party_path/2]).
 
-:- export(third_party_custom_install/1).
+:- export(foreign_custom_install/1).
 % Other installation methods for third party code
-third_party_custom_install(Bundle) :-
+foreign_custom_install(Bundle) :-
     check_foreign_cmd(Bundle),
     findall(X, (Bundle as bundledef_config).foreign_dep(npm, X, _), As),
     install_npm_deps(As).
@@ -60,14 +60,14 @@ install_npm_deps_(Deps) :-
     ),
     process_call(path(npm), [install, '--no-fund', '--save'|Deps], []).
 
-:- export(third_party_custom_ensure/1).
-% Like third_party_custom_install/1, but only if some npm dependency
+:- export(foreign_custom_ensure/1).
+% Like foreign_custom_install/1, but only if some npm dependency
 % is missing (so that builds do not need the network once fetched)
-third_party_custom_ensure(Bundle) :-
-    NodePath = ~third_party_custom_path(node_modules),
+foreign_custom_ensure(Bundle) :-
+    NodePath = ~foreign_custom_path(node_modules),
     ( (Bundle as bundledef_config).foreign_dep(npm, Dep, _),
       \+ file_exists(~path_concat(NodePath, ~npm_package_name(Dep))) ->
-        third_party_custom_install(Bundle)
+        foreign_custom_install(Bundle)
     ; true
     ).
 
@@ -79,7 +79,7 @@ npm_package_name(Dep, Name) :-
     append(Scope, Cs2, NameCs),
     atom_codes(Name, NameCs).
 
-:- export(third_party_custom_path/2).
-third_party_custom_path(node_modules, Path) :-
+:- export(foreign_custom_path/2).
+foreign_custom_path(node_modules, Path) :-
     third_party_path(prefix, ThirdParty), % TODO: add bundle to third_party_path/2?
     Path = ~path_concat(ThirdParty, '3rd-npm/node_modules').

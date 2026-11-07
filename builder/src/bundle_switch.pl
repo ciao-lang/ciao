@@ -185,7 +185,7 @@ auto_disable(B, Why) :-
     reconfigure_note(~sort(~findall(O, ( member(X, Rs), optional_on(O, X) )))).
 
 % R: whether B can be enabled: no(Why) if a foreign dependency of B
-% cannot be obtained (see third_party_config:foreign_dep_can_enable/2),
+% cannot be obtained (see foreign_config:foreign_dep_can_enable/2),
 % else the answer of its hook can_enable/1 (none: yes)
 can_enable(B, R) :-
     ensure_load_manifest(B),
@@ -195,4 +195,4 @@ can_enable(B, R) :-
     ; R = yes
     ).
 
-:- use_module(ciaobld(third_party_config), [foreign_dep_can_enable/2]).
+:- use_module(ciaobld(foreign_config), [foreign_dep_can_enable/2]).

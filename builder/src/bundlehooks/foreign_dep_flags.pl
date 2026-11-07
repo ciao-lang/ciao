@@ -1,4 +1,4 @@
-:- module(third_party_flags, [foreign_dep_flag_clauses/2], [assertions, fsyntax]).
+:- module(foreign_dep_flags, [foreign_dep_flag_clauses/2], [assertions, fsyntax]).
 
 :- doc(title, "Configuration flags of foreign dependencies").
 
@@ -9,7 +9,7 @@
    build from the block; @tt{only_system}; or @tt{only_own}; by default
    the flag @tt{builder:foreign_origin}), as the member clauses of an
    element of its map @tt{flag}.  See
-   @tt{third_party_config:foreign_dep_choice/2}.").
+   @tt{foreign_config:foreign_dep_choice/2}.").
 
 % TODO: the flag of an item (--B.L:origin) when foreign dependencies
 %   are items of the bundle; L.origin is a flag of the bundle whose
