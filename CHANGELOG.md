@@ -311,6 +311,13 @@ Builder and installation:
    `foreign:install B.L`, `foreign:uninstall`, `foreign:activate` and
    `foreign:deactivate` (were `third-party-install`, ...), for the block
    `foreign_dep(L) { ... }` of the bundle `B` (an error if `B` has none)
+ - CHANGED: the configuration flags `preinstalled` and `auto_install`
+   of a bundle with `:- foreign_dep_flags` (and its option
+   `allow_auto_install`) are now the flag `foreign_mode`:
+   `system_then_fallback` (the default: the system's copy if found, else
+   our own build, when its blocks `foreign_dep(L) { ... }` have a source
+   for the platform), `only_system` or `only_fallback`; a mode that
+   cannot be satisfied disables the bundle, with the reason
  - CHANGED: `Manifest.pl` is compiled with the hooks module of its
    bundle (its sentences come first): an unknown sentence stops the
    build, with its file and lines (it was reported and ignored); a

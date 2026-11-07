@@ -344,12 +344,15 @@ an @apl{npm} package (@tt{Kind = npm}) that is installed in the
 hook. A bundle that binds a third-party library declares:
 
 @begin{itemize}
-@item @tt{:- foreign_dep_flags(Props)}: the configuration flags
-  @tt{preinstalled} (use the library installed in the system) and
-  @tt{auto_install} (download and build it), as allowed by
-  @tt{Props} (@tt{allow_auto_install}), and the hook
-  @tt{can_enable/1}: the bundle can be enabled if the library is
-  preinstalled (and used) or built;
+@item @tt{:- foreign_dep_flags(Props)}: the configuration flag
+  @tt{foreign_mode}, how the library is obtained:
+  @tt{system_then_fallback} (the default: the system's copy if
+  found, else our own build from its blocks below, when each of them
+  has a source for the platform), @tt{only_system} or
+  @tt{only_fallback}; and the hook @tt{can_enable/1}: the bundle can
+  be enabled if its mode can be satisfied here (else configure
+  disables it, with the reason); @tt{Props} may have @tt{name(Str)},
+  for the comment and the reasons;
 @item a block @tt{foreign_dep(Name) @{ ... @}}: how to download and
   build the library, used by @pred{auto_install/2} (from
   @lib{ciaobld(third_party_install)}); its facts are the properties
@@ -366,7 +369,7 @@ hook. A bundle that binds a third-party library declares:
   configuration tool of the library (e.g., @tt{gsl-config}), for its
   compiler and linker options;
 @item the hook @tt{foreign_dep_preinstalled}: the library is
-  installed in the system (for the default of @tt{preinstalled}).
+  installed in the system (for @tt{foreign_mode}).
 @end{itemize}
 
 The commands @tt{ciao foreign:install B.L} (download, build and install
@@ -385,8 +388,7 @@ E.g., from the @tt{ciao_gsl} bundle:
 
 @begin{verbatim}
 :- foreign_dep_flags([
-    name(\"GSL (third party)\"),
-    allow_auto_install
+    name(\"GSL (third party)\")
 ]).
 
 % (hook)

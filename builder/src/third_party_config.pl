@@ -30,7 +30,7 @@ foreign_config_str(Bundle, Foreign, Var, Value) :-
     ( foreign_config_tool_path(Bundle, Foreign, CfgToolPath) -> true
     ; throw(error(missing_foreign_config_tool(Bundle,Foreign), foreign_config_str/4))
     ),
-    ( current_bundle_flag(Bundle:auto_install, 'yes'),
+    ( foreign_dep_use_fallback(Bundle),
       answers_file(CfgToolPath, File) ->
         recorded_answer(File, CfgToolPath, Var, Value)
     ; tool_answer(CfgToolPath, Var, Value)
@@ -97,7 +97,7 @@ replace_all(Xs, From, To, Ys) :-
 foreign_config_tool_path(Bundle, Foreign, CfgToolPath) :-
     % TODO: do not use foreign_config_tool? use third party decls instead?
     (Bundle as bundledef_config).foreign_config_tool(Foreign, CfgTool),
-    ( current_bundle_flag(Bundle:auto_install, 'yes') ->
+    ( foreign_dep_use_fallback(Bundle) ->
         % Look in third-party bin
         third_party_path(bindir, ThirdPartyBinDir),
         path_concat(ThirdPartyBinDir, CfgTool, CfgToolPath),
@@ -139,3 +139,50 @@ foreign_config_atm(Bundle, ForeignConfig, Var, Val) :-
     foreign_config_str(Bundle, ForeignConfig, Var, Val0),
     atom_codes(Val, Val0).
 
+% ---------------------------------------------------------------------------
+:- doc(section, "How foreign dependencies are obtained").
+% For a bundle with :- foreign_dep_flags (see
+% bundlehooks/third_party_flags.pl): its flag foreign_mode, the system's
+% copy (its hook foreign_dep_preinstalled), and a fallback (our own
+% build: every block foreign_dep(L) { ... } has a source for the
+% platform)
+
+:- use_module(library(objtraits/objtraits_rt), [obj_defines/3, obj_invoke/3]).
+:- use_module(engine(system_info), [get_platform/1]).
+
+:- export(foreign_dep_choice/2).
+% Choice: how Bundle gets its foreign dependencies, system, fallback or
+% none(Why) (Why a string), for its mode
+foreign_dep_choice(Bundle, Choice) :-
+    current_bundle_flag(Bundle:foreign_mode, Mode),
+    ( foreign_dep_in_system(Bundle) -> Sys = yes ; Sys = no ),
+    ( foreign_dep_fallback(Bundle) -> Fb = yes ; Fb = no ),
+    mode_choice(Mode, Sys, Fb, Choice).
+
+mode_choice(system_then_fallback, yes, _, system) :- !.
+mode_choice(system_then_fallback, no, yes, fallback) :- !.
+mode_choice(system_then_fallback, no, no, none("not found in the system, and no source for this platform")).
+mode_choice(only_system, yes, _, system) :- !.
+mode_choice(only_system, no, _, none("not found in the system (foreign_mode=only_system)")).
+mode_choice(only_fallback, _, yes, fallback) :- !.
+mode_choice(only_fallback, _, no, none("no source for this platform (foreign_mode=only_fallback)")).
+
+:- export(foreign_dep_use_fallback/1).
+% Bundle (with the flag foreign_mode) uses its own build of its foreign
+% dependencies (else the system's, or none)
+foreign_dep_use_fallback(Bundle) :-
+    current_bundle_flag(Bundle:foreign_mode, _),
+    foreign_dep_choice(Bundle, fallback).
+
+foreign_dep_in_system(Bundle) :-
+    obj_defines(Bundle, bundledef_config, foreign_dep_preinstalled),
+    obj_invoke(Bundle, bundledef_config, foreign_dep_preinstalled).
+
+% Every block foreign_dep(L) { ... } of Bundle has a source for the
+% platform (source_url(Platform, URL), or source_url(URL))
+foreign_dep_fallback(Bundle) :-
+    obj_defines(Bundle, bundledef_config, foreign_dep(_, _)),
+    get_platform(Platform),
+    \+ ( obj_invoke(Bundle, bundledef_config, foreign_dep(_, D)),
+          \+ ( obj_invoke(D, foreign_dep, source_url(Platform, _))
+              ; obj_invoke(D, foreign_dep, source_url(_)) ) ).
