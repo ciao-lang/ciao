@@ -26,12 +26,14 @@
     % Flags: flag(Key, Datum), objects of bundle_flag (flag(K) { ... }
     % in hooks, see bundlehooks_tr)
     map(flag, bundle_flag),
-    % Third-party libraries: third_party(Key, Datum), objects of
-    % third_party (third_party(K) { ... })
-    map(third_party, third_party),
-    foreign_dep/3,           % (Kind, Name, Desc), Kind is cmd or npm
+    % Foreign dependencies: foreign_dep(Key, Datum), objects of
+    % foreign_dep (foreign_dep(K) { ... }: how to get it), and
+    % foreign_dep/3 (Kind, Name, Desc), Kind is cmd (from the system)
+    % or npm
+    map(foreign_dep, foreign_dep),
+    foreign_dep/3,
     foreign_config_tool/2,   % (Lib, Tool)
-    third_party_preinstalled/0,
+    foreign_dep_preinstalled/0,
     cond_config_fact/3,
     optional_dep_active/1,
     can_enable/1,            % yes or no(Why): whether the bundle can be
@@ -115,10 +117,10 @@
 
 % % Third-party libraries
 
-% The trait of a third-party library: the block third_party(Lib) { ... }
+% The trait of a third-party library: the block foreign_dep(Lib) { ... }
 % declares the element Lib of the map third_party of the bundle, with
 % these members, all optional
-:- trait(third_party, [
+:- trait(foreign_dep, [
     version/1,
     source_url/1,
     source_url/2,            % (Platform, URL)
@@ -134,7 +136,7 @@
     custom_build/1,
     custom_install/1
 ]).
-:- allow_undefined(third_party).
+:- allow_undefined(foreign_dep).
 
 % % Bundle flags (configuration)
 

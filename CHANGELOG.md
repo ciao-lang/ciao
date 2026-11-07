@@ -263,7 +263,7 @@ Builder and installation:
    `H` for the bundle and `I.H` for its item `I` (declared with `:-
    nested(I)` or by the manifest), also in blocks `nested(I) @{ ... @}`;
    configuration flags are `flag(Name) @{ ... @}` blocks, and
-   third-party libraries `third_party(Lib) @{ ... @}` blocks; a hook of
+   third-party libraries `foreign_dep(Lib) @{ ... @}` blocks; a hook of
    a bundle is called as `(B as bundledef).H`.  An unknown hook or
    property is an error with its lines.  The old form
    `'$builder_hook'(H)` is an error, `:- bundle_flag(Name, Props)` and
@@ -292,11 +292,11 @@ Builder and installation:
    cannot be enabled is an error, with the reason.
  - CHANGED: the configuration flag `enabled` is gone: `ciao_java`,
    `ciao_python`, `ciao_emacs`, `mathematica`, `persdb_mysql` and the
-   bundles with `:- third_party_flags` (e.g., `ciao_gsl`, `ciao_ppl`)
+   bundles with `:- foreign_dep_flags` (e.g., `ciao_gsl`, `ciao_ppl`)
    define `can_enable/1` instead, and a disabled bundle is not built at
    all (before, only its foreign part was skipped).  The dummy bindings
    of `ciao_gsl` and `ciao_ppl` and the options `allow_dummy` and
-   `bindings_name` of `:- third_party_flags` are gone: a dependent
+   `bindings_name` of `:- foreign_dep_flags` are gone: a dependent
    declares the dependency `-[optional]` and guards its code with
    `has_B`.  `--B:enabled=no` and `--B:enabled=yes` are now `--disable
    B` and `--enable B`.  A tree configured before this change must be
@@ -310,7 +310,7 @@ Builder and installation:
  - CHANGED: the commands for foreign third-party code are
    `foreign:install B.L`, `foreign:uninstall`, `foreign:activate` and
    `foreign:deactivate` (were `third-party-install`, ...), for the block
-   `third_party(L) { ... }` of the bundle `B` (an error if `B` has none)
+   `foreign_dep(L) { ... }` of the bundle `B` (an error if `B` has none)
  - CHANGED: `Manifest.pl` is compiled with the hooks module of its
    bundle (its sentences come first): an unknown sentence stops the
    build, with its file and lines (it was reported and ignored); a

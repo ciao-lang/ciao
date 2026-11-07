@@ -57,20 +57,20 @@
 
 :- use_module(library(objtraits/objtraits_rt), [obj_invoke/3]).
 
-% A third-party library is referred to as Bundle:Lib, the element Lib
-% of the member third_party of Bundle, which implements third_party
+% A foreign package is referred to as Bundle:Lib, the element Lib of
+% the member foreign_dep of Bundle, which implements foreign_dep
 % (see bundlehooks_defs.pl); the predicates of this module take that
 % reference (Lib below), and use Lib alone (the key) for paths and
 % messages
 
 % The datum of the library Bundle:Lib
 tp_datum(Bundle:Lib, Datum) :-
-    (Bundle as bundledef_config).third_party(Lib, Datum), !.
+    (Bundle as bundledef_config).foreign_dep(Lib, Datum), !.
 
-% A property P of the library (a member of third_party)
+% A property P of the library (a member of foreign_dep)
 tp_prop(Ref, P) :-
     tp_datum(Ref, Datum),
-    obj_invoke(Datum, third_party, P).
+    obj_invoke(Datum, foreign_dep, P).
 
 % The key of the library (its name)
 tp_key(_:Lib, Lib).

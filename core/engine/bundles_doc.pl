@@ -216,7 +216,7 @@ The hooks of an item can also be written together, in a block:
 its hooks @tt{H1}, ..., @tt{Hn} (the same as @tt{:- nested(I)} and
 @tt{I.H1}, ..., @tt{I.Hn}); configuration flags have a block of their
 own, @tt{flag(Name) @{ ... @}} (see below), and so do third-party
-libraries, @tt{third_party(Lib) @{ ... @}}.
+libraries, @tt{foreign_dep(Lib) @{ ... @}}.
 
 If the hooks module does not compile (e.g., a hook @tt{I.H} for an
 item that is not declared, or a clause @tt{I.H} where @tt{H} is not
@@ -333,22 +333,24 @@ flag(register_shell) {
 
 @subsection{Foreign dependencies and third-party code}
 
-External tools needed by a bundle are declared with the hook
-@tt{foreign_dep(Kind, Name, Description)}: a command
-(@tt{Kind = cmd}) that must be available, or an @apl{npm} package
-(@tt{Kind = npm}) that is installed in the @tt{third-party/}
-directory of the root, both by @pred{third_party_custom_install/1}
+A foreign dependency (code that is not from us) is declared as
+@tt{foreign_dep(Kind, Name, Description)} when it is only taken from
+the system or from @apl{npm}, or as a block @tt{foreign_dep(Name) @{
+... @}} (below) when the builder can also download and build it.  The
+first form is a command (@tt{Kind = cmd}) that must be available, or
+an @apl{npm} package (@tt{Kind = npm}) that is installed in the
+@tt{third-party/} directory of the root, both by @pred{third_party_custom_install/1}
 (from @lib{ciaobld(third_party_custom)}), usually called from a
 hook. A bundle that binds a third-party library declares:
 
 @begin{itemize}
-@item @tt{:- third_party_flags(Props)}: the configuration flags
+@item @tt{:- foreign_dep_flags(Props)}: the configuration flags
   @tt{preinstalled} (use the library installed in the system) and
   @tt{auto_install} (download and build it), as allowed by
   @tt{Props} (@tt{allow_auto_install}), and the hook
   @tt{can_enable/1}: the bundle can be enabled if the library is
   preinstalled (and used) or built;
-@item a block @tt{third_party(Name) @{ ... @}}: how to download and
+@item a block @tt{foreign_dep(Name) @{ ... @}}: how to download and
   build the library, used by @pred{auto_install/2} (from
   @lib{ciaobld(third_party_install)}); its facts are the properties
   @tt{version(V)}, @tt{source_url(URL)} and @tt{source_md5(MD5)} (or
@@ -363,13 +365,13 @@ hook. A bundle that binds a third-party library declares:
 @item the hook @tt{foreign_config_tool(Lib, Tool)}: the
   configuration tool of the library (e.g., @tt{gsl-config}), for its
   compiler and linker options;
-@item the hook @tt{third_party_preinstalled}: the library is
+@item the hook @tt{foreign_dep_preinstalled}: the library is
   installed in the system (for the default of @tt{preinstalled}).
 @end{itemize}
 
 The commands @tt{ciao foreign:install B.L} (download, build and install
 the library @tt{L} of the bundle @tt{B}, as described by its block
-@tt{third_party(L) @{ ... @}}), @tt{foreign:uninstall},
+@tt{foreign_dep(L) @{ ... @}}), @tt{foreign:uninstall},
 @tt{foreign:activate} and @tt{foreign:deactivate} (link the installed
 copy into @tt{third-party/}, or remove those links) act on one foreign
 library (see @tt{ciao help-all}, \"Foreign third-party code\").
@@ -382,7 +384,7 @@ hook is reported).
 E.g., from the @tt{ciao_gsl} bundle:
 
 @begin{verbatim}
-:- third_party_flags([
+:- foreign_dep_flags([
     name(\"GSL (third party)\"),
     allow_auto_install
 ]).
@@ -391,11 +393,11 @@ E.g., from the @tt{ciao_gsl} bundle:
 foreign_config_tool(gsl, 'gsl-config').
 
 % (hook)
-third_party_preinstalled :-
+foreign_dep_preinstalled :-
     (ciao_gsl as bundledef).foreign_config_tool(gsl, Tool),
     find_executable(Tool, _).
 
-third_party(gsl) {
+foreign_dep(gsl) {
     version('2.6').
     source_url(tar('http://ftp.gnu.org/gnu/gsl/gsl-2.6.tar.gz')).
     source_md5(\"bda73a3dd5ff2f30b5956764399db6e7\").
@@ -485,8 +487,8 @@ is an error if it was given @tt{--enable}; see the options
 @tt{--disable} and @tt{--enable} of @tt{ciao configure}).
 Foreign dependencies (see above): @tt{foreign_dep(Kind, Name,
 Description)}, @tt{foreign_config_tool(Lib, Tool)},
-@tt{third_party_preinstalled}. Declarations: @tt{flag(Name) @{ ... @}},
-@tt{third_party(Name) @{ ... @}}, @tt{third_party_flags/1}.
+@tt{foreign_dep_preinstalled}. Declarations: @tt{flag(Name) @{ ... @}},
+@tt{foreign_dep(Name) @{ ... @}}, @tt{foreign_dep_flags/1}.
 
 @section{Layout of the build directory}
 

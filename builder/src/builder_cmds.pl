@@ -1186,16 +1186,16 @@ builder_cmd_nobndl(deactivate) :- !,
 % TODO: reuse 'build' command for this?
 
 % Target is Bundle.Lib, a foreign library of Bundle (a block
-% third_party(Lib) { ... } of its hooks)
+% foreign_dep(Lib) { ... } of its hooks)
 foreign_target(Target, Bundle, Lib) :-
     split_target(Target, Bundle, Lib),
-    ( obj_defines(Bundle, bundledef_config, third_party(_, _)) ->
-        Ls = ~findall(L, obj_invoke(Bundle, bundledef_config, third_party(L, _)))
+    ( obj_defines(Bundle, bundledef_config, foreign_dep(_, _)) ->
+        Ls = ~findall(L, obj_invoke(Bundle, bundledef_config, foreign_dep(L, _)))
     ; Ls = []
     ),
     ( member(Lib, Ls) -> true
     ; Ls = [] ->
-        throw(error_msg("`~w' has no foreign libraries (blocks third_party(L) { ... })", [Bundle]))
+        throw(error_msg("`~w' has no foreign libraries (blocks foreign_dep(L) { ... })", [Bundle]))
     ; Lib == '' ->
         throw(error_msg("expected <bundle>.<lib>; the foreign libraries of `~w' are ~w", [Bundle, Ls]))
     ; throw(error_msg("`~w' has no foreign library `~w'; its foreign libraries are ~w", [Bundle, Lib, Ls]))

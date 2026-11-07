@@ -26,7 +26,7 @@ flag(other) {
 }.
 
 % third-party libraries, as a block
-third_party(libx) {
+foreign_dep(libx) {
     version('1.0').
 }.
 
@@ -34,7 +34,7 @@ third_party(libx) {
 custom_run(show, []) :-
     findall(K, (tb as bundledef).flag(K, _), Fs), display(flags(Fs)), nl,
     findall(K-V, flag_default(K, V), Ds), display(defaults(Ds)), nl,
-    findall(L-V, tp_version(L, V), Ts), display(third_party(Ts)), nl,
+    findall(L-V, tp_version(L, V), Ts), display(foreign_dep(Ts)), nl,
     findall(K, (tb as bundledef_item).'$children'(K, _), Is), display(items(Is)), nl,
     findall(K, ('tb.engine' as bundledef_item).'$children'(K, _), Js), display(engine_items(Js)), nl,
     findall(W, (tb as mytr).hello(W), Ws), display(hello(Ws)), nl,
@@ -45,5 +45,5 @@ flag_default(K, V) :-
     (D as bundle_flag).rule_default(V).
 
 tp_version(L, V) :-
-    (tb as bundledef).third_party(L, D),
-    (D as third_party).version(V).
+    (tb as bundledef).foreign_dep(L, D),
+    (D as foreign_dep).version(V).

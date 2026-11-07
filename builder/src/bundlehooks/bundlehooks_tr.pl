@@ -17,7 +17,7 @@
      (@tt{'$elem'('$children', a).'$elem'('$children', b)}), whose
      members are defined by path heads @tt{a.b.H :- B};
    @item flags and third-party libraries: @tt{flag(K) @{ ... @}},
-     @tt{third_party(K) @{ ... @}} and @tt{:- third_party_flags(Props)}
+     @tt{foreign_dep(K) @{ ... @}} and @tt{:- foreign_dep_flags(Props)}
      declare the elements of the maps @tt{flag} and @tt{third_party}
      (@tt{'$elem'(flag, K)}) and their members; any block @tt{M(K) @{
      ... @}} is an element of the map @tt{M};
@@ -89,7 +89,7 @@ defdep((:- impl(T)), Clauses, Mod) :- !,
     ).
 defdep((:- nested(Path)), Clauses, Mod) :- !,
     declare_item(Path, Clauses, Mod).
-defdep((:- third_party_flags(Opts)), Clauses, Mod) :- !,
+defdep((:- foreign_dep_flags(Opts)), Clauses, Mod) :- !,
     get_bundle_name(Mod, Bundle),
     third_party_flags_clauses(Bundle, Opts, Clauses).
 defdep(Sent, Clauses, Mod) :-

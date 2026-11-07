@@ -439,7 +439,7 @@ cmd_grp('foreign:install', third_party_grp).
 cmd_usage('foreign:install', "<bundle>.<lib>", [
     %1_______________________________________________
     "Download, build and install the foreign library",
-    "<lib> of <bundle> (its block third_party(<lib>))"
+    "<lib> of <bundle> (its block foreign_dep(<lib>))"
 ]).
 %
 cmd_grp('foreign:uninstall', third_party_grp).

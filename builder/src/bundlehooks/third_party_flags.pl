@@ -2,7 +2,7 @@
 
 :- doc(title, "Configuration flags of a third-party library").
 
-:- doc(module, "The template behind @tt{:- third_party_flags(Opts)} in
+:- doc(module, "The template behind @tt{:- foreign_dep_flags(Opts)} in
    bundle hooks (see @tt{bundlehooks_tr}): the flags @tt{preinstalled}
    (use the library installed in the system) and @tt{auto_install}
    (download and build the library) of the bundle, as the member
@@ -72,6 +72,6 @@ name_3rd(Opts, Name) :-
 yes_if(Opt, Opts, YesNo) :-
     ( member(Opt, Opts) -> YesNo = yes ; YesNo = no ).
 
-% The call (Bundle as bundledef_config).third_party_preinstalled, for the
+% The call (Bundle as bundledef_config).foreign_dep_preinstalled, for the
 % rules of the flags (a direct call, by the call translation of objtraits)
-preinstalled_call(Bundle, '\6\dot'(as(Bundle, bundledef_config), third_party_preinstalled)).
+preinstalled_call(Bundle, '\6\dot'(as(Bundle, bundledef_config), foreign_dep_preinstalled)).

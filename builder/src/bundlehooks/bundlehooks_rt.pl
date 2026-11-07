@@ -33,7 +33,7 @@ default_enabled(IsPreinstalled, UsePreinstalled, Value) :-
     ).
 
 :- export(third_party_can_enable/4).
-% R: whether Bundle (with :- third_party_flags) can be enabled: the
+% R: whether Bundle (with :- foreign_dep_flags) can be enabled: the
 % library is used preinstalled and it is, or it is built (preinstalled=no);
 % Why: the reason, if not
 :- meta_predicate third_party_can_enable(?, goal, ?, ?).

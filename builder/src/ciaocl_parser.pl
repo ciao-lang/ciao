@@ -195,7 +195,7 @@ cmd_rw(custom_run, Cmd2, Opts, Opts2, Args, Args2, CmdFmt2) :- !,
     CmdFmt2 = [target_arg].
 
 % Foreign third-party code: the commands foreign:Op B.L act on the block
-% third_party(L) { ... } of the bundle B (internally third_party_Op)
+% foreign_dep(L) { ... } of the bundle B (internally third_party_Op)
 % TODO: expose more third_party commands
 
 cmd_fmt('foreign:install', [raw_args]).

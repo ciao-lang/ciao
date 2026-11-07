@@ -29,7 +29,7 @@ members :-
     status_ok(St, Out),
     same(Out, "flags([with_x,other])\n"||
               "defaults([-(with_x,no),-(other,a)])\n"||
-              "third_party([-(libx,1.0)])\n"||
+              "foreign_dep([-(libx,1.0)])\n"||
               "items([engine])\n"||
               "engine_items([sub])\n"||
               "hello([world])\n"||
