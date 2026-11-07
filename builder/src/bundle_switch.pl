@@ -8,8 +8,9 @@
    and cleans it, and skips it for every other command (see
    @pred{internals:reload_bundleregs_off/0}).  The options @tt{--disable
    B} and @tt{--enable B} of @tt{ciao configure} rename the entry,
-   before the bundles are configured; configure also asks the hook
-   @tt{can_enable/1} of the bundles it tries.").
+   before the bundles are configured; configure also asks whether the
+   bundles it tries can be enabled (their foreign dependencies can be
+   obtained, and their hook @tt{can_enable/1}).").
 
 :- use_module(library(lists), [member/2, reverse/2, append/3]).
 :- use_module(library(aggregates), [findall/3]).
@@ -183,10 +184,15 @@ auto_disable(B, Why) :-
     normal_message("~w: disabled: ~s", [B, Why]),
     reconfigure_note(~sort(~findall(O, ( member(X, Rs), optional_on(O, X) )))).
 
-% R: the answer of the hook can_enable/1 of B (none: yes)
+% R: whether B can be enabled: no(Why) if a foreign dependency of B
+% cannot be obtained (see third_party_config:foreign_dep_can_enable/2),
+% else the answer of its hook can_enable/1 (none: yes)
 can_enable(B, R) :-
     ensure_load_manifest(B),
-    ( obj_defines(B, bundledef_config, can_enable(_)) ->
+    ( foreign_dep_can_enable(B, R0), R0 = no(_) -> R = R0
+    ; obj_defines(B, bundledef_config, can_enable(_)) ->
         (B as bundledef_config).can_enable(R)
     ; R = yes
     ).
+
+:- use_module(ciaobld(third_party_config), [foreign_dep_can_enable/2]).

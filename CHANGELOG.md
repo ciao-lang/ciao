@@ -291,14 +291,15 @@ Builder and installation:
    one is enabled when it can be.  A bundle given `--enable` that
    cannot be enabled is an error, with the reason.
  - CHANGED: the configuration flag `enabled` is gone: `ciao_java`,
-   `ciao_python`, `ciao_emacs`, `mathematica`, `persdb_mysql` and the
-   bundles with `:- foreign_dep_flags` (e.g., `ciao_gsl`, `ciao_ppl`)
-   define `can_enable/1` instead, and a disabled bundle is not built at
-   all (before, only its foreign part was skipped).  The dummy bindings
-   of `ciao_gsl` and `ciao_ppl` and the options `allow_dummy` and
-   `bindings_name` of `:- foreign_dep_flags` are gone: a dependent
-   declares the dependency `-[optional]` and guards its code with
-   `has_B`.  `--B:enabled=no` and `--B:enabled=yes` are now `--disable
+   `ciao_python`, `ciao_emacs`, `mathematica` and `persdb_mysql`
+   define `can_enable/1` instead, the bundles with foreign
+   dependencies (e.g., `ciao_gsl`, `ciao_ppl`) are enabled when they
+   can be obtained (see `L.origin` below), and a disabled bundle is not
+   built at all (before, only its foreign part was skipped).  The dummy
+   bindings of `ciao_gsl` and `ciao_ppl` and the declaration
+   `:- foreign_dep_flags` (with its options `allow_dummy` and
+   `bindings_name`) are gone: a dependent declares the dependency
+   `-[optional]` and guards its code with `has_B`.  `--B:enabled=no` and `--B:enabled=yes` are now `--disable
    B` and `--enable B`.  A tree configured before this change must be
    built again from a clean state
  - CHANGED: the arguments of a builder command (`ciao`,
@@ -312,20 +313,23 @@ Builder and installation:
    `foreign:deactivate` (were `third-party-install`, ...), for the block
    `foreign_dep(L) @{ ... @}` of the bundle `B` (an error if `B` has none);
    `foreign:info B` (or `B.L`) shows how its foreign dependencies are
-   obtained: the system's copy found, our own build, and the choice
+   obtained: per dependency its flag `L.origin` and the choice, the
+   system's copy found, and our own build
  - CHANGED: the configuration flags `preinstalled` and `auto_install`
    of a bundle with `:- foreign_dep_flags` (and its option
-   `allow_auto_install`) are now the flag `foreign_mode`:
-   `system_then_own` (the default: the system's copy if found, else
-   our own build, when its blocks `foreign_dep(L) @{ ... @}` have a source
-   for the platform), `only_system` or `only_own`; a mode that
-   cannot be satisfied disables the bundle, with the reason.  The
-   system's copy is detected by the blocks: `config_tool(Tool)` (e.g.,
-   `gsl-config`, also for the location and version, `--prefix` and
-   `--version`) or `pkg_config(Name)`; the block's `version(V)` is also
-   the oldest system copy accepted (an older one is not used); the
-   hooks `foreign_config_tool/2` and `foreign_dep_preinstalled` remain
-   for other detections
+   `allow_auto_install`) are now a flag per foreign dependency, from
+   its block `foreign_dep(L) @{ ... @}`: `L.origin` (e.g.,
+   `--ciao_ppl:gmp.origin=only_system`), `system_then_own` (the
+   default: the system's copy if found, else our own build, when the
+   block has a source for the platform), `only_system` or `only_own`;
+   a choice that cannot be satisfied disables the bundle, with the
+   reason.  The system's copy is detected by the block:
+   `config_tool(Tool)` (e.g., `gsl-config`, also for the location and
+   version, `--prefix` and `--version`) or `pkg_config(Name)`; the
+   block's `version(V)` is also the oldest system copy accepted (an
+   older one is not used); the hook `foreign_dep_preinstalled` is
+   gone (a block with no detection has no usable system copy), and
+   `foreign_config_tool/2` remains for other configuration tools
  - CHANGED: `Manifest.pl` is compiled with the hooks module of its
    bundle (its sentences come first): an unknown sentence stops the
    build, with its file and lines (it was reported and ignored); a

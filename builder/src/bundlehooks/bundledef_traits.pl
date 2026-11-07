@@ -33,7 +33,6 @@
     map(foreign_dep, foreign_dep),
     foreign_dep/3,
     foreign_config_tool/2,   % (Lib, Tool)
-    foreign_dep_preinstalled/0,
     cond_config_fact/3,
     optional_dep_active/1,
     can_enable/1,            % yes or no(Why): whether the bundle can be

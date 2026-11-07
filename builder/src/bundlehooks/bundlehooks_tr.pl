@@ -16,10 +16,11 @@
      declare the elements of the map @tt{'$children'}
      (@tt{'$elem'('$children', a).'$elem'('$children', b)}), whose
      members are defined by path heads @tt{a.b.H :- B};
-   @item flags and third-party libraries: @tt{flag(K) @{ ... @}},
-     @tt{foreign_dep(K) @{ ... @}} and @tt{:- foreign_dep_flags(Props)}
-     declare the elements of the maps @tt{flag} and @tt{third_party}
-     (@tt{'$elem'(flag, K)}) and their members; any block @tt{M(K) @{
+   @item flags and foreign dependencies: @tt{flag(K) @{ ... @}} and
+     @tt{foreign_dep(K) @{ ... @}} declare the elements of the maps
+     @tt{flag} and @tt{foreign_dep} (@tt{'$elem'(flag, K)}) and their
+     members, and each @tt{foreign_dep(K)} also the flag
+     @tt{K.origin} (see @tt{third_party_flags}); any block @tt{M(K) @{
      ... @}} is an element of the map @tt{M};
    @item @tt{:- impl(T)}: the bundle and its items also implement
      @tt{T} (e.g., the trait of a grade defined outside the builder);
@@ -36,7 +37,7 @@
 :- use_module(engine(internals), ['$bundle_srcdir'/2]).
 :- use_module(engine(messages_basic), [message/2]).
 :- use_module(library(compiler/c_itf), [location/1, module_error/0]).
-:- use_module(ciaobld(bundlehooks/third_party_flags), [third_party_flags_clauses/3]).
+:- use_module(ciaobld(bundlehooks/third_party_flags), [foreign_dep_flag_clauses/2]).
 :- use_module(ciaobld(bundlehooks/manifest_sents), [
     locate_manifest_file/2, manifest_def/2, manifest_item_def/2,
     normalize_depprop/3]).
@@ -89,9 +90,6 @@ defdep((:- impl(T)), Clauses, Mod) :- !,
     ).
 defdep((:- nested(Path)), Clauses, Mod) :- !,
     declare_item(Path, Clauses, Mod).
-defdep((:- foreign_dep_flags(Opts)), Clauses, Mod) :- !,
-    get_bundle_name(Mod, Bundle),
-    third_party_flags_clauses(Bundle, Opts, Clauses).
 defdep(Sent, Clauses, Mod) :-
     nonvar(Sent), Sent = '\6\postfix_block'(Recv, Block), !,
     % a block D(K) { S1. ... Sn. }: the item K (nested), or the element K
@@ -194,7 +192,11 @@ block_sentences(D, K, Sents, Clauses, Mod) :-
     ; D == flag, \+ check_bundle_flag_name(K, Bundle) ->
         Clauses = []
     ; findall(('\6\dot'('$elem'(D, K), H) :- B), member((H :- B), Sents), Clauses0),
-      Clauses = ['$elem'(D, K)|Clauses0]
+      ( D == foreign_dep -> % (and its flag)
+          foreign_dep_flag_clauses(K, Clauses1)
+      ; Clauses1 = []
+      ),
+      append(['$elem'(D, K)|Clauses0], Clauses1, Clauses)
     ).
 
 check_bundle_flag_name(Name, _M) :-

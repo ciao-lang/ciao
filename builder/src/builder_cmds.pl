@@ -1186,30 +1186,30 @@ builder_cmd_nobndl(deactivate) :- !,
     auto_install/2, uninstall/1, activate/1, deactivate/1,
     installed/1, activated/1]).
 :- use_module(ciaobld(third_party_config),
-    [foreign_dep_detect/2, foreign_dep_usable/2, foreign_dep_choice/2,
-     foreign_dep_source/3]).
-:- use_module(library(bundle/bundle_flags), [current_bundle_flag/2]).
+    [foreign_dep_detect/2, foreign_dep_usable/2, foreign_dep_origin/2,
+     foreign_dep_choice/2, foreign_dep_source/3]).
 
 % For Bundle (all its foreign dependencies if Lib is '', else only Lib):
-% its mode and choice, and per dependency the system's copy found and
-% our own copy (its version, a source for the platform, installed,
+% per dependency its flag L.origin and choice, the system's copy found
+% and our own copy (its version, a source for the platform, installed,
 % active)
 show_foreign_info(Bundle, _Lib) :-
     \+ obj_defines(Bundle, bundledef_config, foreign_dep(_, _)),
     !,
     format("~w: no foreign dependencies (blocks foreign_dep(L) { ... })~n", [Bundle]).
 show_foreign_info(Bundle, Lib) :-
-    ( current_bundle_flag(Bundle:foreign_mode, Mode) ->
-        foreign_dep_choice(Bundle, Choice),
-        ( Choice = none(Why) -> format("~w: foreign_mode=~w: none (~s)~n", [Bundle, Mode, Why])
-        ; format("~w: foreign_mode=~w: ~w~n", [Bundle, Mode, Choice])
-        )
-    ; format("~w: no foreign_mode (its hooks decide how they are obtained)~n", [Bundle])
-    ),
+    format("~w:~n", [Bundle]),
     ( % (failure-driven loop)
       obj_defines(Bundle, bundledef_config, foreign_dep(_, _)),
       obj_invoke(Bundle, bundledef_config, foreign_dep(L, _)),
       ( Lib == '' -> true ; L == Lib ),
+        ( foreign_dep_origin(Bundle:L, Mode) ->
+            foreign_dep_choice(Bundle:L, Choice),
+            ( Choice = none(Why) -> format("  ~w: origin=~w: none (~s)~n", [L, Mode, Why])
+            ; format("  ~w: origin=~w: ~w~n", [L, Mode, Choice])
+            )
+        ; format("  ~w: origin not configured (see ciao configure)~n", [L])
+        ),
         foreign_dep_detect(Bundle:L, D),
         foreign_dep_usable(Bundle:L, U),
         ( D = found(Prefix, Version) ->

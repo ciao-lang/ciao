@@ -25,7 +25,7 @@ flag(other) {
     rule_default(a).
 }.
 
-% third-party libraries, as a block
+% a foreign dependency, as a block (and its flag libx.origin)
 foreign_dep(libx) {
     version('1.0').
 }.

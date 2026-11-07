@@ -341,45 +341,40 @@ first form is a command (@tt{Kind = cmd}) that must be available, or
 an @apl{npm} package (@tt{Kind = npm}) that is installed in the
 @tt{third-party/} directory of the root, both by @pred{third_party_custom_install/1}
 (from @lib{ciaobld(third_party_custom)}), usually called from a
-hook. A bundle that binds a third-party library declares:
+hook. A bundle that binds a third-party library declares, for each
+library, a block @tt{foreign_dep(Name) @{ ... @}}: how the system's
+copy of the library is detected, and how to download and build it,
+used by @pred{auto_install/2} (from @lib{ciaobld(third_party_install)}).
+Its facts are the properties @tt{config_tool(Tool)} (a configuration
+tool, e.g., @tt{gsl-config}: found in the @tt{PATH}, it gives the
+location and version of the system's copy, with @tt{--prefix} and
+@tt{--version}, and the compiler and linker options of the library) or
+@tt{pkg_config(Name)} (the same through @apl{pkg-config}),
+@tt{version(V)} (the version of our own build, and the oldest system
+copy accepted: an older one is not used), @tt{source_url(URL)} and
+@tt{source_md5(MD5)} (or @tt{source_url(Platform, URL)} and
+@tt{source_md5(Platform, MD5)}, for a platform), @tt{patch(File)},
+@tt{build_system(S)} (@tt{gnu_build_system}, @tt{prebuilt} or
+@tt{custom}), @tt{option1(Opt)} and @tt{option2(Opt, V)} (the options
+@tt{--Opt} and @tt{--Opt=V} of its @tt{configure}),
+@tt{update_config_scripts}, @tt{libdir(Dir)} (for @tt{prebuilt}), and,
+for @tt{custom}, the rules @tt{custom_configure(Env)},
+@tt{custom_build(Env)} and @tt{custom_install(Env)}.
 
-@begin{itemize}
-@item @tt{:- foreign_dep_flags(Props)}: the configuration flag
-  @tt{foreign_mode}, how the library is obtained:
-  @tt{system_then_own} (the default: the system's copy if
-  found, else our own build from its blocks below, when each of them
-  has a source for the platform), @tt{only_system} or
-  @tt{only_own}; and the hook @tt{can_enable/1}: the bundle can
-  be enabled if its mode can be satisfied here (else configure
-  disables it, with the reason); @tt{Props} may have @tt{name(Str)},
-  for the comment and the reasons;
-@item a block @tt{foreign_dep(Name) @{ ... @}}: how the system's copy
-  of the library is detected, and how to download and build it, used
-  by @pred{auto_install/2} (from @lib{ciaobld(third_party_install)});
-  its facts are the properties @tt{config_tool(Tool)} (a
-  configuration tool, e.g., @tt{gsl-config}: found in the
-  @tt{PATH}, it gives the location and version of the system's copy,
-  with @tt{--prefix} and @tt{--version}, and the compiler and linker
-  options of the library) or @tt{pkg_config(Name)} (the same through
-  @apl{pkg-config}), @tt{version(V)} (the version of our own build,
-  and the oldest system copy accepted: an older one is not used),
-  @tt{source_url(URL)} and @tt{source_md5(MD5)} (or
-  @tt{source_url(Platform, URL)} and @tt{source_md5(Platform, MD5)},
-  for a platform), @tt{patch(File)}, @tt{build_system(S)}
-  (@tt{gnu_build_system}, @tt{prebuilt} or @tt{custom}),
-  @tt{option1(Opt)} and @tt{option2(Opt, V)} (the options
-  @tt{--Opt} and @tt{--Opt=V} of its @tt{configure}),
-  @tt{update_config_scripts}, @tt{libdir(Dir)} (for @tt{prebuilt}),
-  and, for @tt{custom}, the rules @tt{custom_configure(Env)},
-  @tt{custom_build(Env)} and @tt{custom_install(Env)};
-@end{itemize}
-
-The system's copy is available when every block of the bundle finds
-it.  For a detection that the blocks cannot express, the hooks
-@tt{foreign_dep_preinstalled} (the system has the libraries; used
-when no block declares a detection) and @tt{foreign_config_tool(Lib,
-Tool)} (the configuration tool of @tt{Lib}, when its block declares
-none) remain.
+Each block @tt{foreign_dep(Name)} also gives the bundle the
+configuration flag @tt{Name.origin} (e.g.,
+@tt{--ciao_ppl:gmp.origin=only_system}), how the library is obtained:
+@tt{system_then_own} (the default: the system's copy if found, else
+our own build, when the block has a source for the platform),
+@tt{only_system} or @tt{only_own}.  The bundle can be enabled only if
+the choice of each of its blocks can be satisfied here (else
+configure disables it, with the reason).  The hooks ask for the choice
+with @pred{foreign_dep_use_own/1} (from
+@lib{ciaobld(third_party_config)}): @tt{foreign_dep_use_own(B:L)}, the
+library @tt{L} of @tt{B} is our own build (with @tt{L} unbound, some
+library of @tt{B} is).  A block with no detection has no usable system
+copy.  For a configuration tool that the block cannot name, the hook
+@tt{foreign_config_tool(Lib, Tool)} remains.
 
 The commands @tt{ciao foreign:install B.L} (download, build and install
 the library @tt{L} of the bundle @tt{B}, as described by its block
@@ -387,10 +382,10 @@ the library @tt{L} of the bundle @tt{B}, as described by its block
 @tt{foreign:activate} and @tt{foreign:deactivate} (link the installed
 copy into @tt{third-party/}, or remove those links) act on one foreign
 library, and @tt{foreign:info B} (or @tt{B.L}) shows how they are
-obtained: the system's copy found (location and version), our own
-build (version, a source for the platform, installed, active), and the
-choice for @tt{foreign_mode} (see @tt{ciao help-all}, \"Foreign
-third-party code\").
+obtained: per library, its flag @tt{L.origin} and the choice, the
+system's copy found (location and version), and our own build
+(version, a source for the platform, installed, active) (see @tt{ciao
+help-all}, \"Foreign third-party code\").
 
 A body calls a hook @tt{H} of a bundle @tt{B} explicitly, with
 @tt{(B as bundledef).H}, as in @lib{traits} (the hook as defined in
@@ -400,10 +395,6 @@ hook is reported).
 E.g., from the @tt{ciao_gsl} bundle:
 
 @begin{verbatim}
-:- foreign_dep_flags([
-    name(\"GSL (third party)\")
-]).
-
 foreign_dep(gsl) {
     config_tool('gsl-config').
     version('2.6').
@@ -494,9 +485,8 @@ command line or @tt{--enable}, or not configured yet); with
 is an error if it was given @tt{--enable}; see the options
 @tt{--disable} and @tt{--enable} of @tt{ciao configure}).
 Foreign dependencies (see above): @tt{foreign_dep(Kind, Name,
-Description)}, @tt{foreign_config_tool(Lib, Tool)},
-@tt{foreign_dep_preinstalled}. Declarations: @tt{flag(Name) @{ ... @}},
-@tt{foreign_dep(Name) @{ ... @}}, @tt{foreign_dep_flags/1}.
+Description)}, @tt{foreign_config_tool(Lib, Tool)}. Declarations:
+@tt{flag(Name) @{ ... @}}, @tt{foreign_dep(Name) @{ ... @}}.
 
 @section{Layout of the build directory}
 

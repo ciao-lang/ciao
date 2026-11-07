@@ -21,14 +21,14 @@
 
 :- test members + not_fails
    # "Bare members, path heads on items, nested items, flags and a
-      third-party library (blocks), and :-
+      foreign dependency (blocks; the latter also gives a flag), and :-
       impl(T) for a trait defined in an imported module (the bundle and
       its items implement it)".
 members :-
     ciao_ws(tb, [custom_run, tb, show], St, Out),
     status_ok(St, Out),
-    same(Out, "flags([with_x,other])\n"||
-              "defaults([-(with_x,no),-(other,a)])\n"||
+    same(Out, "flags([with_x,other,libx.origin])\n"||
+              "defaults([-(with_x,no),-(other,a),-(libx.origin,system_then_own)])\n"||
               "foreign_dep([-(libx,1.0)])\n"||
               "items([engine])\n"||
               "engine_items([sub])\n"||

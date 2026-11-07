@@ -30,7 +30,7 @@ foreign_config_str(Bundle, Foreign, Var, Value) :-
     ( foreign_config_tool_path(Bundle, Foreign, CfgToolPath) -> true
     ; throw(error(missing_foreign_config_tool(Bundle,Foreign), foreign_config_str/4))
     ),
-    ( foreign_dep_use_own(Bundle),
+    ( foreign_dep_use_own(Bundle:Foreign),
       answers_file(CfgToolPath, File) ->
         recorded_answer(File, CfgToolPath, Var, Value)
     ; tool_answer(CfgToolPath, Var, Value)
@@ -96,7 +96,7 @@ replace_all(Xs, From, To, Ys) :-
 % TODO: cache path
 foreign_config_tool_path(Bundle, Foreign, CfgToolPath) :-
     config_tool_of(Bundle, Foreign, CfgTool),
-    ( foreign_dep_use_own(Bundle) ->
+    ( foreign_dep_use_own(Bundle:Foreign) ->
         % Look in third-party bin
         third_party_path(bindir, ThirdPartyBinDir),
         path_concat(ThirdPartyBinDir, CfgTool, CfgToolPath),
@@ -140,29 +140,35 @@ foreign_config_atm(Bundle, ForeignConfig, Var, Val) :-
 
 % ---------------------------------------------------------------------------
 :- doc(section, "How foreign dependencies are obtained").
-% For a bundle with :- foreign_dep_flags (see
-% bundlehooks/third_party_flags.pl): its flag foreign_mode, the system's
-% copy (its hook foreign_dep_preinstalled), and its own copy (our own
-% build: every block foreign_dep(L) { ... } has a source for the
-% platform)
+% For each block foreign_dep(L) { ... } of a bundle (see
+% bundlehooks/third_party_flags.pl): its flag L.origin, the system's
+% copy (detected by the block), and our own build (a source for the
+% platform in the block)
 
 :- use_module(library(objtraits/objtraits_rt), [obj_defines/3, obj_invoke/3]).
 :- use_module(engine(system_info), [get_platform/1]).
-:- use_module(library(lists), [member/2]).
+:- use_module(library(lists), [member/2, list_concat/2]).
 :- use_module(library(version_strings), [version_compare/3]).
-:- use_module(library(aggregates), [findall/3]).
+:- use_module(ciaobld(bundlehooks/third_party_flags), [origin_flag/2]).
+
+:- export(foreign_dep_origin/2).
+% Mode: the value of the flag L.origin of Bundle:L (fails if it is not
+% configured)
+foreign_dep_origin(Bundle:L, Mode) :-
+    current_bundle_flag(Bundle:(~origin_flag(L)), Mode).
 
 :- export(foreign_dep_choice/2).
-% Choice: how Bundle gets its foreign dependencies, system, own or
-% none(Why) (Why a string), for its mode
-foreign_dep_choice(Bundle, Choice) :-
-    current_bundle_flag(Bundle:foreign_mode, Mode),
-    ( foreign_dep_in_system(Bundle) -> Sys = yes ; Sys = no ),
-    ( foreign_dep_own(Bundle) -> Own = yes ; Own = no ),
+% Choice: how Bundle:L (a block of Bundle; enumerated if L is unbound)
+% is obtained for its flag L.origin: system, own or none(Why) (Why a
+% string); fails if the flag is not configured
+foreign_dep_choice(Bundle:L, Choice) :-
+    foreign_dep_block(Bundle, L, _),
+    foreign_dep_origin(Bundle:L, Mode),
+    ( foreign_dep_usable(Bundle:L, yes) -> Sys = yes ; Sys = no ),
+    ( foreign_dep_source(Bundle, L, source(_)) -> Own = yes ; Own = no ),
     mode_choice(Mode, Sys, Own, Choice0),
-    ( Choice0 = none(Why0) ->
-        atom_codes(Bundle, BCs),
-        Choice = none(~append(Why0, ~append("; see ciao foreign:info ", BCs)))
+    ( Choice0 = none(Why) ->
+        Choice = none(~list_concat([Why, " (", ~atom_codes(~origin_flag(L)), "=", ~atom_codes(Mode), ")"]))
     ; Choice = Choice0
     ).
 
@@ -170,27 +176,24 @@ mode_choice(system_then_own, yes, _, system) :- !.
 mode_choice(system_then_own, no, yes, own) :- !.
 mode_choice(system_then_own, no, no, none("no usable copy in the system, and no source for this platform")).
 mode_choice(only_system, yes, _, system) :- !.
-mode_choice(only_system, no, _, none("no usable copy in the system (foreign_mode=only_system)")).
+mode_choice(only_system, no, _, none("no usable copy in the system")).
 mode_choice(only_own, _, yes, own) :- !.
-mode_choice(only_own, _, no, none("no source for this platform (foreign_mode=only_own)")).
+mode_choice(only_own, _, no, none("no source for this platform")).
 
 :- export(foreign_dep_use_own/1).
-% Bundle (with the flag foreign_mode) uses its own build of its foreign
-% dependencies (else the system's, or none)
-foreign_dep_use_own(Bundle) :-
-    current_bundle_flag(Bundle:foreign_mode, _),
-    foreign_dep_choice(Bundle, own).
+% Bundle:L is obtained by our own build (L unbound: some foreign
+% dependency of Bundle is)
+foreign_dep_use_own(Bundle:L) :-
+    foreign_dep_choice(Bundle:L, own), !.
 
-% The system has a usable copy of every foreign dependency of Bundle
-% (see foreign_dep_usable/2); with no detection in its blocks, what its
-% hook foreign_dep_preinstalled says (if any)
-foreign_dep_in_system(Bundle) :-
-    Us = ~findall(U, ( foreign_dep_block(Bundle, L, _),
-                       foreign_dep_usable(Bundle:L, U) )),
-    ( member(U0, Us), U0 \== no_detection ->
-        \+ ( member(U, Us), U \== yes )
-    ; obj_defines(Bundle, bundledef_config, foreign_dep_preinstalled),
-      obj_invoke(Bundle, bundledef_config, foreign_dep_preinstalled)
+:- export(foreign_dep_can_enable/2).
+% R: whether Bundle can be enabled for its foreign dependencies: yes,
+% or no(Why) for the first block whose choice is none(Why0)
+foreign_dep_can_enable(Bundle, R) :-
+    ( foreign_dep_choice(Bundle:L, none(Why0)) ->
+        R = no(~list_concat([~atom_codes(L), ": ", Why0,
+                             "; see ciao foreign:info ", ~atom_codes(Bundle)]))
+    ; R = yes
     ).
 
 :- export(foreign_dep_usable/2).
@@ -212,7 +215,8 @@ foreign_dep_usable(Ref, U) :-
     ; U = D
     ).
 
-% The block foreign_dep(L) { ... } of Bundle, with datum Dat
+% The block foreign_dep(L) { ... } of Bundle, with datum Dat (enumerated
+% if L is unbound)
 foreign_dep_block(Bundle, L, Dat) :-
     obj_defines(Bundle, bundledef_config, foreign_dep(_, _)),
     obj_invoke(Bundle, bundledef_config, foreign_dep(L, Dat)).
@@ -259,13 +263,6 @@ config_tool_of(Bundle, Foreign, Tool) :-
         Tool = Tool0
     ; (Bundle as bundledef_config).foreign_config_tool(Foreign, Tool)
     ).
-
-% Every block foreign_dep(L) { ... } of Bundle has a source for the
-% platform (see foreign_dep_source/3)
-foreign_dep_own(Bundle) :-
-    obj_defines(Bundle, bundledef_config, foreign_dep(_, _)),
-    \+ ( foreign_dep_block(Bundle, L, _),
-          foreign_dep_source(Bundle, L, none) ).
 
 :- export(foreign_dep_source/3).
 % Src: source(Version) if the block foreign_dep(L) { ... } of Bundle has
