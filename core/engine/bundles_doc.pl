@@ -367,6 +367,13 @@ hook. A bundle that binds a third-party library declares:
   installed in the system (for the default of @tt{preinstalled}).
 @end{itemize}
 
+The commands @tt{ciao foreign:install B.L} (download, build and install
+the library @tt{L} of the bundle @tt{B}, as described by its block
+@tt{third_party(L) @{ ... @}}), @tt{foreign:uninstall},
+@tt{foreign:activate} and @tt{foreign:deactivate} (link the installed
+copy into @tt{third-party/}, or remove those links) act on one foreign
+library (see @tt{ciao help-all}, \"Foreign third-party code\").
+
 A body calls a hook @tt{H} of a bundle @tt{B} explicitly, with
 @tt{(B as bundledef).H}, as in @lib{traits} (the hook as defined in
 the hooks module or in the manifest of @tt{B}; a call to an unknown

@@ -307,6 +307,10 @@ Builder and installation:
    options came first, then targets, then flags); `--` ends options and
    flags; an option with a value accepts both `--name=value` and
    `--name value`
+ - CHANGED: the commands for foreign third-party code are
+   `foreign:install B.L`, `foreign:uninstall`, `foreign:activate` and
+   `foreign:deactivate` (were `third-party-install`, ...), for the block
+   `third_party(L) { ... }` of the bundle `B` (an error if `B` has none)
  - CHANGED: `Manifest.pl` is compiled with the hooks module of its
    bundle (its sentences come first): an unknown sentence stops the
    build, with its file and lines (it was reported and ignored); a

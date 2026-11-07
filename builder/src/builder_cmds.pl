@@ -1184,26 +1184,41 @@ builder_cmd_nobndl(deactivate) :- !,
 :- use_module(ciaobld(third_party_install), [
     auto_install/2, uninstall/1, activate/1, deactivate/1]).
 % TODO: reuse 'build' command for this?
-% TODO: check that Bundle is a bundle and Part a 3rd party
+
+% Target is Bundle.Lib, a foreign library of Bundle (a block
+% third_party(Lib) { ... } of its hooks)
+foreign_target(Target, Bundle, Lib) :-
+    split_target(Target, Bundle, Lib),
+    ( obj_defines(Bundle, bundledef_config, third_party(_, _)) ->
+        Ls = ~findall(L, obj_invoke(Bundle, bundledef_config, third_party(L, _)))
+    ; Ls = []
+    ),
+    ( member(Lib, Ls) -> true
+    ; Ls = [] ->
+        throw(error_msg("`~w' has no foreign libraries (blocks third_party(L) { ... })", [Bundle]))
+    ; Lib == '' ->
+        throw(error_msg("expected <bundle>.<lib>; the foreign libraries of `~w' are ~w", [Bundle, Ls]))
+    ; throw(error_msg("`~w' has no foreign library `~w'; its foreign libraries are ~w", [Bundle, Lib, Ls]))
+    ).
 
 'cmd.do.decl'(third_party_install(_)).
 'cmd.do'(third_party_install(_Args), Target) :- !,
-    split_target(Target, Bundle, Part),
+    foreign_target(Target, Bundle, Part),
     third_party_install:auto_install(Bundle, Part).
 
 'cmd.do.decl'(third_party_uninstall(_)).
 'cmd.do'(third_party_uninstall(_Args), Target) :- !,
-    split_target(Target, Bundle, Part),
+    foreign_target(Target, Bundle, Part),
     third_party_install:uninstall(Bundle:Part).
 
 'cmd.do.decl'(third_party_activate(_)).
 'cmd.do'(third_party_activate(_Args), Target) :- !,
-    split_target(Target, Bundle, Part),
+    foreign_target(Target, Bundle, Part),
     third_party_install:activate(Bundle:Part).
 
 'cmd.do.decl'(third_party_deactivate(_)).
 'cmd.do'(third_party_deactivate(_Args), Target) :- !,
-    split_target(Target, Bundle, Part),
+    foreign_target(Target, Bundle, Part),
     third_party_install:deactivate(Bundle:Part).
 
 % ---------------------------------------------------------------------------

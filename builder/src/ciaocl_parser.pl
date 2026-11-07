@@ -194,28 +194,30 @@ cmd_rw(custom_run, Cmd2, Opts, Opts2, Args, Args2, CmdFmt2) :- !,
     Opts2 = Opts, Args2 = [Target],
     CmdFmt2 = [target_arg].
 
+% Foreign third-party code: the commands foreign:Op B.L act on the block
+% third_party(L) { ... } of the bundle B (internally third_party_Op)
 % TODO: expose more third_party commands
-% TODO: document
 
-cmd_fmt(third_party_install, [raw_args]).
-cmd_rw(third_party_install, Cmd2, Opts, Opts2, Args, Args2, CmdFmt2) :- !,
-    third_party_cmd_rw(third_party_install, Cmd2, Opts, Opts2, Args, Args2, CmdFmt2).
+cmd_fmt('foreign:install', [raw_args]).
+cmd_rw('foreign:install', Cmd2, Opts, Opts2, Args, Args2, CmdFmt2) :- !,
+    third_party_cmd_rw('foreign:install', third_party_install, Cmd2, Opts, Opts2, Args, Args2, CmdFmt2).
 
-cmd_fmt(third_party_uninstall, [raw_args]).
-cmd_rw(third_party_uninstall, Cmd2, Opts, Opts2, Args, Args2, CmdFmt2) :- !,
-    third_party_cmd_rw(third_party_uninstall, Cmd2, Opts, Opts2, Args, Args2, CmdFmt2).
+cmd_fmt('foreign:uninstall', [raw_args]).
+cmd_rw('foreign:uninstall', Cmd2, Opts, Opts2, Args, Args2, CmdFmt2) :- !,
+    third_party_cmd_rw('foreign:uninstall', third_party_uninstall, Cmd2, Opts, Opts2, Args, Args2, CmdFmt2).
 
-cmd_fmt(third_party_activate, [raw_args]).
-cmd_rw(third_party_activate, Cmd2, Opts, Opts2, Args, Args2, CmdFmt2) :- !,
-    third_party_cmd_rw(third_party_activate, Cmd2, Opts, Opts2, Args, Args2, CmdFmt2).
+cmd_fmt('foreign:activate', [raw_args]).
+cmd_rw('foreign:activate', Cmd2, Opts, Opts2, Args, Args2, CmdFmt2) :- !,
+    third_party_cmd_rw('foreign:activate', third_party_activate, Cmd2, Opts, Opts2, Args, Args2, CmdFmt2).
 
-cmd_fmt(third_party_deactivate, [raw_args]).
-cmd_rw(third_party_deactivate, Cmd2, Opts, Opts2, Args, Args2, CmdFmt2) :- !,
-    third_party_cmd_rw(third_party_deactivate, Cmd2, Opts, Opts2, Args, Args2, CmdFmt2).
+cmd_fmt('foreign:deactivate', [raw_args]).
+cmd_rw('foreign:deactivate', Cmd2, Opts, Opts2, Args, Args2, CmdFmt2) :- !,
+    third_party_cmd_rw('foreign:deactivate', third_party_deactivate, Cmd2, Opts, Opts2, Args, Args2, CmdFmt2).
 
-third_party_cmd_rw(Cmd, Cmd2, Opts, Opts2, Args, Args2, CmdFmt2) :-
+% (Name: the command as written; Cmd: the builder command)
+third_party_cmd_rw(Name, Cmd, Cmd2, Opts, Opts2, Args, Args2, CmdFmt2) :-
     ( Args = [Target|CustomArgs] -> true
-    ; throw(error_msg("'~w' needs a target", [Cmd]))
+    ; throw(error_msg("'~w' needs a target (<bundle>.<lib>)", [Name]))
     ),
     Cmd2 =.. [Cmd,CustomArgs],
     Opts2 = Opts, Args2 = [Target],
