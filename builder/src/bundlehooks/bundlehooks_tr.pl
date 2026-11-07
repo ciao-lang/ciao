@@ -47,10 +47,16 @@
 :- data item_seen/2.
 % impl_trait(T, Mod): the bundle and its items implement T (:- impl(T))
 :- data impl_trait/2.
+% fdep_block(K, Ds, Ind, Mod): the block foreign_dep(K) { ... } in Mod,
+% with depends(Ds) ([] if none) and Ind = yes if it is indirect
+:- data fdep_block/4.
 
 defdep(0, _, Mod) :- !,
     clean_hooks(Mod),
     fail.
+defdep(end_of_file, Clauses, Mod) :- !,
+    check_foreign_deps(Mod),
+    Clauses = [end_of_file]. % (allow other translations)
 defdep((:- '$bundle_manifest'), Clauses, Mod) :- !,
     % (the last sentence of the package) the module implements the
     % bundle; the Manifest.pl of the bundle, included here: before the
@@ -118,7 +124,8 @@ defdep(Sent, Clauses, Mod) :-
 clean_hooks(Mod) :-
     retractall_fact(manifest_file(Mod, _)),
     retractall_fact(item_seen(_, Mod)),
-    retractall_fact(impl_trait(_, Mod)).
+    retractall_fact(impl_trait(_, Mod)),
+    retractall_fact(fdep_block(_, _, _, Mod)).
 
 % ---------------------------------------------------------------------------
 % Items
@@ -193,11 +200,45 @@ block_sentences(D, K, Sents, Clauses, Mod) :-
         Clauses = []
     ; findall(('\6\dot'('$elem'(D, K), H) :- B), member((H :- B), Sents), Clauses0),
       ( D == foreign_dep -> % (and its flag)
-          foreign_dep_flag_clauses(K, Clauses1)
+          foreign_dep_flag_clauses(K, Clauses1),
+          ( member((depends(Ds) :- true), Sents) -> true ; Ds = [] ),
+          ( member((indirect :- true), Sents) -> Ind = yes ; Ind = no ),
+          assertz_fact(fdep_block(K, Ds, Ind, Mod))
       ; Clauses1 = []
       ),
       append(['$elem'(D, K)|Clauses0], Clauses1, Clauses)
     ).
+
+% The blocks foreign_dep(K) { ... } of Mod: each depends(Ds) names
+% other blocks of the bundle, with no cycles, and each indirect block
+% is named by some depends(Ds)
+check_foreign_deps(Mod) :-
+    get_bundle_name(Mod, Bundle),
+    ( % (failure-driven loop)
+      fdep_block(K, Ds, _, Mod),
+        ( \+ is_list_of_atoms(Ds) ->
+            tr_error(['Invalid depends(', ~~(Ds), ') in foreign_dep(', K, ') at \'', Bundle, '\' (a list of names of its blocks)'])
+        ; member(D, Ds), \+ fdep_block(D, _, _, Mod) ->
+            tr_error(['foreign_dep(', K, ') depends on \'', D, '\', which is not a block foreign_dep(', D, ') at \'', Bundle, '\''])
+        ; fdep_reaches(K, K, [], Mod) ->
+            tr_error(['foreign_dep(', K, ') depends on itself (a cycle of depends/1) at \'', Bundle, '\''])
+        ; fdep_block(K, _, yes, Mod),
+          \+ ( fdep_block(_, Ds2, _, Mod), member(K, Ds2) ) ->
+            tr_error(['foreign_dep(', K, ') is indirect but no block depends on it at \'', Bundle, '\''])
+        ; true
+        ),
+        fail
+    ; true
+    ).
+
+% K depends on L (directly or not); Seen avoids looping on other cycles
+fdep_reaches(K, L, Seen, Mod) :-
+    fdep_block(K, Ds, _, Mod), is_list_of_atoms(Ds),
+    member(D, Ds), \+ member(D, Seen),
+    ( D == L -> true ; fdep_reaches(D, L, [D|Seen], Mod) ).
+
+is_list_of_atoms(Xs) :- nonvar(Xs), Xs = [], !.
+is_list_of_atoms(Xs) :- nonvar(Xs), Xs = [X|Xs1], atom(X), is_list_of_atoms(Xs1).
 
 check_bundle_flag_name(Name, _M) :-
     atom(Name), valid_bundle_flag_name(Name), !.

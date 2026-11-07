@@ -56,6 +56,8 @@
 :- doc(section, "Third-party libraries").
 
 :- use_module(library(objtraits/objtraits_rt), [obj_invoke/3]).
+:- use_module(ciaobld(third_party_config),
+    [foreign_dep_depends/3, foreign_dep_choice/2, foreign_dep_detect/2]).
 
 % A foreign package is referred to as Bundle:Lib, the element Lib of
 % the member foreign_dep of Bundle, which implements foreign_dep
@@ -220,8 +222,45 @@ third_party_relpath31(private(Lib, DirId), Path) :- level3(DirId, DirId2), !,
 
 :- doc(section, "_Aggregates").
 
-get_env(Env) :-
-    findall(Var=Value, env(Var, Value), Env).
+% Env: the environment for building Lib: env/2, with the system's copy
+% of each dependency of Lib (depends/1 of its block, whose choice is
+% system) first: -I P/include in CPPFLAGS, -L P/lib in LDFLAGS and
+% P/lib/pkgconfig in PKG_CONFIG_PATH, for its prefix P as detected
+% (our own copies are in third-party/, already in env/2)
+get_env(Lib, Env) :-
+    findall(Var=Value, env(Var, Value), Env0),
+    Lib = Bundle:L,
+    findall(P, ( foreign_dep_depends(Bundle, L, Ds), member(D, Ds),
+                 foreign_dep_choice(Bundle:D, system),
+                 foreign_dep_detect(Bundle:D, found(P, _)), P \== unknown ), Ps),
+    ( Ps = [] -> Env = Env0
+    ; findall(F, (member(P, Ps), path_concat(P, include, Dir), atom_concat('-I', Dir, F)), Is),
+      findall(F, (member(P, Ps), path_concat(P, lib, Dir), atom_concat('-L', Dir, F)), Ls),
+      findall(Dir, (member(P, Ps), path_concat(P, 'lib/pkgconfig', Dir)), Ks0),
+      ( getenvstr('PKG_CONFIG_PATH', Cs), Cs = [_|_] -> atom_codes(K0, Cs), append(Ks0, [K0], Ks)
+      ; Ks = Ks0
+      ),
+      prepend_env('CPPFLAGS', Is, ' ', Env0, Env1),
+      prepend_env('LDFLAGS', Ls, ' ', Env1, Env2),
+      prepend_env('PKG_CONFIG_PATH', Ks, ':', Env2, Env)
+    ).
+
+% Env: Env0 with the values Xs (joined by Sep) before the value of Var
+prepend_env(Var, Xs, Sep, Env0, Env) :-
+    join_atoms(Xs, Sep, A),
+    ( member(Var=V0, Env0) ->
+        atom_concat([A, Sep, V0], V),
+        replace_env(Env0, Var, V, Env)
+    ; Env = [Var=A|Env0]
+    ).
+
+replace_env([], _, _, []).
+replace_env([Var0=V0|Env0], Var, V, [Var0=V1|Env]) :-
+    ( Var0 == Var -> V1 = V ; V1 = V0 ),
+    replace_env(Env0, Var, V, Env).
+
+join_atoms([X], _, X) :- !.
+join_atoms([X|Xs], Sep, A) :- join_atoms(Xs, Sep, A0), atom_concat([X, Sep, A0], A).
 
 get_config_options(Lib, Options) :-
     findall(Option, (
@@ -234,7 +273,7 @@ get_config_options(Lib, Options) :-
 
 make(Lib, List) :-
     third_party_path(real_sourcedir(Lib), SrcDir),
-    get_env(Env),
+    get_env(Lib, Env),
     process_call(path(make), List, [ cwd(SrcDir), env(Env), status(0) ]).
 
 mkdir(Dir) :-
@@ -370,7 +409,7 @@ configure(Lib) :-
     Operation = "configure",
     message_start(Lib, Operation),
     get_build_system(Lib, BuildSystem),
-    get_env(Env),
+    get_env(Lib, Env),
     ( BuildSystem = gnu_build_system ->
         third_party_path(real_sourcedir(Lib), SrcDir),
         update_config_scripts(Lib, SrcDir),
@@ -424,7 +463,7 @@ build(Lib) :-
     ; BuildSystem = prebuilt ->
         true
     ; BuildSystem = custom ->
-        get_env(Env),
+        get_env(Lib, Env),
         tp_prop(Lib, custom_build(Env))
     ; tp_key(Lib, Key),
       message(error, ['Unknown build system \'', BuildSystem, '\' for third-party \'', Key, '\'']),
@@ -449,7 +488,7 @@ install(Lib) :- Operation = "install",
     ; BuildSystem = prebuilt ->
         install_prebuilt(Lib)
     ; BuildSystem = custom ->
-        get_env(Env),
+        get_env(Lib, Env),
         tp_prop(Lib, custom_install(Env))
     ; tp_key(Lib, Key),
       message(error, ['Unknown build system \'', BuildSystem, '\' for third-party \'', Key, '\'']),
@@ -630,10 +669,22 @@ uninstall(Lib) :- Operation = "uninstall",
     message_end(Lib, Operation), !.
     
 :- export(auto_install/2).
-% Auto-install (if needed) and activate the library Lib of Bundle
+% Auto-install (if needed) and activate the library Lib of Bundle,
+% after those of its dependencies whose choice is own
 auto_install(Bundle, Lib0) :-
+    deps_of(Bundle, Lib0, Ds),
+    install_own_deps(Ds, Bundle),
     Lib = Bundle:Lib0,
     auto_install_(Lib).
+
+deps_of(Bundle, L, Ds) :-
+    ( foreign_dep_depends(Bundle, L, Ds0) -> Ds = Ds0 ; Ds = [] ).
+
+% Auto-install first the dependencies of a library whose choice is own
+install_own_deps([], _).
+install_own_deps([D|Ds], Bundle) :-
+    ( foreign_dep_choice(Bundle:D, own) -> auto_install(Bundle, D) ; true ),
+    install_own_deps(Ds, Bundle).
 
 auto_install_(Lib) :-
     \+ installed(Lib), !,

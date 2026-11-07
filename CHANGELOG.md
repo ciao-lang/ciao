@@ -330,6 +330,18 @@ Builder and installation:
    older one is not used); the hook `foreign_dep_preinstalled` is
    gone (a block with no detection has no usable system copy), and
    `foreign_config_tool/2` remains for other configuration tools
+ - NEW: the builder flag `foreign_origin`, the default of every
+   `L.origin` (`--builder:foreign_origin=only_own` builds every foreign
+   dependency here: needed for a tree copied to other machines, since a
+   system copy is referred to by its location in this machine)
+ - NEW: the properties `depends(Ls)` (the blocks that our build of this
+   one needs, e.g., `depends([gmp])` for PPL) and `indirect` (the bundle
+   uses it only through the blocks that depend on it) of a block
+   `foreign_dep(L) @{ ... @}`: a bundle has one copy of each library (a
+   system copy is used only with the system's copies of its
+   dependencies; our own build gets the location of each dependency's
+   chosen copy, after building our own ones), and an indirect library
+   is not needed when the libraries that use it come from the system
  - CHANGED: `Manifest.pl` is compiled with the hooks module of its
    bundle (its sentences come first): an unknown sentence stops the
    build, with its file and lines (it was reported and ignored); a

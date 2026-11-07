@@ -1187,10 +1187,12 @@ builder_cmd_nobndl(deactivate) :- !,
     installed/1, activated/1]).
 :- use_module(ciaobld(third_party_config),
     [foreign_dep_detect/2, foreign_dep_usable/2, foreign_dep_origin/2,
-     foreign_dep_choice/2, foreign_dep_source/3]).
+     foreign_dep_choice/2, foreign_dep_source/3, foreign_dep_depends/3,
+     foreign_dep_indirect/2, foreign_dep_user/3]).
 
 % For Bundle (all its foreign dependencies if Lib is '', else only Lib):
-% per dependency its flag L.origin and choice, the system's copy found
+% per dependency whether it is indirect (and for which blocks), its
+% dependencies, its flag L.origin and choice, the system's copy found
 % and our own copy (its version, a source for the platform, installed,
 % active)
 show_foreign_info(Bundle, _Lib) :-
@@ -1203,9 +1205,19 @@ show_foreign_info(Bundle, Lib) :-
       obj_defines(Bundle, bundledef_config, foreign_dep(_, _)),
       obj_invoke(Bundle, bundledef_config, foreign_dep(L, _)),
       ( Lib == '' -> true ; L == Lib ),
+        ( foreign_dep_indirect(Bundle, L) ->
+            format("  ~w: indirect, for ~w~n", [L, ~findall(U, foreign_dep_user(Bundle, L, U))])
+        ; true
+        ),
+        ( foreign_dep_depends(Bundle, L, Ds), Ds = [_|_] ->
+            format("  ~w: depends on ~w~n", [L, Ds])
+        ; true
+        ),
         ( foreign_dep_origin(Bundle:L, Mode) ->
             foreign_dep_choice(Bundle:L, Choice),
             ( Choice = none(Why) -> format("  ~w: origin=~w: none (~s)~n", [L, Mode, Why])
+            ; Choice = system(with(U)) -> format("  ~w: origin=~w: system (with ~w)~n", [L, Mode, U])
+            ; Choice = not_needed -> format("  ~w: origin=~w: not needed~n", [L, Mode])
             ; format("  ~w: origin=~w: ~w~n", [L, Mode, Choice])
             )
         ; format("  ~w: origin not configured (see ciao configure)~n", [L])

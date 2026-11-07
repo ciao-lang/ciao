@@ -123,6 +123,10 @@
 :- trait(foreign_dep, [
     config_tool/1,           % (Tool) e.g. 'gsl-config', with --prefix, --version
     pkg_config/1,            % (Name) for pkg-config
+    depends/1,               % (Ls) blocks of the bundle that our build
+                             % of this one needs
+    indirect/0,              % the bundle uses it only through the
+                             % blocks that depend on it
     version/1,
     source_url/1,
     source_url/2,            % (Platform, URL)

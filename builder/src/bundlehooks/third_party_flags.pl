@@ -6,8 +6,9 @@
    ... @}} in bundle hooks (see @tt{bundlehooks_tr}): the flag
    @tt{L.origin} of the bundle, how @tt{L} is obtained
    (@tt{system_then_own}, the system's copy if found, else our own
-   build from the block; @tt{only_system}; or @tt{only_own}), as the
-   member clauses of an element of its map @tt{flag}.  See
+   build from the block; @tt{only_system}; or @tt{only_own}; by default
+   the flag @tt{builder:foreign_origin}), as the member clauses of an
+   element of its map @tt{flag}.  See
    @tt{third_party_config:foreign_dep_choice/2}.").
 
 % TODO: the flag of an item (--B.L:origin) when foreign dependencies
@@ -41,7 +42,7 @@ flag_members(L) := [
       "the system's copy, or the bundle is disabled; only_own: our\n"||
       "own build, or the bundle is disabled."),
     valid_values([system_then_own, only_system, only_own]),
-    rule_default(system_then_own),
+    (rule_default(V) :- flag(builder:foreign_origin(V))),
     interactive([advanced])
 ] :-
     atom_codes(L, LCs).

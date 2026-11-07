@@ -40,9 +40,10 @@ custom_run(show, []) :-
     findall(W, (tb as mytr).hello(W), Ws), display(hello(Ws)), nl,
     findall(W, ('tb.engine' as mytr).hello(W), Es), display(engine_hello(Es)), nl.
 
+% (rule: the default needs another flag, see flag/1, only in configure)
 flag_default(K, V) :-
     (tb as bundledef).flag(K, D),
-    (D as bundle_flag).rule_default(V).
+    catch((D as bundle_flag).rule_default(V), _, V = rule).
 
 tp_version(L, V) :-
     (tb as bundledef).foreign_dep(L, D),

@@ -142,13 +142,16 @@ foreign_config_atm(Bundle, ForeignConfig, Var, Val) :-
 :- doc(section, "How foreign dependencies are obtained").
 % For each block foreign_dep(L) { ... } of a bundle (see
 % bundlehooks/third_party_flags.pl): its flag L.origin, the system's
-% copy (detected by the block), and our own build (a source for the
-% platform in the block)
+% copy (detected by the block), our own build (a source for the platform
+% in the block), and the blocks it depends on (depends/1; one copy of
+% each in the bundle: a system copy brings the system's copies of its
+% dependencies)
 
 :- use_module(library(objtraits/objtraits_rt), [obj_defines/3, obj_invoke/3]).
 :- use_module(engine(system_info), [get_platform/1]).
 :- use_module(library(lists), [member/2, list_concat/2]).
 :- use_module(library(version_strings), [version_compare/3]).
+:- use_module(library(aggregates), [findall/3]).
 :- use_module(ciaobld(bundlehooks/third_party_flags), [origin_flag/2]).
 
 :- export(foreign_dep_origin/2).
@@ -159,12 +162,30 @@ foreign_dep_origin(Bundle:L, Mode) :-
 
 :- export(foreign_dep_choice/2).
 % Choice: how Bundle:L (a block of Bundle; enumerated if L is unbound)
-% is obtained for its flag L.origin: system, own or none(Why) (Why a
-% string); fails if the flag is not configured
+% is obtained: system, own, system(with(U)) (an indirect block, with the
+% system's copy of the block U that depends on it), not_needed (an
+% indirect block that no block built here needs), or none(Why) (Why a
+% string); fails if its flag L.origin is not configured.  The blocks
+% that depend on an indirect one are decided first.
 foreign_dep_choice(Bundle:L, Choice) :-
     foreign_dep_block(Bundle, L, _),
     foreign_dep_origin(Bundle:L, Mode),
-    ( foreign_dep_usable(Bundle:L, yes) -> Sys = yes ; Sys = no ),
+    ( foreign_dep_indirect(Bundle, L) ->
+        Us = ~findall(U-C, ( foreign_dep_user(Bundle, L, U),
+                             foreign_dep_choice(Bundle:U, C) )),
+        ( member(_-own, Us) -> decide(Bundle, L, Mode, Choice)
+        ; member(U-C, Us), system_choice(C) -> Choice = system(with(U))
+        ; Choice = not_needed
+        )
+    ; decide(Bundle, L, Mode, Choice)
+    ).
+
+system_choice(system).
+system_choice(system(_)).
+
+% Choice of Bundle:L for its flag value Mode
+decide(Bundle, L, Mode, Choice) :-
+    system_status(Bundle, L, Sys),
     ( foreign_dep_source(Bundle, L, source(_)) -> Own = yes ; Own = no ),
     mode_choice(Mode, Sys, Own, Choice0),
     ( Choice0 = none(Why) ->
@@ -173,12 +194,53 @@ foreign_dep_choice(Bundle:L, Choice) :-
     ).
 
 mode_choice(system_then_own, yes, _, system) :- !.
-mode_choice(system_then_own, no, yes, own) :- !.
-mode_choice(system_then_own, no, no, none("no usable copy in the system, and no source for this platform")).
+mode_choice(system_then_own, no(_), yes, own) :- !.
+mode_choice(system_then_own, no(Why), no, none(~list_concat([Why, ", and no source for this platform"]))).
 mode_choice(only_system, yes, _, system) :- !.
-mode_choice(only_system, no, _, none("no usable copy in the system")).
+mode_choice(only_system, no(Why), _, none(Why)).
 mode_choice(only_own, _, yes, own) :- !.
 mode_choice(only_own, _, no, none("no source for this platform")).
+
+% S: whether the system's copy of Bundle:L can be used, yes or no(Why):
+% it is usable (see foreign_dep_usable/2), and so is the system's copy
+% of each of its dependencies D (the one it was built with): D.origin is
+% not only_own, and D is detected in the system if something else uses
+% it (D is not indirect, or another block depends on it)
+system_status(Bundle, L, S) :-
+    Ds = ~foreign_dep_depends(Bundle, L),
+    ( \+ foreign_dep_usable(Bundle:L, yes) ->
+        S = no("no usable copy in the system")
+    ; member(D, Ds), foreign_dep_origin(Bundle:D, only_own) ->
+        S = no(~list_concat(["its system copy needs ", ~atom_codes(D),
+                             " from the system, but ", ~atom_codes(~origin_flag(D)), "=only_own"]))
+    ; member(D, Ds), shared_dep(Bundle, D),
+      \+ foreign_dep_usable(Bundle:D, yes) ->
+        S = no(~list_concat(["its system copy needs ", ~atom_codes(D),
+                             " from the system, which has no usable copy"]))
+    ; S = yes
+    ).
+
+% Something besides one block uses Bundle:D
+shared_dep(Bundle, D) :- \+ foreign_dep_indirect(Bundle, D), !.
+shared_dep(Bundle, D) :- findall(U, foreign_dep_user(Bundle, D, U), [_,_|_]).
+
+:- export(foreign_dep_depends/3).
+% Ds: the blocks that our build of Bundle:L needs (its depends/1, else [])
+foreign_dep_depends(Bundle, L, Ds) :-
+    foreign_dep_block(Bundle, L, Dat),
+    ( obj_invoke(Dat, foreign_dep, depends(Ds0)) -> Ds = Ds0 ; Ds = [] ).
+
+:- export(foreign_dep_indirect/2).
+% Bundle uses Bundle:L only through the blocks that depend on it
+foreign_dep_indirect(Bundle, L) :-
+    foreign_dep_block(Bundle, L, Dat),
+    obj_invoke(Dat, foreign_dep, indirect).
+
+:- export(foreign_dep_user/3).
+% The block U of Bundle depends on D (enumerated)
+foreign_dep_user(Bundle, D, U) :-
+    foreign_dep_block(Bundle, U, _),
+    member(D, ~foreign_dep_depends(Bundle, U)).
 
 :- export(foreign_dep_use_own/1).
 % Bundle:L is obtained by our own build (L unbound: some foreign

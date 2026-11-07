@@ -1,6 +1,6 @@
 :- module(test_bundlehooks,
     [members/0, info/0, err_path_member/0, err_flag_prop/0, err_block/0,
-     err_call/0, err_old_forms/0],
+     err_call/0, err_old_forms/0, err_foreign_deps/0],
     [assertions, fsyntax]).
 
 :- doc(title, "Bundle hooks").
@@ -28,7 +28,7 @@ members :-
     ciao_ws(tb, [custom_run, tb, show], St, Out),
     status_ok(St, Out),
     same(Out, "flags([with_x,other,libx.origin])\n"||
-              "defaults([-(with_x,no),-(other,a),-(libx.origin,system_then_own)])\n"||
+              "defaults([-(with_x,no),-(other,a),-(libx.origin,rule)])\n"||
               "foreign_dep([-(libx,1.0)])\n"||
               "items([engine])\n"||
               "engine_items([sub])\n"||
@@ -68,6 +68,15 @@ err_call :-
 err_old_forms :-
     bad_ws(tberr5, ["(lns 2-4) unknown declaration bundle_flag(f,",
                     "(lns 5-7) unknown declaration def_third_party(libx,"]).
+
+:- test err_foreign_deps + not_fails
+   # "Foreign dependencies: depends/1 on a name that is not a block, a
+      cycle, and an indirect block that no block depends on".
+err_foreign_deps :-
+    bad_ws(tberr6, ["foreign_dep(a) depends on 'nope', which is not a block foreign_dep(nope)",
+                    "foreign_dep(b) depends on itself (a cycle of depends/1)",
+                    "foreign_dep(c) depends on itself (a cycle of depends/1)",
+                    "foreign_dep(d) is indirect but no block depends on it"]).
 
 % ---------------------------------------------------------------------------
 

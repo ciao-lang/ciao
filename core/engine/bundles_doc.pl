@@ -350,8 +350,12 @@ tool, e.g., @tt{gsl-config}: found in the @tt{PATH}, it gives the
 location and version of the system's copy, with @tt{--prefix} and
 @tt{--version}, and the compiler and linker options of the library) or
 @tt{pkg_config(Name)} (the same through @apl{pkg-config}),
-@tt{version(V)} (the version of our own build, and the oldest system
-copy accepted: an older one is not used), @tt{source_url(URL)} and
+@tt{depends(Ls)} (the blocks @tt{Ls} of the bundle that our build of
+this library needs, e.g., @tt{depends([gmp])} for PPL),
+@tt{indirect} (the bundle uses this library only through the blocks
+that depend on it), @tt{version(V)} (the version of our own build,
+and the oldest system copy accepted: an older one is not used),
+@tt{source_url(URL)} and
 @tt{source_md5(MD5)} (or @tt{source_url(Platform, URL)} and
 @tt{source_md5(Platform, MD5)}, for a platform), @tt{patch(File)},
 @tt{build_system(S)} (@tt{gnu_build_system}, @tt{prebuilt} or
@@ -366,10 +370,31 @@ configuration flag @tt{Name.origin} (e.g.,
 @tt{--ciao_ppl:gmp.origin=only_system}), how the library is obtained:
 @tt{system_then_own} (the default: the system's copy if found, else
 our own build, when the block has a source for the platform),
-@tt{only_system} or @tt{only_own}.  The bundle can be enabled only if
-the choice of each of its blocks can be satisfied here (else
-configure disables it, with the reason).  The hooks ask for the choice
-with @pred{foreign_dep_use_own/1} (from
+@tt{only_system} or @tt{only_own}; its default is the flag
+@tt{builder:foreign_origin} (e.g.,
+@tt{--builder:foreign_origin=only_own} for every foreign dependency).
+The bundle can be enabled only if the choice of each of its blocks
+can be satisfied here (else configure disables it, with the reason).
+
+A bundle has one copy of each library.  A system copy of a library was
+built with the system's copies of its dependencies, so it is used only
+if each dependency allows them (its flag is not @tt{only_own}, and it
+is detected in the system when something else uses it); our own build
+of a library is built with the chosen copy of each dependency (the
+detected location of a system copy is passed to its build, in
+@tt{CPPFLAGS}, @tt{LDFLAGS} and @tt{PKG_CONFIG_PATH}), after our own
+builds of its dependencies.  An @tt{indirect} library comes with the
+system copies of the libraries that use it (no detection), is chosen by
+its flag when our own build of one of them needs it, and is not needed
+otherwise.
+
+Our own copies are inside the tree and relocatable, while a system
+copy is referred to by its location in this machine: a tree that is
+copied to other machines (a binary distribution, or executables with
+their shared libraries made by @tt{ciaoc_sdyn}) needs every foreign
+dependency built here, with @tt{--builder:foreign_origin=only_own}.
+
+The hooks ask for the choice with @pred{foreign_dep_use_own/1} (from
 @lib{ciaobld(third_party_config)}): @tt{foreign_dep_use_own(B:L)}, the
 library @tt{L} of @tt{B} is our own build (with @tt{L} unbound, some
 library of @tt{B} is).  A block with no detection has no usable system
@@ -382,8 +407,9 @@ the library @tt{L} of the bundle @tt{B}, as described by its block
 @tt{foreign:activate} and @tt{foreign:deactivate} (link the installed
 copy into @tt{third-party/}, or remove those links) act on one foreign
 library, and @tt{foreign:info B} (or @tt{B.L}) shows how they are
-obtained: per library, its flag @tt{L.origin} and the choice, the
-system's copy found (location and version), and our own build
+obtained: per library, whether it is indirect and its dependencies,
+its flag @tt{L.origin} and the choice, the system's copy found
+(location and version), and our own build
 (version, a source for the platform, installed, active) (see @tt{ciao
 help-all}, \"Foreign third-party code\").
 
