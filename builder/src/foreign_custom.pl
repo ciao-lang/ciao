@@ -1,75 +1,71 @@
-:- module(foreign_custom, [], [assertions, basicmodes, fsyntax, hiord, ciaobld(bundledef_calls)]).
+:- module(foreign_custom, [], [assertions, basicmodes, fsyntax, hiord]).
 
-:- doc(title, "Installation of custom third-party components").
+:- doc(title, "Package managers for foreign dependencies").
 :- doc(author, "The Ciao Development Team").
 
-:- doc(module, "This module implements installation of third-party
-   components using custom installers (e.g., manual, @tt{npm},
-   etc.)").
+:- doc(module, "A block @tt{foreign_dep(L) @{ ... @}} with
+   @tt{build_system(M)}, for a package manager @tt{M} known here
+   (@tt{npm}), is a set of packages (@tt{package(Name)} facts),
+   installed by @tt{M} into a directory of @tt{third-party/} shared by
+   all bundles.  For each manager: the command that it needs, how a
+   package is seen as installed (without running the manager), and how
+   packages are installed and uninstalled.").
 
-% ---------------------------------------------------------------------------
-
-:- use_module(library(aggregates), [findall/3]).
 :- use_module(library(lists), [append/3]).
 :- use_module(ciaobld(messages_aux), [normal_message/2]).
-:- use_module(library(format), [format/3]).
-%
 :- use_module(library(pathnames), [path_concat/3]).
 :- use_module(library(system_extra), [mkpath/1]).
-:- use_module(library(system), [find_executable/2, file_exists/1, working_directory/2, cd/1]).
+:- use_module(library(system), [file_exists/1, working_directory/2, cd/1]).
 :- use_module(library(process), [process_call/3]).
 :- use_module(library(port_reify)).
-%
 :- use_module(ciaobld(foreign_install), [third_party_path/2]).
 
-:- export(foreign_custom_install/1).
-% Other installation methods for third party code
-foreign_custom_install(Bundle) :-
-    check_foreign_cmd(Bundle),
-    findall(X, (Bundle as bundledef_config).foreign_dep(npm, X, _), As),
-    install_npm_deps(As).
+:- export(package_manager/2).
+% M is a package manager, which needs the command Cmd
+package_manager(npm, npm).
 
-% Check that foreign commands are available (where no automatic
-% installation is available)
-check_foreign_cmd(Bundle) :-
-    ( % (failure-driven loop)
-      (Bundle as bundledef_config).foreign_dep(cmd, Cmd, Desc),
-        ( find_executable(Cmd, _) ->
-            true
-        ; format(user_error, "ERROR: Missing '~w'. Required: ~w~n", [Cmd, Desc]),
-          throw(missing_dep)
-        ),
-        fail
-    ; true
-    ).
+:- export(package_installed/2).
+% The package Pkg of the manager M is installed
+package_installed(npm, Pkg) :-
+    file_exists(~path_concat(~foreign_custom_path(node_modules), ~npm_package_name(Pkg))).
 
-install_npm_deps([]) :- !. % (skip)
-install_npm_deps(Deps) :-
-    normal_message("installing third-party dependencies via npm", []),
-    third_party_path(prefix, ThirdParty), % TODO: add bundle to third_party_path/2
-    ExtDir = ~path_concat(ThirdParty, '3rd-npm'),
-    mkpath(ExtDir),
-    working_directory(Old, ExtDir),
-    once_port_reify(install_npm_deps_(Deps), Port),
+:- export(packages_install/2).
+% Install the packages Pkgs with the manager M
+packages_install(npm, Pkgs) :-
+    normal_message("installing ~w via npm", [Pkgs]),
+    in_npm_dir(npm_install(Pkgs)).
+
+:- export(packages_uninstall/2).
+% Uninstall the packages Pkgs of the manager M
+packages_uninstall(npm, Pkgs) :-
+    normal_message("uninstalling ~w via npm", [Pkgs]),
+    in_npm_dir(npm_uninstall(Pkgs)).
+
+% (npm) the packages are in third-party/3rd-npm (its package.json)
+:- meta_predicate in_npm_dir(goal).
+in_npm_dir(G) :-
+    third_party_path(prefix, ThirdParty),
+    Dir = ~path_concat(ThirdParty, '3rd-npm'),
+    mkpath(Dir),
+    working_directory(Old, Dir),
+    once_port_reify(G, Port),
     cd(Old),
     port_call(Port).
 
-install_npm_deps_(Deps) :-
+npm_install(Pkgs) :-
     ( file_exists('package.json') -> true
     ; process_call(path(npm), [init, '-f'], [stdin(string(""))]) % create if missing
     ),
-    process_call(path(npm), [install, '--no-fund', '--save'|Deps], []).
+    process_call(path(npm), [install, '--no-fund', '--save'|Pkgs], [status(0)]).
 
-:- export(foreign_custom_ensure/1).
-% Like foreign_custom_install/1, but only if some npm dependency
-% is missing (so that builds do not need the network once fetched)
-foreign_custom_ensure(Bundle) :-
-    NodePath = ~foreign_custom_path(node_modules),
-    ( (Bundle as bundledef_config).foreign_dep(npm, Dep, _),
-      \+ file_exists(~path_concat(NodePath, ~npm_package_name(Dep))) ->
-        foreign_custom_install(Bundle)
+npm_uninstall(Pkgs) :-
+    ( file_exists('package.json') ->
+        process_call(path(npm), [uninstall, '--save'|~names(Pkgs)], [status(0)])
     ; true
     ).
+
+names([], []).
+names([P|Ps], [N|Ns]) :- npm_package_name(P, N), names(Ps, Ns).
 
 % Package name without the version (e.g., 'mathjax@3', '@lezer/highlight')
 npm_package_name(Dep, Name) :-

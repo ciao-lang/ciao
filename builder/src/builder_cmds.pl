@@ -1187,9 +1187,13 @@ builder_cmd_nobndl(deactivate) :- !,
     installed/1, activated/1, store_record/2, store_record_mismatch/2,
     foreign_deps_install/1]).
 :- use_module(ciaobld(foreign_config),
-    [foreign_dep_detect/2, foreign_dep_usable/2, foreign_dep_origin/2,
+    [foreign_dep_detect/2, foreign_dep_usable/2, foreign_dep_mode/3,
      foreign_dep_choice/2, foreign_dep_source/3, foreign_dep_depends/3,
-     foreign_dep_indirect/2, foreign_dep_user/3]).
+     foreign_dep_indirect/2, foreign_dep_user/3, foreign_dep_block/3,
+     foreign_dep_has_source/2, foreign_dep_packages/4]).
+:- use_module(ciaobld(foreign_custom), [package_installed/2]).
+:- use_module(library(system), [find_executable/2]).
+:- use_module(library(lists), [length/2]).
 
 % For Bundle (all its foreign dependencies if Lib is '', else only Lib):
 % per dependency whether it is indirect (and for which blocks), its
@@ -1214,42 +1218,70 @@ show_foreign_info(Bundle, Lib) :-
             format("  ~w: depends on ~w~n", [L, Ds])
         ; true
         ),
-        ( foreign_dep_origin(Bundle:L, Mode) ->
+        ( foreign_dep_mode(Bundle:L, Mode, Fixed) ->
+            ( Fixed = yes -> atom_concat(Mode, ' (fixed)', ModeTxt)
+            ; atom_concat('origin=', Mode, ModeTxt)
+            ),
             foreign_dep_choice(Bundle:L, Choice),
-            ( Choice = none(Why) -> format("  ~w: origin=~w: none (~s)~n", [L, Mode, Why])
-            ; Choice = system(with(U)) -> format("  ~w: origin=~w: system (with ~w)~n", [L, Mode, U])
-            ; Choice = not_needed -> format("  ~w: origin=~w: not needed~n", [L, Mode])
-            ; format("  ~w: origin=~w: ~w~n", [L, Mode, Choice])
+            ( Choice = none(Why) -> format("  ~w: ~w: none (~s)~n", [L, ModeTxt, Why])
+            ; Choice = system(with(U)) -> format("  ~w: ~w: system (with ~w)~n", [L, ModeTxt, U])
+            ; Choice = not_needed -> format("  ~w: ~w: not needed~n", [L, ModeTxt])
+            ; format("  ~w: ~w: ~w~n", [L, ModeTxt, Choice])
             )
         ; format("  ~w: origin not configured (see ciao configure)~n", [L])
         ),
-        foreign_dep_detect(Bundle:L, D),
-        foreign_dep_usable(Bundle:L, U),
-        ( D = found(Prefix, Version) ->
-            format("  ~w: system: found ~w at ~w", [L, Version, Prefix]),
-            ( U = too_old(_, Req) -> format(" (older than ~w: not used)~n", [Req]) ; nl )
-        ; D = not_found -> format("  ~w: system: not found~n", [L])
-        ; format("  ~w: system: no detection in its block~n", [L])
-        ),
-        foreign_dep_source(Bundle, L, Src),
-        ( Src = source(V) -> format("  ~w: own: ~w, a source for this platform", [L, V])
-        ; format("  ~w: own: no source for this platform", [L])
-        ),
-        ( installed(Bundle:L) ->
-            format(", installed", []),
-            ( store_record_mismatch(Bundle:L, mismatch(B2, _, _)) ->
-                format(" (for ~w.~w, with other properties)", [B2, L])
-            ; store_record(Bundle:L, record(B2, _)), B2 \== Bundle ->
-                format(" (shared with ~w.~w)", [B2, L])
-            ; true
-            )
-        ; true
-        ),
-        ( activated(Bundle:L) -> format(", active", []) ; true ),
-        nl,
+        show_foreign_system(Bundle, L),
+        show_foreign_own(Bundle, L),
         fail
     ; true
     ).
+
+% (the system's copy found)
+show_foreign_system(Bundle, L) :-
+    foreign_dep_packages(Bundle, L, _, _), !. % (packages: no system copy)
+show_foreign_system(Bundle, L) :-
+    foreign_dep_block(Bundle, L, Dat),
+    obj_invoke(Dat, foreign_dep, cmd(Cmd)), !,
+    ( find_executable(Cmd, Path) -> format("  ~w: system: the command ~w at ~w~n", [L, Cmd, Path])
+    ; format("  ~w: system: the command ~w is not in the PATH~n", [L, Cmd])
+    ).
+show_foreign_system(Bundle, L) :-
+    foreign_dep_detect(Bundle:L, D),
+    foreign_dep_usable(Bundle:L, U),
+    ( D = found(Prefix, Version) ->
+        ( Version == unknown -> format("  ~w: system: found at ~w", [L, Prefix])
+        ; format("  ~w: system: found ~w at ~w", [L, Version, Prefix])
+        ),
+        ( U = too_old(_, Req) -> format(" (older than ~w: not used)~n", [Req]) ; nl )
+    ; D = not_found -> format("  ~w: system: not found~n", [L])
+    ; format("  ~w: system: no detection in its block~n", [L])
+    ).
+
+% (our own copy)
+show_foreign_own(Bundle, L) :-
+    foreign_dep_packages(Bundle, L, M, Ps), !,
+    findall(P, (member(P, Ps), package_installed(M, P)), Is),
+    length(Ps, N), length(Is, NI),
+    format("  ~w: own: ~w packages ~w, ~w of ~w installed~n", [L, M, Ps, NI, N]).
+show_foreign_own(Bundle, L) :-
+    \+ foreign_dep_has_source(Bundle, L), !. % (a command, or no source)
+show_foreign_own(Bundle, L) :-
+    foreign_dep_source(Bundle, L, Src),
+    ( Src = source(V) -> format("  ~w: own: ~w, a source for this platform", [L, V])
+    ; format("  ~w: own: no source for this platform", [L])
+    ),
+    ( installed(Bundle:L) ->
+        format(", installed", []),
+        ( store_record_mismatch(Bundle:L, mismatch(B2, _, _)) ->
+            format(" (for ~w.~w, with other properties)", [B2, L])
+        ; store_record(Bundle:L, record(B2, _)), B2 \== Bundle ->
+            format(" (shared with ~w.~w)", [B2, L])
+        ; true
+        )
+    ; true
+    ),
+    ( activated(Bundle:L) -> format(", active", []) ; true ),
+    nl.
 % TODO: reuse 'build' command for this?
 
 % Bundle has foreign libraries (blocks foreign_dep(L) { ... })

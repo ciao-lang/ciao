@@ -333,18 +333,38 @@ flag(register_shell) {
 
 @subsection{Foreign dependencies and third-party code}
 
-A foreign dependency (code that is not from us) is declared as
-@tt{foreign_dep(Kind, Name, Description)} when it is only taken from
-the system or from @apl{npm}, or as a block @tt{foreign_dep(Name) @{
-... @}} (below) when the builder can also download and build it.  The
-first form is a command (@tt{Kind = cmd}) that must be available, or
-an @apl{npm} package (@tt{Kind = npm}) that is installed in the
-@tt{third-party/} directory of the root, both by @pred{foreign_custom_install/1}
-(from @lib{ciaobld(foreign_custom)}), usually called from a
-hook. A bundle that binds a third-party library declares, for each
-library, a block @tt{foreign_dep(Name) @{ ... @}}: how the system's
-copy of the library is detected, and how to download and build it.
-Its facts are the properties @tt{config_tool(Tool)} (a configuration
+A foreign dependency (code that is not from us) is declared as a
+block @tt{foreign_dep(Name) @{ ... @}}: how the system's copy is
+detected, and how to download and build it (a library), or a command
+of the system, or a set of packages of a package manager.  E.g.:
+
+@begin{verbatim}
+foreign_dep(node) {
+    cmd(node).
+    comment(\"Node.js (https://nodejs.org)\").
+}.
+foreign_dep(npm_packages) {
+    build_system(npm).
+    package('esbuild').
+    package('split.js').
+}.
+@end{verbatim}
+
+A clause of a block can also be written after it, outside, as
+@tt{D(K).H :- B} (e.g.,
+@tt{foreign_dep(npm_packages).package('mathjax@4').}, under a
+conditional compilation directive); this holds for the elements of
+any map (blocks @tt{flag(K) @{ ... @}} too).
+
+@tt{cmd(Name)} detects a command in the @tt{PATH} (with no source,
+it can only come from the system), and @tt{comment(Str)} says what it
+is (in the reason when it is missing).  @tt{build_system(M)} for a
+package manager @tt{M} (@apl{npm}) makes the block its packages
+(@tt{package(Name)} clauses, which may be rules), installed by
+@tt{M} (which needs its command, e.g., @tt{npm}) into a directory of
+@tt{third-party/} shared by all bundles (for @apl{npm},
+@tt{third-party/3rd-npm/}); they can only be our own.
+Its properties are @tt{config_tool(Tool)} (a configuration
 tool, e.g., @tt{gsl-config}: found in the @tt{PATH}, it gives the
 location and version of the system's copy, with @tt{--prefix} and
 @tt{--version}, and the compiler and linker options of the library) or
@@ -364,16 +384,19 @@ and the oldest system copy accepted: an older one is not used),
 for @tt{custom}, the rules @tt{custom_configure(Env)},
 @tt{custom_build(Env)} and @tt{custom_install(Env)}.
 
-Each block @tt{foreign_dep(Name)} also gives the bundle the
-configuration flag @tt{Name.origin} (e.g.,
+A block with both a detection and a source (or packages) gives the
+bundle the configuration flag @tt{Name.origin} (e.g.,
 @tt{--ciao_ppl:gmp.origin=only_system}), how the library is obtained:
 @tt{system_then_own} (the default: the system's copy if found, else
 our own build, when the block has a source for the platform),
 @tt{only_system} or @tt{only_own}; its default is the flag
 @tt{builder:foreign_origin} (e.g.,
-@tt{--builder:foreign_origin=only_own} for every foreign dependency).
-The bundle can be enabled only if the choice of each of its blocks
-can be satisfied here (else configure disables it, with the reason).
+@tt{--builder:foreign_origin=only_own} for every foreign dependency
+with that flag).  The other blocks have a fixed choice: only the
+system's copy (no source, e.g., a command), or only our own (no
+detection, e.g., packages).  The bundle can be enabled only if the
+choice of each of its blocks can be satisfied here (else configure
+disables it, with the reason).
 
 A bundle has one copy of each library.  A system copy of a library was
 built with the system's copies of its dependencies, so it is used only
@@ -521,8 +544,8 @@ command line or @tt{--enable}, or not configured yet); with
 @tt{no(Why)} it is disabled, with the bundles that require it, and it
 is an error if it was given @tt{--enable}; see the options
 @tt{--disable} and @tt{--enable} of @tt{ciao configure}).
-Foreign dependencies (see above): @tt{foreign_dep(Kind, Name,
-Description)}, @tt{foreign_config_tool(Lib, Tool)}. Declarations:
+Foreign dependencies (see above): @tt{foreign_config_tool(Lib, Tool)}.
+Declarations:
 @tt{flag(Name) @{ ... @}}, @tt{foreign_dep(Name) @{ ... @}}.
 
 @section{Layout of the build directory}

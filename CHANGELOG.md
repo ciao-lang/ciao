@@ -353,6 +353,20 @@ Builder and installation:
    and the properties of its block that affect the build, and a block
    with other properties is an error (they are shared by name and
    version)
+ - CHANGED: commands and npm packages from outside are blocks too
+   (the hook `foreign_dep(Kind, Name, Desc)` is gone): a command in the
+   `PATH`, `foreign_dep(node) @{ cmd(node). comment("Node.js"). @}`,
+   checked at configure (a missing one disables the bundle, with the
+   reason), and npm packages, `foreign_dep(npm_packages) @{
+   build_system(npm). package('esbuild'). ... @}`, installed with npm
+   (which it needs) into `third-party/3rd-npm/`, at build if one is
+   missing, or with `ciao foreign:install B`; the hooks
+   `custom_run(fetch_externals, [])`, and `foreign_custom_install/1`
+   and `foreign_custom_ensure/1`, are gone; a block with a fixed choice
+   (no detection, or no source) has no flag `L.origin`
+ - NEW: a clause of a block `D(K) @{ ... @}` can also be written after
+   it as `D(K).H :- B` (e.g., under `:- if(...)`); any other head `X.H`
+   that is not an item path is an error (it was a local predicate)
  - NEW: the builder flag `foreign_origin`, the default of every
    `L.origin` (`--builder:foreign_origin=only_own` builds every foreign
    dependency here: needed for a tree copied to other machines, since a

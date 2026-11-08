@@ -153,6 +153,7 @@ foreign_config_atm(Bundle, ForeignConfig, Var, Val) :-
 :- use_module(library(version_strings), [version_compare/3]).
 :- use_module(library(aggregates), [findall/3]).
 :- use_module(ciaobld(bundlehooks/foreign_dep_flags), [origin_flag/2]).
+:- use_module(ciaobld(foreign_custom), [package_manager/2]).
 
 :- export(foreign_dep_origin/2).
 % Mode: the value of the flag L.origin of Bundle:L (fails if it is not
@@ -169,37 +170,106 @@ foreign_dep_origin(Bundle:L, Mode) :-
 % that depend on an indirect one are decided first.
 foreign_dep_choice(Bundle:L, Choice) :-
     foreign_dep_block(Bundle, L, _),
-    foreign_dep_origin(Bundle:L, Mode),
+    foreign_dep_mode(Bundle:L, Mode, Fixed),
     ( foreign_dep_indirect(Bundle, L) ->
         Us = ~findall(U-C, ( foreign_dep_user(Bundle, L, U),
                              foreign_dep_choice(Bundle:U, C) )),
-        ( member(_-own, Us) -> decide(Bundle, L, Mode, Choice)
+        ( member(_-own, Us) -> decide(Bundle, L, Mode, Fixed, Choice)
         ; member(U-C, Us), system_choice(C) -> Choice = system(with(U))
         ; Choice = not_needed
         )
-    ; decide(Bundle, L, Mode, Choice)
+    ; decide(Bundle, L, Mode, Fixed, Choice)
     ).
+
+:- export(foreign_dep_mode/3).
+% Mode: how Bundle:L may be obtained: its flag L.origin (Fixed = no), or
+% fixed by its block (Fixed = yes): only_own with no detection,
+% only_system with no source (e.g., a command); fails if the flag is not
+% configured
+foreign_dep_mode(Bundle:L, Mode, Fixed) :-
+    ( \+ foreign_dep_has_detection(Bundle, L) -> Mode = only_own, Fixed = yes
+    ; \+ foreign_dep_has_source(Bundle, L) -> Mode = only_system, Fixed = yes
+    ; foreign_dep_origin(Bundle:L, Mode), Fixed = no
+    ).
+
+:- export(foreign_dep_has_detection/2).
+% The block of Bundle:L detects the system's copy (config_tool/1,
+% pkg_config/1 or cmd/1; the same test gives a block its flag in
+% bundlehooks_tr)
+foreign_dep_has_detection(Bundle, L) :-
+    foreign_dep_block(Bundle, L, D),
+    ( obj_invoke(D, foreign_dep, config_tool(_))
+    ; obj_invoke(D, foreign_dep, pkg_config(_))
+    ; obj_invoke(D, foreign_dep, cmd(_))
+    ), !.
+
+:- export(foreign_dep_has_source/2).
+% The block of Bundle:L can be built here, for some platform
+% (source_url/1,2, or packages of a package manager; as in
+% bundlehooks_tr)
+foreign_dep_has_source(Bundle, L) :-
+    foreign_dep_block(Bundle, L, D),
+    ( obj_invoke(D, foreign_dep, source_url(_))
+    ; obj_invoke(D, foreign_dep, source_url(_, _))
+    ; obj_invoke(D, foreign_dep, package(_))
+    ), !.
+
+:- export(foreign_dep_packages/4).
+% The block of Bundle:L is the packages Ps (non empty) of the package
+% manager M (its build_system(M))
+foreign_dep_packages(Bundle, L, M, Ps) :-
+    foreign_dep_block(Bundle, L, D),
+    findall(P, obj_invoke(D, foreign_dep, package(P)), Ps),
+    Ps = [_|_],
+    ( obj_invoke(D, foreign_dep, build_system(M0)) -> M = M0 ; M = unknown ).
 
 system_choice(system).
 system_choice(system(_)).
 
-% Choice of Bundle:L for its flag value Mode
-decide(Bundle, L, Mode, Choice) :-
+% Choice of Bundle:L for its mode Mode (Fixed: see foreign_dep_mode/3);
+% a reason ends with the comment/1 of the block and its flag, if any
+decide(Bundle, L, Mode, Fixed, Choice) :-
     system_status(Bundle, L, Sys),
-    ( foreign_dep_source(Bundle, L, source(_)) -> Own = yes ; Own = no ),
+    own_status(Bundle, L, Own),
     mode_choice(Mode, Sys, Own, Choice0),
     ( Choice0 = none(Why) ->
-        Choice = none(~list_concat([Why, " (", ~atom_codes(~origin_flag(L)), "=", ~atom_codes(Mode), ")"]))
+        foreign_dep_block(Bundle, L, D),
+        ( obj_invoke(D, foreign_dep, comment(C)) -> Ns0 = [C] ; Ns0 = [] ),
+        ( Fixed = no ->
+            append(Ns0, [~list_concat([~atom_codes(~origin_flag(L)), "=", ~atom_codes(Mode)])], Ns)
+        ; Ns = Ns0
+        ),
+        ( Ns = [] -> Choice = none(Why)
+        ; Choice = none(~list_concat([Why, " (", ~join(Ns), ")"]))
+        )
     ; Choice = Choice0
     ).
 
+join([X]) := X :- !.
+join([X|Xs]) := ~list_concat([X, "; ", ~join(Xs)]).
+
 mode_choice(system_then_own, yes, _, system) :- !.
 mode_choice(system_then_own, no(_), yes, own) :- !.
-mode_choice(system_then_own, no(Why), no, none(~list_concat([Why, ", and no source for this platform"]))).
+mode_choice(system_then_own, no(Why), no(Why2), none(~list_concat([Why, ", and ", Why2]))).
 mode_choice(only_system, yes, _, system) :- !.
 mode_choice(only_system, no(Why), _, none(Why)).
 mode_choice(only_own, _, yes, own) :- !.
-mode_choice(only_own, _, no, none("no source for this platform")).
+mode_choice(only_own, _, no(Why), none(Why)).
+
+% S: whether our own build of Bundle:L can be done here, yes or no(Why):
+% the packages of a known package manager whose command is in the PATH,
+% or a source for this platform
+own_status(Bundle, L, S) :-
+    ( foreign_dep_packages(Bundle, L, M, _) ->
+        ( \+ package_manager(M, _) ->
+            S = no(~list_concat(["unknown package manager ", ~atom_codes(M)]))
+        ; package_manager(M, Cmd), \+ find_executable(Cmd, _) ->
+            S = no(~list_concat(["its packages need the command ", ~atom_codes(Cmd), ", which is not in the PATH"]))
+        ; S = yes
+        )
+    ; foreign_dep_source(Bundle, L, source(_)) -> S = yes
+    ; S = no("no source for this platform")
+    ).
 
 % S: whether the system's copy of Bundle:L can be used, yes or no(Why):
 % it is usable (see foreign_dep_usable/2), and so is the system's copy
@@ -209,8 +279,11 @@ mode_choice(only_own, _, no, none("no source for this platform")).
 system_status(Bundle, L, S) :-
     Ds = ~foreign_dep_depends(Bundle, L),
     ( \+ foreign_dep_usable(Bundle:L, yes) ->
-        S = no("no usable copy in the system")
-    ; member(D, Ds), foreign_dep_origin(Bundle:D, only_own) ->
+        ( foreign_dep_block(Bundle, L, Dat), obj_invoke(Dat, foreign_dep, cmd(Cmd)) ->
+            S = no(~list_concat(["the command ", ~atom_codes(Cmd), " is not in the PATH"]))
+        ; S = no("no usable copy in the system")
+        )
+    ; member(D, Ds), foreign_dep_mode(Bundle:D, only_own, _) ->
         S = no(~list_concat(["its system copy needs ", ~atom_codes(D),
                              " from the system, but ", ~atom_codes(~origin_flag(D)), "=only_own"]))
     ; member(D, Ds), shared_dep(Bundle, D),
@@ -277,6 +350,7 @@ foreign_dep_usable(Ref, U) :-
     ; U = D
     ).
 
+:- export(foreign_dep_block/3).
 % The block foreign_dep(L) { ... } of Bundle, with datum Dat (enumerated
 % if L is unbound)
 foreign_dep_block(Bundle, L, Dat) :-
@@ -286,8 +360,8 @@ foreign_dep_block(Bundle, L, Dat) :-
 :- export(foreign_dep_detect/2).
 % D: the system's copy of the foreign dependency Bundle:L, as its block
 % detects it: found(Prefix, Version) (each an atom, or unknown if the
-% tool does not give it), not_found, or no_detection (no config_tool/1
-% nor pkg_config/1 in the block)
+% tool does not give it, or for a command), not_found, or no_detection
+% (no config_tool/1, pkg_config/1 nor cmd/1 in the block)
 foreign_dep_detect(Bundle:L, D) :-
     foreign_dep_block(Bundle, L, Dat), !,
     ( obj_invoke(Dat, foreign_dep, config_tool(Tool)) ->
@@ -302,6 +376,8 @@ foreign_dep_detect(Bundle:L, D) :-
                       ~tool_value(PC, ['--modversion', Name]))
         ; D = not_found
         )
+    ; obj_invoke(Dat, foreign_dep, cmd(Cmd)) -> % (no location nor version)
+        ( find_executable(Cmd, _) -> D = found(unknown, unknown) ; D = not_found )
     ; D = no_detection
     ).
 

@@ -47,16 +47,25 @@
 :- data item_seen/2.
 % impl_trait(T, Mod): the bundle and its items implement T (:- impl(T))
 :- data impl_trait/2.
-% fdep_block(K, Ds, Ind, Mod): the block foreign_dep(K) { ... } in Mod,
-% with depends(Ds) ([] if none) and Ind = yes if it is indirect
+% elem_seen(D, K, Mod): the element K of the map D is declared in Mod
+% (a block D(K) { ... }), so that clauses D(K).H can follow
+:- data elem_seen/3.
+% fdep_head(K, H, Mod): a clause of the element K of the map
+% foreign_dep, with head H (in its block, or as foreign_dep(K).H)
+:- data fdep_head/3.
+% fdep_block(K, Ds, Ind, Mod): (at the end of Mod) the element K of
+% foreign_dep, with depends(Ds) ([] if none) and Ind = yes if indirect
 :- data fdep_block/4.
 
 defdep(0, _, Mod) :- !,
     clean_hooks(Mod),
     fail.
 defdep(end_of_file, Clauses, Mod) :- !,
+    % (the foreign_dep elements and their flags, now that all their
+    % clauses are seen)
+    foreign_dep_elems(Mod, Clauses0),
     check_foreign_deps(Mod),
-    Clauses = [end_of_file]. % (allow other translations)
+    append(Clauses0, [end_of_file], Clauses). % (allow other translations)
 defdep((:- '$bundle_manifest'), Clauses, Mod) :- !,
     % (the last sentence of the package) the module implements the
     % bundle; the Manifest.pl of the bundle, included here: before the
@@ -115,6 +124,30 @@ defdep(Sent, Clauses, Mod) :-
     !,
     item_clause(Path, Hook, Body, Clauses, Mod).
 defdep(Sent, Clauses, Mod) :-
+    % a definition of an element of a map, D(K).H :- B (as in a block
+    % D(K) { ... }, which must come before)
+    ( Sent = (Head :- Body) -> true ; Head = Sent, Body = true ),
+    nonvar(Head), Head = '\6\dot'(Recv, Hook),
+    nonvar(Recv), Recv =.. [D, K], atom(D), D \== '$elem', D \== as,
+    !,
+    get_bundle_name(Mod, Bundle),
+    ( atom(K), elem_seen(D, K, Mod) ->
+        ( D == foreign_dep -> assertz_fact(fdep_head(K, Hook, Mod)) ; true ),
+        Clauses = [('\6\dot'('$elem'(D, K), Hook) :- Body)]
+    ; tr_error(['Clause for ', D, '(', ~~(K), ') at \'', Bundle, '\' with no block ', D, '(', ~~(K), ') { ... } before']),
+      Clauses = []
+    ).
+defdep(Sent, Clauses, Mod) :-
+    % any other head X.H (not an item path, an element D(K), or the forms
+    % of objtraits): an error (it would be a plain local predicate)
+    ( Sent = (Head :- _) -> true ; Head = Sent ),
+    nonvar(Head), Head = '\6\dot'(Recv, Hook),
+    \+ ( nonvar(Recv), ( Recv = '$elem'(_, _) ; Recv = as(_, _) ; Recv = '\6\dot'(_, '$elem'(_, _)) ) ),
+    !,
+    get_bundle_name(Mod, Bundle),
+    tr_error(['Invalid head ', ~~(Recv), '.', ~~(Hook), ' at \'', Bundle, '\' (expected Item.H, or D(K).H after a block D(K) { ... })']),
+    Clauses = [].
+defdep(Sent, Clauses, Mod) :-
     % a definition by the bundle of item_dep/1 or item_alias/1 (full names)
     ( Sent = (Head :- Body) -> true ; Head = Sent, Body = true ),
     nonvar(Head), full_item_names(Head, Mod, Head2), Head2 \== Head,
@@ -125,6 +158,8 @@ clean_hooks(Mod) :-
     retractall_fact(manifest_file(Mod, _)),
     retractall_fact(item_seen(_, Mod)),
     retractall_fact(impl_trait(_, Mod)),
+    retractall_fact(elem_seen(_, _, Mod)),
+    retractall_fact(fdep_head(_, _, Mod)),
     retractall_fact(fdep_block(_, _, _, Mod)).
 
 % ---------------------------------------------------------------------------
@@ -199,15 +234,35 @@ block_sentences(D, K, Sents, Clauses, Mod) :-
     ; D == flag, \+ check_bundle_flag_name(K, Bundle) ->
         Clauses = []
     ; findall(('\6\dot'('$elem'(D, K), H) :- B), member((H :- B), Sents), Clauses0),
-      ( D == foreign_dep -> % (and its flag)
-          foreign_dep_flag_clauses(K, Clauses1),
-          ( member((depends(Ds) :- true), Sents) -> true ; Ds = [] ),
-          ( member((indirect :- true), Sents) -> Ind = yes ; Ind = no ),
-          assertz_fact(fdep_block(K, Ds, Ind, Mod))
-      ; Clauses1 = []
+      assertz_fact(elem_seen(D, K, Mod)),
+      ( D == foreign_dep -> % (checked at the end, see foreign_dep_elems/2)
+          ( member((H :- _), Sents), assertz_fact(fdep_head(K, H, Mod)), fail ; true )
+      ; true
       ),
-      append(['$elem'(D, K)|Clauses0], Clauses1, Clauses)
+      Clauses = ['$elem'(D, K)|Clauses0]
     ).
+
+% (at the end of Mod) for each element K of foreign_dep, from all its
+% clauses: its packages checked, its flag (Clauses) if it has a choice
+% (a detection and a source; else fixed, see
+% foreign_config:foreign_dep_mode/3), and fdep_block/4
+foreign_dep_elems(Mod, Clauses) :-
+    get_bundle_name(Mod, Bundle),
+    findall(C, ( elem_seen(foreign_dep, K, Mod),
+                 foreign_dep_elem(K, Bundle, Cs, Mod),
+                 member(C, Cs) ), Clauses).
+
+foreign_dep_elem(K, Bundle, Cs, Mod) :-
+    findall(H, fdep_head(K, H, Mod), Hs),
+    check_packages(K, Hs, Bundle),
+    ( has_prop(Hs, [config_tool(_), pkg_config(_), cmd(_)]),
+      has_prop(Hs, [source_url(_), source_url(_, _), package(_)]) ->
+        foreign_dep_flag_clauses(K, Cs)
+    ; Cs = []
+    ),
+    ( member(depends(Ds0), Hs), nonvar(Ds0) -> Ds = Ds0 ; Ds = [] ),
+    ( member(indirect, Hs) -> Ind = yes ; Ind = no ),
+    assertz_fact(fdep_block(K, Ds, Ind, Mod)).
 
 % The blocks foreign_dep(K) { ... } of Mod: each depends(Ds) names
 % other blocks of the bundle, with no cycles, and each indirect block
@@ -228,6 +283,24 @@ check_foreign_deps(Mod) :-
         ; true
         ),
         fail
+    ; true
+    ).
+
+% Some head of Hs is one of Ps
+has_prop(Hs, Ps) :-
+    member(P, Ps), member(P, Hs), !.
+
+% package(Name) clauses need build_system(M) of a package manager M,
+% and such M needs package(Name) clauses
+check_packages(K, Hs, Bundle) :-
+    ( member(build_system(M0), Hs), atom(M0) -> M = M0 ; M = none ),
+    ( has_prop(Hs, [package(_)]) ->
+        ( member(M, [none, gnu_build_system, prebuilt, custom]) ->
+            tr_error(['foreign_dep(', K, ') has package/1 clauses but no build_system(M) of a package manager (e.g., npm) at \'', Bundle, '\''])
+        ; true
+        )
+    ; \+ member(M, [none, gnu_build_system, prebuilt, custom]) ->
+        tr_error(['foreign_dep(', K, ') has build_system(', M, ') but no package/1 clauses at \'', Bundle, '\''])
     ; true
     ).
 

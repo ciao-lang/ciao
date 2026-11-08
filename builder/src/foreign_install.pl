@@ -63,7 +63,10 @@
 
 :- use_module(library(objtraits/objtraits_rt), [obj_invoke/3]).
 :- use_module(ciaobld(foreign_config),
-    [foreign_dep_depends/3, foreign_dep_choice/2, foreign_dep_detect/2]).
+    [foreign_dep_depends/3, foreign_dep_choice/2, foreign_dep_detect/2,
+     foreign_dep_packages/4]).
+:- use_module(ciaobld(foreign_custom),
+    [package_installed/2, packages_install/2, packages_uninstall/2]).
 
 % A foreign package is referred to as Bundle:Lib, the element Lib of
 % the member foreign_dep of Bundle, which implements foreign_dep
@@ -479,8 +482,16 @@ build(Lib) :-
 
 :- export(installed/1).
 installed(Lib) :-
+    packages_block(Lib, M, Ps), !, % (every package)
+    \+ ( member(P, Ps), \+ package_installed(M, P) ).
+installed(Lib) :-
     third_party_path(private(Lib, storedir), Dir),
     file_exists(Dir).
+
+% Lib is the packages Ps of the package manager M (they are installed
+% where the manager puts them: not in the store, not activated)
+packages_block(Bundle:L, M, Ps) :-
+    foreign_dep_packages(Bundle, L, M, Ps).
 
 :- export(install/1).
 install(Lib) :- Operation = "install",
@@ -604,6 +615,9 @@ rpath_name(Id, Name) :-
 % Lib is activated if there is at least one linked file (see activate/1)
 % (NOTE: assume that activation links at least one file at base directory)
 activated(Lib) :-
+    packages_block(Lib, _, _), !,
+    installed(Lib).
+activated(Lib) :-
     ( DirId = bindir ; DirId = libdir ; DirId = includedir ),
     third_party_path(DirId, Dir), third_party_path(private(Lib, DirId), PrivDir),
     file_exists(Dir), file_exists(PrivDir),
@@ -619,6 +633,9 @@ activated(Lib) :-
     !.
 
 :- export(activate/1).
+activate(Lib) :-
+    packages_block(Lib, _, _), installed(Lib), !,
+    message_status(Lib, "activate", already_done).
 activate(Lib) :- Operation = "activate",
     installed(Lib), activated(Lib), !,
     message_status(Lib, Operation, already_done).
@@ -636,7 +653,7 @@ activate(Lib) :-
     
 :- export(deactivate/1).
 deactivate(Lib) :- Operation = "deactivate library",
-    (\+ installed(Lib); \+ activated(Lib)), !,
+    ( packages_block(Lib, _, _) ; \+ installed(Lib) ; \+ activated(Lib) ), !,
     message_status(Lib, Operation, already_done).
 deactivate(Lib) :- Operation = "deactivate",
     message_start(Lib, Operation),
@@ -662,6 +679,12 @@ third_party_unlink(Lib, DirId) :-
     unlink_all_files(Dir, PrivDir, RelativePrivDir).
 
 :- export(uninstall/1).
+uninstall(Lib) :-
+    packages_block(Lib, M, Ps), !,
+    Operation = "uninstall",
+    message_start(Lib, Operation),
+    packages_uninstall(M, Ps),
+    message_end(Lib, Operation).
 uninstall(Lib) :- Operation = "uninstall",
     (\+ installed(Lib)), !,
     message_status(Lib, Operation, already_done).
@@ -775,6 +798,11 @@ check_store_record(Lib) :-
     ; true
     ).
 
+auto_install_(Lib) :-
+    packages_block(Lib, M, Ps), !,
+    ( installed(Lib) -> message_status(Lib, "install", already_done)
+    ; packages_install(M, Ps)
+    ).
 auto_install_(Lib) :-
     \+ installed(Lib), !,
     % Fetch source

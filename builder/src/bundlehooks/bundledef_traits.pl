@@ -27,11 +27,8 @@
     % in hooks, see bundlehooks_tr)
     map(flag, bundle_flag),
     % Foreign dependencies: foreign_dep(Key, Datum), objects of
-    % foreign_dep (foreign_dep(K) { ... }: how to get it), and
-    % foreign_dep/3 (Kind, Name, Desc), Kind is cmd (from the system)
-    % or npm
+    % foreign_dep (foreign_dep(K) { ... }: how to get it)
     map(foreign_dep, foreign_dep),
-    foreign_dep/3,
     foreign_config_tool/2,   % (Lib, Tool)
     cond_config_fact/3,
     optional_dep_active/1,
@@ -118,11 +115,16 @@
 
 % The trait of a foreign dependency: the block foreign_dep(Lib) { ... }
 % declares the element Lib of the map foreign_dep of the bundle, with
-% these members, all optional (config_tool/1 and pkg_config/1: how the
-% system's copy is detected, with its location and version)
+% these members, all optional (config_tool/1, pkg_config/1 and cmd/1:
+% how the system's copy is detected; the first two also give its
+% location and version)
 :- trait(foreign_dep, [
     config_tool/1,           % (Tool) e.g. 'gsl-config', with --prefix, --version
     pkg_config/1,            % (Name) for pkg-config
+    cmd/1,                   % (Name) a command of the system, in the PATH
+    comment/1,               % (Str) what it is (e.g., in reasons)
+    package/1,               % (Name) a package, for build_system(M) of a
+                             % package manager M (e.g., npm)
     depends/1,               % (Ls) blocks of the bundle that our build
                              % of this one needs
     indirect/0,              % the bundle uses it only through the

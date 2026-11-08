@@ -25,9 +25,12 @@ flag(other) {
     rule_default(a).
 }.
 
-% a foreign dependency, as a block (and its flag libx.origin)
+% a foreign dependency, as a block (and its flag libx.origin, since it
+% has a detection and a source)
 foreign_dep(libx) {
+    pkg_config(libx).
     version('1.0').
+    source_url(tar('http://example.invalid/libx-1.0.tar.gz')).
 }.
 
 % (what the builder reads, printed by a custom command)

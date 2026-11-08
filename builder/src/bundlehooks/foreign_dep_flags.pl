@@ -9,7 +9,10 @@
    build from the block; @tt{only_system}; or @tt{only_own}; by default
    the flag @tt{builder:foreign_origin}), as the member clauses of an
    element of its map @tt{flag}.  See
-   @tt{foreign_config:foreign_dep_choice/2}.").
+   @tt{foreign_config:foreign_dep_choice/2}.  Only a block with both a
+   detection of the system's copy and a source has the flag (see
+   @tt{bundlehooks_tr}); the others have a fixed choice (see
+   @tt{foreign_config:foreign_dep_mode/3}).").
 
 % TODO: the flag of an item (--B.L:origin) when foreign dependencies
 %   are items of the bundle; L.origin is a flag of the bundle whose

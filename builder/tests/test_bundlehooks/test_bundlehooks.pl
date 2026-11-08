@@ -71,12 +71,17 @@ err_old_forms :-
 
 :- test err_foreign_deps + not_fails
    # "Foreign dependencies: depends/1 on a name that is not a block, a
-      cycle, and an indirect block that no block depends on".
+      cycle, an indirect block that no block depends on, packages
+      without a package manager, or the converse, and a clause
+      foreign_dep(K).H with no block before".
 err_foreign_deps :-
     bad_ws(tberr6, ["foreign_dep(a) depends on 'nope', which is not a block foreign_dep(nope)",
                     "foreign_dep(b) depends on itself (a cycle of depends/1)",
                     "foreign_dep(c) depends on itself (a cycle of depends/1)",
-                    "foreign_dep(d) is indirect but no block depends on it"]).
+                    "foreign_dep(d) is indirect but no block depends on it",
+                    "foreign_dep(e) has package/1 clauses but no build_system(M) of a package manager",
+                    "foreign_dep(f) has build_system(npm) but no package/1 clauses",
+                    "Clause for foreign_dep(g) at 'tberr6' with no block foreign_dep(g) { ... } before"]).
 
 % ---------------------------------------------------------------------------
 
