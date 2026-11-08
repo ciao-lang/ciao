@@ -19,7 +19,8 @@
          processed/2,
          get_file_itf/3,
          exports/5,
-         decl/2]).
+         decl/2,
+         load_compilation_module/1]).
 :- use_module(library(compiler/file_buffer)).
 :- use_module(engine(stream_basic)).
 :- use_module(engine(io_basic)).
@@ -35,7 +36,8 @@
             modif_time0_us/2,
             mktemp_in_tmp/2,
             winpath/2,
-            set_exec_mode/2]).
+            set_exec_mode/2,
+            delete_file/1]).
 :- use_module(engine(internals), [ciao_root/1, '$bundle_alias_path'/3, find_pl_filename/4]).
 :- use_module(library(pathnames), [path_concat/3, path_get_relative/3]).
 :- use_module(engine(system_info), [get_platform/1, get_os/1]).
@@ -59,6 +61,15 @@ define_flag(exec_prefix, [header, engine, none], header).
 % The engine configuration for exec_prefix=engine
 % (see eng_defs:eng_cfg/2 for possible values)
 define_flag(exec_target, atom, none).
+% The foreign libraries of the modules included in an executable (for
+% this platform) are copied, with the shared libraries they need, into
+% this directory, relative to the one of the executable (with symbolic
+% links resolved), and loaded from there (see
+% ciaobld(standalone_foreign))
+define_flag(foreign_libdir, atom, lib).
+% (for those libraries) copy those that are not ours (a copy of the
+% system) too, instead of an error
+define_flag(standalone_system_libs, [on, off], off).
 
 make_exec(Files, ExecName) :-
     catch(make_exec_prot(Files, ExecName), Error, handle_exc(Error)).
@@ -77,6 +88,7 @@ make_exec_prot(Files, ExecName) :-
     create_init(Module, ExecMode, MainDef, InitLoads, InitFile),
     create_exec(ExecName, Base, InitFile, ExecFiles),
     create_interfaces, % JFMC
+    standalone_after_link(ExecName),
     !,
     delete_temp,
     cleanup_c_itf_data.
@@ -252,9 +264,8 @@ compute_exec_data([Base|Bases], ExFs, Lds) :- % both .so and .po - JFMC
     po_filename(Base, PoName),
     ( really_has_so_file(Base) ->
         ( LdType = static ->
-            so_spec(Base, SoSpec),
-            ExFs = [PoName|ExFs_], Lds = 'basiccontrol:,'(
-                'internals:load_so'(Module, SoSpec), Lds_)
+            so_load(Module, Base, Load),
+            ExFs = [PoName|ExFs_], Lds = 'basiccontrol:,'(Load, Lds_)
         ; LdType = dynamic ->
             ExFs = ExFs_, Lds = Lds_
         ; LdType = eager ->
@@ -274,6 +285,63 @@ compute_exec_data([Base|Bases], ExFs, Lds) :- % both .so and .po - JFMC
         )
     ), !,
     compute_exec_data(Bases, ExFs_, Lds_).
+
+% Load: how the executable loads the .so of Base (of Module, included
+% in the executable) when it starts: for this platform, as the
+% extension ciaobld(standalone_foreign) says (from the directory
+% foreign_libdir next to the executable, where it is copied), else by
+% its spec (see so_spec/2)
+so_load(Module, Base, Load) :-
+    standalone_foreign, !,
+    ensure_ext,
+    ( exec_foreign_so_load(Module, Base, Load0) -> Load = Load0
+    ; ext_missing(exec_foreign_so_load/3)
+    ),
+    assertz_fact(standalone_so(Base)).
+so_load(Module, Base, 'internals:load_so'(Module, SoSpec)) :-
+    so_spec(Base, SoSpec).
+
+% (the .so of Base is loaded by a standalone executable, see so_load/3)
+:- data standalone_so/1.
+
+% An executable for this platform (not one with the engine of another,
+% -SS)
+standalone_foreign :-
+    ( current_prolog_flag(exec_prefix, engine) ->
+        current_prolog_flag(exec_target, Target),
+        get_platform(Target)
+    ; true
+    ).
+
+% After the link of ExecName: the extension copies (and relocates) the
+% .so files that it loads, and what they need
+standalone_after_link(ExecName) :-
+    findall(Base, retract_fact(standalone_so(Base)), Bases),
+    ( Bases = [] -> true
+    ; exec_foreign_after_link(ExecName, Bases) -> true
+    ; delete_file(ExecName), fail % (not a standalone executable)
+    ).
+
+% Hooks defined by the extension ciaobld(standalone_foreign) (it is not
+% part of ciaoc: loaded as a compilation module the first time that an
+% executable needs it, see ensure_ext/0):
+:- multifile exec_foreign_so_load/3.
+% exec_foreign_so_load(Module, Base, Load): Load is how the executable
+% loads the .so of Base (of Module) when it starts
+:- multifile exec_foreign_after_link/2.
+% exec_foreign_after_link(ExecName, Bases): after the link of ExecName,
+% the .so of Bases (and what they need) are where the loads expect them
+
+:- data ext_loaded/0.
+ensure_ext :-
+    ( ext_loaded -> true
+    ; load_compilation_module(ciaobld(standalone_foreign)),
+      assertz_fact(ext_loaded)
+    ).
+
+ext_missing(Hook) :-
+    message(error, ['The extension ciaobld(standalone_foreign) does not define ', Hook]),
+    fail.
 
 % The spec by which the executable finds the .so of Base when it runs: a
 % spec through library/1, engine/1 or a bundle alias (resolved in the Ciao

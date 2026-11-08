@@ -412,8 +412,9 @@ otherwise.
 
 Our own copies are inside the tree and relocatable, while a system
 copy is referred to by its location in this machine: a tree that is
-copied to other machines (a binary distribution, or executables with
-their shared libraries made by @tt{ciaoc_sdyn}) needs every foreign
+copied to other machines (a binary distribution, or an executable,
+e.g., made by @tt{ciaoc -S}, with its shared libraries in @tt{lib/}
+next to it) needs every foreign
 dependency built here, with @tt{--builder:foreign_origin=only_own}.
 
 The hooks ask for the choice with @pred{foreign_dep_use_own/1} (from

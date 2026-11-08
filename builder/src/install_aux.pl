@@ -229,10 +229,45 @@ uninstall_bin_dirs(Bundle) :-
     instdir_uninstall(dir_if_empty(~inst_ciao_root)),
     instdir_uninstall(dir_if_empty(~inst_ciao_root_base)).
 
+% The foreign libraries of the commands (build/lib, next to the build/bin
+% or build/libexec of the command From, see ciaobld(standalone_foreign)),
+% into the build/lib of the installation (all of them: shared by the
+% commands; removed with the last command, see
+% uninstall_foreign_libdir/0)
+install_foreign_libdir(From) :-
+    path_split(From, BinDir, _),
+    path_split(BinDir, BuildDir, _),
+    LibDir = ~path_concat(BuildDir, 'lib'),
+    ( file_exists(LibDir) ->
+        InstLibDir = ~inst_builddir_path('lib'),
+        instdir_install(dir(InstLibDir)),
+        directory_files(LibDir, Fs),
+        ( member(F, Fs), \+ F = '.', \+ F = '..',
+            install_bin_file(~path_concat(LibDir, F), ~path_concat(InstLibDir, F)),
+            fail
+        ; true
+        )
+    ; true
+    ).
+
+% The build/lib of the installation, once no command is left in its
+% build/bin and build/libexec
+uninstall_foreign_libdir :-
+    ( ( member(D, ['bin', 'libexec']),
+        Dir = ~inst_builddir_path(D),
+        file_exists(Dir),
+        directory_files(Dir, Fs),
+        member(F, Fs), \+ F = '.', \+ F = '..' ) ->
+        true
+    ; InstLibDir = ~inst_builddir_path('lib'),
+      ( file_exists(InstLibDir) -> instdir_uninstall(dir_rec(InstLibDir)) ; true )
+    ).
+
 % The build directory of the installation, once no bundle is left
 % (each of its subdirectories if empty, and the Info 'dir' file of
 % build/doc if it has no entries)
 uninstall_builddir_if_empty :-
+    uninstall_foreign_libdir,
     BuildDir = ~inst_builddir_path('.'),
     InfoDirFile = ~path_concat(~inst_builddir_path('doc'), 'dir'),
     ( info_dir_file_without_entries(InfoDirFile) ->
@@ -376,7 +411,8 @@ instdir_install(cmd_copy(Kind, Bundle, File)) :-
     From = ~cmd_path(Bundle, Kind, File),
     To = ~inst_cmd_path(Bundle, Kind, File),
     instdir_install(dir(~inst_builddir_path('bin'))),
-    install_bin_file(From, To).
+    install_bin_file(From, To),
+    install_foreign_libdir(From).
 %
 instdir_install(cmd_alias(Kind, Bundle, Src, Dest)) :-
     % another name for an installed command (in the installed
@@ -398,7 +434,8 @@ instdir_install(libcmd_copy(Kind, Bundle, File)) :-
     From = ~libcmd_path(Bundle, Kind, File),
     To = ~inst_libcmd_path(Bundle, Kind, File),
     instdir_install(dir(~inst_builddir_path('libexec'))),
-    install_bin_file(From, To).
+    install_bin_file(From, To),
+    install_foreign_libdir(From).
 %
 % TODO: control engine 'activation' operation?
 %

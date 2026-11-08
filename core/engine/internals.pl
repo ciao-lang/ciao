@@ -1500,6 +1500,29 @@ load_so(Module, File) :-
     find_so_filename(File, SoName),
     dynlink(SoName, Module).
 
+:- export(load_so_rel/2).
+% Like load_so/2, for the file Rel relative to the directory of the
+% running executable, with symbolic links resolved (its foreign
+% libraries are copied there, see ciaobld(standalone_foreign))
+load_so_rel(Module, Rel) :-
+    '$current_executable'(Exec),
+    atom_codes(Exec, Cs),
+    dir_codes(Cs, DirCs),
+    atom_codes(Dir, DirCs),
+    path_concat(Dir, Rel, SoName),
+    dynlink(SoName, Module).
+
+:- impl_defined('$current_executable'/1).
+
+% DirCs: Cs up to its last '/' (excluded), or "." if none
+dir_codes(Cs, DirCs) :-
+    ( last_slash(Cs, DirCs0) -> DirCs = DirCs0 ; DirCs = "." ).
+
+last_slash([C|Cs], Dir) :-
+    ( last_slash(Cs, Dir0) -> Dir = [C|Dir0]
+    ; C == 0'/ -> Dir = []
+    ).
+
 :- export(load_po/1).
 load_po(File) :-
     find_po_filename(File, PoName),

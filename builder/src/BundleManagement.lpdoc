@@ -168,29 +168,29 @@ as well as fetch and install the full development environment:
 
 @section{Generating binary distributions}
 
-The @apl{ciaoc_sdyn} command can be used to generate binary
-distributions of executables with complex dependencies, including any
-3rd-party dynamic libraries.
+The command @tt{ciaoc -S} makes a standalone executable (with the
+engine) for the current platform.  When the modules included in an
+executable (in any mode) have foreign libraries, they are copied into
+@tt{lib/} next to the executable (@tt{--foreign-libdir}), with the
+shared libraries that they need (transitively, except those of the
+operating system), relocated, and loaded from there; so the directory
+of a standalone executable can be copied to another machine of the
+same platform (see @lib{ciaobld(standalone_foreign)}).
 
 Example:
 @begin{verbatim}
-mkdir dist; cd dist
-ciaoc_sdyn ../src/YOURMAINEXEC
-cp ../src/SOMEASSET
+ciaoc -S -o dist/YOURMAINEXEC src/YOURMAINEXEC
+cp src/SOMEASSET dist/
 @end{verbatim}
 
-This creates a platform specific binary YOURMAINEXEC at @tt{dist/}
-directory, together with the collection of shared libraries for the
-dependencies.
+This creates a platform specific binary @tt{dist/YOURMAINEXEC}, and
+@tt{dist/lib/} with the shared libraries of its dependencies.
 
-@begin{alert}
-Copying @tt{.so} or @tt{.dynlib} that corresponds to system libraries
-are not a good idea. To fix the issue the following command can be
-used:
-@begin{verbatim}
-rm -f libc.so.* libgcc_s.so.* libm.so.* libstdc++.so.*
-@end{verbatim}
-@end{alert}
+Only our own libraries are copied (the foreign dependencies built in
+@tt{third-party/}, and the foreign code of bundles): one from the
+system (e.g., from Homebrew) is an error, unless the dependency is
+built here (@tt{ciao configure --builder:foreign_origin=only_own}) or
+@tt{ciaoc -S --allow-system-libs} is used.
 
 @subsection{Adding assets to binary distributions}
 

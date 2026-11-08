@@ -440,6 +440,19 @@ main(Args) :-
     "Make standalone executable for the current OS and architecture, implies -s.",
     continue, Args, Args).
 %
+:- simple_option('--foreign-libdir',
+    set_prolog_flag(foreign_libdir, Dir),
+    "<Dir> The foreign libraries of the modules included in the executable,\n\t" ||
+    "and what they need, are copied into Dir, relative to the directory of\n\t" ||
+    "the executable, and loaded from there (default: lib).",
+    continue, [Dir|Args], Args).
+%
+:- simple_option('--allow-system-libs',
+    set_prolog_flag(standalone_system_libs, on),
+    "Also copy the shared libraries (in --foreign-libdir) that are not ours\n\t" ||
+    "(a copy of the system), instead of an error.",
+    continue, Args, Args).
+%
 % (See eng_defs:eng_cfg/2 for possible values)
 :- simple_option('-SS',
     ( set_prolog_flag(executables, static),

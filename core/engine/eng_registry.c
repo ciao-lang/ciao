@@ -1236,6 +1236,7 @@ CBOOL__PROTO(prolog_get_foreign_opts_ld);
 CBOOL__PROTO(prolog_get_foreign_opts_ccshared);
 CBOOL__PROTO(prolog_get_foreign_opts_ldshared);
 CBOOL__PROTO(prolog_current_executable);
+CBOOL__PROTO(prolog_current_executable_real);
 CBOOL__PROTO(prolog_now);
 CBOOL__PROTO(prolog_datime);
 /* timing.c */
@@ -1879,6 +1880,7 @@ void init_once(void) {
   define_c_mod_predicate("internals","$expand_file_name",3,prolog_expand_file_name); 
 
   define_c_mod_predicate("system","current_executable",1, prolog_current_executable);
+  define_c_mod_predicate("internals","$current_executable",1, prolog_current_executable_real); /* (for load_so_rel/2) */
 
   define_c_mod_predicate("system","now",1,prolog_now);
   define_c_mod_predicate("system","datime",9,prolog_datime);  

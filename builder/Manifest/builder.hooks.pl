@@ -63,7 +63,7 @@ flag(foreign_origin) {
       "(a block foreign_dep(L) { ... } of a bundle): system_then_own,\n"||
       "the system's copy if found, else our own build; only_system; or\n"||
       "only_own.  Use only_own for a tree that is copied to other\n"||
-      "machines (a binary distribution, ciaoc_sdyn executables): our\n"||
+      "machines (a binary distribution, ciaoc -S executables): our\n"||
       "own copies are inside the tree and relocatable, while a system\n"||
       "copy is referred to by its location in this machine.").
     valid_values([system_then_own, only_system, only_own]).

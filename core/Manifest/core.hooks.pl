@@ -71,7 +71,6 @@ shell_.item_dep(ciaoc_).
 :- nested(core_cmds).
 core_cmds.cmd('cmds/ciaodump').
 core_cmds.cmd('cmds/pldiff').
-core_cmds.cmd('cmds/ciaoc_sdyn').
 core_cmds.cmd('cmds/ciao-serve/ciao-serve').
 % TODO: temporary, see rundaemon.pl TODOs
 core_cmds.cmd(rundaemon, [main='library/actmod/rundaemon', libexec]).

@@ -3114,6 +3114,14 @@ static_base(Base) :-
     defines_module(Base, Module),
     static_module(Module).
 
+:- export(load_compilation_module/1).
+% Load File into the holder of compilation modules, as the declaration
+% :- load_compilation_module(File) does, for a client that is not
+% compiling a module (e.g., exemaker, for its extensions)
+load_compilation_module(File) :-
+    this_module(M),
+    use_mod(File, all, M).
+
 :- export(use_mod/3).
 % Use a module dynamically (incremental compilation and load)
 % NOTE: internal, does not clean c_itf data afterwards

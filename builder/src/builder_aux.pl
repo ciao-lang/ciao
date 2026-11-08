@@ -297,7 +297,7 @@ update_file_from_string(String, Path, NewOrOld) :-
 % Add rpaths (runtime search path for shared libraries)
 % (for the third-party libraries see use_foreign_library_dir/1)
 add_rpath(executable_path, LinkerOpts0, LinkerOpts) :- !,
-    % (for 'ciaoc_sdyn')
+    % (for a library copied next to an executable)
     % (note: not quoted here since we pass args with process_call/3)
     add_rpath_('$ORIGIN', LinkerOpts0, LinkerOpts).
 

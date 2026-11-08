@@ -367,6 +367,23 @@ Builder and installation:
  - NEW: a clause of a block `D(K) @{ ... @}` can also be written after
    it as `D(K).H :- B` (e.g., under `:- if(...)`); any other head `X.H`
    that is not an item path is an error (it was a local predicate)
+ - CHANGED: an executable (any mode: the program's own and bundle
+   modules by default, all of them with `-s` and `-S`) has the foreign
+   libraries of the modules that it includes copied, with the shared
+   libraries they need (transitively, not those of the operating
+   system), into `lib/` next to it (`--foreign-libdir REL`; the
+   builder uses `../lib`: `build/lib` for the commands of `build/bin`
+   and `build/libexec`, installed with them), relocated (`@rpath`
+   names, `@loader_path` or `$ORIGIN` rpaths, signed again on macOS),
+   and loads them from there (the real directory of the executable,
+   symbolic links resolved).  Before, it loaded them from the build
+   tree or the bundle, so a library rebuilt later could disagree with
+   the bytecode in the executable; now the directory can be copied to
+   another machine of the same platform.  A library that is not ours
+   (a copy of the system) is an error, unless `--allow-system-libs`.
+   This is an extension of ciaoc that it loads dynamically, only for
+   such executables (`ciaobld(standalone_foreign)`); `ciaoc_sdyn` is
+   gone
  - NEW: the builder flag `foreign_origin`, the default of every
    `L.origin` (`--builder:foreign_origin=only_own` builds every foreign
    dependency here: needed for a tree copied to other machines, since a

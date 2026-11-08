@@ -52,6 +52,7 @@
 :- use_module(library(read), [read/2]).
 :- use_module(library(sort), [sort/2]).
 :- use_module(ciaobld(messages_aux), [cmd_message/3]).
+:- use_module(ciaobld(shlib_aux), [install_name/2, shlib_resign/1]).
 :- use_module(library(write), [writeq/2, write/2]).
 
 :- use_module(engine(internals), [ciao_root/1]).
@@ -550,18 +551,11 @@ fix_install_names(Lib) :-
         rpath_name(Id, NewId),
         append(['-id', NewId|Changes], [F], Args),
         process_call(path(install_name_tool), Args, [stderr(null), status(0)]),
-        process_call(path(codesign), ['-f', '-s', '-', F], [stderr(null), status(0)]),
+        shlib_resign(F),
         fail
     ; true
     ).
 fix_install_names(_).
-
-% Install name of the library F (otool -D prints "F:" and the name)
-install_name(F, Id) :-
-    process_call(path(otool), ['-D', F], [stdout(string(Cs)), status(0)]),
-    append(Cs1, "\n", Cs),
-    append(_, [0'\n|IdCs], Cs1), \+ member(0'\n, IdCs), !,
-    atom_codes(Id, IdCs).
 
 % The links to the shared libraries of Lib that are missing, as an
 % installer (or ldconfig) makes them: the name that is loaded (the

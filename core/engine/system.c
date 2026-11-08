@@ -3203,6 +3203,31 @@ CBOOL__PROTO(prolog_current_executable) {
   CBOOL__LASTUNIFY(GET_ATOM(source_path), X(0));
 }
 
+/* internals:'$current_executable'/1: the path of the current executable
+   with symbolic links resolved (e.g., the installed file that
+   <prefix>/bin/CMD links to), for internals:load_so_rel/2 */
+CBOOL__PROTO(prolog_current_executable_real) {
+#if defined(OPTIM_COMP)
+  char source_path[MAXPATHLEN] = "";
+  expand_file_name(prolog_argv[0], TRUE, source_path);
+#endif
+  char *r;
+  tagged_t t;
+#if defined(_WIN32) || defined(_WIN64) /* MinGW */
+  r = _fullpath(NULL, source_path, 0);
+  if (r != NULL) {
+    char *c;
+    for (c = r; *c != '\0'; c++) if (*c == '\\') *c = '/';
+  }
+#else
+  r = realpath(source_path, NULL);
+#endif
+  if (r == NULL) CBOOL__LASTUNIFY(GET_ATOM(source_path), X(0));
+  t = GET_ATOM(r);
+  free(r);
+  CBOOL__LASTUNIFY(t, X(0));
+}
+
 /* --------------------------------------------------------------------------- */
 /* Date and time */
 

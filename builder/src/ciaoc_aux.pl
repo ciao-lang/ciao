@@ -150,7 +150,10 @@ b_make_exec(Bundle, InFile, OutFile, Opts) :-
     ciaoc_args(Opts, FileBuild, In, Args, []),
     ( member(final_ciaoc, Opts) ->
         ensure_builddir(Bundle, 'cache'), % (for out-of-tree builds) % TODO: create dir from ciaoc?
-        cpx_process_call(~ciaoc, Args, [cwd(Dir)])
+        % (the foreign libraries of the commands, in build/bin and
+        % build/libexec, go to build/lib; not for the bootstrap ciaoc,
+        % which has no such option)
+        cpx_process_call(~ciaoc, ['--foreign-libdir', '../lib'|Args], [cwd(Dir)])
     ; member(bootstrap_ciaoc, Opts) ->
         cpx_process_call(~bootstrap_ciaoc, Args, [boot, cwd(Dir)])
     ; throw(bad_opts_in_b_make_exec(Opts))
