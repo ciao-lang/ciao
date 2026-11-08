@@ -37,7 +37,9 @@
             mktemp_in_tmp/2,
             winpath/2,
             set_exec_mode/2,
-            delete_file/1]).
+            delete_file/1,
+            file_property/2]).
+:- use_module(library(lists), [append/3, length/2]).
 :- use_module(engine(internals), [ciao_root/1, '$bundle_alias_path'/3, find_pl_filename/4]).
 :- use_module(library(pathnames), [path_concat/3, path_get_relative/3]).
 :- use_module(engine(system_info), [get_platform/1, get_os/1]).
@@ -440,6 +442,7 @@ create_exec_(ExecName, PoFiles) :-
     current_prolog_flag(exec_prefix, Kind),
     exec_prefix(Kind),
     dump_pos(PoFiles),
+    exec_trailer(Kind),
     set_input(Si),
     set_output(So),
     ( file_buffer_commit(Buffer) -> true
@@ -461,6 +464,27 @@ exec_prefix(engine) :-
       fail
     ).
 exec_prefix(none).
+
+% (exec_prefix=engine) the trailer, after the bytecode, by which the engine
+% finds it in its own file: "CIAO-BYTECODE-AT:", the offset of the
+% bytecode (the size of the engine) in 22 digits, and a newline (40
+% bytes; see open_exec_bytecode() in eng_start.c)
+exec_trailer(engine) :- !,
+    current_prolog_flag(exec_target, EngCfg),
+    get_engine_file(EngCfg, EngPath),
+    file_property(EngPath, size(Size)),
+    number_codes(Size, Ds),
+    length(Ds, N),
+    pad_zeros(22, N, Zs),
+    append("CIAO-BYTECODE-AT:", Zs, Cs0),
+    append(Cs0, Ds, Cs1),
+    append(Cs1, "\n", Cs),
+    atom_codes(A, Cs),
+    display(A).
+exec_trailer(_).
+
+pad_zeros(W, N, Zs) :- N >= W, !, Zs = [].
+pad_zeros(W, N, [0'0|Zs]) :- N1 is N+1, pad_zeros(W, N1, Zs).
 
 %% This is called only from Windows: it receives a (Windows) Ciao
 %% Prolog executable and generates the corresponding batch file by

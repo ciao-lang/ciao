@@ -485,12 +485,6 @@ case "$CIAOOS$CIAOARCH" in
     *)           ENG_DYNLIB=1 ;;
 esac
 
-# Fix computed size in executable
-case "$CIAOOS$CIAOARCH" in
-    EMSCRIPTEN*) ENG_FIXSIZE=0 ;;
-    *)           ENG_FIXSIZE=1 ;;
-esac
-
 # ===========================================================================
 
 # (no include dirs here: build_car.sh passes them to engine.mk relative
@@ -614,7 +608,6 @@ LIBS=$q$LIBS$q
 CIAODEBUG=$q$CIAODEBUG$q
 #
 ENG_DYNLIB=$q$ENG_DYNLIB$q
-ENG_FIXSIZE=$q$ENG_FIXSIZE$q
 EOF
     dump_config_ccomp "$q"
 }

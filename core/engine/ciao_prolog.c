@@ -199,7 +199,7 @@ FILE *ciao_open_qfile(const char *boot_path) {
 void ciao_load_qfile_s(ciao_ctx ctx, const char *boot_path) {
   FILE *qfile;
   qfile = ciao_open_qfile(boot_path);
-  load_ql_files(ctx->worker_registers, qfile);
+  load_ql_files(ctx->worker_registers, qfile, -1, NULL, 0);
   fclose(qfile);
 }
 #endif
@@ -229,7 +229,7 @@ void ciao_open_exec_skip_stub(const char *file, FILE **stream);
 void ciao_load_embedded_qfile_s(ciao_ctx ctx, const char *program_name) {
   FILE *qfile;
   qfile = ciao_open_embedded_qfile(program_name);
-  load_ql_files(ctx->worker_registers, qfile);
+  load_ql_files(ctx->worker_registers, qfile, -1, NULL, 0);
   fclose(qfile);
 }
 

@@ -95,8 +95,8 @@ engexec: $(ENG_EXEC) ;
 englib: $(ENG_SO) $(ENG_A) ;
 
 # Engine as an executable using ENG_STUBMAIN. Each link leaves
-# $(ENG_EXEC).relinked, so that build_car.sh fixes the size of the new
-# executable (and removes it).
+# $(ENG_EXEC).relinked, so that build_car.sh signs the new executable
+# (on macOS arm64) and removes it.
 ifeq ($(ENG_STUBMAIN_DYNAMIC),1)
 # (dynamically linked against the engine library)
 $(ENG_EXEC): $(ENG_STUBMAIN_OBJ) $(ENG_ADDOBJ) $(ENG_SO)
@@ -186,13 +186,4 @@ $(CONFIG_SO): $(CONFIG_OBJFILES)
 	      -o $(CONFIG_SO)
 
 # ---------------------------------------------------------------------------
-
-.PHONY: fix_size_exec
-
-FIX_SIZE_EXEC := fix_size$(EXECSUFFIX)
-
-fix_size_exec: $(FIX_SIZE_EXEC) ;
-
-$(FIX_SIZE_EXEC): fix_size.c
-	$(CC) -o $(FIX_SIZE_EXEC) $<
 

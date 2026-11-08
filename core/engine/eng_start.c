@@ -71,16 +71,24 @@ char *ciaoroot_directory = NULL;
 char *c_headers_directory = NULL;
 char *c_headers_path = NULL;
 
-int eng_stub_length = 0; /* length of engine executable stub */
+/* The bytecode of a linked image (in a section of it, see
+   eng_set_boot_bytecode()), else NULL */
+static const unsigned char *boot_bytecode = NULL;
+static size_t boot_bytecode_len = 0;
 bool_t quiet_flag_bool;
 
 bool_t expand_file_name(const char *name, bool_t abs, char *target);
 
-CVOID__PROTO(load_ql_files, FILE *qfile)
+/* Load the bytecode of a read session: from qfile, at most file_len
+   bytes (-1: up to its end), or the mem_len bytes at mem if it is not
+   NULL (see qread_set_source()) */
+CVOID__PROTO(load_ql_files, FILE *qfile, intmach_t file_len,
+             const unsigned char *mem, size_t mem_len)
 {
   int more_ql;
 
   push_qlinfo(NULL);
+  qread_set_source(file_len, mem, mem_len);
 
   more_ql = qread1(w,qfile,&X(0));                  /* ignore version no. */
   w->heap_top = NodeGlobalTop(w->choice);           /* Reset heap pointer */
@@ -94,41 +102,75 @@ CVOID__PROTO(load_ql_files, FILE *qfile)
   pop_qlinfo(NULL);
 }
 
-static void open_exec_skip_stub(const char *file, FILE **stream) {
-  if (eng_stub_length == 0) {
-    goto usage;
-  }
+/* The trailer of a standalone executable (ciaoc -S): its bytecode is
+   appended after the engine, followed by these EXEC_TRAILER_LEN bytes:
+   EXEC_TRAILER_MAGIC and the offset of the bytecode (decimal, padded
+   with zeros), then a newline (see exemaker.pl) */
+#define EXEC_TRAILER_MAGIC "CIAO-BYTECODE-AT:"
+#define EXEC_TRAILER_LEN 40
+
+/* Open the executable file and find its bytecode (by its trailer):
+   *stream at its start, *len its length; else a usage message (an
+   engine with no bytecode) */
+static void open_exec_bytecode(const char *file, FILE **stream, intmach_t *len) {
+  char trailer[EXEC_TRAILER_LEN+1];
+  size_t magic_len = strlen(EXEC_TRAILER_MAGIC);
+  struct stat data;
+  long offset;
 #if defined(_WIN32) || defined(_WIN64)
   /* X_OK is not valid in some Windows/MinGW versions */
   if (access(file, F_OK) != 0) { *stream = NULL; return; }
 #else
   if (access(file, X_OK) != 0) { *stream = NULL; return; }
 #endif
-  struct stat data;
-  stat(file,&data);
-  if (data.st_size == eng_stub_length) goto usage;
+  if (stat(file,&data) != 0 || data.st_size < EXEC_TRAILER_LEN) goto usage;
   *stream = fopen(file,"rb");
   if (*stream == NULL) {
     fprintf(stderr,"%s: unable to open for read\n", file);
     engine_exit(1);
   }
-  fseek(*stream, eng_stub_length, SEEK_SET);
+  if (fseek(*stream, data.st_size - EXEC_TRAILER_LEN, SEEK_SET) != 0 ||
+      fread(trailer, 1, EXEC_TRAILER_LEN, *stream) != EXEC_TRAILER_LEN ||
+      strncmp(trailer, EXEC_TRAILER_MAGIC, magic_len) != 0) {
+    fclose(*stream);
+    goto usage;
+  }
+  trailer[EXEC_TRAILER_LEN] = '\0';
+  offset = atol(trailer + magic_len);
+  if (offset <= 0 || offset > data.st_size - EXEC_TRAILER_LEN) {
+    fclose(*stream);
+    goto usage;
+  }
+  *len = (intmach_t)(data.st_size - EXEC_TRAILER_LEN - offset);
+  fseek(*stream, offset, SEEK_SET);
   return;
  usage:
   fprintf(stderr, USAGE_STRING, file);
   engine_exit(1);
 }
 
+/* (a linked image) its bytecode, in a section of it, booted from memory
+   (instead of a file) */
+void eng_set_boot_bytecode(const unsigned char *bc, size_t len) {
+  boot_bytecode = bc;
+  boot_bytecode_len = len;
+}
+
 extern char *ciao_suffix;
 
 CBOOL__PROTO(load_boot, const char *boot_path, const char *exec_path) {
   FILE *qfile = NULL;
-  
-  if (boot_path == NULL) {
-    /* No source path -- try to open the executable itself and seek
-       the file to skip the engine executable stub, where embedded
-       bytecode should start */
-    open_exec_skip_stub(exec_path, &qfile);
+  intmach_t file_len = -1;
+
+  if (boot_bytecode != NULL) {
+    /* A linked image: its own bytecode, from memory */
+    if (exec_path != NULL) expand_file_name(exec_path,TRUE,source_path);
+    CVOID__CALL(load_ql_files, NULL, -1, boot_bytecode, boot_bytecode_len);
+    CBOOL__PROCEED;
+  } else if (boot_path == NULL) {
+    /* No source path -- the bytecode appended to the executable itself
+       (found by its trailer) */
+    open_exec_bytecode(exec_path, &qfile, &file_len);
     if (qfile == NULL) { 
       fprintf(stderr,"%s: file not found\n", exec_path);
       CBOOL__FAIL;
@@ -159,7 +201,7 @@ CBOOL__PROTO(load_boot, const char *boot_path, const char *exec_path) {
   }
 
   /* We have a bootfile we can read from */
-  CVOID__CALL(load_ql_files, qfile);
+  CVOID__CALL(load_ql_files, qfile, file_len, NULL, 0);
   fclose(qfile);
 
   CBOOL__PROCEED;
@@ -187,10 +229,6 @@ void init_winsock2(void) {
 extern char cwd[];
 
 void ciao_initcode(void); /* initialize foreign interface definitions */
-
-void eng_stub_set_length(int len) {
-  eng_stub_length = len;
-}
 
 #if defined(Win32)
 static void guess_win32_env(const char *boot_path,

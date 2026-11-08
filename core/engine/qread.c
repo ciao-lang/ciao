@@ -9,6 +9,7 @@
 
 #include <stdlib.h> /* atoi(), atol(), atof() */
 #include <stddef.h>
+#include <string.h> /* memcpy() */
 
 #include <ciao/eng.h>
 #include <ciao/atomic_basic.h>
@@ -37,15 +38,44 @@ unsigned char qlbuff[QLBFSIZE];
   ciaosh) to 5 times (for static stuff, as ciaoc) faster.  
 */
 
+/* The source of the current read session (see push_qlinfo()): the
+   stream, with at most ql_file_left bytes if not negative (e.g., the
+   bytecode before the trailer of an executable), or the ql_mem_left
+   bytes at ql_mem (e.g., the bytecode in a section of an image), see
+   qread_set_source() */
+static intmach_t ql_file_left = -1;
+static const unsigned char *ql_mem = NULL;
+static size_t ql_mem_left = 0;
+
 static int buffered_input(FILE *stream) {
   if (qlbuffidx == qlbuffend) {
+    size_t n;
     if (qlbuffend < QLBFSIZE) return EOF;
-    if (!(qlbuffend = 
-          fread(qlbuff, sizeof(unsigned char), QLBFSIZE, stream)))
+    if (ql_mem != NULL) {
+      n = (ql_mem_left < QLBFSIZE) ? ql_mem_left : QLBFSIZE;
+      memcpy(qlbuff, ql_mem, n);
+      ql_mem += n;
+      ql_mem_left -= n;
+    } else {
+      size_t want = QLBFSIZE;
+      if (ql_file_left >= 0 && (size_t)ql_file_left < want) want = (size_t)ql_file_left;
+      n = (want > 0) ? fread(qlbuff, sizeof(unsigned char), want, stream) : 0;
+      if (ql_file_left >= 0) ql_file_left -= n;
+    }
+    if (!(qlbuffend = n))
         return EOF;                /* Could not read after buffer emptied */
     qlbuffidx = 0;
   } 
   return (int)qlbuff[qlbuffidx++];
+}
+
+/* The source of the current read session (after push_qlinfo()): the
+   stream with at most file_len bytes (-1: up to its end), or, if mem
+   is not NULL, the mem_len bytes at mem */
+void qread_set_source(intmach_t file_len, const unsigned char *mem, size_t mem_len) {
+  ql_file_left = file_len;
+  ql_mem = mem;
+  ql_mem_left = mem_len;
 }
 
 #define GETC(f) (qlbuffidx != qlbuffend ? (int)qlbuff[qlbuffidx++] : buffered_input(f))
@@ -945,6 +975,10 @@ struct qlinfo_ {
   tagged_t *qlarray;
   int qloffset;
   int qllimit;
+  /* (the source of the enclosing read session) */
+  intmach_t file_left;
+  const unsigned char *mem;
+  size_t mem_left;
 };
 
 tagged_t *qlarray=NULL;                   /* Shared, but with locked access */
@@ -962,6 +996,10 @@ CBOOL__PROTO(push_qlinfo) {
   p->qllimit = qllimit;
   p->qloffset = qloffset;
   p->qlarray = qlarray;
+  p->file_left = ql_file_left;
+  p->mem = ql_mem;
+  p->mem_left = ql_mem_left;
+  qread_set_source(-1, NULL, 0); /* (a whole stream, unless set after) */
   qllimit = QLOADSIZE;
   qloffset = qllimit>>1;
   qlarray = checkalloc_ARRAY(tagged_t, qllimit) + qloffset;
@@ -983,6 +1021,7 @@ CBOOL__PROTO(pop_qlinfo)
   qlarray = p->qlarray;
   qllimit = p->qllimit;
   qloffset = p->qloffset;
+  qread_set_source(p->file_left, p->mem, p->mem_left);
   checkdealloc_TYPE(qlinfo_t, p);
 
 #if defined(ABSMACH_OPT__regmod2)

@@ -367,6 +367,13 @@ Builder and installation:
  - NEW: a clause of a block `D(K) @{ ... @}` can also be written after
    it as `D(K).H :- B` (e.g., under `:- if(...)`); any other head `X.H`
    that is not an item path is an error (it was a local predicate)
+ - CHANGED: a standalone executable (`ciaoc -S`) ends with a trailer
+   that gives the offset of its bytecode, which the engine reads from
+   the end of its own file: the engine is no longer patched with its
+   own size after the link (`fix_size` is gone, and on macOS it is
+   signed once); executables made before keep working (each carries
+   its engine).  The engine can also boot from bytecode in memory
+   (`eng_set_boot_bytecode()`), for images that carry it in a section
  - CHANGED: an executable (any mode: the program's own and bundle
    modules by default, all of them with `-s` and `-S`) has the foreign
    libraries of the modules that it includes copied, with the shared

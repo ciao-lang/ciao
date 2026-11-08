@@ -609,7 +609,6 @@ car_build() { # cardir
     car_link_imports
     if [ x"$oc_car" = x"yes" ]; then # TODO: make it optional
         ENG_DYNLIB=0
-        ENG_FIXSIZE=0
     fi
     #
     mkdir -p "$bld_objdir"
@@ -632,22 +631,11 @@ car_build() { # cardir
     fi
     eng="$bld_objdir/$eng_name""$EXECSUFFIX"
     # (only if engexec linked it again, see engine.mk)
-    if [ x"$ENG_FIXSIZE" = x"1" ] && [ -f "$eng.relinked" ]; then
-        # Patch exec with engine size
-        car_make fix_size_exec
-        if [ x"$core__OS$core__ARCH" = x"DARWINaarch64" ]; then
-            # codesign is mandatory or Apple M1
-            #
-            # Note that we sign twice: first to fix the binary length,
-            # second after we have patched the executable size with
-            # fix_size.
-            #
-            codesign --verbose=0 --force -s - -f -vvvvvv "$eng" > /dev/null 2>&1
-            "$bld_objdir/fix_size""$EXECSUFFIX" "$eng"
-            codesign --verbose=0 --force -s - -f -vvvvvv "$eng" > /dev/null 2>&1
-        else
-            "$bld_objdir/fix_size""$EXECSUFFIX" "$eng"
-        fi
+    if [ -f "$eng.relinked" ] && [ x"$core__OS$core__ARCH" = x"DARWINaarch64" ]; then
+        # codesign is mandatory on Apple silicon (the engine is not patched
+        # after the link: the bytecode of a standalone executable is found by
+        # a trailer, see eng_start.c)
+        codesign --verbose=0 --force -s - -f -vvvvvv "$eng" > /dev/null 2>&1
     fi
     rm -f "$eng.relinked"
     if [ x"$oc_car" = x"yes" ]; then
