@@ -1383,6 +1383,12 @@ static void define_functions(void)
   deffunction("COMPARE FUNCTION",2,(void *)fu2_compare,42);
 }
 
+static void (*init_everything_fn)(void) = NULL;
+
+void eng_set_init_everything(void (*init)(void)) {
+  init_everything_fn = init;
+}
+
 void init_once(void) {
   intmach_t i;
 
@@ -1998,7 +2004,9 @@ void init_once(void) {
 #endif
   address_nd_yield = def_retry_c(nd_yield,0);
 
-#include "eng_static_mod.c"
+  /* The modules whose foreign code is linked in (see
+     eng_set_init_everything()) */
+  if (init_everything_fn != NULL) (*init_everything_fn)();
 
 #if defined(MARKERS)
   init_markercode();

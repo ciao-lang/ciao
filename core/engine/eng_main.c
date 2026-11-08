@@ -10,6 +10,11 @@
  */
 
 #include <ciao/eng.h>
+
+/* Generated per engine (empty, or init_everything() for the modules
+   whose foreign code is linked into it, with ENG_HAS_INIT_EVERYTHING;
+   see car_maker.pl) */
+#include "eng_static_mod.c"
 #if !defined(OPTIM_COMP)
 #include <ciao/eng_start.h>
 #endif
@@ -28,6 +33,9 @@ int main(int argc, char *argv[]) {
 #if !defined(OPTIM_COMP)
   int len = atoi(&eng_stub_length_holder[38]);
   eng_stub_set_length(len);
+#endif
+#if defined(ENG_HAS_INIT_EVERYTHING)
+  eng_set_init_everything(init_everything);
 #endif
   engine_exit(engine_start(argc, argv));
   return 0;

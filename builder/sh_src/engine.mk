@@ -37,7 +37,8 @@ MAKEDEPEND = $(CC) -MM $(CFLAGS) $(INCLUDE) -o $*.d $<
 
 OBJFILES = $(ENG_CFILES:.c=.o)
 
-# Note: ENG_STUBMAIN should not have any dependency with any header!
+# (ENG_STUBMAIN includes the generated eng_static_mod.c, see
+# car_maker.pl: its dependencies are tracked as those of ENG_CFILES)
 ENG_STUBMAIN_OBJ = $(ENG_STUBMAIN:.c=.o)
 
 # ---------------------------------------------------------------------------
@@ -55,7 +56,7 @@ ENG_STUBMAIN_OBJ = $(ENG_STUBMAIN:.c=.o)
 	# $(CC) -c $(CFLAGS) -Rpass=.* -Rpass-missed=.* -Rpass-analysis=.* $(INCLUDE) -o $@ $< > $*.cclog 2>&1
 	$(CC) -c $(CFLAGS) $(INCLUDE) -o $@ $<
 
--include $(addprefix $(BLD_OBJDIR)/, $(ENG_CFILES:.c=.P))
+-include $(addprefix $(BLD_OBJDIR)/, $(ENG_CFILES:.c=.P) $(ENG_STUBMAIN:.c=.P))
 
 # ---------------------------------------------------------------------------
 # Rules for building ENG

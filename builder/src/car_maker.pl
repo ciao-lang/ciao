@@ -128,8 +128,13 @@ eng_create_init(Eng) :-
     eng_static_mod_c(EngOpts, Text, []),
     mkpath_and_update(Text, F).
 
+% (included by eng_main.c: init_everything(), passed to the engine with
+% eng_set_init_everything(), see eng_registry.c)
 eng_static_mod_c(EngOpts) --> { member(static_bases(Bases), EngOpts) }, !,
-    stat_mod_inits(Bases).
+    "#define ENG_HAS_INIT_EVERYTHING 1\n",
+    "static void init_everything(void) {\n",
+    stat_mod_inits(Bases),
+    "}\n".
 eng_static_mod_c(_EngOpts) --> [].
 
 stat_mod_inits([]) --> [].

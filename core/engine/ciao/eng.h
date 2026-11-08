@@ -2326,6 +2326,10 @@ definition_t *define_c_mod_predicate(char *module, char  *pname, int arity, cboo
 void undefine_c_mod_predicate(char *module, char *pname, int arity); 
 
 module_t *define_c_static_mod(char *module_name);
+/* The function that registers and initializes the modules whose foreign
+   code is linked into this image (generated per image: init_everything
+   in eng_static_mod.c, see eng_main.c), called from init_once() */
+void eng_set_init_everything(void (*init)(void));
 
 /* --------------------------------------------------------------------------- */
 
