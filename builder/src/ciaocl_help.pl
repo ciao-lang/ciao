@@ -444,16 +444,20 @@ cmd_usage('foreign:info', "<bundle>[.<lib>]", [
 ]).
 %
 cmd_grp('foreign:install', foreign_grp).
-cmd_usage('foreign:install', "<bundle>.<lib>", [
+cmd_usage('foreign:install', "<bundle>[.<lib>]", [
     %1_______________________________________________
-    "Download, build and install the foreign library",
-    "<lib> of <bundle> (its block foreign_dep(<lib>))"
+    "Download (if not in third-party/cache), build and",
+    "install the foreign library <lib> of <bundle> (its",
+    "block foreign_dep(<lib>)), or every one whose",
+    "choice is own (as a build does first, for those",
+    "not installed)"
 ]).
 %
 cmd_grp('foreign:uninstall', foreign_grp).
 cmd_usage('foreign:uninstall', "<bundle>.<lib>", [
     %1_______________________________________________
-    "Remove the installed copy of the foreign library"
+    "Remove the installed copy of the foreign library",
+    "and its downloaded source"
 ]).
 %
 cmd_grp('foreign:activate', foreign_grp).

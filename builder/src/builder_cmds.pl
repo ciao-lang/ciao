@@ -1184,7 +1184,8 @@ builder_cmd_nobndl(deactivate) :- !,
 
 :- use_module(ciaobld(foreign_install), [
     auto_install/2, uninstall/1, activate/1, deactivate/1,
-    installed/1, activated/1]).
+    installed/1, activated/1, store_record/2, store_record_mismatch/2,
+    foreign_deps_install/1]).
 :- use_module(ciaobld(foreign_config),
     [foreign_dep_detect/2, foreign_dep_usable/2, foreign_dep_origin/2,
      foreign_dep_choice/2, foreign_dep_source/3, foreign_dep_depends/3,
@@ -1234,13 +1235,28 @@ show_foreign_info(Bundle, Lib) :-
         ( Src = source(V) -> format("  ~w: own: ~w, a source for this platform", [L, V])
         ; format("  ~w: own: no source for this platform", [L])
         ),
-        ( installed(Bundle:L) -> format(", installed", []) ; true ),
+        ( installed(Bundle:L) ->
+            format(", installed", []),
+            ( store_record_mismatch(Bundle:L, mismatch(B2, _, _)) ->
+                format(" (for ~w.~w, with other properties)", [B2, L])
+            ; store_record(Bundle:L, record(B2, _)), B2 \== Bundle ->
+                format(" (shared with ~w.~w)", [B2, L])
+            ; true
+            )
+        ; true
+        ),
         ( activated(Bundle:L) -> format(", active", []) ; true ),
         nl,
         fail
     ; true
     ).
 % TODO: reuse 'build' command for this?
+
+% Bundle has foreign libraries (blocks foreign_dep(L) { ... })
+foreign_target_bundle(Bundle) :-
+    ( obj_defines(Bundle, bundledef_config, foreign_dep(_, _)) -> true
+    ; throw(error_msg("`~w' has no foreign libraries (blocks foreign_dep(L) { ... })", [Bundle]))
+    ).
 
 % Target is Bundle.Lib, a foreign library of Bundle (a block
 % foreign_dep(Lib) { ... } of its hooks)
@@ -1267,8 +1283,13 @@ foreign_target(Target, Bundle, Lib) :-
 
 'cmd.do.decl'(foreign_install(_)).
 'cmd.do'(foreign_install(_Args), Target) :- !,
-    foreign_target(Target, Bundle, Part),
-    foreign_install:auto_install(Bundle, Part).
+    split_target(Target, Bundle, Part),
+    ( Part == '' -> % (all those whose choice is own)
+        foreign_target_bundle(Bundle),
+        foreign_install:foreign_deps_install(Bundle)
+    ; foreign_target(Target, _, _),
+      foreign_install:auto_install(Bundle, Part)
+    ).
 
 'cmd.do.decl'(foreign_uninstall(_)).
 'cmd.do'(foreign_uninstall(_Args), Target) :- !,

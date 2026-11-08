@@ -35,7 +35,11 @@
 'cmd.recursive'(build_bin, forward).
 'cmd.do_before.decl'(build_bin).
 'cmd.do_before'(build_bin, Target) :- !,
+    % (the foreign dependencies of a bundle first, see foreign_install)
+    ( target_is_bundle(Target) -> foreign_deps_install(Target) ; true ),
     builder_cmd(prepare_build_bin, Target).
+
+:- use_module(ciaobld(foreign_install), [foreign_deps_install/1]).
 
 'cmd.comment'(prepare_build_bin, ["preparing build [bin]", "prepared build [bin]"]).
 'cmd.grade'(prepare_build_bin, custom_bin).

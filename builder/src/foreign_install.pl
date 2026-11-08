@@ -47,6 +47,12 @@
 :- use_module(library(process), [process_call/3]).
 :- use_module(library(system),
     [file_exists/1, directory_files/2, file_property/2, delete_file/1, getenvstr/2]).
+:- use_module(engine(stream_basic), [open/3, close/1]).
+:- use_module(engine(io_basic), [nl/1]).
+:- use_module(library(read), [read/2]).
+:- use_module(library(sort), [sort/2]).
+:- use_module(ciaobld(messages_aux), [cmd_message/3]).
+:- use_module(library(write), [writeq/2, write/2]).
 
 :- use_module(engine(internals), [ciao_root/1]).
 :- use_module(engine(system_info), [get_arch/1]).
@@ -337,7 +343,7 @@ delete_cachetar(Lib) :-
     Operation = "delete tarball",
     message_start(Lib, Operation),
     third_party_path(cachetar(Lib), Tar),
-    (file_exists(Tar); delete_file(Tar)),
+    ( file_exists(Tar) -> delete_file(Tar) ; true ),
     message_end(Lib, Operation), !.
 
 source_clean(Lib) :-
@@ -665,6 +671,7 @@ uninstall(Lib) :- Operation = "uninstall",
     ( activated(Lib) -> deactivate(Lib) ; true ),
     third_party_path(private(Lib, storedir), Path),
     rec_delete_file_nofail(Path),
+    delete_cachetar(Lib),
     %
     message_end(Lib, Operation), !.
     
@@ -686,6 +693,88 @@ install_own_deps([D|Ds], Bundle) :-
     ( foreign_dep_choice(Bundle:D, own) -> auto_install(Bundle, D) ; true ),
     install_own_deps(Ds, Bundle).
 
+:- export(foreign_deps_install/1).
+% Auto-install (if needed) and activate every foreign dependency of
+% Bundle whose choice is own, once each, after its dependencies
+foreign_deps_install(Bundle) :-
+    findall(L, foreign_dep_choice(Bundle:L, own), Ls),
+    ( Ls = [] -> true
+    ; cmd_message(Bundle, "foreign dependencies", []),
+      install_all(Ls, Bundle, [], _)
+    ).
+
+% (Done: those already installed and activated)
+install_all([], _, Done, Done).
+install_all([L|Ls], Bundle, Done0, Done) :-
+    install_one(L, Bundle, Done0, Done1),
+    install_all(Ls, Bundle, Done1, Done).
+
+install_one(L, _, Done, Done) :- member(L, Done), !.
+install_one(L, Bundle, Done0, [L|Done1]) :-
+    deps_of(Bundle, L, Ds),
+    findall(D, (member(D, Ds), foreign_dep_choice(Bundle:D, own)), Os),
+    install_all(Os, Bundle, Done0, Done1),
+    auto_install_(Bundle:L).
+
+% ---------------------------------------------------------------------------
+% The store record: the store entry of a library (third-party/store/
+% <lib>-<version>) is shared by the bundles with a block of that name
+% and version; FOREIGN_DEP in it records the bundle that installed it
+% and the properties of its block that affect the build, so that a
+% block with other properties is not given that build
+
+store_record_file(Lib, File) :-
+    third_party_path(private(Lib, storedir), Dir),
+    path_concat(Dir, 'FOREIGN_DEP', File).
+
+% Ps: the properties of the block of Lib that affect its build
+% (sorted)
+build_props(Lib, Ps) :-
+    findall(P, ( member(P, [source_url(_), source_url(_, _), source_md5(_),
+                            source_md5(_, _), patch(_), build_system(_),
+                            option1(_), option2(_, _), libdir(_),
+                            update_config_scripts]),
+                 dep_prop(Lib, P) ), Ps0),
+    sort(Ps0, Ps).
+
+write_store_record(Lib) :-
+    Lib = Bundle:_,
+    build_props(Lib, Ps),
+    store_record_file(Lib, File),
+    open(File, write, S),
+    writeq(S, foreign_dep(Bundle, Ps)), write(S, '.'), nl(S),
+    close(S).
+
+:- export(store_record/2).
+% R: the store record of Lib, record(Bundle, Ps), or none (installed
+% before the records, or not installed)
+store_record(Lib, R) :-
+    store_record_file(Lib, File),
+    ( file_exists(File) ->
+        open(File, read, S), read(S, T), close(S),
+        ( T = foreign_dep(B, Ps) -> R = record(B, Ps) ; R = none )
+    ; R = none
+    ).
+
+:- export(store_record_mismatch/2).
+% The store entry of Lib was built for another block: Missing (in the
+% block, not in the record) and Extra (in the record, not in the block)
+store_record_mismatch(Lib, mismatch(B, Missing, Extra)) :-
+    store_record(Lib, record(B, Ps)),
+    build_props(Lib, Ps1),
+    Ps1 \== Ps,
+    findall(P, (member(P, Ps1), \+ member(P, Ps)), Missing),
+    findall(P, (member(P, Ps), \+ member(P, Ps1)), Extra).
+
+check_store_record(Lib) :-
+    ( store_record_mismatch(Lib, mismatch(B, Missing, Extra)) ->
+        Lib = _:L,
+        third_party_name_instance(Lib, Id),
+        throw(error_msg("~w in third-party/store was built for ~w.~w with other properties (missing there: ~w; extra there: ~w); uninstall it (ciao foreign:uninstall ~w.~w) or make the blocks agree",
+                        [Id, B, L, Missing, Extra, B, L]))
+    ; true
+    ).
+
 auto_install_(Lib) :-
     \+ installed(Lib), !,
     % Fetch source
@@ -697,10 +786,12 @@ auto_install_(Lib) :-
     configure(Lib),
     build(Lib),
     install(Lib),
-    % Activate
-    activate(Lib),
-    delete_cachetar(Lib).
+    write_store_record(Lib),
+    % Activate (the downloaded source stays in the cache, for a
+    % reinstall without the network, until uninstall/1 or clean/1)
+    activate(Lib).
 auto_install_(Lib) :-
+    check_store_record(Lib),
     activate(Lib).
 
 get_build_system(Lib, BuildSystem) :-

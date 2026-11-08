@@ -343,8 +343,7 @@ an @apl{npm} package (@tt{Kind = npm}) that is installed in the
 (from @lib{ciaobld(foreign_custom)}), usually called from a
 hook. A bundle that binds a third-party library declares, for each
 library, a block @tt{foreign_dep(Name) @{ ... @}}: how the system's
-copy of the library is detected, and how to download and build it,
-used by @pred{auto_install/2} (from @lib{ciaobld(foreign_install)}).
+copy of the library is detected, and how to download and build it.
 Its facts are the properties @tt{config_tool(Tool)} (a configuration
 tool, e.g., @tt{gsl-config}: found in the @tt{PATH}, it gives the
 location and version of the system's copy, with @tt{--prefix} and
@@ -401,16 +400,28 @@ library of @tt{B} is).  A block with no detection has no usable system
 copy.  For a configuration tool that the block cannot name, the hook
 @tt{foreign_config_tool(Lib, Tool)} remains.
 
-The commands @tt{ciao foreign:install B.L} (download, build and install
-the library @tt{L} of the bundle @tt{B}, as described by its block
-@tt{foreign_dep(L) @{ ... @}}), @tt{foreign:uninstall},
-@tt{foreign:activate} and @tt{foreign:deactivate} (link the installed
-copy into @tt{third-party/}, or remove those links) act on one foreign
-library, and @tt{foreign:info B} (or @tt{B.L}) shows how they are
+Before @tt{prepare_build_bin} of a bundle, the builder installs (if
+needed) and activates its libraries whose choice is our own build,
+each after its dependencies: the source is downloaded into
+@tt{third-party/cache/} (kept, so that a reinstall does not need the
+network), built, and installed into @tt{third-party/store/}, whose
+entries are shared by the bundles with a block of the same name and
+version.  An entry records the bundle that installed it and the
+properties of its block that affect the build: a block with other
+properties is an error, which names the bundle to uninstall it from (or
+the blocks must agree).
+
+The command @tt{ciao foreign:install B} does the same on request (or
+@tt{B.L}, only for the library @tt{L}, whatever its choice);
+@tt{foreign:uninstall B.L} removes its installed copy and its
+downloaded source; @tt{foreign:activate} and @tt{foreign:deactivate}
+link the installed copy into @tt{third-party/}, or remove those links;
+and @tt{foreign:info B} (or @tt{B.L}) shows how they are
 obtained: per library, whether it is indirect and its dependencies,
 its flag @tt{L.origin} and the choice, the system's copy found
 (location and version), and our own build
-(version, a source for the platform, installed, active) (see @tt{ciao
+(version, a source for the platform, installed, for which bundle,
+active) (see @tt{ciao
 help-all}, \"Foreign third-party code\").
 
 A body calls a hook @tt{H} of a bundle @tt{B} explicitly, with

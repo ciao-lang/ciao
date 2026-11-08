@@ -344,6 +344,15 @@ Builder and installation:
    older one is not used); the hook `foreign_dep_preinstalled` is
    gone (a block with no detection has no usable system copy), and
    `foreign_config_tool/2` remains for other configuration tools
+ - CHANGED: the builder installs the foreign dependencies of a bundle
+   whose choice is our own build before its `prepare_build_bin` (the
+   hooks no longer call `auto_install/2`); `ciao foreign:install B`
+   does the same on request (`B.L` for one of them); the downloaded
+   source stays in `third-party/cache/` until `foreign:uninstall`; an
+   entry of `third-party/store/` records the bundle that installed it
+   and the properties of its block that affect the build, and a block
+   with other properties is an error (they are shared by name and
+   version)
  - NEW: the builder flag `foreign_origin`, the default of every
    `L.origin` (`--builder:foreign_origin=only_own` builds every foreign
    dependency here: needed for a tree copied to other machines, since a
