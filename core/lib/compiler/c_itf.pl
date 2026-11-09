@@ -3420,6 +3420,7 @@ foreign_dynlink(SoName, Module):-
 
 % Make foreign interface gluecode (if necessary)
 :- use_module(exemaker, [needs_interface/2]).
+:- export(make_gluecode/1).
 % (the declarations come from the foreign_interface package and are in
 % the rest of the .itf; when only the dependencies were read, that is
 % read for the modules that include the package)

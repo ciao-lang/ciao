@@ -18,6 +18,7 @@
          cleanup_c_itf_data/0,
          processed/2,
          get_file_itf/3,
+         make_gluecode/1,
          exports/5,
          decl/2,
          load_compilation_module/1]).
@@ -91,6 +92,7 @@ make_exec_prot(Files, ExecName) :-
     process_files_from(Files, po, any,
         treat_file, stopOnlib, skipOnlib, redo_po),
     \+ current_fact(module_error(_)),
+    ensure_interfaces,
     Files = [MainFile|_],
     base_name(MainFile, Base),
     defines_module(Base, Module),
@@ -116,6 +118,7 @@ make_exec_prot(Files, ExecName) :-
 make_exec_prot(_, _) :-
     message(user, '{Executable generation aborted}'),
     retractall_fact(needs_interface(_, _)), % JFMC
+    retractall_fact(skipped_lib(_)),
     cleanup_c_itf_data,
     % (ciaoc exits with status 1; ignored if there is no handler)
     send_signal(compilation_error, _).
@@ -139,11 +142,14 @@ stopOnlib(Base) :-
 skipOnlib(Base) :-
     current_prolog_flag(check_libraries, off),
     in_lib_or_boot(Base),
+    assertz_fact(skipped_lib(Base)),
     % TODO: collect in a different way
     ( so_filename(Base, SoName), file_exists(SoName) ->
         assertz_fact(has_so_file(Base))
     ; true
     ).
+
+:- data skipped_lib/1.
 
 % ---------------------------------------------------------------------------
 % Classification of modules
@@ -198,6 +204,26 @@ redo_po(Base) :-
     PoTime < ItfTime.
 
 :- export(needs_interface/2).
+
+% The foreign interface of every module of the executable that is not
+% skipped (see skipOnlib/1), also when its .po is up to date (e.g., its
+% foreign library is missing after an aborted ciaoc): built, if missing
+% or older, by create_interfaces/0, as ciaoc -c does (see
+% c_itf:make_gluecode/1); treat_so_lib/1 does it for the others
+ensure_interfaces :-
+    ( % (failure-driven loop)
+      processed(Base, po),
+      \+ current_fact(needs_interface(Base, _)),
+      \+ current_fact(skipped_lib(Base)),
+        make_gluecode(Base),
+        ( current_fact(needs_interface(Base, _)) ->
+            assertz_fact(has_so_file(Base))
+        ; true
+        ),
+        fail
+    ; true
+    ),
+    retractall_fact(skipped_lib(_)).
 :- data has_so_file/1, needs_interface/2. % JFMC
 
 treat_so_lib(Base) :-
