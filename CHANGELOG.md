@@ -378,8 +378,9 @@ Builder and installation:
    `ciao_prolog.h` is inlined in `libNAME.h` and the three files can be
    distributed alone (compile with `-I<dir>`; the flags are also in a
    comment of `libNAME.h`); otherwise `libNAME.h` includes the
-   `ciao_prolog.h` of the Ciao whose engine the host links.  `ciao-config --pc FILE --cflags|--libs` reads such a
-   `.pc` without pkg-config.  In `ciao_prolog.h`: `ciao_boot_lib()`
+   `ciao_prolog.h` of the Ciao whose engine the host links.
+   `ciao-config --pc FILE --cflags|--libs` reads such a `.pc` without
+   pkg-config.  In `ciao_prolog.h`: `ciao_boot_lib()`
    (boot with no main entry) and `ciao_load_qfile_mem()`
  - CHANGED: `ciao_prolog.h` is self-contained: `ciao_ctx` and
    `ciao_query` are opaque, it includes no engine header and needs no
@@ -387,12 +388,19 @@ Builder and installation:
    includes `ciao/eng.h`; `ciao_refer()`/`ciao_unrefer()` (`tagged_t`)
    are in `ciao/ciao_gluecode.h`; `ciao_query_suspended()` returns a
    `ciao_bool`
- - CHANGED: a standalone executable (`ciaoc -S`) ends with a trailer
-   that gives the offset of its bytecode, which the engine reads from
-   the end of its own file: the engine is no longer patched with its
-   own size after the link (`fix_size` is gone, and on macOS it is
-   signed once); executables made before keep working (each carries
-   its engine).  The engine can also boot from bytecode in memory
+ - CHANGED: `ciaoc -S` links the executable with the C toolchain by
+   default (`--po-embed section`): the engine library, the foreign code
+   of its modules (from their `.a`), and the bytecode in a section; a
+   single file that can be signed and notarized on macOS.  Without the
+   C toolchain this is an error: `--po-embed tail` makes it as before,
+   the bytecode appended to a copy of the engine executable and the
+   foreign libraries in `lib/` next to it
+ - CHANGED: a standalone executable with `--po-embed tail` ends with a
+   trailer that gives the offset of its bytecode, which the engine reads
+   from the end of its own file: the engine is no longer patched with
+   its own size after the link (`fix_size` is gone, and on macOS it is
+   signed once); executables made before keep working (each carries its
+   engine).  The engine can also boot from bytecode in memory
    (`eng_set_boot_bytecode()`), for images that carry it in a section
  - CHANGED: an executable (any mode: the program's own and bundle
    modules by default, all of them with `-s` and `-S`) has the foreign

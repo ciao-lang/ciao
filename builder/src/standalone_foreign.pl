@@ -9,7 +9,10 @@
    @tt{exec_foreign_after_link/2}) when it makes an executable for this
    platform that includes modules with foreign
    libraries (in any mode: the program's own and bundle modules by
-   default, all of them with @tt{-s} and @tt{-S}).  The executable
+   default, all of them with @tt{-s} and @tt{-S}).  A standalone
+   executable (@tt{-S}) is linked with the C toolchain by default
+   (@tt{--po-embed section}): its foreign code is linked in (see
+   @lib{image_lib}) and nothing is copied.  Otherwise the executable
    @tt{DIR/MAIN} loads them, when it starts, from @tt{DIR/lib/} (the
    flag @tt{foreign_libdir}, relative to the directory of the
    executable, e.g., @tt{../lib} for the commands of
@@ -46,7 +49,7 @@
 % Load: how the executable loads the .so of Base (of Module): from the
 % directory foreign_libdir (relative to the executable)
 exec_foreign_so_load(_Module, _Base, 'basiccontrol:true') :-
-    \+ current_prolog_flag(exec_lib, none), !. % (a library: linked in, see image_lib)
+    linked_image, !. % (linked in, see image_lib)
 exec_foreign_so_load(Module, Base, 'internals:load_so_rel'(Module, Rel)) :-
     so_filename(Base, SO),
     path_basename(SO, SOBase),
@@ -110,8 +113,16 @@ check_names(Fs) :-
     ; true
     ).
 
+% A library, or a standalone executable whose bytecode is in a section
+% (its foreign code is linked in, see ciaobld(image_lib))
+linked_image :-
+    ( \+ current_prolog_flag(exec_lib, none) -> true
+    ; current_prolog_flag(exec_prefix, engine),
+      current_prolog_flag(exec_po_embed, section)
+    ).
+
 :- multifile exec_lib_link/5.
-% (a library, see ciaobld(image_lib))
+% (a library or a linked executable, see ciaobld(image_lib))
 exec_lib_link(Kind, LibName, BcFile, Bases, WithEngine) :-
     image_lib_link(Kind, LibName, BcFile, Bases, WithEngine).
 

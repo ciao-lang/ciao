@@ -76,11 +76,18 @@ define_flag(exec_lib, [none, archive, shared], none).
 % (for those libraries) copy those that are not ours (a copy of the
 % system) too, instead of an error
 define_flag(standalone_system_libs, [on, off], off).
+% How a standalone executable for this platform (exec_prefix=engine)
+% embeds its bytecode: section (linked, with the C toolchain, with the
+% engine library and the foreign code of its modules; see
+% ciaobld(standalone_foreign)) or tail (appended to a copy of the
+% engine executable; the foreign code in foreign_libdir)
+define_flag(exec_po_embed, [section, tail], section).
 
 make_exec(Files, ExecName) :-
     catch(make_exec_prot(Files, ExecName), Error, handle_exc(Error)).
 
 make_exec_prot(Files, ExecName) :-
+    check_po_embed,
     process_files_from(Files, po, any,
         treat_file, stopOnlib, skipOnlib, redo_po),
     \+ current_fact(module_error(_)),
@@ -92,11 +99,16 @@ make_exec_prot(Files, ExecName) :-
     current_prolog_flag(executables, ExecMode),
     compute_objects_loads(ExecMode, ExecFiles, InitLoads),
     create_init(Module, ExecMode, MainDef, InitLoads, InitFile),
-    ( current_prolog_flag(exec_lib, none) ->
-        create_exec(ExecName, Base, InitFile, ExecFiles),
-        create_interfaces, % JFMC
-        standalone_after_link(ExecName)
-    ; create_lib(ExecName, Base, InitFile, ExecFiles)
+    ( current_prolog_flag(exec_lib, Kind), Kind \== none ->
+        create_image(Kind, ExecName, Base, InitFile, ExecFiles)
+    ; linked_exec ->
+        file_data(Base, PlName, _),
+        get_os(OS),
+        resolve_execname(ExecName, Base, PlName, OS),
+        create_image(exec, ExecName, Base, InitFile, ExecFiles)
+    ; create_exec(ExecName, Base, InitFile, ExecFiles),
+      create_interfaces, % JFMC
+      standalone_after_link(ExecName)
     ),
     !,
     delete_temp,
@@ -313,11 +325,11 @@ so_load(Module, Base, 'internals:load_so'(Module, SoSpec)) :-
 % (the .so of Base is loaded by a standalone executable, see so_load/3)
 :- data standalone_so/1.
 
-% A library LibName (exec_lib is archive or shared): the bytecode (with
-% no prefix) in a temporary file, from which the extension makes the
-% library, with the foreign code of the modules standalone_so/1 linked in
-create_lib(LibName, Base, InitFile, ExecFiles) :-
-    current_prolog_flag(exec_lib, Kind),
+% A linked image LibName (Kind: archive or shared, from exec_lib, or
+% exec, see linked_exec/0): the bytecode (with no prefix) in a temporary
+% file, from which the extension makes the image, with the foreign code
+% of the modules standalone_so/1 linked in
+create_image(Kind, LibName, Base, InitFile, ExecFiles) :-
     current_prolog_flag(exec_prefix, Prefix),
     ( Prefix == engine -> WithEngine = yes ; WithEngine = no ),
     atom_concat(LibName, '.bc', BcFile),
@@ -334,6 +346,24 @@ create_lib(LibName, Base, InitFile, ExecFiles) :-
           E, (delete_file(BcFile), throw(E))),
     delete_file(BcFile),
     Linked = yes.
+
+% A standalone executable linked with the C toolchain (for this
+% platform, exec_po_embed=section)
+linked_exec :-
+    current_prolog_flag(exec_prefix, engine),
+    standalone_foreign,
+    current_prolog_flag(exec_po_embed, section).
+
+% exec_po_embed=tail is for standalone executables only
+check_po_embed :-
+    ( current_prolog_flag(exec_po_embed, tail),
+      ( \+ current_prolog_flag(exec_prefix, engine)
+      ; \+ current_prolog_flag(exec_lib, none)
+      ) ->
+        message(error, ['--po-embed tail is only for standalone executables (-S, not --lib)']),
+        fail
+    ; true
+    ).
 
 % An executable for this platform (not one with the engine of another,
 % -SS)
@@ -364,9 +394,9 @@ standalone_after_link(ExecName) :-
 % the .so of Bases (and what they need) are where the loads expect them
 :- multifile exec_lib_link/5.
 % exec_lib_link(Kind, LibName, BcFile, Bases, WithEngine): make the
-% library LibName (Kind: archive or shared) with the bytecode in BcFile,
-% the foreign code of the modules Bases and, if WithEngine = yes, the
-% engine
+% image LibName (Kind: archive, shared, or exec) with the bytecode in
+% BcFile, the foreign code of the modules Bases and, if WithEngine =
+% yes (always for exec), the engine
 
 :- data ext_loaded/0.
 ensure_ext :-

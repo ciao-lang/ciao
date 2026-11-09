@@ -460,6 +460,19 @@ main(Args) :-
     "(a copy of the system), instead of an error.",
     continue, Args, Args).
 %
+%
+:- simple_option('--po-embed',
+    set_prolog_flag(exec_po_embed, Method),
+    "<Method> How -S embeds the bytecode in the executable:\n\t" ||
+    "  section (default): as a section, linked with the engine library;\n\t" ||
+    "    needs the C toolchain; the foreign code is linked in (no shared\n\t" ||
+    "    libraries next to it); can be signed on macOS\n\t" ||
+    "  tail: appended to a copy of the engine executable; needs no C\n\t" ||
+    "    toolchain; the foreign code stays in shared libraries (in\n\t" ||
+    "    --foreign-libdir); cannot be signed on macOS\n\t" ||
+    "(-SS, for another platform: always tail)",
+    continue, [Method|Args], Args).
+%
 % (See eng_defs:eng_cfg/2 for possible values)
 :- simple_option('-SS',
     ( set_prolog_flag(executables, static),

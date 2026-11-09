@@ -169,13 +169,31 @@ as well as fetch and install the full development environment:
 @section{Generating binary distributions}
 
 The command @tt{ciaoc -S} makes a standalone executable (with the
-engine) for the current platform.  When the modules included in an
-executable (in any mode) have foreign libraries, they are copied into
-@tt{lib/} next to the executable (@tt{--foreign-libdir}), with the
-shared libraries that they need (transitively, except those of the
-operating system), relocated, and loaded from there; so the directory
-of a standalone executable can be copied to another machine of the
-same platform (see @lib{ciaobld(standalone_foreign)}).
+engine) for the current platform.  @tt{--po-embed} says how it embeds
+the bytecode:
+
+@begin{itemize}
+@item @tt{section} (the default): the bytecode is a section of an
+  executable linked with the C toolchain (the one of the engine, see
+  @tt{ciao-config --cc}) from the engine library and the foreign code of
+  the modules (their @tt{.a}, and those of the libraries they need): a
+  single file, which can be signed and notarized on macOS (e.g.,
+  @tt{codesign --options runtime}, @tt{xcrun notarytool submit},
+  @tt{xcrun stapler staple}).  Without the C toolchain this is an
+  error.
+@item @tt{tail}: the bytecode is appended to a copy of the engine
+  executable, which needs no C compiler; it cannot be signed on macOS.
+  The foreign libraries of its modules are copied as below.
+@end{itemize}
+
+When the modules included in an executable that is not linked (in any
+other mode, or with @tt{--po-embed tail}) have foreign libraries, they
+are copied into @tt{lib/} next to the executable
+(@tt{--foreign-libdir}), with the shared libraries that they need
+(transitively, except those of the operating system), relocated, and
+loaded from there; so the directory of such an executable can be copied
+to another machine of the same platform (see
+@lib{ciaobld(standalone_foreign)}).
 
 Example:
 @begin{verbatim}
@@ -183,14 +201,15 @@ ciaoc -S -o dist/YOURMAINEXEC src/YOURMAINEXEC
 cp src/SOMEASSET dist/
 @end{verbatim}
 
-This creates a platform specific binary @tt{dist/YOURMAINEXEC}, and
-@tt{dist/lib/} with the shared libraries of its dependencies.
+This creates a platform specific binary @tt{dist/YOURMAINEXEC} (with
+@tt{--po-embed tail}, also @tt{dist/lib/} with the shared libraries of
+its dependencies).
 
-Only our own libraries are copied (the foreign dependencies built in
-@tt{third-party/}, and the foreign code of bundles): one from the
-system (e.g., from Homebrew) is an error, unless the dependency is
-built here (@tt{ciao configure --builder:foreign_origin=only_own}) or
-@tt{ciaoc -S --allow-system-libs} is used.
+Only our own libraries are copied or linked (the foreign dependencies
+built in @tt{third-party/}, and the foreign code of bundles): one from
+the system (e.g., from Homebrew) is an error, unless the dependency is
+built here (@tt{ciao configure --builder:foreign_origin=only_own}) or,
+for a copy, @tt{ciaoc -S --po-embed tail --allow-system-libs} is used.
 
 @subsection{Libraries to embed in C programs}
 
