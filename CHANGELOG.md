@@ -422,8 +422,11 @@ Builder and installation:
    symbolic links resolved).  Before, it loaded them from the build
    tree or the bundle, so a library rebuilt later could disagree with
    the bytecode in the executable; now the directory can be copied to
-   another machine of the same platform.  A library that is not ours
-   (a copy of the system) is an error, unless `--allow-system-libs`.
+   another machine of the same platform.  A library of the system
+   (not built by Ciao, e.g., from Homebrew or a Linux distribution) is
+   referred to where it is (`-s` and `-S` list them), or copied too
+   with `--system-libs copy`; the base libraries of the OS are never
+   copied.
    This is an extension of ciaoc that it loads dynamically, only for
    such executables (`compiler/nativelink`); `ciaoc_sdyn` is
    gone

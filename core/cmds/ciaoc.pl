@@ -454,11 +454,14 @@ main(Args) :-
     "header and a pkg-config file (with -S, also the engine).",
     continue, [Kind|Args], Args).
 %
-:- simple_option('--allow-system-libs',
-    set_prolog_flag(standalone_system_libs, on),
-    "Also copy the shared libraries (in --foreign-libdir) that are not ours\n\t" ||
-    "(a copy of the system), instead of an error.",
-    continue, Args, Args).
+:- simple_option('--system-libs',
+    set_prolog_flag(system_libs, How),
+    "<How> The shared libraries of the system that the foreign libraries\n\t" ||
+    "need (not built by Ciao):\n\t" ||
+    "  refer (default): left where they are (-s and -S list them)\n\t" ||
+    "  copy: copied into --foreign-libdir and relocated, as ours, except\n\t" ||
+    "    the base libraries of the OS (not with a linked -S or --lib)",
+    continue, [How|Args], Args).
 %
 %
 :- simple_option('--po-embed',

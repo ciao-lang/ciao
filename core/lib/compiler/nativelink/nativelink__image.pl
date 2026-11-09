@@ -139,8 +139,10 @@ c_ident([C|Cs], [D|Ds]) :-
 % The archives of the foreign code
 
 % ModAs: the .a of the modules Bases; OtherAs: the .a of our own
-% libraries that their .so need; SysLibs: -l options for the libraries
-% of the system that they need (not those always linked)
+% libraries that their .so need; SysLibs: -l options for the base
+% libraries of the OS that they need (not those always linked), and
+% the other libraries of the system by their path (referred to where
+% they are; on Linux with an rpath to their directory)
 foreign_archives(Bases, ModAs, OtherAs, SysLibs) :-
     findall(A, ( member(B, Bases), a_filename(B, A) ), ModAs),
     ( member(A, ModAs), \+ file_exists(A) ->
@@ -149,12 +151,13 @@ foreign_archives(Bases, ModAs, OtherAs, SysLibs) :-
     ),
     findall(SO, ( member(B, Bases), so_filename(B, SO) ), SOs),
     shlib_closure(SOs, Ls),
-    ( member(lib(F, not_found(_)), Ls) ->
-        message(error, ['A shared library is not found: ', F]), fail
+    ( member(lib(_, not_found(Ref)), Ls) ->
+        message(error, ['A shared library is not found: ', Ref]), fail
     ; true
     ),
-    ( member(lib(F, other), Ls) ->
-        message(error, ['A library of the system cannot be linked into a library image yet: ', F]), fail
+    ( member(lib(_, other), Ls), current_prolog_flag(system_libs, copy) ->
+        message(error, ['--system-libs copy is not for a linked -S or --lib',
+                        ' (their foreign code is linked in; see --po-embed tail)']), fail
     ; true
     ),
     findall(A, ( member(lib(F, ours), Ls), \+ member(F, SOs), our_archive(F, A) ), OtherAs0),
@@ -163,7 +166,25 @@ foreign_archives(Bases, ModAs, OtherAs, SysLibs) :-
     ; true
     ),
     OtherAs = OtherAs0,
-    findall(L, ( member(lib(F, base), Ls), sys_lib_opt(F, L) ), SysLibs).
+    findall(L, ( member(lib(F, base), Ls), sys_lib_opt(F, L) ), BaseLibs),
+    findall(F, member(lib(F, other), Ls), Systems),
+    findall(O, ( member(F, Systems), system_lib_opt(F, O) ), SysOpts),
+    append(BaseLibs, SysOpts, SysLibs),
+    ( Systems = [] -> true
+    ; current_prolog_flag(exec_lib, none) ->
+        message(note, ['The executable refers to these libraries of the system,',
+                       ' which are not linked in (they must exist where it runs): ', Systems])
+    ; message(note, ['The library refers to these libraries of the system,',
+                     ' which are not linked in (they must exist where it is used): ', Systems])
+    ).
+
+% (a library of the system by its path; on Linux, where the reference
+% is by SONAME, also an rpath to its directory)
+system_lib_opt(F, F).
+system_lib_opt(F, O) :-
+    get_os('LINUX'),
+    path_split(F, D, _),
+    atom_concat('-Wl,-rpath,', D, O).
 
 % A: the archive next to the shared library F (libX.N.dylib, libX.so.N -> libX.a)
 our_archive(F, A) :-

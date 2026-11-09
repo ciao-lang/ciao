@@ -74,9 +74,10 @@ define_flag(foreign_libdir, atom, lib).
 % nativelink__foreign): its bytecode in a section, its foreign
 % code linked in, and the engine too for exec_prefix=engine (-S)
 define_flag(exec_lib, [none, archive, shared], none).
-% (for those libraries) copy those that are not ours (a copy of the
-% system) too, instead of an error
-define_flag(standalone_system_libs, [on, off], off).
+% The libraries of the system that those need (not ours, and not the
+% OS's base ones, never copied): referred to where they are (refer), or
+% copied and relocated as ours (copy; see nativelink__foreign)
+define_flag(system_libs, [refer, copy], refer).
 % How a standalone executable for this platform (exec_prefix=engine)
 % embeds its bytecode: section (linked, with the C toolchain, with the
 % engine library and the foreign code of its modules; see

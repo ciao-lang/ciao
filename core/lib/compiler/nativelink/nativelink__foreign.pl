@@ -25,25 +25,29 @@
    @lib{nativelink__shlib}).  So @tt{DIR} can be copied to another machine of
    the same platform.
 
-   Only our own libraries are copied (under the Ciao root or a
-   workspace, e.g., the foreign dependencies built in
-   @tt{third-party/}): a library of the system (e.g., from Homebrew) is
-   an error, which says how to build it here instead
-   (@tt{--builder:foreign_origin=only_own}); with
-   @tt{ciaoc --allow-system-libs} it is copied too (its licence and
-   build target are not ours to check).  The copies are made at every
+   Our own libraries are copied (built by Ciao: under the Ciao root
+   or a workspace, e.g., the foreign dependencies built in
+   @tt{third-party/}).  A library of the system (e.g., from Homebrew,
+   or of a distribution) is left where it is and referred to there:
+   it must exist where the executable runs (@tt{-s} and @tt{-S} list
+   them); to carry it, declare it as a foreign dependency built here
+   (@tt{--builder:foreign_origin=only_own}), or copy it with
+   @tt{ciaoc --system-libs copy} (its licence and build target are not
+   ours to check).  The base libraries of the OS are never copied.  The copies are made at every
    link, so they match the bytecode of the modules (a newer library
    with an older module could be wrong).").
 
 :- use_module(library(aggregates), [findall/3]).
-:- use_module(library(lists), [member/2]).
+:- use_module(library(lists), [member/2, contains1/2]).
+:- use_module(engine(system_info), [get_os/1]).
+:- use_module(library(sort), [sort/2]).
 :- use_module(library(system), [copy_file/3]).
 :- use_module(library(system_extra), [mkpath/1]).
 :- use_module(library(pathnames), [path_split/3, path_concat/3, path_basename/2]).
 :- use_module(engine(internals), [so_filename/2]).
 :- use_module(engine(messages_basic), [message/2]).
 :- use_module(engine(runtime_control), [current_prolog_flag/2]).
-:- use_module(library(compiler/nativelink/nativelink__shlib), [shlib_closure/2, shlib_refs/2, shlib_relocate/2]).
+:- use_module(library(compiler/nativelink/nativelink__shlib), [shlib_closure/2, shlib_refs/2, shlib_relocate/3]).
 
 % (hooks of exemaker)
 
@@ -65,7 +69,10 @@ exec_foreign_after_link(ExecName, Bases) :-
     findall(SO, ( member(B, Bases), so_filename(B, SO) ), SOs),
     shlib_closure(SOs, Ls),
     check_libs(Ls),
-    findall(F, ( member(F, SOs) ; member(lib(F, K), Ls), K \== base ), Copied),
+    current_prolog_flag(system_libs, How),
+    findall(F, ( member(F, SOs) ; member(lib(F, K), Ls), copied(K, How) ), Copied),
+    findall(F, member(lib(F, other), Ls), Systems),
+    system_libs_message(How, Systems),
     check_names(Copied),
     path_split(ExecName, Dir, _),
     current_prolog_flag(foreign_libdir, LibRel),
@@ -78,32 +85,56 @@ exec_foreign_after_link(ExecName, Bases) :-
         copy_file(F, Copy, [overwrite]), % (always: the copy is not stale)
         findall(Ref-RBase, ( shlib_refs(F, Refs), member(Ref-RF, Refs),
                              member(RF, Copied), path_basename(RF, RBase) ), Changes),
-        shlib_relocate(Copy, Changes),
+        referred_dirs(F, Copied, Systems, Keep),
+        shlib_relocate(Copy, Changes, Keep),
         fail
     ; true
     ).
 
-% Every library to copy is found, and ours (or standalone_system_libs)
+% Every library is found
 check_libs(Ls) :-
     ( member(lib(_, not_found(Ref)), Ls) ->
         message(error, ['A shared library is not found: ', Ref]),
         fail
     ; true
-    ),
-    findall(F, member(lib(F, other), Ls), Others),
-    ( Others = [] -> true
-    ; current_prolog_flag(standalone_system_libs, on) ->
-        ( member(F, Others),
-            message(warning, ['Copying ', F, ', which is not ours (a copy of the system)']),
-            fail
-        ; true
-        )
-    ; message(error, ['These shared libraries are not ours: ', Others,
-                      ' (a copy of the system; for an executable that can be copied to other',
-                      ' machines build them here: ciao configure --builder:foreign_origin=only_own,',
-                      ' or --B:L.origin=only_own for one of them, see ciao foreign:info B;',
-                      ' or copy them anyway with ciaoc -S --allow-system-libs)']),
-      fail
+    ).
+
+% (the libraries copied: ours, and those of the system with copy)
+copied(ours, _).
+copied(other, copy).
+
+% The libraries of the system: a warning for each copy; with refer, -s
+% and -S list them (they must exist where the executable runs)
+system_libs_message(_, []) :- !.
+system_libs_message(copy, Systems) :- !,
+    ( member(F, Systems),
+        message(warning, ['Copying ', F, ', a library of the system (not built by Ciao)']),
+        fail
+    ; true
+    ).
+system_libs_message(refer, Systems) :-
+    ( current_prolog_flag(executables, static) ->
+        message(note, ['The executable refers to these libraries of the system,',
+                       ' which are not copied (they must exist where it runs;',
+                       ' --system-libs copy copies them): ', Systems])
+    ; true
+    ).
+
+% Keep: the directories of the libraries of the system that F refers to
+% and that are not copied, which its copy must still find (its rpaths
+% are replaced: references by @rpath on macOS, by SONAME on Linux)
+referred_dirs(F, Copied, Systems, Keep) :-
+    shlib_refs(F, Refs),
+    findall(D, ( member(Ref-RF, Refs),
+                 contains1(Systems, RF), \+ contains1(Copied, RF),
+                 by_search(Ref),
+                 path_split(RF, D, _) ), Ds),
+    sort(Ds, Keep).
+
+% (a reference that the loader resolves with the rpaths)
+by_search(Ref) :-
+    ( get_os('DARWIN') -> atom_concat('@rpath/', _, Ref)
+    ; \+ atom_concat('/', _, Ref)
     ).
 
 % No two libraries to copy have the same name

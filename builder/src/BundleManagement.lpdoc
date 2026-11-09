@@ -205,11 +205,14 @@ This creates a platform specific binary @tt{dist/YOURMAINEXEC} (with
 @tt{--po-embed tail}, also @tt{dist/lib/} with the shared libraries of
 its dependencies).
 
-Only our own libraries are copied or linked (the foreign dependencies
-built in @tt{third-party/}, and the foreign code of bundles): one from
-the system (e.g., from Homebrew) is an error, unless the dependency is
-built here (@tt{ciao configure --builder:foreign_origin=only_own}) or,
-for a copy, @tt{ciaoc -S --po-embed tail --allow-system-libs} is used.
+Only our own libraries are copied or linked in (built by Ciao: the
+foreign dependencies built in @tt{third-party/}, and the foreign code
+of bundles).  A library of the system (e.g., from Homebrew, or of a
+Linux distribution) is referred to where it is, and @tt{ciaoc} lists
+the ones the executable needs: it must exist where the executable
+runs.  To carry it, build the dependency here (@tt{ciao configure
+--builder:foreign_origin=only_own}), or, with @tt{--po-embed tail},
+copy it with @tt{ciaoc --system-libs copy}.
 
 @subsection{Libraries to embed in C programs}
 

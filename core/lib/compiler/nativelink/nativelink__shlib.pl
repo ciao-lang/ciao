@@ -187,14 +187,16 @@ our_lib(File) :-
 % ---------------------------------------------------------------------------
 :- doc(section, "Relocation").
 
-:- export(shlib_relocate/2).
+:- export(shlib_relocate/3).
 % Rewrite the copy F of a shared library so that it is found, and finds
 % the other copies, in its own directory: Changes are Ref-Base, its
 % references Ref to the libraries copied as Base (macOS: its name
 % @rpath/Base(F), each Ref as @rpath/Base, its rpaths replaced by
 % @loader_path, signed again; Linux: its rpath $ORIGIN, as DT_RPATH, if
-% it needs another copy: its references are by SONAME, unchanged)
-shlib_relocate(F, Changes) :-
+% it needs another copy: its references are by SONAME, unchanged).
+% Keep: directories that stay in its rpaths, after those (of the
+% libraries it refers to by search and that are not copied)
+shlib_relocate(F, Changes, Keep) :-
     get_os('DARWIN'), !,
     path_basename(F, FBase),
     % (no ~ in a findall template: it is evaluated before the findall)
@@ -204,18 +206,21 @@ shlib_relocate(F, Changes) :-
     findall(['-delete_rpath', R], member(R, Rs), Ds0),
     flatten2(Cs0, Cs), flatten2(Ds0, Ds),
     append(['-id', ~atom_concat('@rpath/', FBase)|Cs], Ds, Args0),
-    append(Args0, ['-add_rpath', '@loader_path', F], Args),
+    findall(['-add_rpath', D], member(D, ['@loader_path'|Keep]), As0),
+    flatten2(As0, As),
+    append(Args0, As, Args1), append(Args1, [F], Args),
     process_call(path(install_name_tool), Args, [stderr(null), status(0)]),
     shlib_resign(F).
-shlib_relocate(_F, []) :-
-    get_os('LINUX'), !.
-shlib_relocate(F, _Changes) :-
+shlib_relocate(_F, [], _Keep) :-
+    get_os('LINUX'), !. % (its rpath, unchanged, still finds those in Keep)
+shlib_relocate(F, _Changes, Keep) :-
     get_os('LINUX'), !,
     ( find_executable(patchelf, _) -> true
     ; throw(error_msg("patchelf is needed to relocate ~w (install it, e.g., apt install patchelf)", [F]))
     ),
-    process_call(path(patchelf), ['--force-rpath', '--set-rpath', '$ORIGIN', F], [status(0)]).
-shlib_relocate(_, _) :-
+    rpath_value(['$ORIGIN'|Keep], RPath),
+    process_call(path(patchelf), ['--force-rpath', '--set-rpath', RPath, F], [status(0)]).
+shlib_relocate(_, _, _) :-
     get_os(OS),
     throw(error(os_not_supported(OS), shlib_relocate/2)).
 
@@ -227,6 +232,10 @@ shlib_resign(F) :-
         process_call(path(codesign), ['-f', '-s', '-', F], [stderr(null), status(0)])
     ; true
     ).
+
+% (Ds separated by :)
+rpath_value([D], D) :- !.
+rpath_value([D|Ds], V) :- rpath_value(Ds, V0), atom_concat(D, ':', V1), atom_concat(V1, V0, V).
 
 flatten2([], []).
 flatten2([L|Ls], Xs) :- append(L, Xs0, Xs), flatten2(Ls, Xs0).
