@@ -227,6 +227,11 @@ Builder and installation:
    (`use_foreign_source`) is compiled with the optimization options;
    rebuilding after a source file moved or was renamed; build scripts
    work with the uutils coreutils of Ubuntu 25.10
+ - FIXED: a builder command whose bundle hook runs queries in ciaosh
+   (e.g., `ciao test`) exited with status 0 when one of the queries
+   threw an exception or failed (e.g., a test hook passing an option
+   unknown to unittest); the tests of ciao_java, ciao_python and
+   ciaopp_llvm now fail when a test fails
  - CHANGED: the version of Ciao is only in `core/Manifest/Manifest.pl`
  - CHANGED: GitHub release tags with `-` (e.g., `v1.26.0-rc.1`) are
    published as pre-releases

@@ -101,20 +101,32 @@ invoke_ciaoc(Args) :-
     cpx_process_call(~ciaoc, Args, []).
 
 :- export(invoke_ciaosh_batch/1).
+% (fails if the batch does not exit with status 0)
 invoke_ciaosh_batch(Cmds) :-
-    invoke_ciaosh_batch(Cmds, []).
+    invoke_ciaosh_batch(Cmds, [status(S)]),
+    S = 0.
 
 :- export(invoke_ciaosh_batch/2).
-% Batch execution of queries using ciaosh and current config prolog flags
+% Batch execution of queries using ciaosh and current config prolog
+% flags.  ciaosh exits with status 1 at the first query that throws or
+% fails (see ciaosh_batch.pl).
 % TODO: Create a module instead? (remember to call clean_mods/1)
 invoke_ciaosh_batch(Cmds, Opts) :-
     add_config_prolog_flags(Cmds, Cmds2),
-    Opts2 = [stdin(terms(Cmds2))|Opts],
-    cpx_process_call(~ciaosh_exec, ['-q', '-f'], Opts2).
+    batch_queries(Cmds2, Cmds3),
+    absolute_file_name(ciaobld(ciaosh_batch), Batch),
+    Opts2 = [stdin(terms(Cmds3))|Opts],
+    cpx_process_call(~ciaosh_exec, ['-q', '-f', '-u', Batch], Opts2).
+
+:- use_module(engine(stream_basic), [absolute_file_name/2]).
 
 add_config_prolog_flags(Cmds, CmdsR) :-
     set_prolog_flags_from_bundle_flags(SetPrologFlags),
     append(SetPrologFlags, Cmds, CmdsR).
+
+batch_queries([], []).
+batch_queries([Q|Qs], [batch_query(Q, Q)|Qs2]) :-
+    batch_queries(Qs, Qs2).
 
 
 % ===========================================================================
