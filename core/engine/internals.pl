@@ -1574,6 +1574,15 @@ boot :-
     init,
     run_main_entry.
 
+:- if(defined(optim_comp)).
+:- else.
+:- entry boot_lib/0.
+:- endif.
+% Boot a library image (embedded in a host program, see ciao_boot_lib()
+% in ciao_prolog.c): as boot/0, without a main entry
+boot_lib :-
+    init.
+
 % TODO: recode in C?
 % High level part of the initialization
 :- data init_ok/0.

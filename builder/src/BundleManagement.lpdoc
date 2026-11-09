@@ -192,6 +192,45 @@ system (e.g., from Homebrew) is an error, unless the dependency is
 built here (@tt{ciao configure --builder:foreign_origin=only_own}) or
 @tt{ciaoc -S --allow-system-libs} is used.
 
+@subsection{Libraries to embed in C programs}
+
+@tt{ciaoc --lib archive} (a @tt{.a}) and @tt{ciaoc --lib shared} (a
+@tt{.so} or @tt{.dylib}) make a library instead of an executable, with
+the bytecode of the program inside, its foreign code linked in (from
+the @tt{.a} of its modules and of the libraries they need), and with
+@tt{-S} the engine too; without @tt{-S} the host links the engine
+(@tt{libciaoengine}), and in the default mode the library modules are
+loaded from the Ciao that built the library (unless @tt{CIAOROOT} is
+set).  Next to it, @tt{include/libNAME.h} declares @tt{ciao_ctx
+NAME_open(int argc, char **argv)}, which initializes Ciao, loads the
+program and runs the initialization of its modules, and @tt{void
+NAME_close(ciao_ctx ctx)}; the host then calls the program with the API
+of @tt{ciao_prolog.h} (e.g., @tt{ciao_commit_call()}), which is copied
+into @tt{include/} too, with the engine headers that it includes.
+@tt{libNAME.pc} gives the flags to compile and link the host, relative
+to its own directory (@tt{$@{pcfiledir@}}): with @apl{pkg-config}, or
+with @tt{ciao-config --pc}, which needs no @apl{pkg-config} (it is not
+part of the macOS command line tools).  The same flags are written in
+a comment at the start of @tt{libNAME.h}, and printed by @apl{ciaoc}.
+
+Example:
+@begin{verbatim}
+ciaoc -S --lib archive -o out/libmyprog.a src/myprog
+cc $(ciao-config --pc out/libmyprog.pc --cflags) host.c -o host $(ciao-config --pc out/libmyprog.pc --libs)
+@end{verbatim}
+
+The directory of a library made with @tt{-S} can be distributed as it
+is: a host is compiled and linked with the flags in @tt{libNAME.h}
+(only @tt{-I<dir>/include}, the engine options and @tt{-L<dir>
+-lNAME}), with no Ciao installed.  Without @tt{-S} the host needs the
+engine of an installed Ciao (and, in the default mode, its libraries).
+
+A shared library exports only @tt{NAME_open}, @tt{NAME_close} and the
+@tt{ciao_*} API.  A library made with @tt{-S} contains its own engine:
+use one of them per process; several programs in one process share
+one engine with @tt{-s} libraries (if they do not share modules) or the
+default mode.
+
 @subsection{Adding assets to binary distributions}
 
 The @pred{bundle_path/3} predicate (at @lib{bundle/bundle_paths}) can

@@ -25,7 +25,7 @@
 :- use_module(engine(stream_basic)).
 :- use_module(engine(io_basic)).
 :- use_module(engine(messages_basic), [message/2]).
-:- use_module(engine(runtime_control), [current_prolog_flag/2]).
+:- use_module(engine(runtime_control), [current_prolog_flag/2, set_prolog_flag/2]).
 :- use_module(engine(internals),
         [po_filename/2,
             so_filename/2,
@@ -69,6 +69,10 @@ define_flag(exec_target, atom, none).
 % links resolved), and loaded from there (see
 % ciaobld(standalone_foreign))
 define_flag(foreign_libdir, atom, lib).
+% A library instead of an executable (none, archive or shared; see
+% ciaobld(standalone_foreign)): its bytecode in a section, its foreign
+% code linked in, and the engine too for exec_prefix=engine (-S)
+define_flag(exec_lib, [none, archive, shared], none).
 % (for those libraries) copy those that are not ours (a copy of the
 % system) too, instead of an error
 define_flag(standalone_system_libs, [on, off], off).
@@ -88,9 +92,12 @@ make_exec_prot(Files, ExecName) :-
     current_prolog_flag(executables, ExecMode),
     compute_objects_loads(ExecMode, ExecFiles, InitLoads),
     create_init(Module, ExecMode, MainDef, InitLoads, InitFile),
-    create_exec(ExecName, Base, InitFile, ExecFiles),
-    create_interfaces, % JFMC
-    standalone_after_link(ExecName),
+    ( current_prolog_flag(exec_lib, none) ->
+        create_exec(ExecName, Base, InitFile, ExecFiles),
+        create_interfaces, % JFMC
+        standalone_after_link(ExecName)
+    ; create_lib(ExecName, Base, InitFile, ExecFiles)
+    ),
     !,
     delete_temp,
     cleanup_c_itf_data.
@@ -306,6 +313,28 @@ so_load(Module, Base, 'internals:load_so'(Module, SoSpec)) :-
 % (the .so of Base is loaded by a standalone executable, see so_load/3)
 :- data standalone_so/1.
 
+% A library LibName (exec_lib is archive or shared): the bytecode (with
+% no prefix) in a temporary file, from which the extension makes the
+% library, with the foreign code of the modules standalone_so/1 linked in
+create_lib(LibName, Base, InitFile, ExecFiles) :-
+    current_prolog_flag(exec_lib, Kind),
+    current_prolog_flag(exec_prefix, Prefix),
+    ( Prefix == engine -> WithEngine = yes ; WithEngine = no ),
+    atom_concat(LibName, '.bc', BcFile),
+    set_prolog_flag(exec_prefix, none),
+    ( create_exec(BcFile, Base, InitFile, ExecFiles) -> Ok = yes ; Ok = no ),
+    set_prolog_flag(exec_prefix, Prefix),
+    Ok = yes,
+    create_interfaces,
+    findall(B, retract_fact(standalone_so(B)), Bases),
+    ensure_ext,
+    catch(( exec_lib_link(Kind, LibName, BcFile, Bases, WithEngine) -> Linked = yes
+          ; Linked = no
+          ),
+          E, (delete_file(BcFile), throw(E))),
+    delete_file(BcFile),
+    Linked = yes.
+
 % An executable for this platform (not one with the engine of another,
 % -SS)
 standalone_foreign :-
@@ -333,6 +362,11 @@ standalone_after_link(ExecName) :-
 :- multifile exec_foreign_after_link/2.
 % exec_foreign_after_link(ExecName, Bases): after the link of ExecName,
 % the .so of Bases (and what they need) are where the loads expect them
+:- multifile exec_lib_link/5.
+% exec_lib_link(Kind, LibName, BcFile, Bases, WithEngine): make the
+% library LibName (Kind: archive or shared) with the bytecode in BcFile,
+% the foreign code of the modules Bases and, if WithEngine = yes, the
+% engine
 
 :- data ext_loaded/0.
 ensure_ext :-

@@ -447,6 +447,13 @@ main(Args) :-
     "the executable, and loaded from there (default: lib).",
     continue, [Dir|Args], Args).
 %
+:- simple_option('--lib',
+    set_prolog_flag(exec_lib, Kind),
+    "<Kind> Make a library (archive or shared) to embed in C programs\n\t" ||
+    "instead of an executable: with its bytecode, its foreign code, a\n\t" ||
+    "header and a pkg-config file (with -S, also the engine).",
+    continue, [Kind|Args], Args).
+%
 :- simple_option('--allow-system-libs',
     set_prolog_flag(standalone_system_libs, on),
     "Also copy the shared libraries (in --foreign-libdir) that are not ours\n\t" ||

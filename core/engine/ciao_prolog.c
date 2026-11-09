@@ -220,6 +220,16 @@ void ciao_load_qfile(const char *boot_path) {
   ciao_load_qfile_s(ciao_implicit_ctx, boot_path);
 }
 
+#if !defined(OPTIM_COMP)
+void ciao_load_qfile_mem_s(ciao_ctx ctx, const unsigned char *bc, size_t len) {
+  load_ql_files(ctx->worker_registers, NULL, -1, bc, len);
+}
+
+void ciao_load_qfile_mem(const unsigned char *bc, size_t len) {
+  ciao_load_qfile_mem_s(ciao_implicit_ctx, bc, len);
+}
+#endif
+
 /* Load a qfile embedded in an executable */
 
 #if !defined(OPTIM_COMP)
@@ -791,6 +801,10 @@ int ciao_firstgoal(ciao_ctx ctx, ciao_term goal) {
 
 int ciao_boot(ciao_ctx ctx) {
   return ciao_firstgoal(ctx, ciao_structure_s(ctx, "internals:boot", 0));
+}
+
+int ciao_boot_lib(ciao_ctx ctx) {
+  return ciao_firstgoal(ctx, ciao_structure_s(ctx, "internals:boot_lib", 0));
 }
 
 /* ------------------------------------------------------------------------- */

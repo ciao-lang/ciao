@@ -34,6 +34,10 @@ C compiler and linker options for C code that embeds the Ciao engine
   --cflags   C compiler flags (include dirs and engine options)
   --ldflags  linker flags
   --libs     the engine as a static library and the system libraries
+
+  --pc FILE --cflags|--libs
+             the flags of a library made with ciaoc --lib (its FILE.pc,
+             with its variables expanded, as pkg-config does)
 EOF
 }
 
@@ -52,7 +56,40 @@ cflags() {
     printf " %s" "$LIBENG_CFLAGS"
 }
 
+# The field Field (Cflags, Libs) of the .pc file File, with ${var}
+# expanded (pcfiledir: the directory of File)
+pc_field() { # File Field
+    _pcdir=$(cd "$(dirname "$1")" && pwd -P)
+    awk -v want="$2" -v pcdir="$_pcdir" '
+        function expand(s,   r, n, k) {
+            r = s
+            for (n = 0; n < 20 && match(r, /\$\{[A-Za-z_][A-Za-z0-9_]*\}/); n++) {
+                k = substr(r, RSTART+2, RLENGTH-3)
+                r = substr(r, 1, RSTART-1) vars[k] substr(r, RSTART+RLENGTH)
+            }
+            return r
+        }
+        BEGIN { vars["pcfiledir"] = pcdir }
+        /^[A-Za-z_][A-Za-z0-9_]*=/ { i = index($0, "="); vars[substr($0, 1, i-1)] = expand(substr($0, i+1)); next }
+        { i = index($0, ":"); if (i > 0 && substr($0, 1, i-1) == want) { v = substr($0, i+1); sub(/^ +/, "", v); print expand(v) } }
+    ' "$1"
+}
+
 if [ $# = 0 ]; then usage >&2; exit 1; fi
+if [ x"$1" = x"--pc" ]; then
+    if [ $# -lt 3 ] || ! [ -r "$2" ]; then usage >&2; exit 1; fi
+    _pc=$2; shift 2; out=
+    for opt in "$@"; do
+        case "$opt" in
+            --cflags) v=$(pc_field "$_pc" Cflags) ;;
+            --libs)   v=$(pc_field "$_pc" Libs) ;;
+            *)        usage >&2; exit 1 ;;
+        esac
+        out="$out $v"
+    done
+    printf "%s\n" "${out# }"
+    exit 0
+fi
 out=
 for opt in "$@"; do
     case "$opt" in

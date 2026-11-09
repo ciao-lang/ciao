@@ -45,6 +45,8 @@
 :- multifile exec_foreign_so_load/3.
 % Load: how the executable loads the .so of Base (of Module): from the
 % directory foreign_libdir (relative to the executable)
+exec_foreign_so_load(_Module, _Base, 'basiccontrol:true') :-
+    \+ current_prolog_flag(exec_lib, none), !. % (a library: linked in, see image_lib)
 exec_foreign_so_load(Module, Base, 'internals:load_so_rel'(Module, Rel)) :-
     so_filename(Base, SO),
     path_basename(SO, SOBase),
@@ -107,3 +109,10 @@ check_names(Fs) :-
         fail
     ; true
     ).
+
+:- multifile exec_lib_link/5.
+% (a library, see ciaobld(image_lib))
+exec_lib_link(Kind, LibName, BcFile, Bases, WithEngine) :-
+    image_lib_link(Kind, LibName, BcFile, Bases, WithEngine).
+
+:- use_module(ciaobld(image_lib), [image_lib_link/5]).

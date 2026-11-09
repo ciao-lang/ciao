@@ -69,6 +69,8 @@ void ciao_ctx_free(ciao_ctx ctx);
 /* Engine boot */
 
 int ciao_boot(ciao_ctx ctx);
+/* (a library image, with no main entry: the initialization of its modules) */
+int ciao_boot_lib(ciao_ctx ctx);
 
 /* PO load operations */
 
@@ -78,6 +80,9 @@ void ciao_load_embedded_qfile(const char *program_name);
 #endif
 void ciao_load_qfile_s(ciao_ctx ctx, const char *boot_path);
 void ciao_load_qfile(const char *boot_path);
+/* (the len bytes of bytecode at bc, e.g., in a section of a library image) */
+void ciao_load_qfile_mem_s(ciao_ctx ctx, const unsigned char *bc, size_t len);
+void ciao_load_qfile_mem(const unsigned char *bc, size_t len);
 
 /* Memory management */
 

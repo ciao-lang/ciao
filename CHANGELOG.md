@@ -367,6 +367,19 @@ Builder and installation:
  - NEW: a clause of a block `D(K) @{ ... @}` can also be written after
    it as `D(K).H :- B` (e.g., under `:- if(...)`); any other head `X.H`
    that is not an item path is an error (it was a local predicate)
+ - NEW: `ciaoc --lib archive|shared` makes a library to embed in C
+   programs instead of an executable: the bytecode in a section, the
+   foreign code linked in (from the `.a` of its modules and of the
+   libraries they need), the engine too with `-S`; with `libNAME.h`
+   (`NAME_open()`, which initializes Ciao, loads the program and runs
+   the initialization of its modules, and `NAME_close()`) and
+   `libNAME.pc` (pkg-config, relocatable), in `include/` with
+   `ciao_prolog.h` and the engine headers it includes; a shared library
+   exports only those and the `ciao_*` API.  A library made with `-S`
+   can be distributed alone (the flags are also in a comment of
+   `libNAME.h`).  `ciao-config --pc FILE --cflags|--libs` reads such a
+   `.pc` without pkg-config.  In `ciao_prolog.h`: `ciao_boot_lib()`
+   (boot with no main entry) and `ciao_load_qfile_mem()`
  - CHANGED: a standalone executable (`ciaoc -S`) ends with a trailer
    that gives the offset of its bytecode, which the engine reads from
    the end of its own file: the engine is no longer patched with its
