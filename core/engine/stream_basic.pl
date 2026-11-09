@@ -359,9 +359,12 @@ io_mode(append).
 :- export(current_stream/3).
 :- doc(current_stream(Filename,Mode,Stream), "@var{Stream} is a
    stream which was opened in mode @var{Mode} and which is connected to
-   the absolute file name @var{Filename} (an atom) or to the file
-   descriptor @var{Filename} (an integer).  This predicate can be used
-   for enumerating all currently open streams through backtracking.").
+   the absolute file name @var{Filename} (an atom), to the file
+   descriptor @var{Filename} (an integer, for a stream with no file
+   name, such as a pipe), or to nothing (@var{Filename} is @tt{[]}, a
+   memory stream).  This predicate can be used for enumerating all
+   currently open streams through backtracking, except
+   @tt{user_input}, @tt{user_output} and @tt{user_error}.").
 
 :- trust pred current_stream(?atm_or_int,?io_mode,?stream) + native.
 :- if(defined(optim_comp)).

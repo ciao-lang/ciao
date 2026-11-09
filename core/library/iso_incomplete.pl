@@ -287,7 +287,7 @@ stream_property(S, P) :-
     chk_domain_if_nonvar(stream, S, stream_property/2),
     chk_domain_if_nonvar(stream_property, P, stream_property/2),
     current_stream(File, Mode, S), % TODO: segfault with get_stream(user_output, S), current_stream(A,B,S).
-    ( P = file_name(File)
+    ( P = file_name(File), is_file_name(File)
     ; P = mode(Mode)
     ; P = alias(Alias), alias_stream(Alias, S)
     ; P = type(Type), get_stream_type(S, Type)
@@ -297,6 +297,10 @@ stream_property(S, P) :-
     ; P = reposition(R), stream_reposition_prop(S, R)
     ; P = position(Pos), stream_position_prop(S, Pos)
     ).
+
+% (current_stream/3 gives a descriptor (an integer) for a pipe and []
+% for a memory stream)
+is_file_name(File) :- atom(File), File \== [].
 
 stream_reposition_prop(S, R) :-
     ( '$stream_reposition'(S, true) -> R = true ; R = false ).

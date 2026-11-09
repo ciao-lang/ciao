@@ -1213,10 +1213,29 @@ CBOOL__PROTO(prolog_clearerr) {
    THE BUILTIN C-PREDICATE       CURRENT_STREAM/3
    -----------------------------------------------------------------------*/
 
+/* The engine's own streams (user_input, user_output, user_error and,
+   with USE_TRACE_OUTPUT, the trace stream), which current_stream/3
+   does not report */
+static bool_t is_system_stream(stream_node_t *s) {
+  return s == stream_user_input || s == stream_user_output ||
+         s == stream_user_error
+#if defined(USE_TRACE_OUTPUT)
+         || s == stream_trace
+#endif
+    ;
+}
+
 static CBOOL__PROTO(current_stream_data, stream_node_t *streamptr) {
-  /* skip streams that have no name (system streams, pipes) */
-  CBOOL__TEST(streamptr->streamname != ERRORTAG);
-  CBOOL__UnifyCons(streamptr->streamname,X(0));
+  CBOOL__TEST(!is_system_stream(streamptr));
+  if (streamptr->streamname != ERRORTAG) {
+    CBOOL__UnifyCons(streamptr->streamname,X(0));
+  } else if (StreamIsFile(streamptr)) {
+    /* no name (a pipe): its file descriptor */
+    CBOOL__UNIFY(IntmachToTagged((intmach_t)fileno(StreamFile(streamptr))),X(0));
+  } else {
+    /* no name and no descriptor (a memory stream) */
+    CBOOL__UnifyCons(atom_nil,X(0));
+  }
   switch (streamptr->streammode)
     {
     case 'a':
@@ -1246,7 +1265,7 @@ CBOOL__PROTO(current_stream) {
   streamptr = root_stream_ptr->forward;
   /* skip over system streams */
   while (streamptr!=root_stream_ptr &&
-         streamptr->streamname==ERRORTAG) {
+         is_system_stream(streamptr)) {
     streamptr = streamptr->forward;
   }
   CBOOL__TEST(streamptr!=root_stream_ptr);

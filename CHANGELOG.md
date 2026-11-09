@@ -95,7 +95,10 @@ Engine:
    `format/2`)
  - FIXED: `X*X` gave a wrong (negative) result for negative bignums
  - FIXED: `current_stream/3` crashed when pipes or other unnamed streams
-   were open
+   were open; it reports a pipe with its file descriptor and a memory
+   stream with `[]` (as documented), so `stream_property/2` works on
+   pipes again (e.g., `set_stream_position/2` on a pipe raises a
+   permission error)
  - FIXED: sockets: reading after end of stream reports `end_of_file` as
    for files, waiting for input on sockets, and writing to a socket no
    longer flushes all open streams
