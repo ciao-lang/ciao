@@ -192,7 +192,8 @@ our_lib(File) :-
 % the other copies, in its own directory: Changes are Ref-Base, its
 % references Ref to the libraries copied as Base (macOS: its name
 % @rpath/Base(F), each Ref as @rpath/Base, its rpaths replaced by
-% @loader_path, signed again; Linux: its rpath $ORIGIN, as DT_RPATH)
+% @loader_path, signed again; Linux: its rpath $ORIGIN, as DT_RPATH, if
+% it needs another copy: its references are by SONAME, unchanged)
 shlib_relocate(F, Changes) :-
     get_os('DARWIN'), !,
     path_basename(F, FBase),
@@ -206,6 +207,8 @@ shlib_relocate(F, Changes) :-
     append(Args0, ['-add_rpath', '@loader_path', F], Args),
     process_call(path(install_name_tool), Args, [stderr(null), status(0)]),
     shlib_resign(F).
+shlib_relocate(_F, []) :-
+    get_os('LINUX'), !.
 shlib_relocate(F, _Changes) :-
     get_os('LINUX'), !,
     ( find_executable(patchelf, _) -> true
