@@ -201,12 +201,14 @@ the @tt{.a} of its modules and of the libraries they need), and with
 @tt{-S} the engine too; without @tt{-S} the host links the engine
 (@tt{libciaoengine}), and in the default mode the library modules are
 loaded from the Ciao that built the library (unless @tt{CIAOROOT} is
-set).  Next to it, @tt{include/libNAME.h} declares @tt{ciao_ctx
+set).  Next to it, @tt{libNAME.h} declares @tt{ciao_ctx
 NAME_open(int argc, char **argv)}, which initializes Ciao, loads the
 program and runs the initialization of its modules, and @tt{void
 NAME_close(ciao_ctx ctx)}; the host then calls the program with the API
-of @tt{ciao_prolog.h} (e.g., @tt{ciao_commit_call()}), which is copied
-into @tt{include/} too, with the engine headers that it includes.
+of @tt{ciao_prolog.h} (e.g., @tt{ciao_commit_call()}).  With @tt{-S}
+that API is inlined in @tt{libNAME.h}, since it is the API of the engine
+inside the library; otherwise @tt{libNAME.h} includes the
+@tt{ciao_prolog.h} of the Ciao whose engine the host links.
 @tt{libNAME.pc} gives the flags to compile and link the host, relative
 to its own directory (@tt{$@{pcfiledir@}}): with @apl{pkg-config}, or
 with @tt{ciao-config --pc}, which needs no @apl{pkg-config} (it is not
@@ -219,10 +221,11 @@ ciaoc -S --lib archive -o out/libmyprog.a src/myprog
 cc $(ciao-config --pc out/libmyprog.pc --cflags) host.c -o host $(ciao-config --pc out/libmyprog.pc --libs)
 @end{verbatim}
 
-The directory of a library made with @tt{-S} can be distributed as it
-is: a host is compiled and linked with the flags in @tt{libNAME.h}
-(only @tt{-I<dir>/include}, the engine options and @tt{-L<dir>
--lNAME}), with no Ciao installed.  Without @tt{-S} the host needs the
+The directory of a library made with @tt{-S} (only @tt{libNAME.a} or
+the shared library, @tt{libNAME.h} and @tt{libNAME.pc}) can be
+distributed as it is: a host is compiled with @tt{-I<dir>} and linked
+with @tt{-L<dir> -lNAME} (and, for an archive, the libraries of the
+system given in @tt{libNAME.h}), with no Ciao installed.  Without @tt{-S} the host needs the
 engine of an installed Ciao (and, in the default mode, its libraries).
 
 A shared library exports only @tt{NAME_open}, @tt{NAME_close} and the

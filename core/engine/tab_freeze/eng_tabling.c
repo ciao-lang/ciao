@@ -21,6 +21,7 @@
 #include <string.h>
 
 #include <ciao_prolog.h>
+#include <ciao/ciao_gluecode.h> /* ciao_refer() */
 
 #include <ciao/eng.h>
 #include <ciao/internals.h>

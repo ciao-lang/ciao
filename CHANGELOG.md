@@ -373,13 +373,20 @@ Builder and installation:
    libraries they need), the engine too with `-S`; with `libNAME.h`
    (`NAME_open()`, which initializes Ciao, loads the program and runs
    the initialization of its modules, and `NAME_close()`) and
-   `libNAME.pc` (pkg-config, relocatable), in `include/` with
-   `ciao_prolog.h` and the engine headers it includes; a shared library
-   exports only those and the `ciao_*` API.  A library made with `-S`
-   can be distributed alone (the flags are also in a comment of
-   `libNAME.h`).  `ciao-config --pc FILE --cflags|--libs` reads such a
+   `libNAME.pc` (pkg-config, relocatable); a shared library exports
+   only those and the `ciao_*` API.  With `-S` the API of
+   `ciao_prolog.h` is inlined in `libNAME.h` and the three files can be
+   distributed alone (compile with `-I<dir>`; the flags are also in a
+   comment of `libNAME.h`); otherwise `libNAME.h` includes the
+   `ciao_prolog.h` of the Ciao whose engine the host links.  `ciao-config --pc FILE --cflags|--libs` reads such a
    `.pc` without pkg-config.  In `ciao_prolog.h`: `ciao_boot_lib()`
    (boot with no main entry) and `ciao_load_qfile_mem()`
+ - CHANGED: `ciao_prolog.h` is self-contained: `ciao_ctx` and
+   `ciao_query` are opaque, it includes no engine header and needs no
+   engine `-D` flags.  C code that used engine internals through it
+   includes `ciao/eng.h`; `ciao_refer()`/`ciao_unrefer()` (`tagged_t`)
+   are in `ciao/ciao_gluecode.h`; `ciao_query_suspended()` returns a
+   `ciao_bool`
  - CHANGED: a standalone executable (`ciaoc -S`) ends with a trailer
    that gives the offset of its bytecode, which the engine reads from
    the end of its own file: the engine is no longer patched with its

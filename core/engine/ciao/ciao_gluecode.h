@@ -37,4 +37,11 @@ extern jmp_buf ciao_gluecode_jmpbuf;
 
 ciao_term ciao_ref(ciao_ctx ctx, tagged_t x);
 
+#if !defined(OPTIM_COMP)
+/* TODO: deprecate? */
+/* tagged_t <-> ciao_term */
+ciao_term ciao_refer(tagged_t x);
+tagged_t ciao_unrefer(ciao_term term);
+#endif
+
 #endif /* _CIAO_GLUECODE_H */

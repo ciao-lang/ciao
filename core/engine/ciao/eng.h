@@ -775,7 +775,7 @@ typedef struct choice_ choice_t;
 typedef struct stream_node_ stream_node_t;
 typedef struct stream_ops_ stream_ops_t; /* defined in stream_basic.h */
 typedef struct membuf_ membuf_t;
-typedef struct goal_descriptor_ goal_descriptor_t;
+typedef struct goal_descriptor goal_descriptor_t;
 typedef struct try_node_ try_node_t; /* defined in dynamic_rt.h */
 typedef struct definition_ definition_t; /* defined in dynamic_rt.h */
 typedef struct module_ module_t; /* defined in dynamic_rt.h */
@@ -1268,7 +1268,7 @@ struct wam_private_ {
    descriptors can be found following the forward link of this initial
    pointer.  */
 
-struct goal_descriptor_ {
+struct goal_descriptor {
   /* Pointer to the WAM registers.  
      If NULL, no WAM has been associated to the goal.  */
   worker_t *worker_registers;

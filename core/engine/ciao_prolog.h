@@ -14,21 +14,16 @@
 extern "C" {
 #endif
 
-/* Automatically generated during engine build */
-#include <ciao/version.h>
-
-/* TODO: do not include all (use ciao_gluecode.h if needed) */
-#include <ciao/eng.h>
+/* (self-contained: the engine types are opaque; the engine internals
+   are in ciao/ciao_gluecode.h) */
+#include <stddef.h>
+#include <stdint.h>
 
 #define CIAO_ERROR 0
 #define ciao_true 1
 #define ciao_false 0
 
-#if defined(OPTIM_COMP)
 typedef struct goal_descriptor *ciao_ctx;
-#else
-typedef goal_descriptor_t *ciao_ctx;
-#endif
 
 extern ciao_ctx ciao_implicit_ctx;
 
@@ -36,16 +31,7 @@ typedef unsigned long ciao_choice;
 typedef unsigned long ciao_term;
 typedef unsigned int ciao_bool;
 
-#if defined(OPTIM_COMP)
 typedef struct _ciao_query ciao_query;
-#else
-typedef struct _ciao_query_ _ciao_query_t;
-struct _ciao_query_ {
-  ciao_ctx ctx;
-  ciao_choice base_choice;
-};
-typedef _ciao_query_t ciao_query;
-#endif
 
 /* Initialization */
 
@@ -277,7 +263,7 @@ ciao_bool ciao_commit_call_term_s(ciao_ctx ctx, ciao_term goal);
 ciao_bool ciao_commit_call_term(ciao_term goal);
 
 /* (experimental for '$yield'/0) */
-bool_t ciao_query_suspended(ciao_query *query);
+ciao_bool ciao_query_suspended(ciao_query *query);
 void ciao_query_resume(ciao_query *query);
 
 /* Helper functions */
@@ -309,13 +295,6 @@ ciao_term ciao_str_to_list(ciao_ctx ctx, const char *string);
 ciao_term ciao_pointer_to_address(ciao_ctx ctx, void *pointer);
 void *ciao_address_to_pointer(ciao_ctx ctx, ciao_term term);
 ciao_bool ciao_is_address(ciao_ctx ctx, ciao_term term);
-
-#if !defined(OPTIM_COMP)
-/* TODO: deprecate? */
-/* tagged_t <-> ciao_term */
-ciao_term ciao_refer(tagged_t x);
-tagged_t ciao_unrefer(ciao_term term);
-#endif
 
 void ciao_ensure_heap(ciao_ctx ctx, size_t cells);
 

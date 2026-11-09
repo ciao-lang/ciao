@@ -78,12 +78,10 @@ void ciao_free(void *pointer) {
 ciao_term ciao_ref(ciao_ctx ctx, tagged_t x);
 tagged_t ciao_unref(ciao_ctx ctx, ciao_term term);
 
-#if defined(OPTIM_COMP)
 struct _ciao_query {
   ciao_ctx ctx;
   ciao_choice base_choice;
 };
-#endif
 
 /* ------------------------------------------------------------------------- */
 
@@ -1098,7 +1096,7 @@ ciao_bool ciao_commit_call(const char *name, int arity, ...) {
 
 #if !defined(OPTIM_COMP)
 /* True if this query has been suspended with internals:'$yield'/0 [EXPERIMENTAL] */
-bool_t ciao_query_suspended(ciao_query *query) {
+ciao_bool ciao_query_suspended(ciao_query *query) {
   goal_descriptor_t *ctx = query->ctx;
   bool_t b;
   WITH_WORKER(ctx->worker_registers, {
