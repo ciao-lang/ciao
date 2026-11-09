@@ -11,11 +11,11 @@
 
 #include <ciao/eng.h>
 
+#if !defined(OPTIM_COMP)
 /* Generated per engine (empty, or init_everything() for the modules
    whose foreign code is linked into it, with ENG_HAS_INIT_EVERYTHING;
-   see car_maker.pl) */
+   see car_maker.pl; optim_comp's linker emits its own) */
 #include "eng_static_mod.c"
-#if !defined(OPTIM_COMP)
 #include <ciao/eng_start.h>
 #endif
 
