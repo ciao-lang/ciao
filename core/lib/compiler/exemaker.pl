@@ -116,7 +116,9 @@ make_exec_prot(Files, ExecName) :-
 make_exec_prot(_, _) :-
     message(user, '{Executable generation aborted}'),
     retractall_fact(needs_interface(_, _)), % JFMC
-    cleanup_c_itf_data.
+    cleanup_c_itf_data,
+    % (ciaoc exits with status 1; ignored if there is no handler)
+    send_signal(compilation_error, _).
 
 treat_file(Base) :-
     treat_so_lib(Base), % JFMC
