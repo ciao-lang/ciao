@@ -838,6 +838,15 @@ true_fail(fail).
 :- impl_defined('$expand_file_name'/3).
 :- endif.
 
+% Dir: the home directory of the current user (HOME, else the passwd
+% entry); fails if there is none
+:- if(defined(optim_comp)).
+'$home_directory'(Dir) :- '$expand_file_name'('~', true, Dir).
+:- else.
+:- trust pred '$home_directory'(Dir) => atm(Dir).
+:- impl_defined('$home_directory'/1).
+:- endif.
+
 % TODO: duplicated: same as path_is_absolute/1
 :- export('$path_is_absolute'/1).
 :- if(defined(optim_comp)).

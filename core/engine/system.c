@@ -132,6 +132,23 @@ inline bool_t path_has_drive_selector(const char *path) {
 }
 #endif
 
+/* The home directory of the current user: HOME, else (Windows) APPDATA,
+   else (POSIX) the user's passwd entry; NULL if none */
+static const char *home_directory(void) {
+  const char *value = getenv("HOME");
+  if (value != NULL && value[0] != '\0') return value;
+#if defined(_WIN32) || defined(_WIN64) /* MinGW */
+  /* (compatible with emacs on Windows; typically
+     C:\Users\username\AppData\Roaming) */
+  value = getenv("APPDATA");
+  if (value != NULL && value[0] != '\0') return value;
+#else
+  struct passwd *pw = getpwuid(getuid());
+  if (pw != NULL && pw->pw_dir != NULL && pw->pw_dir[0] != '\0') return pw->pw_dir;
+#endif
+  return NULL;
+}
+
 /* Local macros for expand_file_name */
 #define TARGET_CONCAT(STR) {                    \
     strcpy(&target[d], (STR));                  \
@@ -261,15 +278,7 @@ bool_t expand_file_name(const char *name, bool_t abs, char *target) {
     GET_NAME(var, vn); /* Copy component name */
     /* Expand home directory */
     if (vn == 0) {
-      value = getenv("HOME");
-#if defined(_WIN32) || defined(_WIN64) /* MinGW */
-      if (value == NULL) {
-        /* Get home directory from APPDATA (compatible with emacs on Windows)
-           (typically C:\Users\username\AppData\Roaming on Windows Vista/7/2008)
-        */
-        value = getenv("APPDATA");
-      }
-#endif      
+      value = (char *)home_directory();
       if (value == NULL) {
         USAGE_FAULT("file name: cannot obtain home directory for the current user");
       }
@@ -1918,6 +1927,14 @@ CBOOL__PROTO(prolog_path_is_absolute) {
   path = GetString(X(0));
 
   return c_path_is_absolute(path);
+}
+
+/* internals:'$home_directory'(-Dir): Dir is the home directory of the
+   current user (see home_directory()); fails if there is none */
+CBOOL__PROTO(prolog_home_directory) {
+  const char *home = home_directory();
+  if (home == NULL) return FALSE;
+  CBOOL__LASTUNIFY(GET_ATOM((char *)home), X(0));
 }
 
 CBOOL__PROTO(prolog_expand_file_name) {

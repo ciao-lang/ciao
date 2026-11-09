@@ -1222,6 +1222,7 @@ CBOOL__PROTO(prolog_get_numcores);
 CBOOL__PROTO(prolog_find_file);
 CBOOL__PROTO(prolog_path_is_absolute);
 CBOOL__PROTO(prolog_expand_file_name);
+CBOOL__PROTO(prolog_home_directory);
 CBOOL__PROTO(prolog_extract_paths);
 CBOOL__PROTO(prolog_getarch);
 CBOOL__PROTO(prolog_getos);
@@ -1883,7 +1884,8 @@ void init_once(void) {
 
   define_c_mod_predicate("internals","$find_file",8,prolog_find_file); 
   define_c_mod_predicate("internals","$path_is_absolute",1,prolog_path_is_absolute); 
-  define_c_mod_predicate("internals","$expand_file_name",3,prolog_expand_file_name); 
+  define_c_mod_predicate("internals","$expand_file_name",3,prolog_expand_file_name);
+  define_c_mod_predicate("internals","$home_directory",1,prolog_home_directory);
 
   define_c_mod_predicate("system","current_executable",1, prolog_current_executable);
   define_c_mod_predicate("internals","$current_executable",1, prolog_current_executable_real); /* (for load_so_rel/2) */

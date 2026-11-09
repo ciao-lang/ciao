@@ -55,9 +55,13 @@ get_ciaopath_(CiaoPaths) :-
     ; CiaoPaths0 = []
     ),
     ( CiaoPaths0 = [] ->
-        % No CIAOPATH or no paths, use default
-        '$expand_file_name'('~/.ciao', true, DefCiaoPath),
-        CiaoPaths = [DefCiaoPath]
+        % No CIAOPATH or no paths, use default (none with no home
+        % directory, e.g., a daemon, or a program embedded in one)
+        ( '$home_directory'(_) ->
+            '$expand_file_name'('~/.ciao', true, DefCiaoPath),
+            CiaoPaths = [DefCiaoPath]
+        ; CiaoPaths = []
+        )
     ; CiaoPaths = CiaoPaths0
     ).
 

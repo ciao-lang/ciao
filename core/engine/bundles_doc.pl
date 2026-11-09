@@ -133,8 +133,9 @@ The bundles that are visible are those of two kinds of workspaces:
   location, so no variable needs to be set (@tt{CIAOROOT} can
   override it);
 @item the user workspaces given in @tt{CIAOPATH} (a colon-separated
-  list, @tt{~/.ciao} by default); the first one is where @tt{ciao get}
-  downloads new bundles.
+  list, @tt{~/.ciao} by default, none if the user has no home
+  directory: no @tt{HOME} and no passwd entry); the first one is where
+  @tt{ciao get} downloads new bundles.
 @end{itemize}
 
 Within a workspace @tt{W}, bundle @tt{B} is:
