@@ -6,6 +6,7 @@
    
 
 #include <ciao_prolog.h>
+#include <ciao/eng.h>
 #include <ciao/internals.h>
 #include <stdio.h>
 #include <stdlib.h>
