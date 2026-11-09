@@ -226,13 +226,13 @@ function ptojs__compare_out() { # mode file
 # TODO: change default platform?
 TESTS_DIR=$ciaoroot/bndls/testsuite/js_backend
 TESTS_PLATFORM="nodejs"
-BENCHS_DIR=$ciaoroot/examples/js_backend/general
+BENCHS_DIR=$ciaoroot/bndls/core_OCjs/examples/general
 BENCHS_PLATFORM="nodejs"
 BENCHS="testsuite_1 testsuite_2 testsuite_3 testsuite_4"
-DEMOS_DIR=$ciaoroot/examples/js_backend/general
+DEMOS_DIR=$ciaoroot/bndls/core_OCjs/examples/general
 DEMOS_PLATFORM="nodejs"
 DEMOS="hello_world"
-DEMOS_UI_DIR=$ciaoroot/examples/js_backend/general
+DEMOS_UI_DIR=$ciaoroot/bndls/core_OCjs/examples/general
 DEMOS_UI_PLATFORM="chrome"
 DEMOS_UI="demo queens_ui"
 
