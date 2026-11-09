@@ -193,7 +193,7 @@ are copied into @tt{lib/} next to the executable
 (transitively, except those of the operating system), relocated, and
 loaded from there; so the directory of such an executable can be copied
 to another machine of the same platform (see
-@lib{ciaobld(standalone_foreign)}).
+@lib{nativelink__foreign}).
 
 Example:
 @begin{verbatim}

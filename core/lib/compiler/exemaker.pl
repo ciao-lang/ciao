@@ -67,10 +67,10 @@ define_flag(exec_target, atom, none).
 % this platform) are copied, with the shared libraries they need, into
 % this directory, relative to the one of the executable (with symbolic
 % links resolved), and loaded from there (see
-% ciaobld(standalone_foreign))
+% nativelink__foreign)
 define_flag(foreign_libdir, atom, lib).
 % A library instead of an executable (none, archive or shared; see
-% ciaobld(standalone_foreign)): its bytecode in a section, its foreign
+% nativelink__foreign): its bytecode in a section, its foreign
 % code linked in, and the engine too for exec_prefix=engine (-S)
 define_flag(exec_lib, [none, archive, shared], none).
 % (for those libraries) copy those that are not ours (a copy of the
@@ -79,7 +79,7 @@ define_flag(standalone_system_libs, [on, off], off).
 % How a standalone executable for this platform (exec_prefix=engine)
 % embeds its bytecode: section (linked, with the C toolchain, with the
 % engine library and the foreign code of its modules; see
-% ciaobld(standalone_foreign)) or tail (appended to a copy of the
+% nativelink__foreign) or tail (appended to a copy of the
 % engine executable; the foreign code in foreign_libdir)
 define_flag(exec_po_embed, [section, tail], section).
 
@@ -311,7 +311,7 @@ compute_exec_data([Base|Bases], ExFs, Lds) :- % both .so and .po - JFMC
 
 % Load: how the executable loads the .so of Base (of Module, included
 % in the executable) when it starts: for this platform, as the
-% extension ciaobld(standalone_foreign) says (from the directory
+% extension nativelink__foreign says (from the directory
 % foreign_libdir next to the executable, where it is copied), else by
 % its spec (see so_spec/2)
 so_load(Module, Base, Load) :-
@@ -385,7 +385,7 @@ standalone_after_link(ExecName) :-
     ; delete_file(ExecName), fail % (not a standalone executable)
     ).
 
-% Hooks defined by the extension ciaobld(standalone_foreign) (it is not
+% Hooks defined by the native link, nativelink__foreign (it is not
 % part of ciaoc: loaded as a compilation module the first time that an
 % executable needs it, see ensure_ext/0):
 :- multifile exec_foreign_so_load/3.
@@ -403,12 +403,12 @@ standalone_after_link(ExecName) :-
 :- data ext_loaded/0.
 ensure_ext :-
     ( ext_loaded -> true
-    ; load_compilation_module(ciaobld(standalone_foreign)),
+    ; load_compilation_module(library(compiler/nativelink/nativelink__foreign)),
       assertz_fact(ext_loaded)
     ).
 
 ext_missing(Hook) :-
-    message(error, ['The extension ciaobld(standalone_foreign) does not define ', Hook]),
+    message(error, ['The native link (nativelink__foreign) does not define ', Hook]),
     fail.
 
 % The spec by which the executable finds the .so of Base when it runs: a

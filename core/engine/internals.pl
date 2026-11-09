@@ -1512,7 +1512,7 @@ load_so(Module, File) :-
 :- export(load_so_rel/2).
 % Like load_so/2, for the file Rel relative to the directory of the
 % running executable, with symbolic links resolved (its foreign
-% libraries are copied there, see ciaobld(standalone_foreign))
+% libraries are copied there, see compiler/nativelink/nativelink__foreign)
 load_so_rel(Module, Rel) :-
     '$current_executable'(Exec),
     atom_codes(Exec, Cs),

@@ -417,7 +417,7 @@ Builder and installation:
    another machine of the same platform.  A library that is not ours
    (a copy of the system) is an error, unless `--allow-system-libs`.
    This is an extension of ciaoc that it loads dynamically, only for
-   such executables (`ciaobld(standalone_foreign)`); `ciaoc_sdyn` is
+   such executables (`compiler/nativelink`); `ciaoc_sdyn` is
    gone
  - NEW: the builder flag `foreign_origin`, the default of every
    `L.origin` (`--builder:foreign_origin=only_own` builds every foreign

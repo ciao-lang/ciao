@@ -52,7 +52,7 @@
 :- use_module(library(read), [read/2]).
 :- use_module(library(sort), [sort/2]).
 :- use_module(ciaobld(messages_aux), [cmd_message/3]).
-:- use_module(ciaobld(shlib_aux), [install_name/2, shlib_resign/1]).
+:- use_module(library(compiler/nativelink/nativelink__shlib), [install_name/2, shlib_resign/1]).
 :- use_module(library(write), [writeq/2, write/2]).
 
 :- use_module(engine(internals), [ciao_root/1]).

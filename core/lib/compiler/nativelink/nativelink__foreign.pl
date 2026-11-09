@@ -1,10 +1,12 @@
-:- module(standalone_foreign, [], [assertions, fsyntax]).
+:- module(nativelink__foreign, [], [assertions, fsyntax]).
 
-:- doc(title, "Foreign libraries of standalone executables").
+:- doc(title, "Native link: the foreign code of an image").
 :- doc(author, "The Ciao Development Team").
 
-:- doc(module, "An extension of @apl{ciaoc}, loaded by @lib{exemaker} as a
-   compilation module (it is not part of @apl{ciaoc}; it defines the
+:- doc(module, "The native link of @apl{ciaoc} (the platform half of
+   linking, with the tools of the platform), loaded by @lib{exemaker} as
+   a compilation module when an image needs it (it is not part of
+   @apl{ciaoc}; it imports only core libraries; it defines the
    hooks @tt{exec_foreign_so_load/3} and
    @tt{exec_foreign_after_link/2}) when it makes an executable for this
    platform that includes modules with foreign
@@ -12,7 +14,7 @@
    default, all of them with @tt{-s} and @tt{-S}).  A standalone
    executable (@tt{-S}) is linked with the C toolchain by default
    (@tt{--po-embed section}): its foreign code is linked in (see
-   @lib{image_lib}) and nothing is copied.  Otherwise the executable
+   @lib{nativelink__image}) and nothing is copied.  Otherwise the executable
    @tt{DIR/MAIN} loads them, when it starts, from @tt{DIR/lib/} (the
    flag @tt{foreign_libdir}, relative to the directory of the
    executable, e.g., @tt{../lib} for the commands of
@@ -20,7 +22,7 @@
    @lib{engine(internals)}), where they are copied, with the shared
    libraries that they need (transitively, not those of the operating
    system), each relocated to find the others there (see
-   @lib{shlib_aux}).  So @tt{DIR} can be copied to another machine of
+   @lib{nativelink__shlib}).  So @tt{DIR} can be copied to another machine of
    the same platform.
 
    Only our own libraries are copied (under the Ciao root or a
@@ -41,7 +43,7 @@
 :- use_module(engine(internals), [so_filename/2]).
 :- use_module(engine(messages_basic), [message/2]).
 :- use_module(engine(runtime_control), [current_prolog_flag/2]).
-:- use_module(ciaobld(shlib_aux), [shlib_closure/2, shlib_refs/2, shlib_relocate/2]).
+:- use_module(library(compiler/nativelink/nativelink__shlib), [shlib_closure/2, shlib_refs/2, shlib_relocate/2]).
 
 % (hooks of exemaker)
 
@@ -49,7 +51,7 @@
 % Load: how the executable loads the .so of Base (of Module): from the
 % directory foreign_libdir (relative to the executable)
 exec_foreign_so_load(_Module, _Base, 'basiccontrol:true') :-
-    linked_image, !. % (linked in, see image_lib)
+    linked_image, !. % (linked in, see nativelink__image)
 exec_foreign_so_load(Module, Base, 'internals:load_so_rel'(Module, Rel)) :-
     so_filename(Base, SO),
     path_basename(SO, SOBase),
@@ -114,7 +116,7 @@ check_names(Fs) :-
     ).
 
 % A library, or a standalone executable whose bytecode is in a section
-% (its foreign code is linked in, see ciaobld(image_lib))
+% (its foreign code is linked in, see nativelink__image)
 linked_image :-
     ( \+ current_prolog_flag(exec_lib, none) -> true
     ; current_prolog_flag(exec_prefix, engine),
@@ -122,8 +124,8 @@ linked_image :-
     ).
 
 :- multifile exec_lib_link/5.
-% (a library or a linked executable, see ciaobld(image_lib))
+% (a library or a linked executable, see nativelink__image)
 exec_lib_link(Kind, LibName, BcFile, Bases, WithEngine) :-
-    image_lib_link(Kind, LibName, BcFile, Bases, WithEngine).
+    image_link(Kind, LibName, BcFile, Bases, WithEngine).
 
-:- use_module(ciaobld(image_lib), [image_lib_link/5]).
+:- use_module(library(compiler/nativelink/nativelink__image), [image_link/5]).

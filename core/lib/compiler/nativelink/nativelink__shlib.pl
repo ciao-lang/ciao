@@ -1,12 +1,12 @@
-:- module(shlib_aux, [], [assertions, fsyntax, hiord]).
+:- module(nativelink__shlib, [], [assertions, fsyntax, hiord]).
 
-:- doc(title, "Shared libraries: references, closure and relocation").
+:- doc(title, "Native link: shared libraries (references, closure, relocation)").
 :- doc(author, "The Ciao Development Team").
 
 :- doc(module, "Reading and rewriting how shared libraries refer to
    each other, for the foreign dependencies installed in
-   @tt{third-party/} (see @lib{foreign_install}) and for directories
-   that are copied to other machines (see @lib{standalone_foreign}):
+   @tt{third-party/} (by the builder, @tt{ciaobld(foreign_install)}) and for directories
+   that are copied to other machines (see @lib{nativelink__foreign}):
 
    @begin{itemize}
    @item the references of a library to others, resolved to files as

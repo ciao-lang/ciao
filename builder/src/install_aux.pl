@@ -230,7 +230,7 @@ uninstall_bin_dirs(Bundle) :-
     instdir_uninstall(dir_if_empty(~inst_ciao_root_base)).
 
 % The foreign libraries of the commands (build/lib, next to the build/bin
-% or build/libexec of the command From, see ciaobld(standalone_foreign)),
+% or build/libexec of the command From, see compiler/nativelink/nativelink__foreign),
 % into the build/lib of the installation (all of them: shared by the
 % commands; removed with the last command, see
 % uninstall_foreign_libdir/0)
