@@ -308,7 +308,6 @@ do_install() {
         dist__"$1"
     elif has_bundle "ciao_playground"; then # default
         # TODO: better way? this installs html files into the playground/ directory
-        # TODO: both in builder/etc/deploy-bundle.sh and bndls/ciao_playground/build.sh
         ciao custom_run ciao_playground dist_playground "$1"
     fi
     #
