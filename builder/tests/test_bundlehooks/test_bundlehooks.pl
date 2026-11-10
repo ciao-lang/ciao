@@ -1,6 +1,6 @@
 :- module(test_bundlehooks,
     [members/0, info/0, err_path_member/0, err_flag_prop/0, err_block/0,
-     err_call/0, err_old_forms/0, err_foreign_deps/0],
+     err_call/0, err_old_forms/0, err_foreign_deps/0, err_items/0],
     [assertions, fsyntax]).
 
 :- doc(title, "Bundle hooks").
@@ -20,10 +20,10 @@
 :- use_module(ciaobld(config_common), [cmd_path/4]).
 
 :- test members + not_fails
-   # "Bare members, path heads on items, nested items, flags and a
-      foreign dependency (blocks; the latter also gives a flag), and :-
-      impl(T) for a trait defined in an imported module (the bundle and
-      its items implement it)".
+   # "Bare members, path heads on items, nested items (blocks in a
+      block), flags and a foreign dependency (blocks; the latter also
+      gives a flag), and :- impl(T) for a trait defined in an imported
+      module (the bundle and its items implement it)".
 members :-
     ciao_ws(tb, [custom_run, tb, show], St, Out),
     status_ok(St, Out),
@@ -61,6 +61,11 @@ err_block :-
    # "A call to a member that its trait does not have".
 err_call :-
     bad_ws(tberr4, ["(lns 2-2) Unknown member nope/1 of trait bundledef in a call"]).
+
+:- test err_items + not_fails
+   # "A flag in the block of an item".
+err_items :-
+    bad_ws(tberr7, ["Invalid flag(x) in the item a at 'tberr7' (flags and foreign dependencies belong to the bundle)"]).
 
 :- test err_old_forms + not_fails
    # "The list forms of flags and third-party libraries: unknown

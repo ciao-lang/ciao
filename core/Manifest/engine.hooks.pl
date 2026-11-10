@@ -204,8 +204,8 @@ exists_bundle_path(Bundle, Rel) :-
 % ciaoengine_common.pl.  Written before any engine is built, and rewritten
 % only when its contents change, so that a flag change recompiles the engine
 % and nothing else.
-:- nested(engine).
-:- nested(static_engine).
+engine {}.
+static_engine {}.
 engine.prepare_build_bin :-  % (the engine item: built first,
     create_engine_config.                     %  as its own target core.engine)
 static_engine.prepare_build_bin :-

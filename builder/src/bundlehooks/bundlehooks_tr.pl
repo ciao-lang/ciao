@@ -14,10 +14,10 @@
      bare heads (@tt{lib(...)}) are members of the bundle, or helpers,
      and @tt{:- '$path_map'('$children')}, so that a path @tt{a.b} is
      the element @tt{'$elem'('$children', a).'$elem'('$children', b)};
-   @item items: @tt{:- nested(a.b)} and @tt{nested(a.b) @{ ... @}}
-     declare the elements of the map @tt{'$children'}
-     (@tt{a.'$elem'('$children', b)}), whose members are defined by
-     path heads @tt{a.b.H :- B};
+   @item items: the blocks @tt{a.b @{ ... @}} (@tt{a.b @{@}} with no
+     hooks) of @lib{objtraits} declare the elements of the map
+     @tt{'$children'} and their members, also written as path heads
+     @tt{a.b.H :- B};
    @item flags and foreign dependencies: the blocks @tt{flag(K) @{ ...
      @}} and @tt{foreign_dep(K) @{ ... @}} of @lib{objtraits} declare
      the elements of the maps @tt{flag} and @tt{foreign_dep}
@@ -45,6 +45,9 @@
     locate_manifest_file/2, manifest_def/2, manifest_item_def/2,
     normalize_depprop/3]).
 
+% item_elem_error(Path, M, K, Mod): the error for M(K) in the item at
+% Path is reported (M is flag or foreign_dep)
+:- data item_elem_error/4.
 % fdep_elem(K, Mod): the element K of the map foreign_dep is declared
 % in Mod
 :- data fdep_elem/2.
@@ -88,7 +91,7 @@ defdep(Sent, Clauses, Mod) :-
     ( nonvar(H), H = '\6\dot'(P, H0), path_name(P, Name) -> Shown = [Name, '.', ~~(H0)]
     ; Shown = [~~(H)]
     ),
-    append(['Old form \'$builder_hook\'('|Shown], [') at \'', Bundle, '\' (write H, or Path.H with :- nested(Path))'], Msg),
+    append(['Old form \'$builder_hook\'('|Shown], [') at \'', Bundle, '\' (write H, or Path.H in the block Path { ... } of the item)'], Msg),
     tr_error(Msg),
     Clauses = [].
 defdep((:- impl(T)), Clauses, Mod) :- !,
@@ -99,18 +102,21 @@ defdep((:- impl(T)), Clauses, Mod) :- !,
     ; tr_error(['Invalid :- impl(', ~~(T), ') at \'', Bundle, '\' (a trait)']),
       Clauses = []
     ).
-defdep((:- nested(Path)), Clauses, Mod) :- !,
-    declare_item(Path, Clauses, Mod).
-defdep('$elem'(nested, Path), Clauses, Mod) :- !,
-    % (the block nested(Path) { ... }, see objtraits) the item at Path
-    declare_item(Path, Clauses, Mod).
-defdep(Sent, Clauses, Mod) :-
-    % (a clause of the block nested(Path) { ... }) as Path.H :- B
-    ( Sent = (Head :- Body) -> true ; Head = Sent, Body = true ),
-    nonvar(Head), Head = '\6\dot'(Recv, Hook),
-    nonvar(Recv), Recv = '$elem'(nested, Path),
-    !,
-    item_clause(Path, Hook, Body, Clauses, Mod).
+defdep(Sent, [], Mod) :-
+    % a flag or foreign dependency of an item (e.g., a block flag(K) {
+    % ... } in the block of an item): its declaration or a clause
+    ( Sent = (Head :- _) -> true ; Head = Sent ),
+    nonvar(Head), Head = '\6\dot'(Recv, Last),
+    ( nonvar(Last), Last = '$elem'(M, K) -> Path = Recv
+    ; nonvar(Recv), Recv = '\6\dot'(Path, E), nonvar(E), E = '$elem'(M, K)
+    ),
+    ( M == flag ; M == foreign_dep ), !,
+    ( item_elem_error(Path, M, K, Mod) -> true
+    ; assertz_fact(item_elem_error(Path, M, K, Mod)),
+      get_bundle_name(Mod, Bundle),
+      ( path_name(Path, Name) -> true ; Name = ~~(Path) ),
+      tr_error(['Invalid ', M, '(', ~~(K), ') in the item ', Name, ' at \'', Bundle, '\' (flags and foreign dependencies belong to the bundle)'])
+    ).
 defdep('$elem'(flag, K), ['$elem'(flag, K)], Mod) :- atom(K), !,
     get_bundle_name(Mod, Bundle),
     ( check_bundle_flag_name(K, Bundle) -> true ; true ).
@@ -139,6 +145,7 @@ defdep(Sent, Clauses, Mod) :-
 
 clean_hooks(Mod) :-
     retractall_fact(manifest_file(Mod, _)),
+    retractall_fact(item_elem_error(_, _, _, Mod)),
     retractall_fact(fdep_elem(_, Mod)),
     retractall_fact(fdep_head(_, _, Mod)),
     retractall_fact(fdep_block(_, _, _, Mod)).
@@ -146,15 +153,15 @@ clean_hooks(Mod) :-
 % ---------------------------------------------------------------------------
 % Items
 
-% Clauses for :- nested(Path): the item at Path, the element of the map
-% '$children' of the item at Path without its last name (objtraits
-% checks that it is declared before)
+% Clauses for an item of Manifest.pl: the item at Path, the element of
+% the map '$children' of the item at Path without its last name
+% (objtraits checks that it is declared before)
 declare_item(Path, Clauses, Mod) :-
     ( path_name(Path, _) ->
         item_decl(Path, Decl),
         Clauses = [Decl]
     ; get_bundle_name(Mod, Bundle),
-      tr_error(['Invalid declaration nested(', ~~(Path), ') at \'', Bundle, '\' (the path of an item, e.g., a.b)']),
+      tr_error(['Invalid item ', ~~(Path), ' at \'', Bundle, '\' (the path of an item, e.g., a.b)']),
       Clauses = []
     ).
 

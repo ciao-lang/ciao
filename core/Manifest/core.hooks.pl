@@ -5,7 +5,7 @@
 % ---------------------------------------------------------------------------
 
 % Command-line environment
-:- nested(dot_shell).
+dot_shell {}.
 :- include(.('dot_shell.hooks')).
 
 % ---------------------------------------------------------------------------
@@ -50,17 +50,17 @@ manual('ciao_internals', [main='doc/internals/SETTINGS.pl']) :-
 %   engine < ciaoc < toplevel
 
 % (engine needs bootstrap ciaoc)
-:- nested(ciaobase). % (Enforced by the builder for any build_bin command)
+ciaobase {}. % (Enforced by the builder for any build_bin command)
 ciaobase.item_dep(engine). % (needs bootstrap ciaoc)
 ciaobase.item_dep(ciaoc_). % (depends on engine)
 ciaobase.item_dep(shell_).
 %
-:- nested(ciaoc_).
+ciaoc_ {}.
 ciaoc_.explicit_only.
 ciaoc_.item_alias(ciaoc).
 ciaoc_.item_dep(engine).
 %
-:- nested(shell_).
+shell_ {}.
 shell_.explicit_only.
 shell_.item_alias(shell).
 shell_.item_dep(ciaoc_).
@@ -68,7 +68,7 @@ shell_.item_dep(ciaoc_).
 % ---------------------------------------------------------------------------
 % Enumeration of the standalone utilities in */cmds/
 
-:- nested(core_cmds).
+core_cmds {}.
 core_cmds.cmd('cmds/ciaodump').
 core_cmds.cmd('cmds/pldiff').
 core_cmds.cmd('cmds/ciao-serve/ciao-serve').
@@ -78,13 +78,13 @@ core_cmds.cmd(rundaemon, [main='library/actmod/rundaemon', libexec]).
 % ---------------------------------------------------------------------------
 % Standalone compiler
 
-:- nested(ciaoc).
+ciaoc {}.
 :- include(.('ciaoc.hooks')).
 
 % ---------------------------------------------------------------------------
 % Interactive toplevel (ciaosh) and ciao-script runtime (ciao-shell)
 
-:- nested(shell).
+shell {}.
 shell.cmd('ciaosh', [main='cmds/ciaosh']).
 shell.cmd('ciao-shell', [main='cmds/ciao-shell', static]).
 
@@ -118,7 +118,7 @@ flag(install_prolog_name) {
 install_prolog_name := ~get_bundle_flag(core:install_prolog_name).
 
 %
-:- nested(ciaocl).
+ciaocl {}.
 % (definition for installation)
 % (merge below?)
 %ciaocl.cmd('ciao', [main='NONE_AUTOGEN', shscript]). % TODO: only for installation
@@ -181,7 +181,7 @@ list_to_lits2([X|Xs], X0, (X0, Lits)) :-
 ciao_sysconf_sh := ~bundle_path(builder, 'sh_src/config-sysdep/ciao_sysconf').
 
 % TODO: strange target, only for installation, define in another way?
-:- nested(ciao_sysconf).
+ciao_sysconf {}.
 ciao_sysconf.cmd('ciao_sysconf', [main='NONE_AUTOGEN', shscript]).
 ciao_sysconf.build_bin :- % (override build)
     % (we just copy the script from the builder)
@@ -195,7 +195,7 @@ ciao_sysconf.build_bin :- % (override build)
 :- use_module(library(terms), [atom_concat/2]).
 :- use_module(ciaobld(eng_defs), [eng_srcdirs/2, eng_mainmod/2]).
 
-:- nested(ciao_config).
+ciao_config {}.
 ciao_config.cmd_raw(shscript, 'ciao-config', []) :- !. % TODO: only for installation
 ciao_config.build_bin :- % (overrides build)
     Eng = ~default_eng_def,

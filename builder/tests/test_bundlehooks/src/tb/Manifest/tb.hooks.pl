@@ -7,11 +7,12 @@
 :- impl(mytr).
 hello(world).
 
-% items, nested
-:- nested(engine).
-engine.explicit_only.
-engine.hello(eng).
-:- nested(engine.sub).
+% items, nested (blocks in a block)
+engine {
+    explicit_only.
+    hello(eng).
+    sub {}.
+}.
 
 % flags
 flag(with_x) {

@@ -41,15 +41,17 @@
    @tt{'$elem'(M, K)} names the element @tt{K} of the map @tt{M} of
    @tt{D} (the datum @tt{D.M.K}): as a fact it declares the element, as
    a receiver (@tt{'$elem'(M, K).m(...) :- Body}, also nested) it
-   defines its members.  A block @tt{M(K) @{ S1. ... Sn. @}} (with the
-   reader flags @tt{read_curly_blocks} and @tt{read_postfix_blocks})
-   writes both: the element and the clauses @tt{Si} of its members, and
-   a head @tt{M(K).m(...)} is @tt{'$elem'(M, K).m(...)}
-   (@pred{elem_block_sent/3}).  After @tt{:- '$path_map'(M)}, a bare
-   path @tt{K1. ... .Kn} is @tt{'$elem'(M, K1). ... .'$elem'(M, Kn)}
-   (e.g., @tt{a.b.m(...) :- Body}), for a map @tt{M} with the option
-   @tt{key_path}.  A clause of an element must follow its declaration,
-   and any other dotted head is an error.
+   defines its members.  A path is a sequence of steps
+   @tt{M(K)}, for @tt{'$elem'(M, K)}, and, after @tt{:- '$path_map'(M)}
+   (for a map @tt{M} with the option @tt{key_path}), bare steps @tt{K},
+   for @tt{'$elem'(M, K)} (e.g., @tt{a.flag(x).m(...) :- Body}).  A
+   block @tt{P @{ S1. ... Sn. @}} on a path @tt{P} (with the reader
+   flags @tt{read_curly_blocks} and @tt{read_postfix_blocks}) writes
+   both: the element at @tt{P} and the clauses @tt{P.Si} of its members
+   (@tt{P @{@}} only declares it); a sentence of a block that is a block
+   @tt{Q @{ ... @}} is the block @tt{P.Q @{ ... @}}
+   (@pred{elem_block_sent/3}).  A clause of an element must follow its
+   declaration, and any other dotted head is an error.
 
    The defining module emits two indirection tables, so that no
    predicate name is built at run time (exported multifile predicates
@@ -89,55 +91,96 @@
     defines_module/2, uses/2, base_name/2, decl/2, defines_pred/3]).
 
 % (sentence translation, before the translations of other packages, so
-% that the clauses of a block go through them) The block M(K) { S1. ...
-% Sn. } is '$elem'(M, K) and '$elem'(M, K).Si, and a head M(K).H is
-% '$elem'(M, K).H (M an atom; K is checked with the other forms of
+% that the clauses of a block go through them) Blocks and heads on paths
+% (see recv_path/3): the block P { S1. ... Sn. } is the declaration of
+% the element at P and the clauses P.Si (a sentence that is a block Q {
+% ... } is the block P.Q { ... }), and a head P.H with a step M(K) is
+% written with '$elem'(M, K) (K is checked with the other forms of
 % elements, see elem_sent/4)
 elem_block_sent(Sent, Clauses, _Mod) :-
     nonvar(Sent), Sent = '\6\postfix_block'(Recv, Block), !,
-    ( elem_short(Recv, M, K) ->
-        block_clauses(Block, M, K, Clauses0),
-        Clauses = ['$elem'(M, K)|Clauses0]
-    ; tr_error(['Invalid block ', ~~(Recv), ' { ... } (expected M(K) { ... }, M an atom)']),
-      Clauses = []
-    ).
+    block_sents(Recv, Block, Clauses).
 elem_block_sent(Sent, Clauses, _Mod) :-
     nonvar(Sent),
     ( Sent = (H :- B) -> true ; H = Sent, B = true ),
     nonvar(H), H = '\6\dot'(Recv, Hook),
-    elem_short(Recv, M, K), !,
-    Clauses = [('\6\dot'('$elem'(M, K), Hook) :- B)].
+    recv_path(Recv, NRecv, _), NRecv \== Recv, !,
+    Clauses = [('\6\dot'(NRecv, Hook) :- B)].
 
-% Recv is M(K), the short form of '$elem'(M, K)
-elem_short(Recv, M, K) :-
-    nonvar(Recv), Recv =.. [M, K], atom(M), M \== '$elem', M \== as.
+% The clauses of the block Recv { ... }
+block_sents(Recv, Block, Clauses) :-
+    ( recv_path(Recv, NRecv, Decl) ->
+        block_clauses(Block, Recv, NRecv, Clauses0),
+        Clauses = [Decl|Clauses0]
+    ; path_shown(Recv, Shown),
+      append(['Invalid block '|Shown], [' { ... } (expected P { ... }, P a path of steps K or M(K), M an atom)'], Msg),
+      tr_error(Msg),
+      Clauses = []
+    ).
 
-% Clauses: the sentences S1, ..., Sn of the block M(K) { S1. ... Sn. }
-% (or M(K) {}) as '$elem'(M, K).H :- B, without the invalid ones (an
-% error each)
-block_clauses(Block, M, K, Clauses) :-
+% A path Recv of steps K (an atom, an element of the map of
+% :- '$path_map'(M), see elem_path/3) or M(K) (M an atom, or
+% '$elem'(M, K)): NRecv, with each step M(K) as '$elem'(M, K), and Decl,
+% the declaration of its last step (NRecv0.'$elem'(M, K), or
+% NRecv0.'$elem'(K) for a step K, resolved by elem_sent/4)
+recv_path(R, _, _) :- var(R), !, fail.
+recv_path('\6\dot'(R0, S), '\6\dot'(NR0, NS), Decl) :- !,
+    recv_path(R0, NR0, _),
+    recv_step(S, NS, D),
+    Decl = '\6\dot'(NR0, D).
+recv_path(S, NS, D) :-
+    recv_step(S, NS, D).
+
+recv_step(S, _, _) :- var(S), !, fail.
+recv_step(K, K, '$elem'(K)) :- atom(K), !.
+recv_step(S, S, S) :- S = '$elem'(M, _), !, atom(M).
+recv_step(S, E, E) :- S =.. [M, K], atom(M), M \== as, E = '$elem'(M, K).
+
+% Shown: how messages name the path Recv
+path_shown('\6\dot'(R, S), Shown) :- nonvar(R), !,
+    path_shown(R, Shown0),
+    append(Shown0, ['.', ~~(S)], Shown).
+path_shown(S, [~~(S)]).
+
+% Clauses: the sentences of the block Recv { ... } (Recv as NRecv),
+% without the invalid ones (an error each)
+block_clauses(Block, Recv, NRecv, Clauses) :-
     ( Block == '{}' -> Items = []
     ; nonvar(Block), Block = '\6\curly_block'(Items) -> true
-    ; tr_error(['Invalid block ', M, '(', ~~(K), ') (expected a block of clauses)']),
+    ; path_shown(Recv, Shown),
+      append(['Invalid block '|Shown], [' (expected a block of clauses)'], Msg),
+      tr_error(Msg),
       Items = []
     ),
-    block_items(Items, M, K, Clauses).
+    block_items(Items, Recv, NRecv, Clauses).
 
 block_items([], _, _, []).
-block_items([sentence(S, _, _, _, _)|Items], M, K, Clauses) :-
-    ( var(S) -> Err = 'a variable'
+block_items([sentence(S, _, _, _, _)|Items], Recv, NRecv, Clauses) :-
+    ( nonvar(S), S = '\6\postfix_block'(Recv1, Block1) ->
+        % a nested block
+        path_append(Recv, Recv1, Recv2),
+        block_sents(Recv2, Block1, Cls)
+    ; var(S) -> Err = 'a variable'
     ; S = (:- _) -> Err = 'a declaration'
     ; ( S = (H :- B) -> true ; H = S, B = true ),
       ( var(H) -> Err = 'a variable head'
       ; H = '\6\dot'(_, _) -> Err = 'a dotted head'
-      ; Cl = ('\6\dot'('$elem'(M, K), H) :- B)
+      ; Cls = [('\6\dot'(NRecv, H) :- B)]
       )
     ),
-    ( var(Err) -> Clauses = [Cl|Clauses0]
-    ; tr_error(['Invalid sentence in block ', M, '(', ~~(K), ') (', Err, ')']),
+    ( var(Err) -> append(Cls, Clauses0, Clauses)
+    ; path_shown(Recv, Shown),
+      append(['Invalid sentence in block '|Shown], [' (', Err, ')'], Msg),
+      tr_error(Msg),
       Clauses = Clauses0
     ),
-    block_items(Items, M, K, Clauses0).
+    block_items(Items, Recv, NRecv, Clauses0).
+
+% The path P.Q (Q a path)
+path_append(P, Q, '\6\dot'(P, Q)) :- var(Q), !. % (an error in recv_path/3)
+path_append(P, '\6\dot'(Q0, S), '\6\dot'(PQ0, S)) :- !,
+    path_append(P, Q0, PQ0).
+path_append(P, S, '\6\dot'(P, S)).
 
 % (sentence translation; the traits of Mod are kept for its goals, see
 % trait_goal/3)
@@ -672,12 +715,25 @@ internal_name(F) :- atom_concat('<', _, F).
 %    '$elem_member_entry'(D, Path, m(...)) :- '<Datum>.m'(...)
 elem_sent(H, B, Clauses, Mod) :-
     nonvar(H),
-    ( H = '$elem'(M, K) -> Path = [], Decl = M-K
+    ( H = '$elem'(M, K) -> Path = [], Decl0 = M-K
+    ; H = '$elem'(K) -> Path = [], Decl0 = path(K)
     ; H = '\6\dot'(Recv, Last), elem_path(Recv, Path, Mod),
-      ( nonvar(Last), Last = '$elem'(M, K) -> Decl = M-K ; true )
+      ( nonvar(Last), Last = '$elem'(M, K) -> Decl0 = M-K
+      ; nonvar(Last), Last = '$elem'(K) -> Decl0 = path(K)
+      ; true
+      )
     ),
     !,
-    ( \+ impl_module(_, _, Mod) ->
+    % ('$elem'(K), from a block K { ... }: the element K of the map of
+    % :- '$path_map'(M))
+    ( nonvar(Decl0), Decl0 = path(K0) ->
+        ( path_map(M0, Mod) -> Decl = M0-K0 ; true )
+    ; Decl = Decl0
+    ),
+    ( nonvar(Decl0), var(Decl) ->
+        tr_error(['A block ', ~~(K0), ' { ... } for an element with no :- \'$path_map\'(M) before']),
+        Clauses = []
+    ; \+ impl_module(_, _, Mod) ->
         tr_error(['An element ', ~~(H), ' with no object (:- \'$impl_module\'(T, D) before)']),
         Clauses = []
     ; module_object(D, Mod),
@@ -701,9 +757,7 @@ elem_sent(H, B, Clauses, Mod) :-
           )
       ; callable(Last), Path \== [], \+ elem_decl(Path, Mod) ->
           elem_shown(Path, PS, Mod),
-          ( append(_, [M-_], Path), \+ path_map(M, Mod) -> Hint = [' (a block ', PS, ' { ... })'] ; Hint = [] ),
-          append(['Clause for ', PS, ' with no element ', PS, ' declared before'], Hint, Msg),
-          tr_error(Msg),
+          tr_error(['Clause for ', PS, ' with no element ', PS, ' declared before (a block ', PS, ' { ... })']),
           Clauses = []
       ; callable(Last), Path \== [] ->
           path_datum(Path, D, Datum),

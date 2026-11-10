@@ -1,3 +1,3 @@
 :- module(_, [], [ciaobld(bundlehooks)]).
-:- nested(engine).
+engine {}.
 engine.nope(1).

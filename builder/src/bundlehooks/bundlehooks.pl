@@ -15,7 +15,7 @@
 % as in Manifest.pl
 :- op(40, yfx, [(.)]).
 :- set_prolog_flag(read_infix_dot, on).
-% Blocks of clauses (e.g., nested(engine) { ... })
+% Blocks of clauses (e.g., engine { ... })
 :- set_prolog_flag(read_curly_blocks, on).
 :- set_prolog_flag(read_postfix_blocks, on).
 :- op(50, yf, ({})).

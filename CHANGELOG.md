@@ -268,8 +268,9 @@ Builder and installation:
    `ciaobld(bundlehooks)`) are the clauses whose head is a hook (a
    member of the traits grouped by the alias `bundledef`, defined in
    the builder module `bundledef_traits` with `library(objtraits)`):
-   `H` for the bundle and `I.H` for its item `I` (declared with `:-
-   nested(I)` or by the manifest), also in blocks `nested(I) @{ ... @}`;
+   `H` for the bundle and `I.H` for its item `I` (declared by a block
+   `I @{ ... @}`, `I @{@}` with no hooks, or by the manifest; blocks
+   nest);
    configuration flags are `flag(Name) @{ ... @}` blocks, and foreign
    dependencies that the builder can download and build
    `foreign_dep(Lib) @{ ... @}` blocks (see below); commands and npm

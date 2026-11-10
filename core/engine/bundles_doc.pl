@@ -212,12 +212,14 @@ hooks module that defines those steps imports that module
 those declared before) implement it, and its steps are written as
 other hooks (@tt{H} or @tt{I.H}).
 
-The hooks of an item can also be written together, in a block:
-@tt{nested(I) @{ H1. ... Hn. @}} declares the item @tt{I} and defines
-its hooks @tt{H1}, ..., @tt{Hn} (the same as @tt{:- nested(I)} and
-@tt{I.H1}, ..., @tt{I.Hn}); configuration flags have a block of their
-own, @tt{flag(Name) @{ ... @}} (see below), and so do third-party
-libraries, @tt{foreign_dep(Lib) @{ ... @}}.
+An item is declared by a block: @tt{I @{ H1. ... Hn. @}} declares the
+item @tt{I} and defines its hooks @tt{H1}, ..., @tt{Hn} (the same as
+@tt{I @{@}} and @tt{I.H1}, ..., @tt{I.Hn}); a block in a block is
+nested (@tt{a @{ b @{ H. @} @}} is the item @tt{a.b} with the hook
+@tt{H}). Configuration flags have a block of their own,
+@tt{flag(Name) @{ ... @}} (see below), and so do third-party
+libraries, @tt{foreign_dep(Lib) @{ ... @}} (both belong to the bundle,
+not to an item).
 
 If the hooks module does not compile (e.g., a hook @tt{I.H} for an
 item that is not declared, or a clause @tt{I.H} where @tt{H} is not
@@ -225,10 +227,9 @@ a hook), the builder stops with an error.
 
 @subsection{Items}
 
-A declaration @tt{:- nested(I)} declares the item at the path
-@tt{I}, whose parent (the path without its last name) must be the
-bundle or an item declared before; a hook @tt{I.T} needs that
-declaration before it, or the item in the manifest (the manifest is
+A block @tt{I @{ ... @}} declares the item at the path @tt{I}, whose
+parent (the path without its last name) must be the bundle or an item
+declared before; a hook @tt{I.T} needs that declaration before it, or the item in the manifest (the manifest is
 part of the hooks module: its sentences come before the hooks, and an
 item path in it declares its items). Declaring an item more than once
 (in the hooks module or in the manifest) has the effect of declaring
@@ -246,7 +247,7 @@ E.g., @tt{ciaowasm} defines its @tt{ciaosh-wasm} command as an item,
 whose build copies a script instead of compiling it:
 
 @begin{verbatim}
-nested(ciaosh_wasm) {
+ciaosh_wasm {
     cmd('ciaosh-wasm', [main='NONE_AUTOGEN', shscript, ...]).
     build_bin :-
         cmd_build_copy(core, shscript, ~ciaosh_wasm_sh, 'ciaosh-wasm').
@@ -256,7 +257,7 @@ nested(ciaosh_wasm) {
 or, one by one:
 
 @begin{verbatim}
-:- nested(ciaosh_wasm).
+ciaosh_wasm {}.
 ciaosh_wasm.cmd('ciaosh-wasm', [main='NONE_AUTOGEN', shscript, ...]).
 ciaosh_wasm.build_bin :-
     cmd_build_copy(core, shscript, ~ciaosh_wasm_sh, 'ciaosh-wasm').
@@ -509,7 +510,7 @@ command).
 The structure of a bundle (the trait @tt{bundledef_item}):
 
 @begin{description}
-@item{@tt{:- nested(I)}, @tt{nested(I) @{ ... @}}} (in the hooks)
+@item{@tt{I @{ ... @}}} (in the hooks)
   @tt{I} is an item; implicit for the items of the manifest
 @item{@tt{item_alias(I)}} the item is another name for @tt{I}
 @item{@tt{item_dep(I)}} @tt{I} is built first

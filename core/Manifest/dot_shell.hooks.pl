@@ -79,7 +79,7 @@ rcfile(csh) := ~path_concat(~get_home, '.tcshrc').
 :- use_module(ciaobld(builder_aux), [copy_as_cmd/4]).
 :- use_module(library(bundle/bundle_paths), [bundle_path/3, bundle_path/4]).
 
-:- nested(ciao_env).
+ciao_env {}.
 % (definition for installation)
 % (merge below?)
 %ciao_env.cmd('ciao_env', [main='NONE_AUTOGEN', shscript]). % TODO: only for installation
