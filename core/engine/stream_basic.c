@@ -1230,8 +1230,10 @@ static CBOOL__PROTO(current_stream_data, stream_node_t *streamptr) {
   if (streamptr->streamname != ERRORTAG) {
     CBOOL__UnifyCons(streamptr->streamname,X(0));
   } else if (StreamIsFile(streamptr)) {
-    /* no name (a pipe): its file descriptor */
-    CBOOL__UNIFY(IntmachToTagged((intmach_t)fileno(StreamFile(streamptr))),X(0));
+    /* no name (a pipe): its file descriptor (called once: the macro
+       uses its argument several times) */
+    intmach_t fd = fileno(StreamFile(streamptr));
+    CBOOL__UNIFY(IntmachToTagged(fd),X(0));
   } else {
     /* no name and no descriptor (a memory stream) */
     CBOOL__UnifyCons(atom_nil,X(0));
