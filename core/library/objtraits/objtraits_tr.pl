@@ -6,9 +6,15 @@
 
 :- doc(module, "Traits are compiled as @lib{traits} does: the member
    @tt{M/A} of the trait @tt{T} is the multifile predicate
-   @tt{'T.M'/(A+1)}, whose first argument is the datum (an atom), and
-   its clauses for a datum @tt{D} call the local predicate
-   @tt{'<D as T>.M'/A}.  Unlike @lib{traits}, a dispatch clause exists
+   @tt{'T.M'/(A+1)}, whose first argument is the datum, and its clauses
+   for a datum @tt{D} call the local predicate @tt{'<D as T>.M'/A}.  A
+   datum is an atom, or a term of a functor @tt{F/N}
+   (@tt{:- impl(T, F/N)}): a head @tt{(f(X1, ..., XN) as T).m(...)}
+   defines the member for those terms (any arguments), its
+   implementation @tt{'<F/N as T>.m'} gets the term as its first
+   argument, and the self of a head can also be a variable bound by the
+   first goal of the body (@tt{(S as T).m(...) :- S = f(...), Body}).
+   Unlike @lib{traits}, a dispatch clause exists
    only for the members that @tt{D} defines, the multifile
    @tt{'T$defined'(D, M, A)} says which ones, and the multifile
    @tt{'T$impl'(D)} says that @tt{D} implements @tt{T} (also when it
@@ -26,6 +32,14 @@
    the clauses of the hooks of the defining module, or an error
    (@pred{impl_clause/3}).  The members that a datum must define are
    checked at the end of the module.
+
+   A member of a trait can have a default definition, used by the
+   datums that do not define it: a clause @tt{(H :- B)}, a fact @tt{H}
+   (e.g., an atom @tt{p} for @tt{p/0}), or @tt{(S.H :- B)}, with
+   @tt{S} the datum; the defining module defines and exports it as
+   @tt{'T$default.M'/(A+1)} (the datum first), the @tt{.itf} has the
+   member as @tt{default(M/A)}, and each implementing module adds, at
+   its end, the dispatch clauses to it for its datums.
 
    A member @tt{map(M, ET)} of a trait is the member @tt{M/2}, a map from
    keys to objects that implement @tt{ET} (the defining module derives
@@ -195,14 +209,20 @@ trait_sent(end_of_file, Clauses, Mod) :- !,
         append(Tables, Clauses0, Clauses)
     ; Clauses = [end_of_file]
     ).
-trait_sent((:- trait(Trait, Members)), Clauses, Mod) :- !,
-    % Mod defines Trait: its hooks exported, the trait in the .itf
+trait_sent((:- trait(Trait, Members0)), Clauses, Mod) :- !,
+    % Mod defines Trait: its hooks exported, the trait in the .itf (the
+    % defaults as default(F/A)), the defaults defined here
+    ( atom(Trait), nonvar(Members0), norm_members(Members0, Trait, Members, DefCls) -> true
+    ; tr_error(['Invalid :- trait(', ~~(Trait), ', ', ~~(Members0), ') (an atom and a list of members)']),
+      Members = [], DefCls = []
+    ),
     record_trait(Members, Trait, Mod),
     trait_decls(Trait, Members, Decls),
     set_once(trait_owner(Trait, local, Mod)),
     set_once(defining_here(Mod)),
     trait_exports(Trait, Members, Exports),
-    append(Decls, [(:- 'itf$trait'(Trait, Members))|Exports], Clauses).
+    append(Exports, DefCls, Clauses0),
+    append(Decls, [(:- 'itf$trait'(Trait, Members))|Clauses0], Clauses).
 trait_sent((:- trait_alias(Alias, Traits)), Clauses, Mod) :- !,
     record_alias(Alias, Traits, Mod),
     Clauses = [(:- 'itf$trait_alias'(Alias, Traits))].
@@ -319,7 +339,47 @@ member_decls([M|Ms], Trait, Decls) :-
     ),
     member_decls(Ms, Trait, Decls0).
 
+% Members: the members Ms0 of :- trait(Trait, Ms0), where a default
+% definition ((H :- B), (Self.H :- B), or a fact H, e.g., an atom p for
+% p/0) is default(F/A), and DefCls: its clauses, of the predicate
+% 'Trait$default.F'(Self, X1, ..., XA), exported, and the declarations
+norm_members(Ms0, Trait, Ms, DefCls) :-
+    norm_members_(Ms0, Trait, Ms1, Cls),
+    dedup(Ms1, Ms),
+    findall(FA, member(default(FA), Ms), DFAs),
+    default_decls(DFAs, Trait, Decls),
+    append(Decls, Cls, DefCls).
+
+norm_members_(Ms0, _, _, _) :- var(Ms0), !, fail.
+norm_members_([], _, [], []).
+norm_members_([M|Ms0], Trait, [NM|Ms], Cls) :-
+    nonvar(M),
+    ( member_spec(M, _, _) -> NM = M, Cls = Cls0
+    ; ( M = (H0 :- B) -> true ; H0 = M, B = true ),
+      nonvar(H0),
+      ( H0 = '\6\dot'(Self, H) -> var(Self) ; H = H0 ),
+      callable(H),
+      functor(H, F, A),
+      NM = default(F/A),
+      H =.. [_|Xs],
+      mangle_default(Trait, F, DF),
+      DH =.. [DF, Self|Xs],
+      Cls = [(DH :- B)|Cls0]
+    ),
+    norm_members_(Ms0, Trait, Ms, Cls0).
+
+dedup([], []).
+dedup([X|Xs], Ys) :- member(X0, Xs), X0 == X, !, dedup(Xs, Ys).
+dedup([X|Xs], [X|Ys]) :- dedup(Xs, Ys).
+
+default_decls([], _, []).
+default_decls([F/A|FAs], Trait, [(:- export(DF/A1)), (:- discontiguous(DF/A1))|Decls]) :-
+    mangle_default(Trait, F, DF),
+    A1 is A + 1,
+    default_decls(FAs, Trait, Decls).
+
 member_spec(M, F, A) :- nonvar(M), M = F/A, atom(F), integer(A), !.
+member_spec(M, F, A) :- nonvar(M), M = default(F/A), atom(F), integer(A), !.
 member_spec(M, F, 2) :- nonvar(M), M = map(F, ET), atom(F), atom(ET), !.
 member_spec(M, F, 2) :- nonvar(M), M = map(F, ET, Opts), atom(F), atom(ET), map_opts(Opts).
 
@@ -335,6 +395,10 @@ map_opt(inherit_impl).
 % The dispatch predicate of the member F of Trait
 mangle_member(Trait, F, NF) :-
     atom_concat([Trait, '.', F], NF).
+
+% The default definition of the member F of Trait
+mangle_default(Trait, F, NF) :-
+    atom_concat([Trait, '$default.', F], NF).
 
 % The implementation of the member F of Trait by the datum Self
 mangle_impl(Self, Trait, F, NF) :-
@@ -375,11 +439,16 @@ record_members([M|Ms], Trait, Mod) :-
         assertz_fact(trait_member(Trait, F, A, Mod)),
         ( M = map(_, ET) -> assertz_fact(trait_map(Trait, F, ET, [], Mod))
         ; M = map(_, ET, Opts) -> assertz_fact(trait_map(Trait, F, ET, Opts, Mod))
+        ; M = default(_) -> assertz_fact(trait_default(Trait, F, A, Mod))
         ; true
         )
     ; tr_error(['Invalid member ', M, ' of trait ', Trait])
     ),
     record_members(Ms, Trait, Mod).
+
+% trait_default(Trait, F, A, Mod): the member F/A of Trait has a default
+% definition (default(F/A) in its members)
+:- data trait_default/4.
 
 % trait_map(Trait, M, ET, Opts, Mod): the member M/2 of Trait is a map
 % from keys to objects that implement ET, a trait or an alias (map(M,
@@ -425,9 +494,10 @@ spec_members(Spec, Trait, FAs, Mod) :-
       FAs = [F/A]
     ).
 
-% F/A of Trait is required in Mod
+% F/A of Trait is required in Mod (no default, not allowed undefined)
 required_member(Trait, F, A, Mod) :-
     trait_member(Trait, F, A, Mod),
+    \+ trait_default(Trait, F, A, Mod),
     \+ trait_undef(Trait, F, A, Mod),
     \+ undef_all(Trait, Mod).
 
@@ -476,6 +546,7 @@ clean_traits(Mod) :-
     retractall_fact(entry_member(_, _, _, _, Mod)),
     retractall_fact(elem_holder(_, _, Mod)),
     retractall_fact(trait_map(_, _, _, _, Mod)),
+    retractall_fact(trait_default(_, _, _, Mod)),
     clean_impl(Mod).
 
 % ---------------------------------------------------------------------------
@@ -597,11 +668,11 @@ impl_sent((:- '$path_map'(M)), Clauses, Mod) :- !,
     ; tr_error(['Invalid :- \'$path_map\'(', ~~(M), ') (a map member, an atom; the same each time)']),
       Clauses = []
     ).
-impl_sent((:- impl(T, D)), Clauses, Mod) :- !,
-    ( atom(T), atom(D) ->
+impl_sent((:- impl(T, Spec)), Clauses, Mod) :- !,
+    ( atom(T), datum_spec(Spec, D) ->
         impl_decls(Mod, Decls),
         append(Decls, ['$impl_entry'(T, D)], Clauses)
-    ; tr_error(['Invalid :- impl(', ~~(T), ', ', ~~(D), ') (a trait and a datum, atoms)']),
+    ; tr_error(['Invalid :- impl(', ~~(T), ', ', ~~(Spec), ') (a trait, and a datum: an atom or F/N)']),
       Clauses = []
     ).
 impl_sent(Sent, Clauses, Mod) :-
@@ -615,21 +686,27 @@ impl_sent(Sent, Clauses, Mod) :-
     nonvar(Sent),
     ( Sent = (H :- B) -> true ; H = Sent, B = true ),
     nonvar(H), H = '\6\dot'(Recv, M),
-    nonvar(Recv), Recv = as(D, T),
+    nonvar(Recv), Recv = as(Self0, T),
     !,
-    ( atom(D), atom(T), callable(M) ->
+    ( atom(T), callable(M), self_term(Self0, B, Self, B1) ->
+        % (the datum: the atom Self, or the most general term of Self,
+        % which the implementation gets as its first argument)
+        functor(Self, SF, SA), functor(D, SF, SA),
+        datum_shown(D, DS),
         M =.. [F|Args],
         functor(M, F, A),
-        mangle_impl(D, T, F, NF),
-        Impl =.. [NF|Args],
-        Cl = (Impl :- B),
+        mangle_impl(DS, T, F, NF),
+        ( atom(Self) -> IArgs = Args ; IArgs = [Self|Args] ),
+        Impl =.. [NF|IArgs],
+        Cl = (Impl :- B1),
         ( current_fact(member_seen(D, T, F, A, Mod)) ->
             Clauses = [Cl]
         ; assertz_fact(member_seen(D, T, F, A, Mod)),
           impl_decls(Mod, Decls),
           functor(M0, F, A),
           M0 =.. [_|Xs],
-          Impl0 =.. [NF|Xs],
+          ( atom(D) -> IXs = Xs ; IXs = [D|Xs] ),
+          Impl0 =.. [NF|IXs],
           % (members of the same name, e.g., cmd/1 and cmd/2, give
           % predicates of the same name)
           append(Decls,
@@ -640,9 +717,10 @@ impl_sent(Sent, Clauses, Mod) :-
                   (:- pop_prolog_flag(multi_arity_warnings))],
                  Clauses)
         )
-    ; tr_error(['Invalid head ', ~~(H), ' (expected (D as T).m(...), D and T atoms)']),
+    ; tr_error(['Invalid head (', ~~(Self0), ' as ', ~~(T), ').', ~~(M), ' (expected (D as T).m(...), T an atom, D an atom, a term, or a variable bound by the first goal of the body, D = f(...))']),
       Clauses = []
     ).
+
 impl_sent(Sent, Clauses, _Mod) :-
     % any other dotted head (it would be a plain local predicate)
     nonvar(Sent),
@@ -651,6 +729,39 @@ impl_sent(Sent, Clauses, _Mod) :-
     !,
     tr_error(['Invalid head ', ~~(Recv), '.', ~~(Hook), ' (expected (D as T).m(...), or M(K).m(...) for an element of a map)']),
     Clauses = [].
+
+% D, the datum of Spec in :- impl(T, Spec): an atom (F or F/0), or the
+% most general term of F/N
+datum_spec(Spec, D) :- atom(Spec), !, D = Spec.
+datum_spec(Spec, D) :-
+    nonvar(Spec), Spec = F/N, atom(F), integer(N), N >= 0,
+    functor(D, F, N).
+
+% Shown: how names and messages show the datum D (F/N for a term)
+datum_shown(D, D) :- atom(D), !.
+datum_shown(D, Shown) :-
+    functor(D, F, N), atom_number(NA, N),
+    atom_concat([F, '/', NA], Shown).
+
+% The self Self of a head (Self0 as T).m(...) :- B, and the body B1: Self0
+% (an atom or a term), or the term of a variable Self0 bound by the first
+% goal of B, Self0 = f(...) (or f(...) = Self0), not in B1
+self_term(Self0, B, Self, B1) :- nonvar(Self0), !,
+    datum_term(Self0),
+    Self = Self0, B1 = B.
+self_term(Self0, B, Self, B1) :-
+    nonvar(B),
+    ( B = (G, B1) -> true ; G = B, B1 = true ),
+    nonvar(G), ( G = (X = Y) -> true ; fail ),
+    ( X == Self0, nonvar(Y) -> Self = Y
+    ; Y == Self0, nonvar(X) -> Self = X
+    ),
+    datum_term(Self),
+    Self0 = Self.
+
+% T is an atom or a compound term
+datum_term(T) :- atom(T), !.
+datum_term(T) :- nonvar(T), \+ atomic(T).
 
 % The declarations of the entries (the first time in Mod)
 impl_decls(Mod, Decls) :-
@@ -847,10 +958,12 @@ impl_clause(clause('$member_entry'(D, TA, M), B), clauses(Cls), Mod) :- !,
         Cls = []
     ; \+ entry_impl(_, D, Mod) ->
         % (the entries are in the order of the source)
-        translation_error(['A head for ', D, ' before its :- impl(T, ', D, ')']),
+        datum_shown(D, DS),
+        translation_error(['A head for ', DS, ' before its :- impl(T, ', DS, ')']),
         Cls = []
     ; resolve_member(TA, M, T, Mod), \+ entry_impl(T, D, Mod) ->
-        translation_error([D, ' does not implement ', T]),
+        datum_shown(D, DS),
+        translation_error([DS, ' does not implement ', T]),
         Cls = []
     ; resolve_member(TA, M, T, Mod),
         M =.. [_|Xs],
@@ -917,7 +1030,8 @@ impl_clause(clause('$path_map_entry'(M), _), clauses([]), Mod) :- !,
         )
     ; true
     ).
-impl_clause(clause('$impl_end', _), clauses([]), Mod) :- !,
+impl_clause(clause('$impl_end', _), clauses(Cls), Mod) :- !,
+    default_clauses(Mod, Cls),
     check_entry_required(Mod).
 
 map_impl_clause(ETs, T, M, QH, Body, Mod) :-
@@ -1014,13 +1128,40 @@ inherit_impl_elems([E|Es], Ts, Cls, Mod) :-
     inherit_impl_elems(Es, Ts, Cls1, Mod),
     append(Cls0, Cls1, Cls).
 
+% For each datum D of an entry of Mod and member F/A of its trait T with
+% a default that D does not define, 'T.F'(D, X1, ..., XA) :-
+% 'T$default.F'(D, X1, ..., XA) and 'T$defined'(D, F, A)
+default_clauses(Mod, Cls) :-
+    findall(T-D, entry_impl(T, D, Mod), TDs),
+    default_clauses_(TDs, Cls, Mod).
+
+default_clauses_([], [], _).
+default_clauses_([T-D|TDs], Cls, Mod) :-
+    findall(F/A, ( trait_default(T, F, A, Mod), \+ entry_member(T, F, A, D, Mod) ), FAs),
+    default_member_clauses(FAs, T, D, Cls0, Mod),
+    default_clauses_(TDs, Cls1, Mod),
+    append(Cls0, Cls1, Cls).
+
+default_member_clauses([], _, _, [], _).
+default_member_clauses([F/A|FAs], T, D, [clause(H1, QB), clause(H2, true)|Cls], Mod) :-
+    functor(M, F, A), M =.. [_|Xs],
+    mangle_member(T, F, NM), Dispatch =.. [NM, D|Xs],
+    mangle_default(T, F, DF), Def =.. [DF, D|Xs],
+    owner_head(T, Dispatch, H1, Mod),
+    owner_head(T, Def, QB, Mod),
+    defined_pred(T, DP), Defined =.. [DP, D, F, A],
+    owner_head(T, Defined, H2, Mod),
+    assertz_fact(entry_member(T, F, A, D, Mod)),
+    default_member_clauses(FAs, T, D, Cls, Mod).
+
 % Errors for the required members not defined by the datums that
 % implement their traits by entries of Mod
 check_entry_required(Mod) :-
     ( entry_impl(Trait, Datum, Mod),
       required_member(Trait, F, A, Mod),
       \+ entry_member(Trait, F, A, Datum, Mod),
-      translation_error([Datum, ' implements ', Trait, ' but does not define the required member ', F, '/', A]),
+      datum_shown(Datum, DS),
+      translation_error([DS, ' implements ', Trait, ' but does not define the required member ', F, '/', A]),
       fail
     ; true
     ).
