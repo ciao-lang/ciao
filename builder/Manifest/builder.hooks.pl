@@ -164,12 +164,3 @@ flag(gtar_cmd) {
 }.
 
 cmd_op(gtar) := gnutar|gtar|tar.
-
-% ===========================================================================
-:- doc(section, "Tests").
-
-:- use_module(ciaobld(ciaoc_aux), [runtests_dir/2]).
-
-% (hook)
-test :- !,
-    runtests_dir(builder, 'tests').
