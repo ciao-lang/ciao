@@ -43,8 +43,9 @@
 :- trait(bundledef_item, [
     % Children: '$children'(Key, Item), the items (nested objects, named
     % by their path: core.engine), which implement bundledef (:-
-    % nested(K) or a block nested(K) { ... } in hooks)
-    map('$children', bundledef, [key_path]),
+    % nested(K) or a block nested(K) { ... } in hooks) and the other
+    % traits of the bundle (:- impl(T) in hooks)
+    map('$children', bundledef, [key_path, inherit_impl]),
     item_alias/1,
     item_dep/1,
     explicit_only/0

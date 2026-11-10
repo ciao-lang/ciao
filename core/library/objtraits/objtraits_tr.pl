@@ -29,7 +29,11 @@
 
    A member @tt{map(M, ET)} of a trait is the member @tt{M/2}, a map from
    keys to objects that implement @tt{ET} (the defining module derives
-   @tt{'ET$impl'/1} from it).  For packages that compile a module as the
+   @tt{'ET$impl'/1} from it).  @tt{map(M, ET, Opts)} takes the options
+   @tt{key_path} (the object of the key @tt{K} of the map of @tt{D} is
+   @tt{D.K}, not @tt{D.M.K}) and @tt{inherit_impl} (each element also
+   implements the other traits of the object that holds it, at any
+   level, whether they are declared before or after the element).  For packages that compile a module as the
    implementation of an object (e.g., bundle hooks),
    @tt{:- '$impl_module'(T, D)} says that the module implements @tt{D}
    for @tt{T}: each predicate it defines is a candidate member, made a
@@ -277,9 +281,13 @@ member_spec(M, F, 2) :- nonvar(M), M = map(F, ET), atom(F), atom(ET), !.
 member_spec(M, F, 2) :- nonvar(M), M = map(F, ET, Opts), atom(F), atom(ET), map_opts(Opts).
 
 % Options of a map member: key_path (the datum of the element K of the
-% map M of D is D.K, not D.M.K)
+% map M of D is D.K, not D.M.K), inherit_impl (the element implements
+% the traits of D beyond ET, see inherit_impl/4)
 map_opts(Opts) :- nonvar(Opts), Opts = [], !.
-map_opts([O|Os]) :- nonvar(O), O = key_path, map_opts(Os).
+map_opts([O|Os]) :- nonvar(O), map_opt(O), map_opts(Os).
+
+map_opt(key_path).
+map_opt(inherit_impl).
 
 % The dispatch predicate of the member F of Trait
 mangle_member(Trait, F, NF) :-
@@ -423,6 +431,7 @@ clean_traits(Mod) :-
     retractall_fact(imported_loaded(Mod)),
     retractall_fact(entry_impl(_, _, Mod)),
     retractall_fact(entry_member(_, _, _, _, Mod)),
+    retractall_fact(elem_holder(_, _, Mod)),
     retractall_fact(trait_map(_, _, _, _, Mod)),
     clean_impl(Mod).
 
@@ -526,7 +535,9 @@ impl_sent((:- '$impl_module'(T, D)), Clauses, Mod) :- !,
     % the module implements D for T: its bare heads are candidates, the
     % receiver of '$elem'(M, K) is D
     % (several, for several traits of the same D)
-    ( atom(T), atom(D), \+ ( impl_module(_, D0, Mod), D0 \== D ) ->
+    ( atom(T), atom(D), impl_module(T, D, Mod) -> % (again: no effect)
+        Clauses = []
+    ; atom(T), atom(D), \+ ( impl_module(_, D0, Mod), D0 \== D ) ->
         assertz_fact(impl_module(T, D, Mod)),
         impl_decls(Mod, Decls),
         append(Decls, ['$impl_entry'(T, D)], Clauses)
@@ -678,7 +689,10 @@ elem_sent(H, B, Clauses, Mod) :-
                   tr_error(['Element ', ES, ' of ', PS, ', which is not declared before']),
                   Clauses = []
               ; append(Path, [M-K], Path1),
-                set_once(elem_decl(Path1, Mod)),
+                elem_decl(Path1, Mod) -> % (declared again: no effect)
+                  Clauses = []
+              ; append(Path, [M-K], Path1),
+                assertz_fact(elem_decl(Path1, Mod)),
                 impl_decls(Mod, Decls),
                 append(Decls, ['$elem_entry'(D, Path, M, K)], Clauses)
               )
@@ -753,6 +767,9 @@ path_datum([M-K|Path], D, Datum) :-
 % entries of Mod made in pass 2 (for the required members)
 :- data entry_impl/3.
 :- data entry_member/5.
+% elem_holder(E, D, Mod): (pass 2) E is an element of D by a map with
+% the option inherit_impl
+:- data elem_holder/3.
 
 % (clause translation, pass 2) The clauses of the hooks for an entry
 % (of the trait's defining module if imported, see owner_head/4), or an
@@ -760,7 +777,11 @@ path_datum([M-K|Path], D, Datum) :-
 impl_clause(clause('$impl_entry'(TA, D), _), clauses(Cls), Mod) :- !,
     load_imported_traits(Mod),
     ( known_traits(TA, Traits, Mod) ->
-        impl_clauses(Traits, D, Cls, Mod)
+        impl_clauses(Traits, D, Cls0, Mod),
+        % (to the elements declared before, see inherit_impl/4)
+        findall(E, elem_holder(E, D, Mod), Es),
+        inherit_impl_elems(Es, Traits, Cls1, Mod),
+        append(Cls0, Cls1, Cls)
     ; translation_error(['Unknown trait ', TA, ' in :- impl(', TA, ', ', D, ')']),
       Cls = []
     ).
@@ -801,11 +822,18 @@ impl_clause(clause('$elem_entry'(D, Path, M, K), _), clauses(Cls), Mod) :- !,
       map_trait(M, Ts, Shown, PT, ET, Opts, Mod) ->
         elem_datum(Opts, Datum, M, K, EDatum),
         functor(H, M, 2), arg(1, H, K), arg(2, H, EDatum),
-        member_clauses(PT, Datum, H, true, Cls, Mod),
+        member_clauses(PT, Datum, H, true, Cls0, Mod),
         % (the element implements the trait of the map: its impl facts are
         % derived by the defining module, see map_impl_entries/2)
         ( known_traits(ET, ETs, Mod) -> true ; ETs = [] ),
-        ( member(T, ETs), set_once(entry_impl(T, EDatum, Mod)), fail ; true )
+        ( member(T, ETs), set_once(entry_impl(T, EDatum, Mod)), fail ; true ),
+        ( member(inherit_impl, Opts) ->
+            set_once(elem_holder(EDatum, Datum, Mod)),
+            findall(T, entry_impl(T, Datum, Mod), HTs),
+            inherit_impl(HTs, EDatum, Cls1, Mod)
+        ; Cls1 = []
+        ),
+        append(Cls0, Cls1, Cls)
     ; Cls = []
     ).
 impl_clause(clause('$elem_member_entry'(D, Path, H), B), clauses(Cls), Mod) :- !,
@@ -911,6 +939,26 @@ impl_clauses([T|Ts], D, [clause(QH, true)|Cls], Mod) :-
     owner_head(T, H, QH, Mod),
     set_once(entry_impl(T, D, Mod)),
     impl_clauses(Ts, D, Cls, Mod).
+
+% The impl facts of E for the traits Ts that it does not implement yet,
+% and the same for its elements by maps with inherit_impl (E is an
+% element of a map with inherit_impl of an object that implements Ts)
+inherit_impl([], _, [], _).
+inherit_impl([T|Ts], E, Cls, Mod) :-
+    ( entry_impl(T, E, Mod) -> Cls0 = []
+    ; impl_clauses([T], E, Cls1, Mod),
+      findall(E1, elem_holder(E1, E, Mod), Es),
+      inherit_impl_elems(Es, [T], Cls2, Mod),
+      append(Cls1, Cls2, Cls0)
+    ),
+    inherit_impl(Ts, E, Cls3, Mod),
+    append(Cls0, Cls3, Cls).
+
+inherit_impl_elems([], _, [], _).
+inherit_impl_elems([E|Es], Ts, Cls, Mod) :-
+    inherit_impl(Ts, E, Cls0, Mod),
+    inherit_impl_elems(Es, Ts, Cls1, Mod),
+    append(Cls0, Cls1, Cls).
 
 % Errors for the required members not defined by the datums that
 % implement their traits by entries of Mod

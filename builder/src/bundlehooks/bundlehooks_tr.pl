@@ -24,8 +24,9 @@
      (@tt{'$elem'(flag, K)}) and their members; here flag names are
      checked, and each @tt{foreign_dep(K)} is checked at the end and
      also gives the flag @tt{K.origin} (see @tt{foreign_dep_flags});
-   @item @tt{:- impl(T)}: the bundle and its items also implement
-     @tt{T} (e.g., the trait of a grade defined outside the builder);
+   @item @tt{:- impl(T)}: the bundle also implements @tt{T} (e.g., the
+     trait of a grade defined outside the builder), and so do its items
+     (the map @tt{'$children'} has the option @tt{inherit_impl});
    @item @tt{Manifest.pl}: its sentences, the facts of the bundle
      (@tt{(Bundle as bundledef).H}) and of its items, by the policy of
      @tt{manifest_sents}.
@@ -44,11 +45,6 @@
     locate_manifest_file/2, manifest_def/2, manifest_item_def/2,
     normalize_depprop/3]).
 
-% item_seen(Item, Mod): the item Item (e.g., 'core.engine') is declared
-% in Mod
-:- data item_seen/2.
-% impl_trait(T, Mod): the bundle and its items implement T (:- impl(T))
-:- data impl_trait/2.
 % fdep_elem(K, Mod): the element K of the map foreign_dep is declared
 % in Mod
 :- data fdep_elem/2.
@@ -99,11 +95,7 @@ defdep((:- impl(T)), Clauses, Mod) :- !,
     % the bundle and its items implement T, besides bundledef
     get_bundle_name(Mod, Bundle),
     ( atom(T) ->
-        ( impl_trait(T, Mod) -> Clauses = []
-        ; assertz_fact(impl_trait(T, Mod)),
-          findall((:- impl(T, Item)), item_seen(Item, Mod), Impls),
-          Clauses = [(:- '$impl_module'(T, Bundle))|Impls]
-        )
+        Clauses = [(:- '$impl_module'(T, Bundle))]
     ; tr_error(['Invalid :- impl(', ~~(T), ') at \'', Bundle, '\' (a trait)']),
       Clauses = []
     ).
@@ -147,8 +139,6 @@ defdep(Sent, Clauses, Mod) :-
 
 clean_hooks(Mod) :-
     retractall_fact(manifest_file(Mod, _)),
-    retractall_fact(item_seen(_, Mod)),
-    retractall_fact(impl_trait(_, Mod)),
     retractall_fact(fdep_elem(_, Mod)),
     retractall_fact(fdep_head(_, _, Mod)),
     retractall_fact(fdep_block(_, _, _, Mod)).
@@ -160,16 +150,11 @@ clean_hooks(Mod) :-
 % '$children' of the item at Path without its last name (objtraits
 % checks that it is declared before)
 declare_item(Path, Clauses, Mod) :-
-    get_bundle_name(Mod, Bundle),
-    ( path_name(Path, Name) ->
-        datum_path(Bundle, Name, Item),
-        ( item_seen(Item, Mod) -> Clauses = []
-        ; assertz_fact(item_seen(Item, Mod)),
-          item_decl(Path, Decl),
-          findall((:- impl(T, Item)), impl_trait(T, Mod), Impls),
-          Clauses = [Decl|Impls]
-        )
-    ; tr_error(['Invalid declaration nested(', ~~(Path), ') at \'', Bundle, '\' (the path of an item, e.g., a.b)']),
+    ( path_name(Path, _) ->
+        item_decl(Path, Decl),
+        Clauses = [Decl]
+    ; get_bundle_name(Mod, Bundle),
+      tr_error(['Invalid declaration nested(', ~~(Path), ') at \'', Bundle, '\' (the path of an item, e.g., a.b)']),
       Clauses = []
     ).
 
@@ -353,7 +338,8 @@ dep_clauses([DepProps|Deps], Clauses, Mod) :-
     dep_clauses(Deps, Clauses1, Mod),
     append(Clauses0, Clauses1, Clauses).
 
-% Declare each item of the path (declaring one again has no effect)
+% Declare each item of the path (declaring one again has no effect, see
+% objtraits)
 declare_items([], [], _).
 declare_items([Path|Paths], Clauses, Mod) :-
     declare_item(Path, Clauses0, Mod),
