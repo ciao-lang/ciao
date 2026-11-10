@@ -11,11 +11,13 @@
 
    @begin{itemize}
    @item the module: @tt{:- '$impl_module'(bundledef, Bundle)}, so that
-     bare heads (@tt{lib(...)}) are members of the bundle, or helpers;
+     bare heads (@tt{lib(...)}) are members of the bundle, or helpers,
+     and @tt{:- '$path_map'('$children')}, so that a path @tt{a.b} is
+     the element @tt{'$elem'('$children', a).'$elem'('$children', b)};
    @item items: @tt{:- nested(a.b)} and @tt{nested(a.b) @{ ... @}}
      declare the elements of the map @tt{'$children'}
-     (@tt{'$elem'('$children', a).'$elem'('$children', b)}), whose
-     members are defined by path heads @tt{a.b.H :- B};
+     (@tt{a.'$elem'('$children', b)}), whose members are defined by
+     path heads @tt{a.b.H :- B};
    @item flags and foreign dependencies: the blocks @tt{flag(K) @{ ...
      @}} and @tt{foreign_dep(K) @{ ... @}} of @lib{objtraits} declare
      the elements of the maps @tt{flag} and @tt{foreign_dep}
@@ -74,7 +76,9 @@ defdep((:- '$bundle_manifest'), Clauses, Mod) :- !,
     ( '$bundle_srcdir'(Bundle, Dir),
       locate_manifest_file(Dir, File) ->
         assertz_fact(manifest_file(Mod, File)),
-        Clauses = [(:- '$impl_module'(bundledef, Bundle)), (:- include(File))]
+        Clauses = [(:- '$impl_module'(bundledef, Bundle)),
+                   (:- '$path_map'('$children')), % (items: a.b, see objtraits)
+                   (:- include(File))]
     ; tr_error(['No Manifest.pl found for bundle \'', Bundle, '\' (is it registered?)']),
       Clauses = []
     ).
@@ -152,47 +156,29 @@ clean_hooks(Mod) :-
 % ---------------------------------------------------------------------------
 % Items
 
-% Clauses for :- nested(Path): the item at Path, a child of the item at
-% Path without its last name (the bundle or an item declared before)
+% Clauses for :- nested(Path): the item at Path, the element of the map
+% '$children' of the item at Path without its last name (objtraits
+% checks that it is declared before)
 declare_item(Path, Clauses, Mod) :-
     get_bundle_name(Mod, Bundle),
     ( path_name(Path, Name) ->
         datum_path(Bundle, Name, Item),
         ( item_seen(Item, Mod) -> Clauses = []
-        ; parent_path(Path, Parent),
-          \+ ( Parent \== '', path_name(Parent, PName), datum_path(Bundle, PName, PItem),
-               \+ item_seen(PItem, Mod) ) ->
-            assertz_fact(item_seen(Item, Mod)),
-            elem_receiver(Path, Recv),
-            findall((:- impl(T, Item)), impl_trait(T, Mod), Impls),
-            Clauses = [Recv|Impls]
-        ; tr_error(['Invalid declaration nested(', Name, ') at \'', Bundle, '\' (its parent is not declared before)']),
-          Clauses = []
+        ; assertz_fact(item_seen(Item, Mod)),
+          item_decl(Path, Decl),
+          findall((:- impl(T, Item)), impl_trait(T, Mod), Impls),
+          Clauses = [Decl|Impls]
         )
     ; tr_error(['Invalid declaration nested(', ~~(Path), ') at \'', Bundle, '\' (the path of an item, e.g., a.b)']),
       Clauses = []
     ).
 
-parent_path(Name, '') :- atom(Name), !.
-parent_path('\6\dot'(Parent, _), Parent).
+item_decl(Name, '$elem'('$children', Name)) :- atom(Name), !.
+item_decl('\6\dot'(Parent, Name), '\6\dot'(Parent, '$elem'('$children', Name))).
 
-% The receiver of the item at Path ('$elem'('$children', a).'$elem'('$children', b))
-elem_receiver(Name, '$elem'('$children', Name)) :- atom(Name), !.
-elem_receiver('\6\dot'(Parent, Name), '\6\dot'(R, '$elem'('$children', Name))) :-
-    elem_receiver(Parent, R).
-
-% Clauses for Path.Hook :- Body (an item declared before)
-item_clause(Path, Hook, Body, Clauses, Mod) :-
-    get_bundle_name(Mod, Bundle),
-    path_name(Path, Name),
-    datum_path(Bundle, Name, Item),
-    ( item_seen(Item, Mod) ->
-        elem_receiver(Path, Recv),
-        full_item_names(Hook, Mod, Hook2),
-        Clauses = [('\6\dot'(Recv, Hook2) :- Body)]
-    ; tr_error(['Item ', Name, ' at \'', Bundle, '\' not declared (use :- nested(', Name, '))']),
-      Clauses = []
-    ).
+% Clauses for Path.Hook :- Body (a bare path, see objtraits)
+item_clause(Path, Hook, Body, [('\6\dot'(Path, Hook2) :- Body)], Mod) :-
+    full_item_names(Hook, Mod, Hook2).
 
 % Full targets for item names in item_dep/1 and item_alias/1 (relative
 % to the bundle)

@@ -41,8 +41,11 @@
    reader flags @tt{read_curly_blocks} and @tt{read_postfix_blocks})
    writes both: the element and the clauses @tt{Si} of its members, and
    a head @tt{M(K).m(...)} is @tt{'$elem'(M, K).m(...)}
-   (@pred{elem_block_sent/3}).  A clause of an element must follow its
-   declaration, and any other dotted head is an error.
+   (@pred{elem_block_sent/3}).  After @tt{:- '$path_map'(M)}, a bare
+   path @tt{K1. ... .Kn} is @tt{'$elem'(M, K1). ... .'$elem'(M, Kn)}
+   (e.g., @tt{a.b.m(...) :- Body}), for a map @tt{M} with the option
+   @tt{key_path}.  A clause of an element must follow its declaration,
+   and any other dotted head is an error.
 
    The defining module emits two indirection tables, so that no
    predicate name is built at run time (exported multifile predicates
@@ -530,6 +533,16 @@ impl_sent((:- '$impl_module'(T, D)), Clauses, Mod) :- !,
     ; tr_error(['Invalid :- \'$impl_module\'(', ~~(T), ', ', ~~(D), ') (a trait and a datum, atoms; the same datum each time)']),
       Clauses = []
     ).
+impl_sent((:- '$path_map'(M)), Clauses, Mod) :- !,
+    % bare paths K1. ... .Kn are elements of the map M (checked in pass 2)
+    ( atom(M), \+ ( path_map(M0, Mod), M0 \== M ) ->
+        ( path_map(M, Mod) -> Clauses = []
+        ; assertz_fact(path_map(M, Mod)),
+          Clauses = ['$path_map_entry'(M)]
+        )
+    ; tr_error(['Invalid :- \'$path_map\'(', ~~(M), ') (a map member, an atom; the same each time)']),
+      Clauses = []
+    ).
 impl_sent((:- impl(T, D)), Clauses, Mod) :- !,
     ( atom(T), atom(D) ->
         impl_decls(Mod, Decls),
@@ -600,6 +613,7 @@ clean_impl(Mod) :-
     retractall_fact(member_seen(_, _, _, _, Mod)),
     retractall_fact(elem_member_seen(_, _, _, Mod)),
     retractall_fact(elem_decl(_, Mod)),
+    retractall_fact(path_map(_, Mod)),
     retractall_fact(impl_module(_, _, Mod)).
 
 % impl_module(T, D, Mod): Mod implements D for T (:- '$impl_module'(T, D))
@@ -614,6 +628,9 @@ module_object(D, Mod) :-
 % elem_decl(Path, Mod): the element at Path (see elem_sent/4) is
 % declared in Mod
 :- data elem_decl/2.
+% path_map(M, Mod): the bare paths of Mod are elements of the map M
+% (:- '$path_map'(M))
+:- data path_map/2.
 
 % Bare heads (a module that implements its object): at the end, for each
 % predicate that Mod defines (as recorded by c_itf, after every sentence
@@ -645,7 +662,7 @@ internal_name(F) :- atom_concat('<', _, F).
 elem_sent(H, B, Clauses, Mod) :-
     nonvar(H),
     ( H = '$elem'(M, K) -> Path = [], Decl = M-K
-    ; H = '\6\dot'(Recv, Last), elem_path(Recv, Path),
+    ; H = '\6\dot'(Recv, Last), elem_path(Recv, Path, Mod),
       ( nonvar(Last), Last = '$elem'(M, K) -> Decl = M-K ; true )
     ),
     !,
@@ -656,8 +673,8 @@ elem_sent(H, B, Clauses, Mod) :-
       ( nonvar(Decl) ->
           ( B == true, Decl = M-K, atom(M), atom(K) ->
               ( Path \== [], \+ elem_decl(Path, Mod) ->
-                  elem_shown(Path, PS),
-                  elem_shown([M-K], ES),
+                  elem_shown(Path, PS, Mod),
+                  elem_shown([M-K], ES, Mod),
                   tr_error(['Element ', ES, ' of ', PS, ', which is not declared before']),
                   Clauses = []
               ; append(Path, [M-K], Path1),
@@ -669,8 +686,10 @@ elem_sent(H, B, Clauses, Mod) :-
             Clauses = []
           )
       ; callable(Last), Path \== [], \+ elem_decl(Path, Mod) ->
-          elem_shown(Path, PS),
-          tr_error(['Clause for ', PS, ' with no element ', PS, ' declared before (a block ', PS, ' { ... })']),
+          elem_shown(Path, PS, Mod),
+          ( append(_, [M-_], Path), \+ path_map(M, Mod) -> Hint = [' (a block ', PS, ' { ... })'] ; Hint = [] ),
+          append(['Clause for ', PS, ' with no element ', PS, ' declared before'], Hint, Msg),
+          tr_error(Msg),
           Clauses = []
       ; callable(Last), Path \== [] ->
           path_datum(Path, D, Datum),
@@ -699,17 +718,24 @@ elem_sent(H, B, Clauses, Mod) :-
       )
     ).
 
-% Path: the keys of a receiver '$elem'(M1, K1). ... .'$elem'(Mn, Kn)
-elem_path(R, _) :- var(R), !, fail.
-elem_path('$elem'(M, K), [M-K]) :- atom(M), atom(K).
-elem_path('\6\dot'(R, '$elem'(M, K)), Path) :-
-    atom(M), atom(K),
-    elem_path(R, Path0),
+% Path: the keys of a receiver '$elem'(M1, K1). ... .'$elem'(Mn, Kn),
+% where a bare K is '$elem'(M, K) for the map M of :- '$path_map'(M)
+elem_path(R, _, _) :- var(R), !, fail.
+elem_path('$elem'(M, K), [M-K], _) :- !, atom(M), atom(K).
+elem_path(K, [M-K], Mod) :- atom(K), !, path_map(M, Mod).
+elem_path('\6\dot'(R, E), Path, Mod) :-
+    nonvar(E),
+    ( E = '$elem'(M, K) -> atom(M), atom(K)
+    ; atom(E), path_map(M, Mod), K = E
+    ),
+    elem_path(R, Path0, Mod),
     append(Path0, [M-K], Path).
 
-% Shown: how messages name the element at Path, M1(K1). ... .Mn(Kn)
-elem_shown(Path, Shown) :-
-    findall(S, ( member(M-K, Path), atom_concat([M, '(', K, ')'], S) ), Ss),
+% Shown: how messages name the element at Path, M1(K1). ... .Mn(Kn), K
+% for the map of :- '$path_map'(M)
+elem_shown(Path, Shown, Mod) :-
+    findall(S, ( member(M-K, Path),
+                 ( path_map(M, Mod) -> S = K ; atom_concat([M, '(', K, ')'], S) ) ), Ss),
     elem_shown_(Ss, Shown).
 
 elem_shown_([S], S) :- !.
@@ -798,6 +824,17 @@ impl_clause(clause('$map_impl'(ET, T, M), _), clauses(Cls), Mod) :- !,
     load_imported_traits(Mod),
     ( known_traits(ET, ETs, Mod) -> true ; ETs = [] ),
     findall(clause(QH, Body), map_impl_clause(ETs, T, M, QH, Body, Mod), Cls).
+impl_clause(clause('$path_map_entry'(M), _), clauses([]), Mod) :- !,
+    % the map of the bare paths is a key_path map of the object
+    load_imported_traits(Mod),
+    ( module_object(D, Mod),
+      path_traits([], D, _, Ts, Shown, Mod),
+      map_trait(M, Ts, Shown, _, _, Opts, Mod) ->
+        ( member(key_path, Opts) -> true
+        ; translation_error(['The map ', M, ' of :- \'$path_map\'(', M, ') has no option key_path'])
+        )
+    ; true
+    ).
 impl_clause(clause('$impl_end', _), clauses([]), Mod) :- !,
     check_entry_required(Mod).
 
