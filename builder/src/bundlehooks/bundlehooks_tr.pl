@@ -39,7 +39,10 @@
 :- use_module(library(aggregates), [findall/3]).
 :- use_module(engine(internals), ['$bundle_srcdir'/2]).
 :- use_module(engine(messages_basic), [message/2]).
-:- use_module(library(compiler/c_itf), [location/1, module_error/0]).
+:- use_module(library(compiler/c_itf), [location/1, module_error/0, defines_module/2]).
+:- use_module(library(pathnames), [path_dirname/2, path_basename/2, path_splitext/3,
+    path_split_list/2, path_concat/3]).
+:- use_module(library(system), [file_exists/1]).
 :- use_module(ciaobld(bundlehooks/foreign_dep_flags), [foreign_dep_flag_clauses/2]).
 :- use_module(ciaobld(bundlehooks/manifest_sents), [
     locate_manifest_file/2, manifest_def/2, manifest_item_def/2,
@@ -75,9 +78,10 @@ defdep((:- '$bundle_manifest'), Clauses, Mod) :- !,
     ( '$bundle_srcdir'(Bundle, Dir),
       locate_manifest_file(Dir, File) ->
         assertz_fact(manifest_file(Mod, File)),
+        include_spec(File, Mod, Spec),
         Clauses = [(:- '$impl_module'(bundledef, Bundle)),
                    (:- '$path_map'('$children')), % (items: a.b, see objtraits)
-                   (:- include(File))]
+                   (:- include(Spec))]
     ; tr_error(['No Manifest.pl found for bundle \'', Bundle, '\' (is it registered?)']),
       Clauses = []
     ).
@@ -290,11 +294,14 @@ ualphanum(X) :- X >= 0'0, X =< 0'9.
 :- data manifest_file/2.
 
 % The current sentence of Mod is one of its Manifest.pl
+% (by its name: the include is relative, see include_spec/3, and the
+% path of the file as read can differ from File, e.g., through a
+% symbolic link)
 in_manifest(Mod) :-
-    current_fact(manifest_file(Mod, File)),
+    current_fact(manifest_file(Mod, _)),
     location(Loc), nonvar(Loc),
     Loc = loc(Src, _, _),
-    Src == File.
+    atom(Src), path_basename(Src, 'Manifest.pl').
 
 manifest_sentence(Sent, Clauses, Mod) :- var(Sent), !,
     manifest_error(['A variable is not a valid sentence'], Mod),
@@ -390,6 +397,54 @@ path_prefixes(Path, Prefixes) :-
 % ---------------------------------------------------------------------------
 
 % E.g., from 'foo.hooks' to 'foo'
+% Spec: the manifest File (absolute) as included from the hooks module
+% Mod, .(Rel) with Rel relative to the directory of the file of Mod,
+% since the .itf records it and stays valid when the tree is moved: next
+% to Manifest/<bundle>.hooks.pl, Manifest or ../Manifest (as
+% locate_manifest_file/2 finds it, from that directory, the same form of
+% path as the module's); for a generated hooks module (build/manifest),
+% the path from it to File (File if they share no directory)
+include_spec(File, Mod, Spec) :-
+    ( defines_module(Base, Mod),
+      path_dirname(Base, Dir),
+      manifest_rel(Dir, File, Rel) ->
+        Spec =.. ['.', Rel]
+    ; Spec = File
+    ).
+
+manifest_rel(Dir, _File, Rel) :-
+    path_basename(Dir, 'Manifest'), !,
+    path_concat(Dir, '..', Up), path_concat(Up, 'Manifest.pl', UpFile),
+    ( file_exists(UpFile) ->
+        Rel = '../Manifest'
+    ; Rel = 'Manifest'
+    ).
+manifest_rel(Dir, File, Rel) :-
+    path_splitext(File, NoExt, _),
+    rel_path(Dir, NoExt, Rel).
+
+% Rel: the path of the file To relative to the directory From (both
+% absolute; the common part only of their directories)
+rel_path(From, To, Rel) :-
+    path_split_list(From, Fs),
+    path_split_list(To, Ts),
+    append(TDs, [Name], Ts),
+    Fs = [R|Fs1], TDs = [R|TDs1],
+    drop_common(Fs1, TDs1, Fs2, TDs2),
+    ups(Fs2, Ups),
+    append(TDs2, [Name], Ts2),
+    append(Ups, Ts2, Ps),
+    concat_paths(Ps, Rel).
+
+drop_common([X|Xs], [X|Ys], Xs1, Ys1) :- !, drop_common(Xs, Ys, Xs1, Ys1).
+drop_common(Xs, Ys, Xs, Ys).
+
+ups([], []).
+ups([_|Xs], ['..'|Ups]) :- ups(Xs, Ups).
+
+concat_paths([P], P) :- !.
+concat_paths([P|Ps], Path) :- concat_paths(Ps, Path0), path_concat(P, Path0, Path).
+
 get_bundle_name(M1, M) :-
     ( atom_concat(M, '.hooks', M1) -> true
     ; M = M1
