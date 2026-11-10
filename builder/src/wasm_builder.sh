@@ -184,7 +184,7 @@ preconf__ciaowasm() {
     if [ "$NO_FETCH" = "yes" ]; then # make sure engine is rebuilt
         true # TODO: allow npm '--prefer-offline' option
     else
-        ciao custom_run ciaowasm fetch_externals
+        ciao foreign:install ciaowasm
     fi
     # (clean if needed)
     if [ "$FORCE_ENG_REBUILD" = "yes" ]; then # make sure engine is rebuilt
@@ -226,7 +226,7 @@ preconf__ciao_playground() {
     if [ "$NO_FETCH" = "yes" ]; then # make sure engine is rebuilt
         true # TODO: allow npm '--prefer-offline' option
     else
-        ciao custom_run ciao_playground fetch_externals
+        ciao foreign:install ciao_playground
     fi
 }
 
