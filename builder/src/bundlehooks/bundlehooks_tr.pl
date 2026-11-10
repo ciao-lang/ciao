@@ -16,12 +16,12 @@
      declare the elements of the map @tt{'$children'}
      (@tt{'$elem'('$children', a).'$elem'('$children', b)}), whose
      members are defined by path heads @tt{a.b.H :- B};
-   @item flags and foreign dependencies: @tt{flag(K) @{ ... @}} and
-     @tt{foreign_dep(K) @{ ... @}} declare the elements of the maps
-     @tt{flag} and @tt{foreign_dep} (@tt{'$elem'(flag, K)}) and their
-     members, and each @tt{foreign_dep(K)} also the flag
-     @tt{K.origin} (see @tt{foreign_dep_flags}); any block @tt{M(K) @{
-     ... @}} is an element of the map @tt{M};
+   @item flags and foreign dependencies: the blocks @tt{flag(K) @{ ...
+     @}} and @tt{foreign_dep(K) @{ ... @}} of @lib{objtraits} declare
+     the elements of the maps @tt{flag} and @tt{foreign_dep}
+     (@tt{'$elem'(flag, K)}) and their members; here flag names are
+     checked, and each @tt{foreign_dep(K)} is checked at the end and
+     also gives the flag @tt{K.origin} (see @tt{foreign_dep_flags});
    @item @tt{:- impl(T)}: the bundle and its items also implement
      @tt{T} (e.g., the trait of a grade defined outside the builder);
    @item @tt{Manifest.pl}: its sentences, the facts of the bundle
@@ -47,9 +47,9 @@
 :- data item_seen/2.
 % impl_trait(T, Mod): the bundle and its items implement T (:- impl(T))
 :- data impl_trait/2.
-% elem_seen(D, K, Mod): the element K of the map D is declared in Mod
-% (a block D(K) { ... }), so that clauses D(K).H can follow
-:- data elem_seen/3.
+% fdep_elem(K, Mod): the element K of the map foreign_dep is declared
+% in Mod
+:- data fdep_elem/2.
 % fdep_head(K, H, Mod): a clause of the element K of the map
 % foreign_dep, with head H (in its block, or as foreign_dep(K).H)
 :- data fdep_head/3.
@@ -105,17 +105,28 @@ defdep((:- impl(T)), Clauses, Mod) :- !,
     ).
 defdep((:- nested(Path)), Clauses, Mod) :- !,
     declare_item(Path, Clauses, Mod).
+defdep('$elem'(nested, Path), Clauses, Mod) :- !,
+    % (the block nested(Path) { ... }, see objtraits) the item at Path
+    declare_item(Path, Clauses, Mod).
 defdep(Sent, Clauses, Mod) :-
-    nonvar(Sent), Sent = '\6\postfix_block'(Recv, Block), !,
-    % a block D(K) { S1. ... Sn. }: the item K (nested), or the element K
-    % of the map D, and its definitions S1, ..., Sn
+    % (a clause of the block nested(Path) { ... }) as Path.H :- B
+    ( Sent = (Head :- Body) -> true ; Head = Sent, Body = true ),
+    nonvar(Head), Head = '\6\dot'(Recv, Hook),
+    nonvar(Recv), Recv = '$elem'(nested, Path),
+    !,
+    item_clause(Path, Hook, Body, Clauses, Mod).
+defdep('$elem'(flag, K), ['$elem'(flag, K)], Mod) :- atom(K), !,
     get_bundle_name(Mod, Bundle),
-    ( nonvar(Recv), Recv =.. [D, K], atom(D) ->
-        block_clauses(Block, D, K, Bundle, Sents),
-        block_sentences(D, K, Sents, Clauses, Mod)
-    ; tr_error(['Invalid block at \'', Bundle, '\' (expected D(K) { ... })']),
-      Clauses = []
-    ).
+    ( check_bundle_flag_name(K, Bundle) -> true ; true ).
+defdep('$elem'(foreign_dep, K), ['$elem'(foreign_dep, K)], Mod) :- atom(K), !,
+    % (checked at the end, see foreign_dep_elems/2)
+    ( fdep_elem(K, Mod) -> true ; assertz_fact(fdep_elem(K, Mod)) ).
+defdep(Sent, [Sent], Mod) :-
+    ( Sent = (Head :- _) -> true ; Head = Sent ),
+    nonvar(Head), Head = '\6\dot'(Recv, Hook),
+    nonvar(Recv), Recv = '$elem'(foreign_dep, K), atom(K),
+    !,
+    assertz_fact(fdep_head(K, Hook, Mod)).
 defdep(Sent, Clauses, Mod) :-
     % a definition by an item at Path (Path.H :- B)
     ( Sent = (Head :- Body) -> true ; Head = Sent, Body = true ),
@@ -123,30 +134,6 @@ defdep(Sent, Clauses, Mod) :-
     path_name(Path, _),
     !,
     item_clause(Path, Hook, Body, Clauses, Mod).
-defdep(Sent, Clauses, Mod) :-
-    % a definition of an element of a map, D(K).H :- B (as in a block
-    % D(K) { ... }, which must come before)
-    ( Sent = (Head :- Body) -> true ; Head = Sent, Body = true ),
-    nonvar(Head), Head = '\6\dot'(Recv, Hook),
-    nonvar(Recv), Recv =.. [D, K], atom(D), D \== '$elem', D \== as,
-    !,
-    get_bundle_name(Mod, Bundle),
-    ( atom(K), elem_seen(D, K, Mod) ->
-        ( D == foreign_dep -> assertz_fact(fdep_head(K, Hook, Mod)) ; true ),
-        Clauses = [('\6\dot'('$elem'(D, K), Hook) :- Body)]
-    ; tr_error(['Clause for ', D, '(', ~~(K), ') at \'', Bundle, '\' with no block ', D, '(', ~~(K), ') { ... } before']),
-      Clauses = []
-    ).
-defdep(Sent, Clauses, Mod) :-
-    % any other head X.H (not an item path, an element D(K), or the forms
-    % of objtraits): an error (it would be a plain local predicate)
-    ( Sent = (Head :- _) -> true ; Head = Sent ),
-    nonvar(Head), Head = '\6\dot'(Recv, Hook),
-    \+ ( nonvar(Recv), ( Recv = '$elem'(_, _) ; Recv = as(_, _) ; Recv = '\6\dot'(_, '$elem'(_, _)) ) ),
-    !,
-    get_bundle_name(Mod, Bundle),
-    tr_error(['Invalid head ', ~~(Recv), '.', ~~(Hook), ' at \'', Bundle, '\' (expected Item.H, or D(K).H after a block D(K) { ... })']),
-    Clauses = [].
 defdep(Sent, Clauses, Mod) :-
     % a definition by the bundle of item_dep/1 or item_alias/1 (full names)
     ( Sent = (Head :- Body) -> true ; Head = Sent, Body = true ),
@@ -158,7 +145,7 @@ clean_hooks(Mod) :-
     retractall_fact(manifest_file(Mod, _)),
     retractall_fact(item_seen(_, Mod)),
     retractall_fact(impl_trait(_, Mod)),
-    retractall_fact(elem_seen(_, _, Mod)),
+    retractall_fact(fdep_elem(_, Mod)),
     retractall_fact(fdep_head(_, _, Mod)),
     retractall_fact(fdep_block(_, _, _, Mod)).
 
@@ -218,29 +205,7 @@ full_item_names(item_alias(X), Mod, item_alias(Y)) :- path_name(X, N), !,
 full_item_names(Hook, _, Hook).
 
 % ---------------------------------------------------------------------------
-% Blocks and elements of maps
-
-% Clauses for the block D(K) { Sents }
-block_sentences(nested, K, Sents, Clauses, Mod) :- !,
-    % (an item, and its sentences as K.H :- B)
-    declare_item(K, Clauses0, Mod),
-    findall(C, (member((H :- B), Sents), item_clause(K, H, B, Cs, Mod), member(C, Cs)), Clauses1),
-    append(Clauses0, Clauses1, Clauses).
-block_sentences(D, K, Sents, Clauses, Mod) :-
-    get_bundle_name(Mod, Bundle),
-    ( \+ atom(K) ->
-        tr_error(['Invalid block ', D, '(', ~~(K), ') at \'', Bundle, '\' (a plain name)']),
-        Clauses = []
-    ; D == flag, \+ check_bundle_flag_name(K, Bundle) ->
-        Clauses = []
-    ; findall(('\6\dot'('$elem'(D, K), H) :- B), member((H :- B), Sents), Clauses0),
-      assertz_fact(elem_seen(D, K, Mod)),
-      ( D == foreign_dep -> % (checked at the end, see foreign_dep_elems/2)
-          ( member((H :- _), Sents), assertz_fact(fdep_head(K, H, Mod)), fail ; true )
-      ; true
-      ),
-      Clauses = ['$elem'(D, K)|Clauses0]
-    ).
+% Foreign dependencies
 
 % (at the end of Mod) for each element K of foreign_dep, from all its
 % clauses: its packages checked, its flag (Clauses) if it has a choice
@@ -248,7 +213,7 @@ block_sentences(D, K, Sents, Clauses, Mod) :-
 % foreign_config:foreign_dep_mode/3), and fdep_block/4
 foreign_dep_elems(Mod, Clauses) :-
     get_bundle_name(Mod, Bundle),
-    findall(C, ( elem_seen(foreign_dep, K, Mod),
+    findall(C, ( fdep_elem(K, Mod),
                  foreign_dep_elem(K, Bundle, Cs, Mod),
                  member(C, Cs) ), Clauses).
 
@@ -421,35 +386,7 @@ manifest_error(Msg, Mod) :-
     tr_error(Msg2).
 
 % ---------------------------------------------------------------------------
-% Paths and blocks
-
-% Clauses: the sentences S1, ..., Sn of the block D(K) { S1. ... Sn. }
-% (or D(K) {}) as H :- B, without the invalid ones (an error each; Self:
-% the bundle, for messages)
-block_clauses(Block, D, K, Self, Clauses) :-
-    ( Block == '{}' -> Items = []
-    ; nonvar(Block), Block = '\6\curly_block'(Items) -> true
-    ; tr_error(['Invalid block ', D, '(...) at \'', Self, '\' (expected a block of clauses)']),
-      Items = []
-    ),
-    block_items(Items, D, K, Self, Clauses).
-
-block_items([], _, _, _, []).
-block_items([sentence(S, _, _, _, _)|Items], D, K, Self, Clauses) :-
-    ( var(S) -> Err = 'a variable'
-    ; S = (:- _) -> Err = 'a declaration'
-    ; ( S = (H :- B) -> true ; H = S, B = true ),
-      ( var(H) -> Err = 'a variable head'
-      ; H = '\6\dot'(_, _) -> Err = 'a dotted head'
-      ; Cl = (H :- B)
-      )
-    ),
-    ( var(Err) -> Clauses = [Cl|Clauses0]
-    ; ( path_name(K, Name) -> true ; Name = '...' ),
-      tr_error(['Invalid sentence in block ', D, '(', Name, ') at \'', Self, '\' (', Err, ')']),
-      Clauses = Clauses0
-    ),
-    block_items(Items, D, K, Self, Clauses0).
+% Paths
 
 % Datum for a name relative to Self (e.g., '' -> 'core', engine ->
 % 'core.engine'; as module_concat/3, with '.')

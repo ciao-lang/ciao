@@ -81,7 +81,7 @@ err_foreign_deps :-
                     "foreign_dep(d) is indirect but no block depends on it",
                     "foreign_dep(e) has package/1 clauses but no build_system(M) of a package manager",
                     "foreign_dep(f) has build_system(npm) but no package/1 clauses",
-                    "Clause for foreign_dep(g) at 'tberr6' with no block foreign_dep(g) { ... } before"]).
+                    "Clause for foreign_dep(g) with no element foreign_dep(g) declared before"]).
 
 % ---------------------------------------------------------------------------
 

@@ -7,6 +7,8 @@
 % and operators as library(traits).
 :- include(library(traits/traits_ops)).
 :- load_compilation_module(library(objtraits/objtraits_tr)).
+% (blocks of elements, before bundle hooks and fsyntax)
+:- add_sentence_trans(objtraits_tr:elem_block_sent/3, 315).
 :- add_sentence_trans(objtraits_tr:trait_sent/3, 320).
 % (implementations, after the translations of other packages, e.g.,
 % fsyntax, and their entries in pass 2)

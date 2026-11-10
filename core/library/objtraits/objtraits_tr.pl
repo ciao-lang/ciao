@@ -1,5 +1,5 @@
 :- module(objtraits_tr, [
-    trait_sent/3, trait_goal/3, impl_sent/3, impl_clause/3
+    elem_block_sent/3, trait_sent/3, trait_goal/3, impl_sent/3, impl_clause/3
 ], [assertions, datafacts]).
 
 :- doc(title, "Translation for objtraits").
@@ -37,7 +37,12 @@
    @tt{'$elem'(M, K)} names the element @tt{K} of the map @tt{M} of
    @tt{D} (the datum @tt{D.M.K}): as a fact it declares the element, as
    a receiver (@tt{'$elem'(M, K).m(...) :- Body}, also nested) it
-   defines its members.
+   defines its members.  A block @tt{M(K) @{ S1. ... Sn. @}} (with the
+   reader flags @tt{read_curly_blocks} and @tt{read_postfix_blocks})
+   writes both: the element and the clauses @tt{Si} of its members, and
+   a head @tt{M(K).m(...)} is @tt{'$elem'(M, K).m(...)}
+   (@pred{elem_block_sent/3}).  A clause of an element must follow its
+   declaration, and any other dotted head is an error.
 
    The defining module emits two indirection tables, so that no
    predicate name is built at run time (exported multifile predicates
@@ -75,6 +80,57 @@
 :- use_module(engine(messages_basic), [message/2]).
 :- use_module(library(compiler/c_itf), [module_error/0, translation_error/1,
     defines_module/2, uses/2, base_name/2, decl/2, defines_pred/3]).
+
+% (sentence translation, before the translations of other packages, so
+% that the clauses of a block go through them) The block M(K) { S1. ...
+% Sn. } is '$elem'(M, K) and '$elem'(M, K).Si, and a head M(K).H is
+% '$elem'(M, K).H (M an atom; K is checked with the other forms of
+% elements, see elem_sent/4)
+elem_block_sent(Sent, Clauses, _Mod) :-
+    nonvar(Sent), Sent = '\6\postfix_block'(Recv, Block), !,
+    ( elem_short(Recv, M, K) ->
+        block_clauses(Block, M, K, Clauses0),
+        Clauses = ['$elem'(M, K)|Clauses0]
+    ; tr_error(['Invalid block ', ~~(Recv), ' { ... } (expected M(K) { ... }, M an atom)']),
+      Clauses = []
+    ).
+elem_block_sent(Sent, Clauses, _Mod) :-
+    nonvar(Sent),
+    ( Sent = (H :- B) -> true ; H = Sent, B = true ),
+    nonvar(H), H = '\6\dot'(Recv, Hook),
+    elem_short(Recv, M, K), !,
+    Clauses = [('\6\dot'('$elem'(M, K), Hook) :- B)].
+
+% Recv is M(K), the short form of '$elem'(M, K)
+elem_short(Recv, M, K) :-
+    nonvar(Recv), Recv =.. [M, K], atom(M), M \== '$elem', M \== as.
+
+% Clauses: the sentences S1, ..., Sn of the block M(K) { S1. ... Sn. }
+% (or M(K) {}) as '$elem'(M, K).H :- B, without the invalid ones (an
+% error each)
+block_clauses(Block, M, K, Clauses) :-
+    ( Block == '{}' -> Items = []
+    ; nonvar(Block), Block = '\6\curly_block'(Items) -> true
+    ; tr_error(['Invalid block ', M, '(', ~~(K), ') (expected a block of clauses)']),
+      Items = []
+    ),
+    block_items(Items, M, K, Clauses).
+
+block_items([], _, _, []).
+block_items([sentence(S, _, _, _, _)|Items], M, K, Clauses) :-
+    ( var(S) -> Err = 'a variable'
+    ; S = (:- _) -> Err = 'a declaration'
+    ; ( S = (H :- B) -> true ; H = S, B = true ),
+      ( var(H) -> Err = 'a variable head'
+      ; H = '\6\dot'(_, _) -> Err = 'a dotted head'
+      ; Cl = ('\6\dot'('$elem'(M, K), H) :- B)
+      )
+    ),
+    ( var(Err) -> Clauses = [Cl|Clauses0]
+    ; tr_error(['Invalid sentence in block ', M, '(', ~~(K), ') (', Err, ')']),
+      Clauses = Clauses0
+    ),
+    block_items(Items, M, K, Clauses0).
 
 % (sentence translation; the traits of Mod are kept for its goals, see
 % trait_goal/3)
@@ -520,6 +576,14 @@ impl_sent(Sent, Clauses, Mod) :-
     ; tr_error(['Invalid head ', ~~(H), ' (expected (D as T).m(...), D and T atoms)']),
       Clauses = []
     ).
+impl_sent(Sent, Clauses, _Mod) :-
+    % any other dotted head (it would be a plain local predicate)
+    nonvar(Sent),
+    ( Sent = (H :- _) -> true ; H = Sent ),
+    nonvar(H), H = '\6\dot'(Recv, Hook),
+    !,
+    tr_error(['Invalid head ', ~~(Recv), '.', ~~(Hook), ' (expected (D as T).m(...), or M(K).m(...) for an element of a map)']),
+    Clauses = [].
 
 % The declarations of the entries (the first time in Mod)
 impl_decls(Mod, Decls) :-
@@ -535,6 +599,7 @@ clean_impl(Mod) :-
     retractall_fact(impl_here(Mod)),
     retractall_fact(member_seen(_, _, _, _, Mod)),
     retractall_fact(elem_member_seen(_, _, _, Mod)),
+    retractall_fact(elem_decl(_, Mod)),
     retractall_fact(impl_module(_, _, Mod)).
 
 % impl_module(T, D, Mod): Mod implements D for T (:- '$impl_module'(T, D))
@@ -546,6 +611,9 @@ module_object(D, Mod) :-
 % elem_member_seen(Datum, F, A, Mod): the entry of the member F/A of the
 % element Datum was emitted
 :- data elem_member_seen/4.
+% elem_decl(Path, Mod): the element at Path (see elem_sent/4) is
+% declared in Mod
+:- data elem_decl/2.
 
 % Bare heads (a module that implements its object): at the end, for each
 % predicate that Mod defines (as recorded by c_itf, after every sentence
@@ -569,10 +637,11 @@ internal_name(F) :- atom_concat('<', _, F).
 % impl_module/3): Path, the keys from D, [M1-K1, ..., Mn-Kn], gives the
 % datum D.M1.K1....Mn.Kn
 %  - a fact Path.'$elem'(M, K) declares the element K of the map M of
-%    the object at Path: the entry '$elem_entry'(D, Path, M, K);
-%  - Path.m(...) :- Body (Path not empty): the clause '<Datum>.m'(...) :-
-%    Body and (once) the entry '$elem_member_entry'(D, Path, m(...)) :-
-%    '<Datum>.m'(...)
+%    the object at Path (declared before, if Path is not empty): the
+%    entry '$elem_entry'(D, Path, M, K);
+%  - Path.m(...) :- Body (Path not empty, declared before): the clause
+%    '<Datum>.m'(...) :- Body and (once) the entry
+%    '$elem_member_entry'(D, Path, m(...)) :- '<Datum>.m'(...)
 elem_sent(H, B, Clauses, Mod) :-
     nonvar(H),
     ( H = '$elem'(M, K) -> Path = [], Decl = M-K
@@ -586,11 +655,23 @@ elem_sent(H, B, Clauses, Mod) :-
     ; module_object(D, Mod),
       ( nonvar(Decl) ->
           ( B == true, Decl = M-K, atom(M), atom(K) ->
-              impl_decls(Mod, Decls),
-              append(Decls, ['$elem_entry'(D, Path, M, K)], Clauses)
+              ( Path \== [], \+ elem_decl(Path, Mod) ->
+                  elem_shown(Path, PS),
+                  elem_shown([M-K], ES),
+                  tr_error(['Element ', ES, ' of ', PS, ', which is not declared before']),
+                  Clauses = []
+              ; append(Path, [M-K], Path1),
+                set_once(elem_decl(Path1, Mod)),
+                impl_decls(Mod, Decls),
+                append(Decls, ['$elem_entry'(D, Path, M, K)], Clauses)
+              )
           ; tr_error(['Invalid element ', ~~(H), ' (a fact, with atoms)']),
             Clauses = []
           )
+      ; callable(Last), Path \== [], \+ elem_decl(Path, Mod) ->
+          elem_shown(Path, PS),
+          tr_error(['Clause for ', PS, ' with no element ', PS, ' declared before (a block ', PS, ' { ... })']),
+          Clauses = []
       ; callable(Last), Path \== [] ->
           path_datum(Path, D, Datum),
           Last =.. [F|Args],
@@ -625,6 +706,16 @@ elem_path('\6\dot'(R, '$elem'(M, K)), Path) :-
     atom(M), atom(K),
     elem_path(R, Path0),
     append(Path0, [M-K], Path).
+
+% Shown: how messages name the element at Path, M1(K1). ... .Mn(Kn)
+elem_shown(Path, Shown) :-
+    findall(S, ( member(M-K, Path), atom_concat([M, '(', K, ')'], S) ), Ss),
+    elem_shown_(Ss, Shown).
+
+elem_shown_([S], S) :- !.
+elem_shown_([S|Ss], Shown) :-
+    elem_shown_(Ss, Shown0),
+    atom_concat([S, '.', Shown0], Shown).
 
 % The datum at Path from D
 path_datum([], D, D).
