@@ -529,6 +529,11 @@ Ciao emacs mode:
 
 Other bundles:
 
+ - NEW: `ciao_zlib`: bindings to the system zlib (raw deflate of a
+   file into a buffer written to a Prolog stream by C,
+   `zlib_deflate_file/7` and `zlib_write_buf/2`) and a zip writer
+   (`zip_write/2`, reproducible: the same files give the same bytes);
+   enabled when the C compiler finds `zlib.h`; required by `ciaowasm`
  - FIXED: `tclp` (`t_clpq`, `t_clpr`): stored answers only consistent
    with (not entailed by) a new answer were wrongly removed
  - NEW: `ciaomath`: `poly_roots` library (`poly_real_roots/2`, the
