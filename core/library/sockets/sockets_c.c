@@ -278,7 +278,7 @@ CBOOL__PROTO(prolog_select_socket) {
   bool_t unify_result = TRUE, watch_connections;
   tagged_t car, cdr;
   stream_node_t *stream, *socket_stream;
-  char new_s_name[16];
+  char new_s_name[32]; /* "<socket %d>" */
   int newsock, fd_to_include;
   
   DEREF(X(0), X(0));           /* Do we have to wait for new connections? */
@@ -342,7 +342,7 @@ CBOOL__PROTO(prolog_select_socket) {
       BUILTIN_ERROR(ERR_system_error, X(0), 1);
     //      MAJOR_FAULT("select_socket/5: accept() call failed");
     
-    sprintf(new_s_name, "<socket %d>", newsock);
+    snprintf(new_s_name, sizeof(new_s_name), "<socket %d>", newsock);
     socket_stream = new_socket_stream(GET_ATOM(new_s_name), newsock);
     unify_result = cunify(Arg, ptr_to_stream(Arg, socket_stream), X(1));
     FD_CLR(listen_sock,&ready);

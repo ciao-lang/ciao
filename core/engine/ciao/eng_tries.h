@@ -126,7 +126,7 @@ typedef struct trie_hash {
 
 #define STACK_NOT_EMPTY(STACK, STACK_BASE) STACK != STACK_BASE
 #define POP_UP(STACK)                      *--STACK
-#define POP_DOWN(STACK)                    *++STACK
+#define POP_DOWN(STACK)                    ((void)*++STACK) /* (a statement: the item is dropped) */
 /* On overflow, grow or migrate the scratch (trie_grow_scratch), which
    rebases STACK and STACK_TOP, so they are re-read after.  `ts' is the scratch
    pointer in scope at every push site. */

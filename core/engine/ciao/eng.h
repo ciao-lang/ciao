@@ -2518,8 +2518,10 @@ void failc(char *mesg);
 /* ------------------------------------------------------------------------- */
 /* Throwing exceptions (from builtins) */
 
+/* (unused in a function that throws no error) */
 #define ERR__FUNCTOR(NAME, ARITY) \
-  static char *const err__name = NAME; static const int err__arity = ARITY;
+  static char *const err__name MAYBE_UNUSED = NAME; \
+  static const int err__arity MAYBE_UNUSED = ARITY;
 
 #define ErrArgNo w->misc->errargno
 #define ErrCode w->misc->errcode

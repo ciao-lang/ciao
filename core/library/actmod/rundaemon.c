@@ -28,7 +28,7 @@ int write_lock_pid(void) {
   if (lockf(f,F_TLOCK,0)<0) return 0;
 
   sprintf(str, "%d\n", getpid());
-  write(f, str, strlen(str));
+  if (write(f, str, strlen(str)) < 0) { /* (ignored: the lock is taken) */ }
   return 1;
 }
 
@@ -61,12 +61,12 @@ void daemonize(void) {
 
   /* Redirect 0,1,2 fd to /dev/null */
   f = open("/dev/null",O_RDWR); /* 0 */
-  dup(f); /* 1 */
-  dup(f); /* 2 */
+  if (dup(f) < 0) { /* (ignored) */ } /* 1 */
+  if (dup(f) < 0) { /* (ignored) */ } /* 2 */
 
   /* Change file permissions and running directory */
   umask(027);
-  chdir(DAEMON_RUNNING_DIR);
+  if (chdir(DAEMON_RUNNING_DIR) < 0) { /* (ignored: stays where it is) */ }
 
   /* Try write the lock */
   if (!write_lock_pid()) {

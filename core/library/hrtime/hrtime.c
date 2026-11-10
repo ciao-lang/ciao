@@ -92,7 +92,7 @@ uint64 hrfreq (void)
 {
   FILE* fp;
   char buffer[32768];
-  size_t bytes_read, sz;
+  size_t bytes_read;
   char* match;
   double clock_speed;
 

@@ -437,7 +437,7 @@ intmach_t trie_ncells(TrNode node) {
    the freed buffer. The depth survives the rebase; recover the pointer on use. */
 CFUN__PROTO(trie_get, tagged_t,
             struct trie_scratch *ts, TrNode node, intmach_t stack_mark, TrNode *cur_node) {
-  tagged_t t;
+  tagged_t t = (tagged_t)0; /* (set by the loop, for a node below the root) */
   while (TrNode_parent(node))
     {
       t = TrNode_entry(node);
