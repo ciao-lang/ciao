@@ -451,6 +451,10 @@ Builder and installation:
  - NEW: the bundle hook `skip_lib(Dir)` (bin grade): a subdirectory
    that `lib/1` leaves out (e.g., a part of the bundle switched off by a
    flag: ciaopp's `tr_parallel`, the parts of `ciaopp_cost`)
+ - NEW: the manifest entry `test_dir(Dir)` (test grade): `ciao test`
+   runs the unit tests of the modules under `Dir` when the bundle has
+   no `test` hook (`builder`, `lpdoc` and `ciao_zlib` use it instead
+   of a hook)
  - NEW: a grade defined outside the builder has a trait for its steps,
    defined in a module that hooks modules import, and implemented with
    `:- impl(T)` (e.g., `build_wasm` and `install_wasm` of the `wasm`

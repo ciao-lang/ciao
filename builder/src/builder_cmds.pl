@@ -787,7 +787,7 @@ grade_defs(custom, Target, _Defs) :- !, % TODO: better idea?
 grade_defs(Grade, Target, Defs) :-
     ( 'grade.prim_kind'(Grade, GradeKind) ->
         findall(Def, grade_defs_(GradeKind, Target, Def), Defs)
-    ; Defs = [] % TODO: custom_bin (for prepare_build_bin), custom_docs (for prepare_build_docs), test, bench
+    ; Defs = [] % TODO: custom_bin (for prepare_build_bin), custom_docs (for prepare_build_docs), bench
     ).
 
 grade_defs_(bin, Target, Def) :- !,
@@ -796,6 +796,9 @@ grade_defs_(bin, Target, Def) :- !,
 grade_defs_(docs, Target, Def) :- !,
     docstgt(Def), % (enumerate primitive targets)
     obj_invoke(Target, bundledef_docs, Def).
+grade_defs_(test, Target, Def) :- !,
+    testtgt(Def), % (enumerate primitive targets)
+    obj_invoke(Target, bundledef_tasks, Def).
 
 %:- export(bintgt/1).
 :- regtype bintgt(X) # "@var{X} is a primitive target for @tt{bin} grade kind".
@@ -814,6 +817,10 @@ bintgt(eng(_, _)). % An engine
 :- regtype docstgt(X) # "@var{X} is a primitive target for @tt{docs} grade kind".
 docstgt(readme(_,_)).
 docstgt(manual(_,_)).
+
+%:- export(testtgt/1).
+:- regtype testtgt(X) # "@var{X} is a primitive target for @tt{test} grade kind".
+testtgt(test_dir(_)).
 
 % ===========================================================================
 :- doc(section, "Definition of builder commands").
@@ -1162,9 +1169,15 @@ builder_cmd_nobndl(deactivate) :- !,
 % test
 
 'cmd.comment'(test, ["testing"]).
-'cmd.grade'(test, test). % TODO: implement grade
+'cmd.grade'(test, test).
 'cmd.recursive'(test, forward).
 'grade.trait'(test, bundledef_tasks).
+'grade.prim_kind'(test, test) :- !.
+% test_dir/1: the unit tests under the directory (recursively)
+'grade.prim_do'(test, test_dir(Path), Bundle, test) :- !,
+    runtests_dir(Bundle, Path).
+
+:- use_module(ciaobld(ciaoc_aux), [runtests_dir/2]).
 
 % ---------------------------------------------------------------------------
 % analyze

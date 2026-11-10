@@ -95,6 +95,7 @@
 
 % Tasks (read by builder_cmds)
 :- trait(bundledef_tasks, [
+    test_dir/1,              % (Path) unit tests, run by test/0 by default
     test/0,
     bench/0,
     custom_run/2

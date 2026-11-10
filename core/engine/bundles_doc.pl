@@ -50,6 +50,7 @@ cmd(<CmdName>, [main=<RelPathMainMod>, ...]).
 eng(<RelPathEngMain>, [<Opt>, ...]).
 manual(<ManName>, [main=<RelPathDocCfg>, ...]).
 readme(<OutName>, [main=<RelPathSrc>, ...]).
+test_dir(<RelPath>).
 @end{verbatim}
 
 where:
@@ -68,6 +69,8 @@ where:
   default).
 @item (multiple) @tt{manual/2} declares entry points for manuals.
 @item (multiple) @tt{readme/2} declares generated readme files.
+@item (multiple) @tt{test_dir/1} declares directories with unit tests
+  (recursively), run by @tt{ciao test}.
 @end{itemize}
 
 @bf{Items:} the contents of a bundle form a tree of @em{items}, which
@@ -478,8 +481,8 @@ are written in the hooks module. The description of the bundle (the trait @tt{bu
 @tt{service/2}) is usually in the manifest.
 
 The targets of the bundle and its items (@tt{T} and @tt{I.T} in the
-manifest and in the hooks; the traits @tt{bundledef_bin} and
-@tt{bundledef_docs}):
+manifest and in the hooks; the traits @tt{bundledef_bin},
+@tt{bundledef_docs} and @tt{bundledef_tasks}):
 
 @begin{description}
 @item{@tt{lib(Dir)}} (grade @tt{bin}) modules compiled by @tt{build}
@@ -497,6 +500,8 @@ manifest and in the hooks; the traits @tt{bundledef_bin} and
   the manifest)
 @item{@tt{manual(Name, Props)}} (@tt{docs}) a manual
 @item{@tt{readme(Out, Props)}} (@tt{docs}) a generated readme file
+@item{@tt{test_dir(Dir)}} (@tt{test}) the unit tests of the modules
+  under @tt{Dir}, run by @tt{test} (a @tt{test} hook replaces them)
 @end{description}
 
 The properties of @tt{cmd(Name, Props)} are @tt{main=F} (its main

@@ -36,6 +36,7 @@ manifest_def(cmd(_,_), bundledef_bin). % TODO: bintgt/1?
 manifest_def(eng(_,_), bundledef_bin). % TODO: bintgt/1?
 manifest_def(readme(_,_), bundledef_docs). % TODO: docstgt/1?
 manifest_def(manual(_,_), bundledef_docs). % TODO: docstgt/1?
+manifest_def(test_dir(_), bundledef_tasks).
 manifest_def(service(_,_), bundledef_desc). % TODO: for service_registry.pl
 
 :- export(manifest_item_def/2).
