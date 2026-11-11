@@ -148,9 +148,12 @@ match_catching_frame(catching_frame(Chpt0,E0,Prev0), E, Chpt, Prev) :-
 :- use_module(engine(messages_basic), [message/2]).
 :- use_module(engine(io_basic), [display/2]).
 
+% (an error while reporting is ignored: e.g., user_error is a closed
+% pipe, and reporting that error would come back here)
 no_handler(Error) :-
-    display(user_error, '{'),
-    message(error, ['No handle found for thrown error ', ~~(Error), '}']),
+    catch(( display(user_error, '{'),
+            message(error, ['No handle found for thrown error ', ~~(Error), '}']) ),
+          _, true),
     abort.
 
 % ===========================================================================
