@@ -443,7 +443,9 @@ CIAO_CFG=`printf '%s' "$eng_cfg" | tr -- '-' '_'`
 
 # ---------------------------------------------------------------------------
 
-CFLAGS="$OPTIM_FLAGS $DEBUG_FLAGS $THREAD_FLAGS $SOCKETS_FLAG $ARCHFLAGS $CDEFS -DCIAO_CFG=$CIAO_CFG"
+# (the engine options CDEFS are defined in configure.<CIAO_CFG>.h; only
+# the configure program gets them as -D flags, see engine.mk)
+CFLAGS="$OPTIM_FLAGS $DEBUG_FLAGS $THREAD_FLAGS $SOCKETS_FLAG $ARCHFLAGS -DCIAO_CFG=$CIAO_CFG"
 LDFLAGS="$LDARCHFLAGS $LDFLAGS0 $LDRPATH $PROFILE_LD_FLAGS"
 # Foreign C (use_foreign_source) compiles with CCSHARED.
 # (gcc/clang use last-win rule: extra_compiler_opts will overwrite anything here)

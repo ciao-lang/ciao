@@ -723,10 +723,10 @@ char *foreign_opts_ldshared = "$LDSHARED";
 EOF
 }
 
-# The -DNAME flags of CFLAGS (the engine options, e.g., the OS, the
-# architecture, DEBUG) and -DCIAO_CFG: foreign code is compiled with
-# them too, since configure.h selects configure.<CIAO_CFG>.h by the
-# latter (optim-comp passes all CFLAGS)
+# The -DNAME flags of CFLAGS (e.g., from core:extra_cflags) and
+# -DCIAO_CFG: foreign code is compiled with them too, since configure.h
+# selects configure.<CIAO_CFG>.h by the latter (optim-comp passes all
+# CFLAGS)
 cdefs_of_cflags() {
     [ x"$oc_car" = x"yes" ] && return 0
     local flag
