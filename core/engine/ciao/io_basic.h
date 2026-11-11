@@ -11,6 +11,10 @@
 
 #include <ciao/rune.h>
 
+#include <errno.h>
+#include <signal.h>
+#include <stdio.h>
+
 /* --------------------------------------------------------------------------- */
 
 /* Deref (Term) and display */
@@ -91,6 +95,33 @@ static inline int c_getc(FILE *f) {
   UNLOCATED_EXCEPTION(ERR_resource_error(r_undefined)); \
 })
 
+/* A write (or flush) on the file F failed.  If F is the standard
+   output or error (fd 1 or 2) and nothing reads it any more (EPIPE:
+   SIGPIPE is ignored, see eng_interrupt.c), end the process as the
+   default action of SIGPIPE does (exit status 128+13 in a shell), with
+   no report (there is no one to report to): `prog | head` ends as for
+   other commands.  On other files (e.g., pipes to processes) EPIPE
+   stays an error.  (fileno() at error time: right even if the program
+   moved fd 1 or 2) */
+static inline void file_check_broken_std(FILE *f) {
+#if !(defined(_WIN32) || defined(_WIN64)) /* (no SIGPIPE) */
+  if (errno == EPIPE) {
+    int fd = fileno(f);
+    if (fd == 1 || fd == 2) {
+      signal(SIGPIPE, SIG_DFL);
+      raise(SIGPIPE);
+    }
+  }
+#endif
+}
+
+/* A write on the file stream F failed (every write on a file stream
+   reports its failure here) */
+#define FILE_WRITE_ERROR(F, Message) ({ \
+  file_check_broken_std((F)); \
+  IO_ERROR(Message); \
+})
+
 /* Byte operations on a file stream.  The per-byte loops in io_basic.c
    call these directly, saving an indirect call per byte, and the
    file_stream_ops entries are wrappers around them, so both paths run
@@ -106,7 +137,7 @@ static inline CFUN__PROTO(file_getbyte_, int, FILE *f) {
 
 static inline CVOID__PROTO(file_putbyte_, FILE *f, int ch) {
   if (putc(ch, f) < 0) {
-    IO_ERROR("putc() in file_putbyte()");
+    FILE_WRITE_ERROR(f, "putc() in file_putbyte()");
   }
 }
 

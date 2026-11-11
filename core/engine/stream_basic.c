@@ -160,7 +160,7 @@ static CVOID__PROTO(file_putbyte, stream_node_t *s, int ch) {
 
 static CVOID__PROTO(file_putbytes, stream_node_t *s, const char *p, size_t n) {
   if (n > 0 && fwrite(p, n, 1, StreamFile(s)) != 1) {
-    IO_ERROR("fwrite() in file_putbytes()");
+    FILE_WRITE_ERROR(StreamFile(s), "fwrite() in file_putbytes()");
   }
 }
 
@@ -172,8 +172,11 @@ static void file_clear_err(stream_node_t *s) {
   clearerr(StreamFile(s));
 }
 
+/* (callers report other errors; see file_check_broken_std()) */
 static int file_flush(stream_node_t *s) {
-  return fflush(StreamFile(s));
+  int r = fflush(StreamFile(s));
+  if (r != 0) file_check_broken_std(StreamFile(s));
+  return r;
 }
 
 static void file_close(stream_node_t *s) {

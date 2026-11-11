@@ -1678,7 +1678,7 @@ CBOOL__PROTO(raw_copy_stdout) {
       break;
     }
     if (fwrite(buffer, r, 1, out_f) != 1) {
-      IO_ERROR("fwrite() in '$raw_copy_stdout'/1");
+      FILE_WRITE_ERROR(out_f, "fwrite() in '$raw_copy_stdout'/1");
     }
   }
   CBOOL__PROCEED;
