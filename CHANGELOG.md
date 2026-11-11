@@ -75,6 +75,15 @@ Compiler:
 
 Engine:
 
+ - CHANGED: a program whose standard output or error is a pipe that
+   nothing reads any more (e.g., `prog | head -1`) ends at its next
+   write, as by SIGPIPE (exit status 141 in a shell), with no error
+   message; it raised `resource_error(undefined)`, which programs that
+   keep writing after errors (e.g., the toplevel) could not get out of.
+   Writes to other pipes and to sockets still raise the error
+ - FIXED: reporting an exception with no handler failed again, without
+   bound, when `user_error` could not be written (e.g., a closed pipe);
+   it is reported once, or not at all
  - IMPROVED: `sort/2` and `keysort/2` implemented in C (Powersort,
    adaptive, O(n) on already sorted data): about 10x faster on average,
    13-17x on integer/variable lists, 3.4x on atom lists
