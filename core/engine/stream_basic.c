@@ -1171,8 +1171,9 @@ CBOOL__PROTO(stream_is_repositionable) {
 /*----------------------------------------------------------------*/
 
 CBOOL__PROTO(flush_output) {
-  if (Output_Stream_Ptr->ops->flush(Output_Stream_Ptr)) {
-    print_syserror("fflush in flush_output/1");
+  stream_node_t *s = Output_Stream_Ptr;
+  if (s->ops->flush(s) != 0 && !s->isatty) {
+    IO_ERROR("fflush() in flush_output/0");
   }
   CBOOL__PROCEED;
 }
@@ -1189,8 +1190,8 @@ CBOOL__PROTO(flush_output1) {
     BUILTIN_ERROR(errcode,X(0),1);
   }
 
-  if (s->ops->flush(s)) {
-    print_syserror("fflush in flush_output/1");
+  if (s->ops->flush(s) != 0 && !s->isatty) {
+    IO_ERROR("fflush() in flush_output/1");
   }
   CBOOL__PROCEED;
 }

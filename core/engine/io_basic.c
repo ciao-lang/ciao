@@ -1092,7 +1092,11 @@ CVOID__PROTO(print_string, stream_node_t *stream, char *p) {
     }
     CVOID__CALL(stream->ops->putbytes, stream, p, size);
   }
-  if (!stream->buffered) stream->ops->flush(stream);
+  /* (a failed flush is a failed write; errors on a tty are ignored, as
+     for its writes) */
+  if (!stream->buffered && stream->ops->flush(stream) != 0 && !stream->isatty) {
+    IO_ERROR("fflush() in print_string()");
+  }
 }
 
 /* From HVA/SVA to NUM (for printing) */
