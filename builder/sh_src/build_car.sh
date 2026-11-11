@@ -718,12 +718,43 @@ char *eng_src_include = "$eng_src_include";
 
 char *foreign_opts_cc = "$CC";
 char *foreign_opts_ld = "$LD";
-char *foreign_opts_ccshared = "$CCSHARED";
+char *foreign_opts_ccshared = "$CCSHARED`cdefs_of_cflags`";
 char *foreign_opts_ldshared = "$LDSHARED";
 EOF
 }
 
-# Use an existing preconfiguration or run configure
+# The -DNAME flags of CFLAGS (the engine options, e.g., the OS, the
+# architecture, DEBUG) and -DCIAO_CFG: foreign code is compiled with
+# them too, since configure.h selects configure.<CIAO_CFG>.h by the
+# latter (optim-comp passes all CFLAGS)
+cdefs_of_cflags() {
+    [ x"$oc_car" = x"yes" ] && return 0
+    local flag
+    for flag in $CFLAGS; do
+        case $flag in
+            -DCIAO_CFG=*) printf ' %s' "$flag" ;;
+            -D*=*) ;; # skip -DNAME=VAL
+            -D?*) printf ' %s' "$flag" ;;
+        esac
+    done
+}
+
+# The engine options (CDEFS) as #defines, each as 1 (as -D does)
+emit_cdefs_h() {
+    local d
+    for d in $CDEFS; do
+        d=${d#-D}
+        printf '#if !defined(%s)\n#define %s 1\n#endif\n' "$d" "$d"
+    done
+}
+
+# Engine configuration: configure.<CIAO_CFG>.h, with the engine options
+# and the platform configuration (from a preconfiguration in the engine
+# sources or by running configure); the configure.h of the sources
+# includes the one given by -DCIAO_CFG.  (Several engine configurations
+# may share the include directory, e.g., the wasm engines or the debug
+# levels: each file is rewritten only when its contents change, so that
+# no build recompiles the others.)
 car_emit_osarch_info() {
     local preconf=""
     local f src
@@ -734,28 +765,27 @@ car_emit_osarch_info() {
             break
         fi
     done
-    # TODO: keep in $bld_objdir or $bld_cfgdir (since it depends on $eng_cfg)
     if [ x"$preconf" = x"" ]; then car_make configexec; fi
-    if [ x"$preconf" != x"" ]; then
-        dump_cdefs; cat "$preconf"
-    else
-        dump_cdefs; "$bld_objdir/configure""$EXECSUFFIX"
-    fi | update_file "$bld_hdir/$eng_h_alias/configure.h"
-}
-# TODO: create together with config_sh from CDEFS (not CFLAGS)
-# TODO: goes to platform-independent directories! add osach as suffix and do conditional include?
-dump_cdefs() {
-    local flag
-    for flag in $CFLAGS; do
-        case $flag in
-            -D*=*) ;; # skip -DNAME=VAL
-            -D?*) emit_define "${flag#-D}" ;;
-        esac
-    done
-}
-
-emit_define() {
-    printf '#if !defined(%s)\n#define %s\n#endif\n' "$1" "$1"
+    local hdir="$bld_hdir/$eng_h_alias"
+    {
+        emit_cdefs_h
+        if [ x"$preconf" != x"" ]; then
+            cat "$preconf"
+        else
+            "$bld_objdir/configure""$EXECSUFFIX"
+        fi
+    } | update_file "$hdir/configure.$CIAO_CFG.h"
+    # (older builds wrote configure.h here, which would shadow the
+    # sources'; optim-comp links the sources' one here)
+    f="$hdir/configure.h"
+    if [ -e "$f" ]; then
+        for src in $eng_srcpath; do
+            if cmp -s "$f" "$src/ciao/configure.h" || cmp -s "$f" "$src/configure.h"; then
+                f=; break
+            fi
+        done
+        [ -z "$f" ] || rm -f "$f"
+    fi
 }
 
 # ---------------------------------------------------------------------------

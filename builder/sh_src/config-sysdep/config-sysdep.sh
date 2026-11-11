@@ -437,10 +437,13 @@ emit_cdefs() {
     if test x"$core__TRIES" = x"yes"; then emit_cdef "TERM_TRIES"; fi
 }    
 CDEFS=`emit_cdefs`
+# The engine configuration as an identifier: it names the header
+# include/ciao/configure.<CIAO_CFG>.h (see core/engine/ciao/configure.h)
+CIAO_CFG=`printf '%s' "$eng_cfg" | tr -- '-' '_'`
 
 # ---------------------------------------------------------------------------
 
-CFLAGS="$OPTIM_FLAGS $DEBUG_FLAGS $THREAD_FLAGS $SOCKETS_FLAG $ARCHFLAGS $CDEFS"
+CFLAGS="$OPTIM_FLAGS $DEBUG_FLAGS $THREAD_FLAGS $SOCKETS_FLAG $ARCHFLAGS $CDEFS -DCIAO_CFG=$CIAO_CFG"
 LDFLAGS="$LDARCHFLAGS $LDFLAGS0 $LDRPATH $PROFILE_LD_FLAGS"
 # Foreign C (use_foreign_source) compiles with CCSHARED.
 # (gcc/clang use last-win rule: extra_compiler_opts will overwrite anything here)
@@ -585,6 +588,8 @@ LD=$q$LD$q
 CCSHARED=$q$CCSHARED$q
 LDSHARED=$q$LDSHARED$q
 CFLAGS=$q$CFLAGS$q
+CDEFS=$q$CDEFS$q
+CIAO_CFG=$q$CIAO_CFG$q
 LDFLAGS=$(qflag "$q" "$LDFLAGS")
 LIBENG_CFLAGS=$q$LIBENG_CFLAGS$q
 LIBENG_LDFLAGS=$(qflag "$q" "$LIBENG_LDFLAGS")
