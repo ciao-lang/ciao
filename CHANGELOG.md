@@ -81,6 +81,12 @@ Engine:
    message; it raised `resource_error(undefined)`, which programs that
    keep writing after errors (e.g., the toplevel) could not get out of.
    Writes to other pipes and to sockets still raise the error
+ - CHANGED: a failed flush raises the same error as a failed write: in
+   `flush_output/0,1` (they printed a message and succeeded) and in the
+   flush after each output on a stream that is not a regular file (it
+   was ignored: e.g., on Linux, writes to a pipe to a process that had
+   exited were lost with no error); errors on a terminal are still
+   ignored
  - FIXED: reporting an exception with no handler failed again, without
    bound, when `user_error` could not be written (e.g., a closed pipe);
    it is reported once, or not at all
