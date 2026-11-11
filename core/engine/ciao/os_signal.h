@@ -9,6 +9,8 @@
 #ifndef _CIAO_OS_SIGNAL_H
 #define _CIAO_OS_SIGNAL_H
 
+#include <ciao/configure.h>
+
 #include <signal.h>
 #include <setjmp.h>
 

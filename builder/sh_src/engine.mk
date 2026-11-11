@@ -160,6 +160,10 @@ CONFIG_OBJFILES = $(CONFIG_CFILES:.c=.o)
 LIBCONFIG_CFLAGS = $(CFLAGS)
 LIBCONFIG_LDFLAGS = $(LDFLAGS)
 
+# (the configure program writes configure.<CIAO_CFG>.h: its sources get
+# the engine options as -D flags)
+$(CONFIG_OBJFILES) $(CONFIG_STUBMAIN_OBJ): CFLAGS += $(CDEFS)
+
 .PHONY: configexec
 
 # Target for configure executable

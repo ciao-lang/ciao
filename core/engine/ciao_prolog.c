@@ -8,6 +8,7 @@
  */
 
 #include <ciao_prolog.h>
+#include <ciao/configure.h>
 
 #if defined(BSD) || defined(_WIN32) || defined(_WIN64)
 /* alloca defined in malloc */

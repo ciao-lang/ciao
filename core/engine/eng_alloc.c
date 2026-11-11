@@ -6,6 +6,8 @@
  *  See Copyright Notice in ciaoengine.pl
  */
 
+#include <ciao/configure.h>
+
 #if defined(Solaris)||defined(LINUX)||defined(EMSCRIPTEN)||defined(DARWIN)||defined(BSD)
 #include <string.h>
 #else
