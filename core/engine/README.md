@@ -80,10 +80,11 @@ ciao oc:tests mtsys ciao2 2>&1 | grep -e "\(time\|name\)"
     `prolog_flags.pl` `stream_basic.pl` `syntax_extensions.pl`
     `system_info.pl`
 
- - Rebuilding the engine (sometimes) require manually erasing and
-   updating dates. E.g.:
+ - Changes of the C compiler that leave the engine configuration
+   unchanged (e.g., an upgrade at the same path) are not tracked; to
+   rebuild the engine, clean it first:
 ```
-rm -rf build/eng/ciaoengine; touch core/engine/absmach_def.pl; time ./ciao-boot.sh build --bin core.ciaobase # default
+./ciao-boot.sh clean core.engine; time ./ciao-boot.sh build core.engine # default
 rm -rf build/oc-cache; time ciao oc:build # optim-comp
 ```
 

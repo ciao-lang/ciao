@@ -186,18 +186,6 @@ preconf__ciaowasm() {
     else
         ciao foreign:install ciaowasm
     fi
-    # (clean if needed)
-    if [ "$FORCE_ENG_REBUILD" = "yes" ]; then # make sure engine is rebuilt
-        if [ -r "$ciaoroot"/core/engine/ciaoengine_common.pl ]; then
-            touch "$ciaoroot"/core/engine/ciaoengine_common.pl
-            rm -rf "$ciaoroot"/build/eng/ciaoengwasm/
-        else
-            cat <<EOF
-Cannot locate ciaoengine_common.pl
-EOF
-            exit 1
-        fi
-    fi
 }
 
 dist__ciaowasm() {
@@ -337,8 +325,10 @@ the script looks at the bundle at the current directory unless other
 bundle section options are specified.
 
 Advanced options:
- - Use "FORCE_ENG_REBUILD=yes ciao ..." to force engine rebuild.
  - Use "NO_FETCH=yes ciao ..." to disable fetching 3rd party code.
+
+To rebuild the wasm engines (e.g., after an emcc upgrade), clean them
+first: ciao clean ciaowasm.engwasm32 ciaowasm.engwasm64 ciaowasm.engwasm32p64
 
 EOF
 }
