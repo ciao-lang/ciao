@@ -405,6 +405,14 @@ detection, e.g., packages).  The bundle can be enabled only if the
 choice of each of its blocks can be satisfied here (else configure
 disables it, with the reason).
 
+A block with @tt{config_tool(Tool)} or @tt{cmd(Tool)} also gives the
+bundle the configuration flag @tt{Name.path}, the system's tool: by
+default @tt{Tool} found in the @tt{PATH} (empty if it is not found),
+else the path or name given at configure (e.g.,
+@tt{--ciao_emacs:emacs.path=/usr/local/bin/emacs-29}).  A block has
+at most one of @tt{config_tool/1}, @tt{pkg_config/1} and
+@tt{cmd/1}.
+
 A bundle has one copy of each library.  A system copy of a library was
 built with the system's copies of its dependencies, so it is used only
 if each dependency allows them (its flag is not @tt{only_own}, and it

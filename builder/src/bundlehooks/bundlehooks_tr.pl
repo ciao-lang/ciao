@@ -43,7 +43,7 @@
 :- use_module(library(pathnames), [path_dirname/2, path_basename/2, path_splitext/3,
     path_split_list/2, path_concat/3]).
 :- use_module(library(system), [file_exists/1]).
-:- use_module(ciaobld(bundlehooks/foreign_dep_flags), [foreign_dep_flag_clauses/2]).
+:- use_module(ciaobld(bundlehooks/foreign_dep_flags), [foreign_dep_flag_clauses/4]).
 :- use_module(ciaobld(bundlehooks/manifest_sents), [
     locate_manifest_file/2, manifest_def/2, manifest_item_def/2,
     normalize_depprop/3]).
@@ -190,9 +190,8 @@ full_item_names(Hook, _, Hook).
 % Foreign dependencies
 
 % (at the end of Mod) for each element K of foreign_dep, from all its
-% clauses: its packages checked, its flag (Clauses) if it has a choice
-% (a detection and a source; else fixed, see
-% foreign_config:foreign_dep_mode/3), and fdep_block/4
+% clauses: its packages and detection checked, its flags (Clauses, see
+% dep_flag_kind/2), and fdep_block/4
 foreign_dep_elems(Mod, Clauses) :-
     get_bundle_name(Mod, Bundle),
     findall(C, ( fdep_elem(K, Mod),
@@ -202,11 +201,10 @@ foreign_dep_elems(Mod, Clauses) :-
 foreign_dep_elem(K, Bundle, Cs, Mod) :-
     findall(H, fdep_head(K, H, Mod), Hs),
     check_packages(K, Hs, Bundle),
-    ( has_prop(Hs, [config_tool(_), pkg_config(_), cmd(_)]),
-      has_prop(Hs, [source_url(_), source_url(_, _), package(_)]) ->
-        foreign_dep_flag_clauses(K, Cs)
-    ; Cs = []
-    ),
+    check_detection(K, Hs, Bundle),
+    findall(C, ( dep_flag_kind(Kind, Hs),
+                 foreign_dep_flag_clauses(Kind, Bundle, K, Cs0),
+                 member(C, Cs0) ), Cs),
     ( member(depends(Ds0), Hs), nonvar(Ds0) -> Ds = Ds0 ; Ds = [] ),
     ( member(indirect, Hs) -> Ind = yes ; Ind = no ),
     assertz_fact(fdep_block(K, Ds, Ind, Mod)).
@@ -230,6 +228,26 @@ check_foreign_deps(Mod) :-
         ; true
         ),
         fail
+    ; true
+    ).
+
+% The flags of a block with heads Hs (see foreign_dep_flags): origin
+% if it has a choice (a detection and a source; else fixed, see
+% foreign_config:foreign_dep_mode/3), and path if it names a tool of
+% the system (config_tool/1 or cmd/1)
+dep_flag_kind(origin, Hs) :-
+    has_prop(Hs, [config_tool(_), pkg_config(_), cmd(_)]),
+    has_prop(Hs, [source_url(_), source_url(_, _), package(_)]).
+dep_flag_kind(path, Hs) :- has_prop(Hs, [config_tool(_), cmd(_)]).
+
+% At most one detection (config_tool/1, pkg_config/1 or cmd/1)
+check_detection(K, Hs, Bundle) :-
+    findall(P, ( member(P-H, [config_tool-config_tool(_),
+                              pkg_config-pkg_config(_),
+                              cmd-cmd(_)]),
+                 has_prop(Hs, [H]) ), Ps),
+    ( Ps = [_,_|_] ->
+        tr_error(['foreign_dep(', K, ') has more than one detection (', ~~(Ps), ') at \'', Bundle, '\''])
     ; true
     ).
 

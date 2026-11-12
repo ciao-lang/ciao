@@ -95,7 +95,8 @@ replace_all(Xs, From, To, Ys) :-
 
 % TODO: cache path
 % The path of config_tool/1 of the block of Foreign: in the third-party
-% bin directory for our own build, else in the PATH
+% bin directory for our own build, else the system's (see
+% foreign_dep_path/2)
 foreign_config_tool_path(Bundle, Foreign, CfgToolPath) :-
     foreign_dep_block(Bundle, Foreign, Dat),
     obj_invoke(Dat, foreign_dep, config_tool(CfgTool)),
@@ -104,7 +105,7 @@ foreign_config_tool_path(Bundle, Foreign, CfgToolPath) :-
         third_party_path(bindir, ThirdPartyBinDir),
         path_concat(ThirdPartyBinDir, CfgTool, CfgToolPath),
         file_exists(CfgToolPath)
-    ; find_executable(CfgTool, CfgToolPath)
+    ; foreign_dep_path(Bundle:Foreign, CfgToolPath)
     ).
 
 :- export(foreign_config_version/3).
@@ -155,14 +156,14 @@ foreign_config_atm(Bundle, ForeignConfig, Var, Val) :-
 :- use_module(library(lists), [member/2, list_concat/2]).
 :- use_module(library(version_strings), [version_compare/3]).
 :- use_module(library(aggregates), [findall/3]).
-:- use_module(ciaobld(bundlehooks/foreign_dep_flags), [origin_flag/2]).
+:- use_module(ciaobld(bundlehooks/foreign_dep_flags), [dep_flag/3]).
 :- use_module(ciaobld(foreign_custom), [package_manager/2]).
 
 :- export(foreign_dep_origin/2).
 % Mode: the value of the flag L.origin of Bundle:L (fails if it is not
 % configured)
 foreign_dep_origin(Bundle:L, Mode) :-
-    current_bundle_flag(Bundle:(~origin_flag(L)), Mode).
+    current_bundle_flag(Bundle:(~dep_flag(origin, L)), Mode).
 
 :- export(foreign_dep_choice/2).
 % Choice: how Bundle:L (a block of Bundle; enumerated if L is unbound)
@@ -239,7 +240,7 @@ decide(Bundle, L, Mode, Fixed, Choice) :-
         foreign_dep_block(Bundle, L, D),
         ( obj_invoke(D, foreign_dep, comment(C)) -> Ns0 = [C] ; Ns0 = [] ),
         ( Fixed = no ->
-            append(Ns0, [~list_concat([~atom_codes(~origin_flag(L)), "=", ~atom_codes(Mode)])], Ns)
+            append(Ns0, [~list_concat([~atom_codes(~dep_flag(origin, L)), "=", ~atom_codes(Mode)])], Ns)
         ; Ns = Ns0
         ),
         ( Ns = [] -> Choice = none(Why)
@@ -285,7 +286,7 @@ system_status(Bundle, L, S) :-
         S = no(~unusable_why(Bundle, L, U))
     ; member(D, Ds), foreign_dep_mode(Bundle:D, only_own, _) ->
         S = no(~list_concat(["its system copy needs ", ~atom_codes(D),
-                             " from the system, but ", ~atom_codes(~origin_flag(D)), "=only_own"]))
+                             " from the system, but ", ~atom_codes(~dep_flag(origin, D)), "=only_own"]))
     ; member(D, Ds), shared_dep(Bundle, D),
       \+ foreign_dep_usable(Bundle:D, yes) ->
         S = no(~list_concat(["its system copy needs ", ~atom_codes(D),
@@ -297,8 +298,11 @@ system_status(Bundle, L, S) :-
 % foreign_dep_usable/2)
 unusable_why(_, _, too_old(V, Req)) :=
     ~list_concat(["the system has version ", ~atom_codes(V), ", older than ", ~atom_codes(Req)]) :- !.
-unusable_why(Bundle, L, _) := ~list_concat(["the command ", ~atom_codes(Cmd), " is not in the PATH"]) :-
-    foreign_dep_block(Bundle, L, Dat), obj_invoke(Dat, foreign_dep, cmd(Cmd)), !.
+unusable_why(Bundle, L, not_found) :=
+    ~list_concat(["the command ", ~atom_codes(Name), " was not found (flag ",
+                  ~atom_codes(Bundle), ":", ~atom_codes(~dep_flag(path, L)), ")"]) :-
+    foreign_dep_block(Bundle, L, Dat),
+    tool_name(Dat, Name), !.
 unusable_why(_, _, _) := "no usable copy in the system".
 
 % Something besides one block uses Bundle:D
@@ -365,6 +369,34 @@ foreign_dep_block(Bundle, L, Dat) :-
     obj_defines(Bundle, bundledef_config, foreign_dep(_, _)),
     obj_invoke(Bundle, bundledef_config, foreign_dep(L, Dat)).
 
+:- export(foreign_dep_path/2).
+% Path: the system's tool of the block of Bundle:L (see tool_name/2):
+% its flag L.path (empty: not found), else (not configured yet) the
+% name in the block, found with find_executable/2
+foreign_dep_path(Bundle:L, Path) :-
+    foreign_dep_block(Bundle, L, Dat),
+    tool_name(Dat, Name),
+    ( current_bundle_flag(Bundle:(~dep_flag(path, L)), P) -> P \== ''
+    ; P = Name
+    ),
+    find_executable(P, Path).
+
+:- export(foreign_dep_search/2).
+% V: the default of the flag L.path of Bundle (see foreign_dep_flags),
+% the tool of its block found with find_executable/2, else ''
+foreign_dep_search(Bundle:L, V) :-
+    ( foreign_dep_block(Bundle, L, Dat),
+      tool_name(Dat, Name),
+      find_executable(Name, P) ->
+        V = P
+    ; V = ''
+    ).
+
+% Name: the tool of the block Dat, its config_tool/1 or cmd/1 (a block
+% has at most one, see bundlehooks_tr)
+tool_name(Dat, Name) :- obj_invoke(Dat, foreign_dep, config_tool(Name)), !.
+tool_name(Dat, Name) :- obj_invoke(Dat, foreign_dep, cmd(Name)).
+
 :- export(foreign_dep_detect/2).
 % D: the system's copy of the foreign dependency Bundle:L, as its block
 % detects it: found(Prefix, Version) (each an atom, or unknown if the
@@ -373,8 +405,8 @@ foreign_dep_block(Bundle, L, Dat) :-
 % config_tool/1, pkg_config/1 nor cmd/1 in the block)
 foreign_dep_detect(Bundle:L, D) :-
     foreign_dep_block(Bundle, L, Dat), !,
-    ( obj_invoke(Dat, foreign_dep, config_tool(Tool)) ->
-        ( find_executable(Tool, Path) ->
+    ( obj_invoke(Dat, foreign_dep, config_tool(_)) ->
+        ( foreign_dep_path(Bundle:L, Path) ->
             D = found(~tool_value(Path, ['--prefix']), ~tool_value(Path, ['--version']))
         ; D = not_found
         )
@@ -385,8 +417,8 @@ foreign_dep_detect(Bundle:L, D) :-
                       ~tool_value(PC, ['--modversion', Name]))
         ; D = not_found
         )
-    ; obj_invoke(Dat, foreign_dep, cmd(Cmd)) ->
-        ( find_executable(Cmd, Path) ->
+    ; obj_invoke(Dat, foreign_dep, cmd(_)) ->
+        ( foreign_dep_path(Bundle:L, Path) ->
             ( obj_invoke(Dat, foreign_dep, version(_)) -> V = ~cmd_version(Path)
             ; V = unknown
             ),

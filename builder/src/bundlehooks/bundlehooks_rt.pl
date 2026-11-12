@@ -8,3 +8,7 @@
 % needed (see bundle_configure:config_flag_lit/1)
 flag(Flag) :-
     config_flag_lit(Flag).
+
+% foreign_dep_search/2 in the default of the flag L.path of a block
+% (see foreign_dep_flags)
+:- reexport(ciaobld(foreign_config), [foreign_dep_search/2]).

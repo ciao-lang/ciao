@@ -1203,9 +1203,9 @@ builder_cmd_nobndl(deactivate) :- !,
     [foreign_dep_detect/2, foreign_dep_usable/2, foreign_dep_mode/3,
      foreign_dep_choice/2, foreign_dep_source/3, foreign_dep_depends/3,
      foreign_dep_indirect/2, foreign_dep_user/3, foreign_dep_block/3,
-     foreign_dep_has_source/2, foreign_dep_packages/4]).
+     foreign_dep_has_source/2, foreign_dep_packages/4, foreign_dep_path/2]).
+:- use_module(ciaobld(bundlehooks/foreign_dep_flags), [dep_flag/3]).
 :- use_module(ciaobld(foreign_custom), [package_installed/2]).
-:- use_module(library(system), [find_executable/2]).
 :- use_module(library(lists), [length/2]).
 
 % For Bundle (all its foreign dependencies if Lib is '', else only Lib):
@@ -1255,7 +1255,7 @@ show_foreign_system(Bundle, L) :-
 show_foreign_system(Bundle, L) :-
     foreign_dep_block(Bundle, L, Dat),
     obj_invoke(Dat, foreign_dep, cmd(Cmd)), !,
-    ( find_executable(Cmd, Path) ->
+    ( foreign_dep_path(Bundle:L, Path) ->
         format("  ~w: system: the command ~w at ~w", [L, Cmd, Path]),
         ( foreign_dep_detect(Bundle:L, found(_, V)), V \== unknown ->
             format(" (version ~w)", [V])
@@ -1265,7 +1265,8 @@ show_foreign_system(Bundle, L) :-
             format(" (older than ~w: not used)~n", [Req])
         ; nl
         )
-    ; format("  ~w: system: the command ~w is not in the PATH~n", [L, Cmd])
+    ; format("  ~w: system: the command ~w was not found (flag ~w:~w)~n",
+             [L, Cmd, Bundle, ~dep_flag(path, L)])
     ).
 show_foreign_system(Bundle, L) :-
     foreign_dep_detect(Bundle:L, D),

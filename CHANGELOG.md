@@ -390,6 +390,13 @@ Builder and installation:
    `custom_run(fetch_externals, [])`, and `foreign_custom_install/1`
    and `foreign_custom_ensure/1`, are gone; a block with a fixed choice
    (no detection, or no source) has no flag `L.origin`
+ - NEW: a block with `config_tool(Tool)` or `cmd(Tool)` gives the
+   bundle the flag `L.path`, the system's tool (by default `Tool` in
+   the `PATH`, empty if not found; e.g.,
+   `--ciao_emacs:emacs.path=/usr/local/bin/emacs-29`); a block has at
+   most one of `config_tool/1`, `pkg_config/1` and `cmd/1`
+ - CHANGED: ciao_emacs is a block `foreign_dep(emacs) @{ cmd(emacs).
+   @}`; its flag `emacs_for_ciao` is now `emacs.path`
  - NEW: a clause of a block `D(K) @{ ... @}` can also be written after
    it as `D(K).H :- B` (e.g., under `:- if(...)`); any other head `X.H`
    that is not an item path is an error (it was a local predicate)
