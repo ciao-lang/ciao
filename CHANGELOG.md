@@ -397,6 +397,14 @@ Builder and installation:
    most one of `config_tool/1`, `pkg_config/1` and `cmd/1`
  - CHANGED: ciao_emacs is a block `foreign_dep(emacs) @{ cmd(emacs).
    @}`; its flag `emacs_for_ciao` is now `emacs.path`
+ - CHANGED: in a block with `version(V)`, a system copy whose version
+   cannot be read (none, or not numbers separated by dots with an
+   optional `-Pre`) is not used (it was accepted, and text was compared
+   as a version), e.g., the macOS stub `/usr/bin/javac` without a JDK
+   (`javac --version` fails)
+ - CHANGED: ciao_java detects Java with the blocks `javac` and
+   `javadoc` (Java 9 or later); it rejected every JDK since Java 9
+   (it required `javac 1.`)
  - NEW: a clause of a block `D(K) @{ ... @}` can also be written after
    it as `D(K).H :- B` (e.g., under `:- if(...)`); any other head `X.H`
    that is not an item path is an error (it was a local predicate)

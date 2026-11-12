@@ -380,7 +380,11 @@ location and version of the system's copy, with @tt{--prefix} and
 this library needs, e.g., @tt{depends([gmp])} for PPL),
 @tt{indirect} (the bundle uses this library only through the blocks
 that depend on it), @tt{version(V)} (the version of our own build,
-and the oldest system copy accepted: an older one is not used),
+and the oldest system copy accepted: an older one is not used, nor
+one whose version cannot be read, i.e., @tt{Name --version} fails or
+prints no number, or @tt{Tool --version} or @tt{pkg-config
+--modversion} give nothing or something that is not numbers separated
+by dots, optionally followed by @tt{-Pre}),
 @tt{source_url(URL)} and
 @tt{source_md5(MD5)} (or @tt{source_url(Platform, URL)} and
 @tt{source_md5(Platform, MD5)}, for a platform), @tt{patch(File)},

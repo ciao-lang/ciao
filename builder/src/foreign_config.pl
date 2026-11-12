@@ -298,12 +298,49 @@ system_status(Bundle, L, S) :-
 % foreign_dep_usable/2)
 unusable_why(_, _, too_old(V, Req)) :=
     ~list_concat(["the system has version ", ~atom_codes(V), ", older than ", ~atom_codes(Req)]) :- !.
+unusable_why(Bundle, L, no_version(V)) :=
+    ~list_concat(["the version of the system's copy cannot be read (",
+                  ~version_query(Bundle, L, V), ")"]) :- !.
 unusable_why(Bundle, L, not_found) :=
     ~list_concat(["the command ", ~atom_codes(Name), " was not found (flag ",
                   ~atom_codes(Bundle), ":", ~atom_codes(~dep_flag(path, L)), ")"]) :-
     foreign_dep_block(Bundle, L, Dat),
     tool_name(Dat, Name), !.
 unusable_why(_, _, _) := "no usable copy in the system".
+
+:- export(version_query/4).
+% The command that gives the version of the system's copy of Bundle:L,
+% and what it gave (V, if not unknown), as a string for messages
+version_query(Bundle, L, V) := Q :-
+    foreign_dep_block(Bundle, L, Dat),
+    ( obj_invoke(Dat, foreign_dep, pkg_config(Name)) ->
+        Q0 = ~list_concat(["pkg-config --modversion ", ~atom_codes(Name)])
+    ; tool_name(Dat, Name),
+      Q0 = ~list_concat([~atom_codes(Name), " --version"])
+    ),
+    ( V == unknown -> Q = Q0
+    ; Q = ~list_concat([Q0, " gives '", ~atom_codes(V), "'"])
+    ).
+
+% V is a version that can be compared (see version_strings): numbers
+% separated by dots, optionally followed by -Pre (e.g., 6.0.13,
+% 2.1.0-rc1); not unknown, nor text that a tool printed instead
+version_number(V) :-
+    V \== unknown,
+    atom_codes(V, Cs),
+    dotted_number(Cs, Rest),
+    ( Rest = [] -> true ; Rest = [0'-, _|_] ).
+
+dotted_number(Cs, Rest) :-
+    digits1(Cs, Cs1),
+    ( Cs1 = [0'., C|Cs2], digit(C) -> dotted_number([C|Cs2], Rest)
+    ; Rest = Cs1
+    ).
+
+digits1([C|Cs], Rest) :- digit(C), digits0(Cs, Rest).
+
+digits0([C|Cs], Rest) :- digit(C), !, digits0(Cs, Rest).
+digits0(Cs, Cs).
 
 % Something besides one block uses Bundle:D
 shared_dep(Bundle, D) :- \+ foreign_dep_indirect(Bundle, D), !.
@@ -346,17 +383,20 @@ foreign_dep_can_enable(Bundle, R) :-
 :- export(foreign_dep_usable/2).
 % U: whether the system's copy of Bundle:L can be used: yes, too_old(V,
 % Req) (its version V is older than version(Req) of the block, the
-% oldest accepted), not_found, or no_detection (a version that is
-% unknown or cannot be compared is accepted)
+% oldest accepted), no_version(V) (the block has version(Req) but the
+% version V is unknown or not a version, see version_number/1),
+% not_found, or no_detection
 foreign_dep_usable(Ref, U) :-
     foreign_dep_detect(Ref, D),
     ( D = found(_, V) ->
         ( Ref = Bundle:L,
           foreign_dep_block(Bundle, L, Dat),
-          obj_invoke(Dat, foreign_dep, version(Req)),
-          V \== unknown,
-          catch(version_compare(<, V, Req), _, fail) ->
-            U = too_old(V, Req)
+          obj_invoke(Dat, foreign_dep, version(Req)) ->
+            ( version_number(V),
+              catch(version_compare(C, V, Req), _, fail) ->
+                ( C = (<) -> U = too_old(V, Req) ; U = yes )
+            ; U = no_version(V)
+            )
         ; U = yes
         )
     ; U = D
@@ -437,8 +477,9 @@ tool_value(Path, Args) := V :-
     ; V = unknown
     ).
 
-% The version of the command Path: the first number (digits and dots)
-% in the first line of Path --version (unknown if there is none)
+% The version of the command Path: the first number (digits and dots,
+% without a final dot) in the first line of Path --version (unknown if
+% there is none)
 cmd_version(Path) := V :-
     ( catch(process_call(Path, ['--version'],
                          [stdout(line(Cs)), stderr(null), status(0)]), _, fail),
@@ -450,7 +491,8 @@ cmd_version(Path) := V :-
 number_in([C|Cs], V) :- digit(C), !, number_codes0([C|Cs], V).
 number_in([_|Cs], V) :- number_in(Cs, V).
 
-number_codes0([C|Cs], [C|V]) :- ( digit(C) ; C = 0'. ), !, number_codes0(Cs, V).
+number_codes0([C|Cs], [C|V]) :- digit(C), !, number_codes0(Cs, V).
+number_codes0([0'., C|Cs], [0'., C|V]) :- digit(C), !, number_codes0(Cs, V).
 number_codes0(_, []).
 
 tool_ok(Path, Args) :-

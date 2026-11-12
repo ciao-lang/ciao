@@ -1203,7 +1203,8 @@ builder_cmd_nobndl(deactivate) :- !,
     [foreign_dep_detect/2, foreign_dep_usable/2, foreign_dep_mode/3,
      foreign_dep_choice/2, foreign_dep_source/3, foreign_dep_depends/3,
      foreign_dep_indirect/2, foreign_dep_user/3, foreign_dep_block/3,
-     foreign_dep_has_source/2, foreign_dep_packages/4, foreign_dep_path/2]).
+     foreign_dep_has_source/2, foreign_dep_packages/4, foreign_dep_path/2,
+     version_query/4]).
 :- use_module(ciaobld(bundlehooks/foreign_dep_flags), [dep_flag/3]).
 :- use_module(ciaobld(foreign_custom), [package_installed/2]).
 :- use_module(library(lists), [length/2]).
@@ -1261,10 +1262,8 @@ show_foreign_system(Bundle, L) :-
             format(" (version ~w)", [V])
         ; true
         ),
-        ( foreign_dep_usable(Bundle:L, too_old(_, Req)) ->
-            format(" (older than ~w: not used)~n", [Req])
-        ; nl
-        )
+        foreign_dep_usable(Bundle:L, U),
+        version_note(Bundle, L, U)
     ; format("  ~w: system: the command ~w was not found (flag ~w:~w)~n",
              [L, Cmd, Bundle, ~dep_flag(path, L)])
     ).
@@ -1275,10 +1274,17 @@ show_foreign_system(Bundle, L) :-
         format("  ~w: system: found", [L]),
         ( Version == unknown -> true ; format(" ~w", [Version]) ),
         ( Prefix == unknown -> true ; format(" at ~w", [Prefix]) ),
-        ( U = too_old(_, Req) -> format(" (older than ~w: not used)~n", [Req]) ; nl )
+        version_note(Bundle, L, U)
     ; D = not_found -> format("  ~w: system: not found~n", [L])
     ; format("  ~w: system: no detection in its block~n", [L])
     ).
+
+% (why a found system copy is not used, if so)
+version_note(_, _, too_old(_, Req)) :- !,
+    format(" (older than ~w: not used)~n", [Req]).
+version_note(Bundle, L, no_version(V)) :- !,
+    format(" (its version cannot be read, ~s: not used)~n", [~version_query(Bundle, L, V)]).
+version_note(_, _, _) :- nl.
 
 % (our own copy)
 show_foreign_own(Bundle, L) :-
