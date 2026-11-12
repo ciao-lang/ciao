@@ -94,8 +94,11 @@ replace_all(Xs, From, To, Ys) :-
     ).
 
 % TODO: cache path
+% The path of config_tool/1 of the block of Foreign: in the third-party
+% bin directory for our own build, else in the PATH
 foreign_config_tool_path(Bundle, Foreign, CfgToolPath) :-
-    config_tool_of(Bundle, Foreign, CfgTool),
+    foreign_dep_block(Bundle, Foreign, Dat),
+    obj_invoke(Dat, foreign_dep, config_tool(CfgTool)),
     ( foreign_dep_use_own(Bundle:Foreign) ->
         % Look in third-party bin
         third_party_path(bindir, ThirdPartyBinDir),
@@ -278,11 +281,8 @@ own_status(Bundle, L, S) :-
 % it (D is not indirect, or another block depends on it)
 system_status(Bundle, L, S) :-
     Ds = ~foreign_dep_depends(Bundle, L),
-    ( \+ foreign_dep_usable(Bundle:L, yes) ->
-        ( foreign_dep_block(Bundle, L, Dat), obj_invoke(Dat, foreign_dep, cmd(Cmd)) ->
-            S = no(~list_concat(["the command ", ~atom_codes(Cmd), " is not in the PATH"]))
-        ; S = no("no usable copy in the system")
-        )
+    ( foreign_dep_usable(Bundle:L, U), U \== yes ->
+        S = no(~unusable_why(Bundle, L, U))
     ; member(D, Ds), foreign_dep_mode(Bundle:D, only_own, _) ->
         S = no(~list_concat(["its system copy needs ", ~atom_codes(D),
                              " from the system, but ", ~atom_codes(~origin_flag(D)), "=only_own"]))
@@ -292,6 +292,14 @@ system_status(Bundle, L, S) :-
                              " from the system, which has no usable copy"]))
     ; S = yes
     ).
+
+% Why the system's copy of Bundle:L is not usable (U from
+% foreign_dep_usable/2)
+unusable_why(_, _, too_old(V, Req)) :=
+    ~list_concat(["the system has version ", ~atom_codes(V), ", older than ", ~atom_codes(Req)]) :- !.
+unusable_why(Bundle, L, _) := ~list_concat(["the command ", ~atom_codes(Cmd), " is not in the PATH"]) :-
+    foreign_dep_block(Bundle, L, Dat), obj_invoke(Dat, foreign_dep, cmd(Cmd)), !.
+unusable_why(_, _, _) := "no usable copy in the system".
 
 % Something besides one block uses Bundle:D
 shared_dep(Bundle, D) :- \+ foreign_dep_indirect(Bundle, D), !.
@@ -360,8 +368,9 @@ foreign_dep_block(Bundle, L, Dat) :-
 :- export(foreign_dep_detect/2).
 % D: the system's copy of the foreign dependency Bundle:L, as its block
 % detects it: found(Prefix, Version) (each an atom, or unknown if the
-% tool does not give it, or for a command), not_found, or no_detection
-% (no config_tool/1, pkg_config/1 nor cmd/1 in the block)
+% tool does not give it; for a command, no prefix, and the version only
+% for a block with version/1), not_found, or no_detection (no
+% config_tool/1, pkg_config/1 nor cmd/1 in the block)
 foreign_dep_detect(Bundle:L, D) :-
     foreign_dep_block(Bundle, L, Dat), !,
     ( obj_invoke(Dat, foreign_dep, config_tool(Tool)) ->
@@ -376,8 +385,14 @@ foreign_dep_detect(Bundle:L, D) :-
                       ~tool_value(PC, ['--modversion', Name]))
         ; D = not_found
         )
-    ; obj_invoke(Dat, foreign_dep, cmd(Cmd)) -> % (no location nor version)
-        ( find_executable(Cmd, _) -> D = found(unknown, unknown) ; D = not_found )
+    ; obj_invoke(Dat, foreign_dep, cmd(Cmd)) ->
+        ( find_executable(Cmd, Path) ->
+            ( obj_invoke(Dat, foreign_dep, version(_)) -> V = ~cmd_version(Path)
+            ; V = unknown
+            ),
+            D = found(unknown, V)
+        ; D = not_found
+        )
     ; D = no_detection
     ).
 
@@ -390,17 +405,24 @@ tool_value(Path, Args) := V :-
     ; V = unknown
     ).
 
+% The version of the command Path: the first number (digits and dots)
+% in the first line of Path --version (unknown if there is none)
+cmd_version(Path) := V :-
+    ( catch(process_call(Path, ['--version'],
+                         [stdout(line(Cs)), stderr(null), status(0)]), _, fail),
+      number_in(Cs, Ns) ->
+        atom_codes(V, Ns)
+    ; V = unknown
+    ).
+
+number_in([C|Cs], V) :- digit(C), !, number_codes0([C|Cs], V).
+number_in([_|Cs], V) :- number_in(Cs, V).
+
+number_codes0([C|Cs], [C|V]) :- ( digit(C) ; C = 0'. ), !, number_codes0(Cs, V).
+number_codes0(_, []).
+
 tool_ok(Path, Args) :-
     catch(process_call(Path, Args, [stdout(null), stderr(null), status(0)]), _, fail).
-
-% The configuration tool of Foreign in Bundle: config_tool/1 of its
-% block, else the hook foreign_config_tool/2
-config_tool_of(Bundle, Foreign, Tool) :-
-    ( foreign_dep_block(Bundle, Foreign, Dat),
-      obj_invoke(Dat, foreign_dep, config_tool(Tool0)) ->
-        Tool = Tool0
-    ; (Bundle as bundledef_config).foreign_config_tool(Foreign, Tool)
-    ).
 
 :- export(foreign_dep_source/3).
 % Src: source(Version) if the block foreign_dep(L) { ... } of Bundle has

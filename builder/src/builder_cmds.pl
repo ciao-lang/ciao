@@ -1255,16 +1255,25 @@ show_foreign_system(Bundle, L) :-
 show_foreign_system(Bundle, L) :-
     foreign_dep_block(Bundle, L, Dat),
     obj_invoke(Dat, foreign_dep, cmd(Cmd)), !,
-    ( find_executable(Cmd, Path) -> format("  ~w: system: the command ~w at ~w~n", [L, Cmd, Path])
+    ( find_executable(Cmd, Path) ->
+        format("  ~w: system: the command ~w at ~w", [L, Cmd, Path]),
+        ( foreign_dep_detect(Bundle:L, found(_, V)), V \== unknown ->
+            format(" (version ~w)", [V])
+        ; true
+        ),
+        ( foreign_dep_usable(Bundle:L, too_old(_, Req)) ->
+            format(" (older than ~w: not used)~n", [Req])
+        ; nl
+        )
     ; format("  ~w: system: the command ~w is not in the PATH~n", [L, Cmd])
     ).
 show_foreign_system(Bundle, L) :-
     foreign_dep_detect(Bundle:L, D),
     foreign_dep_usable(Bundle:L, U),
     ( D = found(Prefix, Version) ->
-        ( Version == unknown -> format("  ~w: system: found at ~w", [L, Prefix])
-        ; format("  ~w: system: found ~w at ~w", [L, Version, Prefix])
-        ),
+        format("  ~w: system: found", [L]),
+        ( Version == unknown -> true ; format(" ~w", [Version]) ),
+        ( Prefix == unknown -> true ; format(" at ~w", [Prefix]) ),
         ( U = too_old(_, Req) -> format(" (older than ~w: not used)~n", [Req]) ; nl )
     ; D = not_found -> format("  ~w: system: not found~n", [L])
     ; format("  ~w: system: no detection in its block~n", [L])

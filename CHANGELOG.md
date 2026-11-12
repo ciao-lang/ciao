@@ -290,9 +290,9 @@ Builder and installation:
    dependencies that the builder can download and build
    `foreign_dep(Lib) @{ ... @}` blocks (see below); commands and npm
    packages from the system are the hook `foreign_dep(Kind, Name,
-   Desc)` and configuration tools the hook `foreign_config_tool(Lib,
-   Tool)` (were the multifile `m_bundle_foreign_dep/4` and
-   `m_bundle_foreign_config_tool/3`, with the bundle name); a hook of a
+   Desc)` (was the multifile `m_bundle_foreign_dep/4`, with the bundle
+   name; `m_bundle_foreign_config_tool/3` is `config_tool/1` of the
+   block, see below); a hook of a
    bundle is called as `(B as bundledef).H`.  An unknown hook or
    property is an error with its lines.  The old form
    `'$builder_hook'(H)` is an error, `:- bundle_flag(Name, Props)` and
@@ -366,8 +366,9 @@ Builder and installation:
    version, `--prefix` and `--version`) or `pkg_config(Name)`; the
    block's `version(V)` is also the oldest system copy accepted (an
    older one is not used); the hook `foreign_dep_preinstalled` is
-   gone (a block with no detection has no usable system copy), and
-   `foreign_config_tool/2` remains for other configuration tools
+   gone (a block with no detection has no usable system copy), and so
+   is `m_bundle_foreign_config_tool/3`: the tool of `config_tool(Tool)`
+   may be a path (e.g., a script of the bundle)
  - CHANGED: the builder installs the foreign dependencies of a bundle
    whose choice is our own build before its `prepare_build_bin` (the
    hooks no longer call `auto_install/2`); `ciao foreign:install B`
@@ -381,7 +382,8 @@ Builder and installation:
    (the hook `foreign_dep(Kind, Name, Desc)` is gone): a command in the
    `PATH`, `foreign_dep(node) @{ cmd(node). comment("Node.js"). @}`,
    checked at configure (a missing one disables the bundle, with the
-   reason), and npm packages, `foreign_dep(npm_packages) @{
+   reason; with `version(V)`, also one older than `V`, read from
+   `Name --version`), and npm packages, `foreign_dep(npm_packages) @{
    build_system(npm). package('esbuild'). ... @}`, installed with npm
    (which it needs) into `third-party/3rd-npm/`, at build if one is
    missing, or with `ciao foreign:install B`; the hooks

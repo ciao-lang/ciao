@@ -362,8 +362,10 @@ conditional compilation directive); this holds for the elements of
 any map (blocks @tt{flag(K) @{ ... @}} too).
 
 @tt{cmd(Name)} detects a command in the @tt{PATH} (with no source,
-it can only come from the system), and @tt{comment(Str)} says what it
-is (in the reason when it is missing).  @tt{build_system(M)} for a
+it can only come from the system); with @tt{version(V)}, the oldest
+version accepted, its version is the first number in the first line of
+@tt{Name --version}.  @tt{comment(Str)} says what it is (in the reason
+when it is missing).  @tt{build_system(M)} for a
 package manager @tt{M} (@apl{npm}) makes the block its packages
 (@tt{package(Name)} clauses, which may be rules), installed by
 @tt{M} (which needs its command, e.g., @tt{npm}) into a directory of
@@ -426,8 +428,8 @@ The hooks ask for the choice with @pred{foreign_dep_use_own/1} (from
 @lib{ciaobld(foreign_config)}): @tt{foreign_dep_use_own(B:L)}, the
 library @tt{L} of @tt{B} is our own build (with @tt{L} unbound, some
 library of @tt{B} is).  A block with no detection has no usable system
-copy.  For a configuration tool that the block cannot name, the hook
-@tt{foreign_config_tool(Lib, Tool)} remains.
+copy.  The tool of @tt{config_tool(Tool)} may be a path (e.g., a
+script of the bundle).
 
 Before @tt{prepare_build_bin} of a bundle, the builder installs (if
 needed) and activates its libraries whose choice is our own build,
@@ -552,7 +554,6 @@ command line or @tt{--enable}, or not configured yet); with
 @tt{no(Why)} it is disabled, with the bundles that require it, and it
 is an error if it was given @tt{--enable}; see the options
 @tt{--disable} and @tt{--enable} of @tt{ciao configure}).
-Foreign dependencies (see above): @tt{foreign_config_tool(Lib, Tool)}.
 Declarations:
 @tt{flag(Name) @{ ... @}}, @tt{foreign_dep(Name) @{ ... @}}.
 

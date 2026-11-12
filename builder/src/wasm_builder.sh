@@ -87,6 +87,7 @@ check_version() { # tool current required
     fi
 }
 
+# (as version/1 of foreign_dep(node) in ciaowasm.hooks.pl)
 node_required() {
     echo "22.20.0"
 }
@@ -99,6 +100,7 @@ Please install node (https://nodejs.org).
 EOF
 }
 
+# (as version/1 of foreign_dep(emcc) in ciaowasm.hooks.pl)
 emcc_required() {
     echo "6.0.0" # (-m64 for wasm64)
 }

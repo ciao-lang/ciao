@@ -29,7 +29,6 @@
     % Foreign dependencies: foreign_dep(Key, Datum), objects of
     % foreign_dep (foreign_dep(K) { ... }: how to get it)
     map(foreign_dep, foreign_dep),
-    foreign_config_tool/2,   % (Lib, Tool)
     cond_config_fact/3,
     optional_dep_active/1,
     can_enable/1,            % yes or no(Why): whether the bundle can be
