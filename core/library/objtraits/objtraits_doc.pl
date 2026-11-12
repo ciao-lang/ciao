@@ -6,6 +6,10 @@
 
 :- doc(title, "Traits of objects (objtraits)").
 
+:- doc(stability, devel("Experimental: it aims at replacing the
+   @lib{traits} package.  Syntax and semantics may change without
+   warning or deprecation period.")).
+
 :- doc(module, "This package defines @em{traits}: named sets of members
    (predicates) that objects, named by atoms (@em{datums}), implement.
    A trait is defined in one module; the modules that implement or call
