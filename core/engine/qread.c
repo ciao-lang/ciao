@@ -630,7 +630,7 @@ CVOID__PROTO(dump_instr, bcp_t p) {
         CVOID__CALL(display_term, t, Output_Stream_Ptr, TRUE);
         w->heap_top = h;
       }
-      fprintf(stderr, "%llx\n", *(tagged_t *)p);
+      fprintf(stderr, "%" PRIxm "\n", *(tagged_t *)p);
       p = BCoff(p, BlobFunctorSizeAligned(*(tagged_t *)p)+sizeof(functor_t));
       break;
     default:
