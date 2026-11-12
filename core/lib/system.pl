@@ -32,7 +32,7 @@
 :- else.
 :- use_module(library(lists), [member/2]).
 :- endif.
-:- use_module(library(pathnames), [path_concat/3, path_split/3]).
+:- use_module(library(pathnames), [path_concat/3, path_split/3, path_is_basename/1]).
 
 :- if(defined(optim_comp)).
 :- '$native_include_c_source'(engine(system)). % TODO: rename to eng_system?
@@ -1147,10 +1147,12 @@ get_home(H) :-
 
 % ---------------------------------------------------------------------------
 :- export(find_executable/2). % TODO: use c_find_exec() from system.c (take Prolog as reference)
-:- pred find_executable(+Name, -Path) # "@var{Path} is the absolute
-   path of the command @var{Name}, reachable from the @tt{PATH}
-   (environment variable) directories if @var{Name} is not an absolute
-   path. The suffix for executable files is optionally added to
+:- pred find_executable(+Name, -Path) # "@var{Path} is the path of
+   the command @var{Name}: @var{Name} itself if it has a directory
+   part, otherwise the first match in the @tt{PATH} (environment
+   variable) directories (never the current directory). A match is an
+   executable file that is not a directory (any existing file in
+   Windows). The suffix for executable files is optionally added to
    @var{Path} depending on the current operating system.".
 
 find_executable(Name, Path) :-
@@ -1160,15 +1162,22 @@ find_executable(Name, Path) :-
     Path = Path0.
 
 find_executable_(File, Path) :-
-    file_exists(File),
+    \+ path_is_basename(File),
     !,
-    Path = File. % TODO: strange, it may be relative...
+    is_executable(File),
+    Path = File.
 find_executable_(File, Path) :-
     get_paths(Dir), % (nondet)
     path_concat(Dir, File, Path0),
-    file_exists(Path0),
+    is_executable(Path0),
     !,
     Path = Path0.
+
+% (as c_lookup_exec() in system.c; X_OK is not valid in some Windows
+% versions)
+is_executable(File) :-
+    ( using_windows -> file_exists(File) ; file_exists(File, 1) ), % X_OK
+    \+ file_property(File, type(directory)).
 
 exec_name(Cmd, Exec) :-
     % Try with executable extension first
