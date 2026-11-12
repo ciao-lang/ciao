@@ -19,6 +19,10 @@ specification @tt{eng_def(Bundle, F, Opts)} has these options:
    C and header files (e.g., @tt{at_bundle(core, 'engine')}, for an
    engine built from the sources of the core engine)
 @item @tt{cross(OS,Arch)}: cross compilation to the selected platform
+@item @tt{cdefs(Defs)}: more engine options, as @tt{-D} flags without
+   the prefix (e.g., @tt{['BIG_ARITY=0']}); they are part of
+   @tt{configure.<CIAO_CFG>.h}, not of @pred{eng_cfg/2}, so at most one
+   engine for each platform and debug level can use them
 @item @tt{h_alias(Alias)}: subdirectory for headers (i.e., name
    used to include header for this engine @tt{#include <ciao/...>})
 @item @tt{boot}: the boot engine (internal, see @tt{boot_eng_def/1}

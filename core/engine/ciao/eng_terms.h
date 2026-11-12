@@ -107,12 +107,12 @@
 #define tagged__atm_offset SMALLPTR_LOWERBITS 
 #define tagged__ptr_offset SMALLPTR_LOWERBITS 
 
-#if defined(USE_BIG_ARITY)
+#if BIG_ARITY
 #if tagged__size == 64
 // #define ARITYSIZE 20 /* 1<<20 = 1048576 */
 #define ARITYSIZE 27 /* 1<<27 = 134217728 */
 #else
-#warning "currently USE_BIG_ARITY has no effect in 32-bit builds"
+#warning "currently BIG_ARITY has no effect in 32-bit builds (cdefs(['BIG_ARITY=0']) in eng/2 disables it)"
 #define ARITYSIZE 8 /* 1<<8 = 256 */
 #endif
 #else

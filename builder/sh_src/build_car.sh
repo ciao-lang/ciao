@@ -739,12 +739,17 @@ cdefs_of_cflags() {
     done
 }
 
-# The engine options (CDEFS) as #defines, each as 1 (as -D does)
+# The engine options (CDEFS) as #defines, each as its value, 1 without
+# one (as -D does)
 emit_cdefs_h() {
-    local d
+    local d n v
     for d in $CDEFS; do
         d=${d#-D}
-        printf '#if !defined(%s)\n#define %s 1\n#endif\n' "$d" "$d"
+        case $d in
+            *=*) n=${d%%=*}; v=${d#*=} ;;
+            *) n=$d; v=1 ;;
+        esac
+        printf '#if !defined(%s)\n#define %s %s\n#endif\n' "$n" "$n" "$v"
     done
 }
 

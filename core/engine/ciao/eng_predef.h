@@ -42,8 +42,10 @@
 
 #define USE_BUILTIN_ENV 1 /* enable GC in functor/3 and =../2 */
 
-/* Enable larger arity in terms (not in procedures) if possible */
-#define USE_BIG_ARITY 1
+/* Larger arity in terms (not in procedures) */
+#if !defined(BIG_ARITY)
+#define BIG_ARITY 1
+#endif
 
 /* ------------------------------------------------------------------------- */
 /* Function and variable attributes */
