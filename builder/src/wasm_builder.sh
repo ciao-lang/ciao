@@ -100,7 +100,7 @@ EOF
 }
 
 emcc_required() {
-    echo "4.0.9"
+    echo "6.0.0" # (-m64 for wasm64)
 }
 emcc_get_version() {
     printf '%s\n' "$(emcc --version 2>/dev/null)" | awk 'match($0, /[0-9]+(\.[0-9]+)*/) { print substr($0, RSTART, RLENGTH); exit }'

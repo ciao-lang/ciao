@@ -198,6 +198,7 @@ case "$CIAOARCH" in
     ppc)    ARCHFLAGS="-m32" ; LDARCHFLAGS="-m32" ;;
     Sparc)  ARCHFLAGS="-m32" ; LDARCHFLAGS="-m32" ;;
     wasm32) ARCHFLAGS="-m32" ; LDARCHFLAGS="-m32" ;;
+    wasm64) ARCHFLAGS="-m64" ; LDARCHFLAGS="-m64" ;; # (emcc >= 6.0.0)
 esac
 case "$CIAOOS$CIAOARCH" in
     # TODO: WHY??
@@ -541,13 +542,9 @@ case "$CIAOOS$CIAOARCH" in
 esac
 
 case "$CIAOOS$CIAOARCH" in
-    *wasm64)
-        CFLAGS="$CFLAGS -sMEMORY64=1"
-        LDFLAGS="$LDFLAGS -sMEMORY64=1 -sWASM_BIGINT=1" # -sMODULARIZE=1
-        ;;
     *wasm32p64) # hybrid, LP64 compiled to wasm32
         CFLAGS="$CFLAGS -sMEMORY64=2"
-        LDFLAGS="$LDFLAGS -sMEMORY64=2 -sWASM_BIGINT=1" # -sMODULARIZE=1
+        LDFLAGS="$LDFLAGS -sMEMORY64=2" # -sMODULARIZE=1
         ;;
 esac
 
