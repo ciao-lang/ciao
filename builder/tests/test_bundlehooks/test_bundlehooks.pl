@@ -22,18 +22,24 @@
 :- test members + not_fails
    # "Bare members, path heads on items, nested items (blocks in a
       block), flags and a foreign dependency (blocks; the latter also
-      gives a flag), and :- impl(T) for a trait defined in an imported
-      module (the bundle and its items implement it)".
+      gives a flag), :- impl(T) for a trait defined in an imported
+      module (the bundle and its items implement it), and item names
+      (paths from the bundle) in item_dep/1 and item_alias/1 of the
+      bundle, of items in hooks and in Manifest.pl".
 members :-
     ciao_ws(tb, [custom_run, tb, show], St, Out),
     status_ok(St, Out),
     same(Out, "flags([with_x,other,libx.origin])\n"||
               "defaults([-(with_x,no),-(other,a),-(libx.origin,rule)])\n"||
               "foreign_dep([-(libx,1.0)])\n"||
-              "items([engine])\n"||
+              "items([other,engine])\n"||
               "engine_items([sub])\n"||
               "hello([world])\n"||
-              "engine_hello([eng])\n").
+              "engine_hello([eng])\n"||
+              "deps([tb.engine])\n"||
+              "engine_deps([tb.other])\n"||
+              "other_deps([tb.engine.sub])\n"||
+              "other_alias([tb.engine])\n").
 
 :- test info + not_fails
    # "The parts of the bundle (its items, not theirs) in ciao info".

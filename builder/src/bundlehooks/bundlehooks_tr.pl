@@ -32,8 +32,10 @@
      @tt{manifest_sents}.
    @end{itemize}
 
-   Item names in @tt{item_dep/1} and @tt{item_alias/1} are made full
-   targets (relative to the bundle).").
+   Item names in @tt{item_dep/1} and @tt{item_alias/1} are paths from
+   the bundle (e.g., @tt{engine} for @tt{core.engine}): @lib{objtraits}
+   makes them datums (their kind @tt{'$elem'('$children')} in
+   @tt{bundledef_traits}).").
 
 :- use_module(library(lists), [member/2, append/3]).
 :- use_module(library(aggregates), [findall/3]).
@@ -133,19 +135,6 @@ defdep(Sent, [Sent], Mod) :-
     nonvar(Recv), Recv = '$elem'(foreign_dep, K), atom(K),
     !,
     assertz_fact(fdep_head(K, Hook, Mod)).
-defdep(Sent, Clauses, Mod) :-
-    % a definition by an item at Path (Path.H :- B)
-    ( Sent = (Head :- Body) -> true ; Head = Sent, Body = true ),
-    nonvar(Head), Head = '\6\dot'(Path, Hook),
-    path_name(Path, _),
-    !,
-    item_clause(Path, Hook, Body, Clauses, Mod).
-defdep(Sent, Clauses, Mod) :-
-    % a definition by the bundle of item_dep/1 or item_alias/1 (full names)
-    ( Sent = (Head :- Body) -> true ; Head = Sent, Body = true ),
-    nonvar(Head), full_item_names(Head, Mod, Head2), Head2 \== Head,
-    !,
-    Clauses = [(Head2 :- Body)].
 
 clean_hooks(Mod) :-
     retractall_fact(manifest_file(Mod, _)),
@@ -172,19 +161,6 @@ declare_item(Path, Clauses, Mod) :-
 item_decl(Name, '$elem'('$children', Name)) :- atom(Name), !.
 item_decl('\6\dot'(Parent, Name), '\6\dot'(Parent, '$elem'('$children', Name))).
 
-% Clauses for Path.Hook :- Body (a bare path, see objtraits)
-item_clause(Path, Hook, Body, [('\6\dot'(Path, Hook2) :- Body)], Mod) :-
-    full_item_names(Hook, Mod, Hook2).
-
-% Full targets for item names in item_dep/1 and item_alias/1 (relative
-% to the bundle)
-full_item_names(item_dep(X), Mod, item_dep(Y)) :- path_name(X, N), !,
-    get_bundle_name(Mod, Bundle),
-    datum_path(Bundle, N, Y).
-full_item_names(item_alias(X), Mod, item_alias(Y)) :- path_name(X, N), !,
-    get_bundle_name(Mod, Bundle),
-    datum_path(Bundle, N, Y).
-full_item_names(Hook, _, Hook).
 
 % ---------------------------------------------------------------------------
 % Foreign dependencies
@@ -338,9 +314,9 @@ manifest_sentence(depends(Deps), Clauses, Mod) :- !,
 manifest_sentence(Sent, Clauses, Mod) :- Sent = '\6\dot'(Path, Def), !,
     ( nonvar(Def), path_prefixes(Path, Prefixes) ->
         ( manifest_item_sent(Def) ->
+            % (a bare path, see objtraits)
             declare_items(Prefixes, Clauses0, Mod),
-            item_clause(Path, Def, true, Clauses1, Mod),
-            append(Clauses0, Clauses1, Clauses)
+            append(Clauses0, [Sent], Clauses)
         ; manifest_error(['Unknown sentence ', ~~(Def), ' for an item'], Mod),
           Clauses = []
         )
@@ -358,9 +334,8 @@ manifest_item_sent(item_dep(_)).
 manifest_item_sent(item_alias(_)).
 
 % A fact of the bundle, as a member of bundledef
-bundle_fact(Sent, ['\6\dot'(as(Bundle, bundledef), Sent2)], Mod) :-
-    get_bundle_name(Mod, Bundle),
-    full_item_names(Sent, Mod, Sent2).
+bundle_fact(Sent, ['\6\dot'(as(Bundle, bundledef), Sent)], Mod) :-
+    get_bundle_name(Mod, Bundle).
 
 dep_clauses([], [], _).
 dep_clauses([DepProps|Deps], Clauses, Mod) :-
@@ -392,9 +367,8 @@ manifest_error(Msg, Mod) :-
 % ---------------------------------------------------------------------------
 % Paths
 
-% Datum for a name relative to Self (e.g., '' -> 'core', engine ->
-% 'core.engine'; as module_concat/3, with '.')
-datum_path(Self, '', Datum) :- !, Datum = Self.
+% Datum for a name relative to Self (e.g., engine -> 'core.engine'; as
+% module_concat/3, with '.')
 datum_path(Self, Name, Datum) :-
     atom_concat(Self, '.', Datum0),
     atom_concat(Datum0, Name, Datum).

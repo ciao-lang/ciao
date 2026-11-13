@@ -6,11 +6,13 @@
 % (the bundle and its items also implement mytr)
 :- impl(mytr).
 hello(world).
+item_dep(engine). % (a bare head: of the bundle)
 
 % items, nested (blocks in a block)
 engine {
     explicit_only.
     hello(eng).
+    item_dep(other).
     sub {}.
 }.
 
@@ -42,7 +44,11 @@ custom_run(show, []) :-
     findall(K, (tb as bundledef_item).'$children'(K, _), Is), display(items(Is)), nl,
     findall(K, ('tb.engine' as bundledef_item).'$children'(K, _), Js), display(engine_items(Js)), nl,
     findall(W, (tb as mytr).hello(W), Ws), display(hello(Ws)), nl,
-    findall(W, ('tb.engine' as mytr).hello(W), Es), display(engine_hello(Es)), nl.
+    findall(W, ('tb.engine' as mytr).hello(W), Es), display(engine_hello(Es)), nl,
+    findall(D, (tb as bundledef_item).item_dep(D), BDs), display(deps(BDs)), nl,
+    findall(D, ('tb.engine' as bundledef_item).item_dep(D), EDs), display(engine_deps(EDs)), nl,
+    findall(D, ('tb.other' as bundledef_item).item_dep(D), ODs), display(other_deps(ODs)), nl,
+    findall(D, ('tb.other' as bundledef_item).item_alias(D), OAs), display(other_alias(OAs)), nl.
 
 % (rule: the default needs another flag, see flag/1, only in configure)
 flag_default(K, V) :-

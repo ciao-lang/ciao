@@ -50,6 +50,10 @@
     explicit_only/0
 ]).
 :- allow_undefined(bundledef_item).
+% (a path of items from the bundle, e.g. engine, is the datum of the
+% item, core.engine)
+:- meta_predicate bundledef_item.item_alias('$elem'('$children')),
+                  bundledef_item.item_dep('$elem'('$children')).
 
 % The bin grade: its targets and steps (a step replaces the default of
 % the grade, if any)
