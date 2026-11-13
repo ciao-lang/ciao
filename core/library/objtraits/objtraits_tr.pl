@@ -947,11 +947,12 @@ impl_sent(Sent, Clauses, Mod) :-
           M0 =.. [_|Xs],
           ( atom(D) -> IXs = Xs ; IXs = [D|Xs] ),
           Impl0 =.. [NF|IXs],
+          functor(Impl0, _, IA), % (A+1 for a term datum, its first argument)
           % (members of the same name, e.g., cmd/1 and cmd/2, give
           % predicates of the same name)
           append(Decls,
                  [(:- push_prolog_flag(multi_arity_warnings, off)),
-                  (:- discontiguous(NF/A)),
+                  (:- discontiguous(NF/IA)),
                   ('$member_entry'(D, T, M0) :- Impl0),
                   Cl,
                   (:- pop_prolog_flag(multi_arity_warnings))],
