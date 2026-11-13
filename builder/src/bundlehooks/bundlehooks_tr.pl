@@ -21,9 +21,9 @@
    @item flags and foreign dependencies: the blocks @tt{flag(K) @{ ...
      @}} and @tt{foreign_dep(K) @{ ... @}} of @lib{objtraits} declare
      the elements of the maps @tt{flag} and @tt{foreign_dep}
-     (@tt{'$elem'(flag, K)}) and their members; here each
-     @tt{foreign_dep(K)} also gives the flags @tt{K.origin} and
-     @tt{K.path} (see @tt{foreign_dep_flags}); the rules of flags and
+     (@tt{'$elem'(flag, K)}) and their members; the flags derived from
+     foreign dependencies (@tt{K.origin}, @tt{K.path}) are objects of
+     their own (see @tt{foreign_dep_flags}), and the rules of flags and
      foreign dependencies that are not syntax are checked when the
      builder loads the bundle (see @tt{bundle_check});
    @item @tt{:- impl(T)}: the bundle also implements @tt{T} (e.g., the
@@ -47,26 +47,13 @@
 :- use_module(library(pathnames), [path_dirname/2, path_basename/2, path_splitext/3,
     path_split_list/2, path_concat/3]).
 :- use_module(library(system), [file_exists/1]).
-:- use_module(ciaobld(bundlehooks/foreign_dep_flags), [foreign_dep_flag_clauses/4]).
 :- use_module(ciaobld(bundlehooks/manifest_sents), [
     locate_manifest_file/2, manifest_def/2, manifest_item_def/2,
     normalize_depprop/3]).
 
-% fdep_elem(K, Mod): the element K of the map foreign_dep is declared
-% in Mod
-:- data fdep_elem/2.
-% fdep_head(K, H, Mod): a clause of the element K of the map
-% foreign_dep, with head H (in its block, or as foreign_dep(K).H)
-:- data fdep_head/3.
-
 defdep(0, _, Mod) :- !,
     clean_hooks(Mod),
     fail.
-defdep(end_of_file, Clauses, Mod) :- !,
-    % (the foreign_dep elements and their flags, now that all their
-    % clauses are seen)
-    foreign_dep_elems(Mod, Clauses0),
-    append(Clauses0, [end_of_file], Clauses). % (allow other translations)
 defdep((:- '$bundle_manifest'), Clauses, Mod) :- !,
     % (the last sentence of the package) the module implements the
     % bundle; the Manifest.pl of the bundle, included here: before the
@@ -103,20 +90,9 @@ defdep((:- impl(T)), Clauses, Mod) :- !,
     ; tr_error(['Invalid :- impl(', ~~(T), ') at \'', Bundle, '\' (a trait)']),
       Clauses = []
     ).
-defdep('$elem'(foreign_dep, K), ['$elem'(foreign_dep, K)], Mod) :- atom(K), !,
-    % (checked at the end, see foreign_dep_elems/2)
-    ( fdep_elem(K, Mod) -> true ; assertz_fact(fdep_elem(K, Mod)) ).
-defdep(Sent, [Sent], Mod) :-
-    ( Sent = (Head :- _) -> true ; Head = Sent ),
-    nonvar(Head), Head = '\6\dot'(Recv, Hook),
-    nonvar(Recv), Recv = '$elem'(foreign_dep, K), atom(K),
-    !,
-    assertz_fact(fdep_head(K, Hook, Mod)).
 
 clean_hooks(Mod) :-
-    retractall_fact(manifest_file(Mod, _)),
-    retractall_fact(fdep_elem(_, Mod)),
-    retractall_fact(fdep_head(_, _, Mod)).
+    retractall_fact(manifest_file(Mod, _)).
 
 % ---------------------------------------------------------------------------
 % Items
@@ -136,36 +112,6 @@ declare_item(Path, Clauses, Mod) :-
 item_decl(Name, '$elem'('$children', Name)) :- atom(Name), !.
 item_decl('\6\dot'(Parent, Name), '\6\dot'(Parent, '$elem'('$children', Name))).
 
-
-% ---------------------------------------------------------------------------
-% Foreign dependencies
-
-% (at the end of Mod) for each element K of foreign_dep, from all its
-% clauses, its flags (Clauses, see dep_flag_kind/2)
-foreign_dep_elems(Mod, Clauses) :-
-    get_bundle_name(Mod, Bundle),
-    findall(C, ( fdep_elem(K, Mod),
-                 foreign_dep_elem(K, Bundle, Cs, Mod),
-                 member(C, Cs) ), Clauses).
-
-foreign_dep_elem(K, Bundle, Cs, Mod) :-
-    findall(H, fdep_head(K, H, Mod), Hs),
-    findall(C, ( dep_flag_kind(Kind, Hs),
-                 foreign_dep_flag_clauses(Kind, Bundle, K, Cs0),
-                 member(C, Cs0) ), Cs).
-
-% The flags of a block with heads Hs (see foreign_dep_flags): origin
-% if it has a choice (a detection and a source; else fixed, see
-% foreign_config:foreign_dep_mode/3), and path if it names a tool of
-% the system (config_tool/1 or cmd/1)
-dep_flag_kind(origin, Hs) :-
-    has_prop(Hs, [config_tool(_), pkg_config(_), cmd(_)]),
-    has_prop(Hs, [source_url(_), source_url(_, _), package(_)]).
-dep_flag_kind(path, Hs) :- has_prop(Hs, [config_tool(_), cmd(_)]).
-
-% Some head of Hs is one of Ps
-has_prop(Hs, Ps) :-
-    member(P, Ps), member(P, Hs), !.
 
 % ---------------------------------------------------------------------------
 % The sentences of Manifest.pl (data), included in the hooks module of

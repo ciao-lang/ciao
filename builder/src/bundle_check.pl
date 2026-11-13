@@ -23,7 +23,7 @@
 :- use_module(library(lists), [member/2, append/3]).
 :- use_module(library(aggregates), [findall/3]).
 :- use_module(engine(messages_basic), [message/2]).
-:- use_module(ciaobld(bundlehooks/foreign_dep_flags), [dep_flag/3]).
+:- use_module(library(objtraits/objtraits_rt), [obj_defines/3]).
 
 :- pred validate_bundle(Bundle) # "Report each error of the definition
    of @var{Bundle}; throw @tt{error_msg/2} if there is any.".
@@ -44,7 +44,6 @@ validate_bundle(Bundle) :-
 % validate_bundle/1)
 bundle_error(B, ['Invalid bundle flag name \'', ~~(K), '\' (it must match [a-z][0-9a-z_]*)']) :-
     (B as bundledef_config).flag(K, _),
-    \+ fdep_flag_name(B, K), % (named after the block, see foreign_dep_flags)
     \+ valid_bundle_flag_name(K).
 bundle_error(B, ['foreign_dep(', K, ') '|Msg]) :-
     (B as bundledef_config).foreign_dep(K, D),
@@ -62,11 +61,6 @@ bundle_item(B, I) :-
 
 % ---------------------------------------------------------------------------
 % Flags
-
-% K is the flag L.origin or L.path of a block foreign_dep(L) of B
-fdep_flag_name(B, K) :-
-    (B as bundledef_config).foreign_dep(L, _),
-    dep_flag(_, L, K), !.
 
 valid_bundle_flag_name(Name) :-
     atom(Name),
@@ -103,10 +97,10 @@ fdep_error(B, K, D, ['is indirect but no block depends on it']) :-
     (D as foreign_dep).indirect,
     \+ ( (B as bundledef_config).foreign_dep(_, D2), fdep_depends(D2, K) ).
 
-% D detects the system's copy by P (each kind once)
-detection(D, config_tool) :- \+ \+ (D as foreign_dep).config_tool(_).
-detection(D, pkg_config) :- \+ \+ (D as foreign_dep).pkg_config(_).
-detection(D, cmd) :- \+ \+ (D as foreign_dep).cmd(_).
+% D detects the system's copy by P (it defines that member)
+detection(D, P) :-
+    member(P-M, [config_tool-config_tool(_), pkg_config-pkg_config(_), cmd-cmd(_)]),
+    obj_defines(D, foreign_dep, M).
 
 % M: the package manager of the build system of D (none for the build
 % systems that are not one)

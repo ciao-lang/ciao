@@ -77,11 +77,24 @@ set_input_flag(Bundle:Name, Value) :-
 
 :- use_module(library(lists), [member/2, append/3]).
 
-% The flag Bundle:Name is the element Name of the member flag of
-% Bundle (in its hooks), which implements bundle_flag (see
-% bundlehooks_defs.pl)
+
+:- export(bundle_flag_datum/3).
+:- pred bundle_flag_datum(Bundle, Name, Datum) # "@var{Datum} (which
+   implements @tt{bundle_flag}) is the flag @var{Name} of @var{Bundle}:
+   the element @var{Name} of its map @tt{flag} (in its hooks), or a
+   flag derived from one of its foreign dependencies (see
+   @tt{foreign_dep_flags}); in this order.".
+
+bundle_flag_datum(Bundle, Name, Datum) :-
+    ( (Bundle as bundledef_config).flag(Name, Datum)
+    ; fdep_flag_datum(Bundle, Name, Datum)
+    ).
+
+:- use_module(ciaobld(bundlehooks/foreign_dep_flags), [fdep_flag_datum/3]).
+
+% The datum of the flag Bundle:Name
 flag_datum(Bundle:Name, Datum) :-
-    (Bundle as bundledef_config).flag(Name, Datum), !.
+    bundle_flag_datum(Bundle, Name, Datum), !.
 
 % Flag is a flag
 is_flag(Flag) :-
@@ -89,7 +102,7 @@ is_flag(Flag) :-
 
 % Enumerate the flags of Bundle (in declaration order)
 bundle_flag_name(Bundle, Name) :-
-    (Bundle as bundledef_config).flag(Name, _).
+    bundle_flag_datum(Bundle, Name, _).
 
 % The (first) property X of Flag
 flag_def(Flag, X) :-
@@ -974,7 +987,7 @@ set_prolog_flags_from_bundle_flags(Gs) :-
 config_flag_entry(Flag, Values, Default, CurrValue) :-
     % (the bundles with flags)
     obj_defines(Bundle, bundledef_config, flag(_, _)),
-    (Bundle as bundledef_config).flag(Name, Datum),
+    (Bundle as bundledef_config).flag(Name, Datum), % (not derived: none has config_prolog_flag/3)
     (Datum as bundle_flag).config_prolog_flag(Flag, Values, Default),
     CurrValue = ~get_bundle_flag(Bundle:Name).
 
