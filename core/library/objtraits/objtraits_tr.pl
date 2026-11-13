@@ -110,7 +110,18 @@
    the heads of the implementations and defaults in their module.  A
    call whose trait or member is known only at run time
    (@pred{obj_invoke/3}) expands them in the defining module, as
-   @pred{call/N} does for the arguments that it adds.").
+   @pred{call/N} does for the arguments that it adds.
+
+   The spec @tt{'$elem'(M)}, for a map @tt{M} of the trait, is
+   expanded by this translation, not by c_itf (which gets @tt{?}): an
+   argument @tt{K1. ... .Kn} (atoms) names the element of the map
+   @tt{M} at that path from the object of the module (see
+   @tt{'$impl_module'}), and is its datum, in the heads of the
+   implementations and in calls, as c_itf expands the specs relative
+   to the module (a variable left; as written in a module with no
+   object).  E.g., the items of a bundle, @tt{item_dep(engine)} for
+   @tt{'core.engine'}.  (Temporary, until c_itf has the kinds relative
+   to an object.)").
 
 :- use_module(library(terms), [atom_concat/2]).
 :- use_module(library(lists), [member/2, append/3, length/2]).
@@ -278,7 +289,7 @@ trait_goal(Goal, Goal2, Mod) :-
     load_imported_traits(Mod),
     ( atom(T), nonvar(H) ->
         ( resolve_member(T, H, T1, Mod) ->
-            member_call(T1, X, H, Goal2)
+            member_call(T1, X, H, Goal2, Mod)
         ; ( callable(H) -> functor(H, F, A), Shown = [F, '/', A] ; Shown = [~~(H)] ),
           append(['Unknown member '|Shown], [' of trait ', T, ' in a call'], Msg),
           translation_error(Msg),
@@ -287,11 +298,17 @@ trait_goal(Goal, Goal2, Mod) :-
     ; Goal2 = obj_invoke(X, T, H)
     ).
 
-% Goal: the call of the member H of the trait Trait for the datum X
-member_call(Trait, X, H, Goal) :-
+% Goal: the call of the member H of the trait Trait for the datum X (its
+% '$elem' arguments expanded, see elem_args/5)
+member_call(Trait, X, H, Goal, Mod) :-
     H =.. [F|Args],
     mangle_member(Trait, F, NF),
-    Goal =.. [NF, X|Args].
+    Goal0 =.. [NF, X|Args],
+    functor(H, _, A),
+    ( member_meta_spec(Trait, F, A, Goal0, Spec, Mod), has_elem_kind(Spec) ->
+        elem_args(Goal0, Spec, Trait, Goal, Mod)
+    ; Goal = Goal0
+    ).
 
 
 % The entries of the tables of objtraits_rt for the traits and aliases
@@ -399,7 +416,8 @@ default_meta_spec(DS, Mod) :-
     trait_default(T, F, A, Mod),
     trait_decl(meta_predicate, T, F, A, Args, Mod),
     mangle_default(T, F, DF),
-    DS =.. [DF, ?|Args].
+    DS0 =.. [DF, ?|Args],
+    c_itf_spec(DS0, DS).
 
 % (in the module that defines Trait, a head (S as Trait).H :- B with a
 % variable self S not bound by the first goal of B, see self_term/4)
@@ -564,7 +582,7 @@ record_member_decl(Name, Spec, Trait, Ms, Mod) :-
     ).
 
 decl_expected(allow_undefined, 'a trait or a member T.F/N declared before').
-decl_expected(meta_predicate, 'a member T.F(S1, ..., SN) declared before, each Si a meta-argument spec that keeps the arity').
+decl_expected(meta_predicate, 'a member T.F(S1, ..., SN) declared before, each Si a meta-argument spec that keeps the arity, or \'$elem\'(M) for a map M of T').
 
 set_once(Fact) :-
     ( current_fact(Fact) -> true ; assertz_fact(Fact) ).
@@ -587,22 +605,26 @@ spec_members(Name, Spec, Trait, Ms, Mod) :-
         atom(F), integer(A), trait_member(Trait, F, A, Mod),
         Ms = [m(F, A, none)]
     ; functor(H, F, A), trait_member(Trait, F, A, Mod),
-      H =.. [_|Args], decl_arg(Name, Args),
+      H =.. [_|Args], decl_arg(Name, Trait, Args, Mod),
       Ms = [m(F, A, Args)]
     ).
 
 % (the predicates of a member keep its arguments after the datum: no
-% addmodule, checked here; the other specs are checked by c_itf)
-decl_arg(meta_predicate, Args) :-
-    \+ ( member(S, Args), ( var(S) ; S = addmodule(_) ; S = addterm(_) ) ).
+% addmodule; '$elem'(M) for a map M of the trait; the other specs are
+% checked by c_itf)
+decl_arg(meta_predicate, Trait, Args, Mod) :-
+    \+ ( member(S, Args),
+         ( var(S) ; S = addmodule(_) ; S = addterm(_)
+         ; S = '$elem'(M), \+ ( atom(M), trait_map(Trait, M, _, _, Mod) )
+         ) ).
 
 % Cs: the declarations, in the defining module, of the predicates of the
 % member F/A of Trait declared Name (Arg, see trait_decl/6)
 decl_member_sents(meta_predicate, Trait, F, _A, Args, Cs, _Mod) :- !,
     % (the defaults, at the end: default_meta_spec/2)
     mangle_member(Trait, F, NF),
-    MS =.. [NF, ?|Args],
-    Cs = [(:- meta_predicate(MS))].
+    MS0 =.. [NF, ?|Args],
+    ( c_itf_spec(MS0, MS) -> Cs = [(:- meta_predicate(MS))] ; Cs = [] ).
 decl_member_sents(_, _, _, _, _, [], _).
 
 % Spec: the meta-argument spec of G, a goal of a predicate of the member
@@ -627,10 +649,90 @@ qs([?|Qs]) :- qs(Qs).
 % spec to that table (c_itf:meta_args/2) itself
 local_meta_spec(Trait, F, A, G, Mod) :-
     ( member_meta_spec(Trait, F, A, G, Spec, Mod) ->
-        ( c_itf:meta_args(Mod, Spec) -> true
-        ; assertz_fact(c_itf:meta_args(Mod, Spec))
+        ( c_itf_spec(Spec, CSpec), \+ c_itf:meta_args(Mod, CSpec) ->
+            assertz_fact(c_itf:meta_args(Mod, CSpec))
+        ; true
+        ),
+        ( has_elem_kind(Spec) -> set_once(local_elem_spec(Spec, Trait, Mod))
+        ; true
         )
     ; true
+    ).
+
+% CSpec: the spec Spec for c_itf, with the kinds that objtraits expands
+% ('$elem'(M)) as ?; fails if it has no other kind
+c_itf_spec(Spec, CSpec) :-
+    Spec =.. [P|Ks],
+    c_itf_kinds(Ks, CKs),
+    member(K, CKs), K \== (?), !,
+    CSpec =.. [P|CKs].
+
+c_itf_kinds([], []).
+c_itf_kinds([K|Ks], [CK|CKs]) :-
+    ( elem_kind(K, _) -> CK = (?) ; CK = K ),
+    c_itf_kinds(Ks, CKs).
+
+has_elem_kind(Spec) :-
+    Spec =.. [_|Ks], member(K, Ks), elem_kind(K, _), !.
+
+% ---------------------------------------------------------------------------
+% The kind '$elem'(M) (temporary: object expansion, to move into c_itf
+% with the meta-argument kinds; '$' as for '$elem'(M, K))
+
+% K is the kind '$elem'(M): a path K1. ... .Kn (atoms) of elements of
+% the map M (of the trait of the member), from the object of the module
+% (see module_object/2), expanded (as c_itf expands the kinds relative
+% to the module: in heads and calls, a variable left) to the datum of
+% that element (see elem_datum/5; each Ki an element of the map M of the
+% element before); in a module with no object, left as written
+elem_kind(K, M) :- nonvar(K), K = '$elem'(M).
+
+% local_elem_spec(Spec, Trait, Mod): the local predicate of Spec (with
+% '$elem' kinds) implements a member of Trait in Mod (see
+% local_meta_spec/5): its heads are expanded in pass 2
+:- data local_elem_spec/3.
+
+% G with its arguments of the kind '$elem'(M) in Spec (G a goal or a
+% head of a predicate of a member of Trait) expanded
+elem_args(G, Spec, Trait, NG, Mod) :-
+    G =.. [P|Xs], Spec =.. [_|Ks],
+    elem_args_(Xs, Ks, Trait, NXs, Mod),
+    NG =.. [P|NXs].
+
+elem_args_([], [], _, [], _).
+elem_args_([X|Xs], [K|Ks], Trait, [NX|NXs], Mod) :-
+    ( elem_kind(K, M), nonvar(X) -> elem_arg(M, Trait, X, NX, Mod)
+    ; NX = X
+    ),
+    elem_args_(Xs, Ks, Trait, NXs, Mod).
+
+% NX: the datum of the element at the path X of the map M of Trait, from
+% the object of Mod (X in a module with no object); an error for X not
+% a path of elements
+elem_arg(M, Trait, X, NX, Mod) :-
+    ( \+ module_object(_, Mod) -> NX = X
+    ; arg_path(X, Ks), module_object(D, Mod),
+      path_elem_datum(Ks, Trait, M, D, NX0, Mod) -> NX = NX0
+    ; translation_error(['Invalid element ', ~~(X), ' of the map ', M, ' of ', Trait, ' (a path K1. ... .Kn, atoms, of elements of ', M, ')']),
+      NX = X
+    ).
+
+% Ks: the steps of a path K1. ... .Kn (atoms)
+arg_path(K, [K]) :- atom(K), !.
+arg_path(P, Ks) :-
+    nonvar(P), P = '\6\dot'(P0, K), atom(K),
+    arg_path(P0, Ks0),
+    append(Ks0, [K], Ks).
+
+% Datum: the element at the steps Ks of the map M of T, from D (each
+% next step in the map M of a trait of the element)
+path_elem_datum([], _, _, D, D, _).
+path_elem_datum([K|Ks], T, M, D, Datum, Mod) :-
+    trait_map(T, M, ET, Opts, Mod),
+    elem_datum(Opts, D, M, K, D1),
+    ( Ks = [] -> Datum = D1
+    ; known_traits(ET, ETs, Mod), member(T1, ETs), trait_map(T1, M, _, _, Mod) ->
+        path_elem_datum(Ks, T1, M, D1, Datum, Mod)
     ).
 
 % F/A of Trait is required in Mod (no default, not allowed undefined)
@@ -916,6 +1018,7 @@ impl_decls(Mod, Decls) :-
 
 clean_impl(Mod) :-
     retractall_fact(impl_here(Mod)),
+    retractall_fact(local_elem_spec(_, _, Mod)),
     retractall_fact(member_seen(_, _, _, _, Mod)),
     retractall_fact(elem_member_seen(_, _, _, Mod)),
     retractall_fact(elem_decl(_, Mod)),
@@ -1183,6 +1286,13 @@ impl_clause(clause('$path_map_entry'(M), _), clauses([]), Mod) :- !,
 impl_clause(clause('$impl_end', _), clauses(Cls), Mod) :- !,
     default_clauses(Mod, Cls),
     check_entry_required(Mod).
+impl_clause(clause(H, B), clauses([clause(NH, B)]), Mod) :-
+    % a clause of a local predicate that implements a member with
+    % '$elem' arguments (see local_meta_spec/5)
+    callable(H),
+    functor(H, P, N), functor(Spec, P, N),
+    local_elem_spec(Spec, Trait, Mod), !,
+    elem_args(H, Spec, Trait, NH, Mod).
 
 map_impl_clause(ETs, T, M, QH, Body, Mod) :-
     member(ET, ETs),
