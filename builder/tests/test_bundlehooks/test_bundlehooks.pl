@@ -1,6 +1,7 @@
 :- module(test_bundlehooks,
     [members/0, info/0, err_path_member/0, err_flag_prop/0, err_block/0,
-     err_call/0, err_old_forms/0, err_foreign_deps/0, err_items/0],
+     err_call/0, err_old_forms/0, err_foreign_deps/0, err_items/0,
+     err_foreign_dep_clause/0],
     [assertions, fsyntax]).
 
 :- doc(title, "Bundle hooks").
@@ -81,18 +82,27 @@ err_old_forms :-
                     "(lns 5-7) unknown declaration def_third_party(libx,"]).
 
 :- test err_foreign_deps + not_fails
-   # "Foreign dependencies: depends/1 on a name that is not a block, a
+   # "Foreign dependencies and flags, checked when the builder loads the
+      bundle (all reported): depends/1 on a name that is not a block, a
       cycle, an indirect block that no block depends on, packages
-      without a package manager, or the converse, and a clause
-      foreign_dep(K).H with no block before".
+      without a package manager, or the converse, two detections, a
+      depends/1 that is not a list of names, and an invalid flag name".
 err_foreign_deps :-
-    bad_ws(tberr6, ["foreign_dep(a) depends on 'nope', which is not a block foreign_dep(nope)",
-                    "foreign_dep(b) depends on itself (a cycle of depends/1)",
-                    "foreign_dep(c) depends on itself (a cycle of depends/1)",
-                    "foreign_dep(d) is indirect but no block depends on it",
+    bad_ws(tberr6, ["foreign_dep(a) depends on 'nope', which is not a block foreign_dep(nope) at 'tberr6'",
+                    "foreign_dep(b) depends on itself (a cycle of depends/1) at 'tberr6'",
+                    "foreign_dep(c) depends on itself (a cycle of depends/1) at 'tberr6'",
+                    "foreign_dep(d) is indirect but no block depends on it at 'tberr6'",
                     "foreign_dep(e) has package/1 clauses but no build_system(M) of a package manager",
-                    "foreign_dep(f) has build_system(npm) but no package/1 clauses",
-                    "Clause for foreign_dep(g) with no element foreign_dep(g) declared before"]).
+                    "foreign_dep(f) has build_system(npm) but no package/1 clauses at 'tberr6'",
+                    "foreign_dep(h) has more than one detection ([pkg_config,cmd]) at 'tberr6'",
+                    "foreign_dep(i) has an invalid depends(x)",
+                    "Invalid bundle flag name 'Bad' (it must match [a-z][0-9a-z_]*) at 'tberr6'"]).
+
+:- test err_foreign_dep_clause + not_fails
+   # "A clause foreign_dep(K).H with no block before (a compilation
+      error)".
+err_foreign_dep_clause :-
+    bad_ws(tberr8, ["Clause for foreign_dep(g) with no element foreign_dep(g) declared before"]).
 
 % ---------------------------------------------------------------------------
 

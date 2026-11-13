@@ -193,12 +193,16 @@ ensure_load_manifest_(Target) :-
       port_call(Port)
     ).
 
-% (the hooks module includes Manifest.pl, see bundlehooks_tr)
+% (the hooks module includes Manifest.pl, see bundlehooks_tr; then the
+% rules that are not syntax, see bundle_check)
 load_manifest_full(Bundle) :-
     check_known_bundle(Bundle), % TODO: bundle must have been scanned before
     BundleDir = ~bundle_path(Bundle, '.'),
     ensure_builddir(Bundle, 'cache'), % (for out-of-tree builds) % TODO: create dir from ciaoc?
-    load_manifest_hooks(Bundle, BundleDir).
+    load_manifest_hooks(Bundle, BundleDir),
+    validate_bundle(Bundle).
+
+:- use_module(ciaobld(bundle_check), [validate_bundle/1]).
 
 set_manifest_loaded(Bundle, Status) :-
     retractall_fact(manifest_loaded(Bundle, _)),

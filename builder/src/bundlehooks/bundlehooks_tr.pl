@@ -21,9 +21,11 @@
    @item flags and foreign dependencies: the blocks @tt{flag(K) @{ ...
      @}} and @tt{foreign_dep(K) @{ ... @}} of @lib{objtraits} declare
      the elements of the maps @tt{flag} and @tt{foreign_dep}
-     (@tt{'$elem'(flag, K)}) and their members; here flag names are
-     checked, and each @tt{foreign_dep(K)} is checked at the end and
-     also gives the flag @tt{K.origin} (see @tt{foreign_dep_flags});
+     (@tt{'$elem'(flag, K)}) and their members; here each
+     @tt{foreign_dep(K)} also gives the flags @tt{K.origin} and
+     @tt{K.path} (see @tt{foreign_dep_flags}); the rules of flags and
+     foreign dependencies that are not syntax are checked when the
+     builder loads the bundle (see @tt{bundle_check});
    @item @tt{:- impl(T)}: the bundle also implements @tt{T} (e.g., the
      trait of a grade defined outside the builder), and so do its items
      (the map @tt{'$children'} has the option @tt{inherit_impl});
@@ -50,18 +52,12 @@
     locate_manifest_file/2, manifest_def/2, manifest_item_def/2,
     normalize_depprop/3]).
 
-% item_elem_error(Path, M, K, Mod): the error for M(K) in the item at
-% Path is reported (M is flag or foreign_dep)
-:- data item_elem_error/4.
 % fdep_elem(K, Mod): the element K of the map foreign_dep is declared
 % in Mod
 :- data fdep_elem/2.
 % fdep_head(K, H, Mod): a clause of the element K of the map
 % foreign_dep, with head H (in its block, or as foreign_dep(K).H)
 :- data fdep_head/3.
-% fdep_block(K, Ds, Ind, Mod): (at the end of Mod) the element K of
-% foreign_dep, with depends(Ds) ([] if none) and Ind = yes if indirect
-:- data fdep_block/4.
 
 defdep(0, _, Mod) :- !,
     clean_hooks(Mod),
@@ -70,7 +66,6 @@ defdep(end_of_file, Clauses, Mod) :- !,
     % (the foreign_dep elements and their flags, now that all their
     % clauses are seen)
     foreign_dep_elems(Mod, Clauses0),
-    check_foreign_deps(Mod),
     append(Clauses0, [end_of_file], Clauses). % (allow other translations)
 defdep((:- '$bundle_manifest'), Clauses, Mod) :- !,
     % (the last sentence of the package) the module implements the
@@ -108,24 +103,6 @@ defdep((:- impl(T)), Clauses, Mod) :- !,
     ; tr_error(['Invalid :- impl(', ~~(T), ') at \'', Bundle, '\' (a trait)']),
       Clauses = []
     ).
-defdep(Sent, [], Mod) :-
-    % a flag or foreign dependency of an item (e.g., a block flag(K) {
-    % ... } in the block of an item): its declaration or a clause
-    ( Sent = (Head :- _) -> true ; Head = Sent ),
-    nonvar(Head), Head = '\6\dot'(Recv, Last),
-    ( nonvar(Last), Last = '$elem'(M, K) -> Path = Recv
-    ; nonvar(Recv), Recv = '\6\dot'(Path, E), nonvar(E), E = '$elem'(M, K)
-    ),
-    ( M == flag ; M == foreign_dep ), !,
-    ( item_elem_error(Path, M, K, Mod) -> true
-    ; assertz_fact(item_elem_error(Path, M, K, Mod)),
-      get_bundle_name(Mod, Bundle),
-      ( path_name(Path, Name) -> true ; Name = ~~(Path) ),
-      tr_error(['Invalid ', M, '(', ~~(K), ') in the item ', Name, ' at \'', Bundle, '\' (flags and foreign dependencies belong to the bundle)'])
-    ).
-defdep('$elem'(flag, K), ['$elem'(flag, K)], Mod) :- atom(K), !,
-    get_bundle_name(Mod, Bundle),
-    ( check_bundle_flag_name(K, Bundle) -> true ; true ).
 defdep('$elem'(foreign_dep, K), ['$elem'(foreign_dep, K)], Mod) :- atom(K), !,
     % (checked at the end, see foreign_dep_elems/2)
     ( fdep_elem(K, Mod) -> true ; assertz_fact(fdep_elem(K, Mod)) ).
@@ -138,10 +115,8 @@ defdep(Sent, [Sent], Mod) :-
 
 clean_hooks(Mod) :-
     retractall_fact(manifest_file(Mod, _)),
-    retractall_fact(item_elem_error(_, _, _, Mod)),
     retractall_fact(fdep_elem(_, Mod)),
-    retractall_fact(fdep_head(_, _, Mod)),
-    retractall_fact(fdep_block(_, _, _, Mod)).
+    retractall_fact(fdep_head(_, _, Mod)).
 
 % ---------------------------------------------------------------------------
 % Items
@@ -166,8 +141,7 @@ item_decl('\6\dot'(Parent, Name), '\6\dot'(Parent, '$elem'('$children', Name))).
 % Foreign dependencies
 
 % (at the end of Mod) for each element K of foreign_dep, from all its
-% clauses: its packages and detection checked, its flags (Clauses, see
-% dep_flag_kind/2), and fdep_block/4
+% clauses, its flags (Clauses, see dep_flag_kind/2)
 foreign_dep_elems(Mod, Clauses) :-
     get_bundle_name(Mod, Bundle),
     findall(C, ( fdep_elem(K, Mod),
@@ -176,36 +150,9 @@ foreign_dep_elems(Mod, Clauses) :-
 
 foreign_dep_elem(K, Bundle, Cs, Mod) :-
     findall(H, fdep_head(K, H, Mod), Hs),
-    check_packages(K, Hs, Bundle),
-    check_detection(K, Hs, Bundle),
     findall(C, ( dep_flag_kind(Kind, Hs),
                  foreign_dep_flag_clauses(Kind, Bundle, K, Cs0),
-                 member(C, Cs0) ), Cs),
-    ( member(depends(Ds0), Hs), nonvar(Ds0) -> Ds = Ds0 ; Ds = [] ),
-    ( member(indirect, Hs) -> Ind = yes ; Ind = no ),
-    assertz_fact(fdep_block(K, Ds, Ind, Mod)).
-
-% The blocks foreign_dep(K) { ... } of Mod: each depends(Ds) names
-% other blocks of the bundle, with no cycles, and each indirect block
-% is named by some depends(Ds)
-check_foreign_deps(Mod) :-
-    get_bundle_name(Mod, Bundle),
-    ( % (failure-driven loop)
-      fdep_block(K, Ds, _, Mod),
-        ( \+ is_list_of_atoms(Ds) ->
-            tr_error(['Invalid depends(', ~~(Ds), ') in foreign_dep(', K, ') at \'', Bundle, '\' (a list of names of its blocks)'])
-        ; member(D, Ds), \+ fdep_block(D, _, _, Mod) ->
-            tr_error(['foreign_dep(', K, ') depends on \'', D, '\', which is not a block foreign_dep(', D, ') at \'', Bundle, '\''])
-        ; fdep_reaches(K, K, [], Mod) ->
-            tr_error(['foreign_dep(', K, ') depends on itself (a cycle of depends/1) at \'', Bundle, '\''])
-        ; fdep_block(K, _, yes, Mod),
-          \+ ( fdep_block(_, Ds2, _, Mod), member(K, Ds2) ) ->
-            tr_error(['foreign_dep(', K, ') is indirect but no block depends on it at \'', Bundle, '\''])
-        ; true
-        ),
-        fail
-    ; true
-    ).
+                 member(C, Cs0) ), Cs).
 
 % The flags of a block with heads Hs (see foreign_dep_flags): origin
 % if it has a choice (a detection and a source; else fixed, see
@@ -216,66 +163,9 @@ dep_flag_kind(origin, Hs) :-
     has_prop(Hs, [source_url(_), source_url(_, _), package(_)]).
 dep_flag_kind(path, Hs) :- has_prop(Hs, [config_tool(_), cmd(_)]).
 
-% At most one detection (config_tool/1, pkg_config/1 or cmd/1)
-check_detection(K, Hs, Bundle) :-
-    findall(P, ( member(P-H, [config_tool-config_tool(_),
-                              pkg_config-pkg_config(_),
-                              cmd-cmd(_)]),
-                 has_prop(Hs, [H]) ), Ps),
-    ( Ps = [_,_|_] ->
-        tr_error(['foreign_dep(', K, ') has more than one detection (', ~~(Ps), ') at \'', Bundle, '\''])
-    ; true
-    ).
-
 % Some head of Hs is one of Ps
 has_prop(Hs, Ps) :-
     member(P, Ps), member(P, Hs), !.
-
-% package(Name) clauses need build_system(M) of a package manager M,
-% and such M needs package(Name) clauses
-check_packages(K, Hs, Bundle) :-
-    ( member(build_system(M0), Hs), atom(M0) -> M = M0 ; M = none ),
-    ( has_prop(Hs, [package(_)]) ->
-        ( member(M, [none, gnu_build_system, prebuilt, custom]) ->
-            tr_error(['foreign_dep(', K, ') has package/1 clauses but no build_system(M) of a package manager (e.g., npm) at \'', Bundle, '\''])
-        ; true
-        )
-    ; \+ member(M, [none, gnu_build_system, prebuilt, custom]) ->
-        tr_error(['foreign_dep(', K, ') has build_system(', M, ') but no package/1 clauses at \'', Bundle, '\''])
-    ; true
-    ).
-
-% K depends on L (directly or not); Seen avoids looping on other cycles
-fdep_reaches(K, L, Seen, Mod) :-
-    fdep_block(K, Ds, _, Mod), is_list_of_atoms(Ds),
-    member(D, Ds), \+ member(D, Seen),
-    ( D == L -> true ; fdep_reaches(D, L, [D|Seen], Mod) ).
-
-is_list_of_atoms(Xs) :- nonvar(Xs), Xs = [], !.
-is_list_of_atoms(Xs) :- nonvar(Xs), Xs = [X|Xs1], atom(X), is_list_of_atoms(Xs1).
-
-check_bundle_flag_name(Name, _M) :-
-    atom(Name), valid_bundle_flag_name(Name), !.
-check_bundle_flag_name(Name, M) :-
-    tr_error(['Invalid bundle flag name \'', ~~(Name), '\' at \'', M, '\' (it must match [a-z][0-9a-z_]*)']),
-    fail.
-
-% matches [a-z][0-9a-z_]* (so that the name can be exported to other tools)
-% TODO: an alternative is to ask for a specific name in such cases
-valid_bundle_flag_name(Name) :-
-    atom_codes(Name, NameC),
-    valid_codes(NameC).
-
-valid_codes([X|Xs]) :- alpha(X), valid_codes_(Xs).
-
-valid_codes_([]).
-valid_codes_([X|Xs]) :- ualphanum(X), valid_codes_(Xs).
-
-alpha(X) :- X >= 0'a, X =< 0'z.
-
-ualphanum(0'_) :- !.
-ualphanum(X) :- X >= 0'a, X =< 0'z.
-ualphanum(X) :- X >= 0'0, X =< 0'9.
 
 % ---------------------------------------------------------------------------
 % The sentences of Manifest.pl (data), included in the hooks module of
