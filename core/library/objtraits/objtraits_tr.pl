@@ -22,7 +22,7 @@
 
    A trait is defined in a module, which exports those predicates and
    puts the trait in its @tt{.itf} (@tt{'itf$trait'(T, Members)},
-   @tt{'itf$trait_alias'/2}, @tt{'itf$allow_undefined'/1}); the
+   @tt{'itf$trait_alias'/2}, @tt{'itf$trait_decl'/2}); the
    modules that implement or call it import it, and read the traits of
    their imports in pass 2 (@pred{load_imported_traits/1}): pass 1 does
    not see them, so an implementation, @tt{:- impl(T, D)} or a head
@@ -34,12 +34,14 @@
    checked at the end of the module.
 
    A member of a trait can have a default definition, used by the
-   datums that do not define it: a clause @tt{(H :- B)}, a fact @tt{H}
-   (e.g., an atom @tt{p} for @tt{p/0}), or @tt{(S.H :- B)}, with
-   @tt{S} the datum; the defining module defines and exports it as
-   @tt{'T$default.M'/(A+1)} (the datum first), the @tt{.itf} has the
-   member as @tt{default(M/A)}, and each implementing module adds, at
-   its end, the dispatch clauses to it for its datums.
+   datums that do not define it: in the defining module, the clauses
+   @tt{(S as T).m(...) :- Body} with a variable self @tt{S} that the
+   first goal of @tt{Body} does not bind (otherwise, an implementation
+   for a datum with arguments, see above), @tt{S} the datum; the module
+   defines and exports it as @tt{'T$default.M'/(A+1)} (the datum
+   first), the @tt{.itf} has the member as @tt{default(M/A)} (emitted
+   at the end of the module), and each implementing module adds, at its
+   end, the dispatch clauses to it for its datums.
 
    A member @tt{map(M, ET)} of a trait is the member @tt{M/2}, a map from
    keys to objects that implement @tt{ET} (the defining module derives
@@ -95,14 +97,28 @@
    module defines it, checked at the end of the module) unless declared
    @tt{:- allow_undefined(Spec)}, per member (@tt{T.F/N}) or per
    trait (@tt{T}): a datum may leave the member undefined, and calls
-   fail.").
+   fail.
+
+   @tt{:- meta_predicate T.F(S1, ..., SN)} (in the defining module, for
+   a member @tt{F/N} declared before; other specs of the same
+   declaration are those of other predicates) gives the member the
+   meta-argument specs @tt{Si} (those that keep the arity: no
+   @tt{addmodule}): they are the specs of its predicates (@tt{'T.F'}
+   and @tt{'T$default.F'} after the datum, @tt{?}, and the local
+   predicates that implement it), so that c_itf expands the
+   meta-arguments of a call in the module of the caller, and those of
+   the heads of the implementations and defaults in their module.  A
+   call whose trait or member is known only at run time
+   (@pred{obj_invoke/3}) expands them in the defining module, as
+   @pred{call/N} does for the arguments that it adds.").
 
 :- use_module(library(terms), [atom_concat/2]).
-:- use_module(library(lists), [member/2, append/3]).
+:- use_module(library(lists), [member/2, append/3, length/2]).
 :- use_module(library(aggregates), [findall/3]).
 :- use_module(engine(messages_basic), [message/2]).
 :- use_module(library(compiler/c_itf), [module_error/0, translation_error/1,
-    defines_module/2, uses/2, base_name/2, decl/2, defines_pred/3]).
+    defines_module/2, uses/2, base_name/2, decl/2, defines_pred/3,
+    meta_args/2]).
 
 % (sentence translation, before the translations of other packages, so
 % that the clauses of a block go through them) Blocks and heads on paths
@@ -202,35 +218,50 @@ trait_sent(0, _, Mod) :- !,
     clean_traits(Mod),
     fail.
 trait_sent(end_of_file, Clauses, Mod) :- !,
+    % (the defaults are known at the end, see default_sent/6) the traits
+    % in the .itf and the meta_predicate declarations of the defaults
     ( current_fact(defining_here(Mod)) ->
+        findall((:- 'itf$trait'(T, Ms)), local_trait_itf(T, Ms, Mod), Itfs),
+        findall((:- meta_predicate(DS)), default_meta_spec(DS, Mod), Metas),
         module_tables(Mod, Tables),
         map_impl_entries(Mod, Entries),
         append(Entries, [end_of_file], Clauses0),
-        append(Tables, Clauses0, Clauses)
+        append(Tables, Clauses0, Clauses1),
+        append(Metas, Clauses1, Clauses2),
+        append(Itfs, Clauses2, Clauses)
     ; Clauses = [end_of_file]
     ).
 trait_sent((:- trait(Trait, Members0)), Clauses, Mod) :- !,
-    % Mod defines Trait: its hooks exported, the trait in the .itf (the
-    % defaults as default(F/A)), the defaults defined here
-    ( atom(Trait), nonvar(Members0), norm_members(Members0, Trait, Members, DefCls) -> true
-    ; tr_error(['Invalid :- trait(', ~~(Trait), ', ', ~~(Members0), ') (an atom and a list of members)']),
-      Members = [], DefCls = []
+    % Mod defines Trait: its hooks exported (the trait in the .itf at
+    % the end)
+    ( atom(Trait), source_members(Members0, Members1) ->
+        dedup(Members1, Members)
+    ; tr_error(['Invalid :- trait(', ~~(Trait), ', ', ~~(Members0), ') (an atom and a list of members F/N, map(M, T) or map(M, T, Opts))']),
+      Members = []
     ),
     record_trait(Members, Trait, Mod),
+    assertz_fact(local_trait(Trait, Members, Mod)),
     trait_decls(Trait, Members, Decls),
     set_once(trait_owner(Trait, local, Mod)),
     set_once(defining_here(Mod)),
     trait_exports(Trait, Members, Exports),
-    append(Exports, DefCls, Clauses0),
-    append(Decls, [(:- 'itf$trait'(Trait, Members))|Clauses0], Clauses).
+    append(Decls, Exports, Clauses).
 trait_sent((:- trait_alias(Alias, Traits)), Clauses, Mod) :- !,
     record_alias(Alias, Traits, Mod),
     Clauses = [(:- 'itf$trait_alias'(Alias, Traits))].
 trait_sent((:- Decl), Clauses, Mod) :-
-    member_decl(Decl), !,
-    ( record_member_decl(Decl, Mod) -> true ; true ),
-    ( Decl = allow_undefined(Spec) -> Clauses = [(:- 'itf$allow_undefined'(Spec))]
-    ; Clauses = []
+    % a declaration about members (see member_decl/2): for each spec,
+    % its .itf entry and the declarations of the predicates of the
+    % members; the other specs (not of members) are kept
+    nonvar(Decl), Decl =.. [Name, Specs], member_decl(Name, Own),
+    comma_list(Specs, Ss),
+    findall(S, (member(S, Ss), own_spec(Own, S)), OSs),
+    OSs \== [], !,
+    findall(S, (member(S, Ss), \+ own_spec(Own, S)), RSs),
+    member_decl_sents(OSs, Name, Clauses0, Mod),
+    ( RSs = [] -> Clauses = Clauses0
+    ; list_comma(RSs, Rest), RDecl =.. [Name, Rest],
+      Clauses = [(:- RDecl)|Clauses0]
     ).
 
 % (goal translation) A call (X as T).H on the member H of T (a trait or
@@ -339,44 +370,57 @@ member_decls([M|Ms], Trait, Decls) :-
     ),
     member_decls(Ms, Trait, Decls0).
 
-% Members: the members Ms0 of :- trait(Trait, Ms0), where a default
-% definition ((H :- B), (Self.H :- B), or a fact H, e.g., an atom p for
-% p/0) is default(F/A), and DefCls: its clauses, of the predicate
-% 'Trait$default.F'(Self, X1, ..., XA), exported, and the declarations
-norm_members(Ms0, Trait, Ms, DefCls) :-
-    norm_members_(Ms0, Trait, Ms1, Cls),
-    dedup(Ms1, Ms),
-    findall(FA, member(default(FA), Ms), DFAs),
-    default_decls(DFAs, Trait, Decls),
-    append(Decls, Cls, DefCls).
-
-norm_members_(Ms0, _, _, _) :- var(Ms0), !, fail.
-norm_members_([], _, [], []).
-norm_members_([M|Ms0], Trait, [NM|Ms], Cls) :-
-    nonvar(M),
-    ( member_spec(M, _, _) -> NM = M, Cls = Cls0
-    ; ( M = (H0 :- B) -> true ; H0 = M, B = true ),
-      nonvar(H0),
-      ( H0 = '\6\dot'(Self, H) -> var(Self) ; H = H0 ),
-      callable(H),
-      functor(H, F, A),
-      NM = default(F/A),
-      H =.. [_|Xs],
-      mangle_default(Trait, F, DF),
-      DH =.. [DF, Self|Xs],
-      Cls = [(DH :- B)|Cls0]
-    ),
-    norm_members_(Ms0, Trait, Ms, Cls0).
+% Ms: the members of :- trait(T, Ms) (F/N or a map; a default is a
+% clause, see default_sent/6)
+source_members(Ms, _) :- var(Ms), !, fail.
+source_members([], []).
+source_members([M|Ms0], [M|Ms]) :-
+    member_spec(M, _, _), \+ M = default(_),
+    source_members(Ms0, Ms).
 
 dedup([], []).
 dedup([X|Xs], Ys) :- member(X0, Xs), X0 == X, !, dedup(Xs, Ys).
 dedup([X|Xs], [X|Ys]) :- dedup(Xs, Ys).
 
-default_decls([], _, []).
-default_decls([F/A|FAs], Trait, [(:- export(DF/A1)), (:- discontiguous(DF/A1))|Decls]) :-
-    mangle_default(Trait, F, DF),
-    A1 is A + 1,
-    default_decls(FAs, Trait, Decls).
+% local_trait(Trait, Members, Mod): Trait is declared in Mod with Members
+:- data local_trait/3.
+
+% The members Ms of the trait T declared in Mod, for its .itf entry: a
+% member F/A with a default definition is default(F/A)
+local_trait_itf(T, Ms, Mod) :-
+    local_trait(T, Ms0, Mod),
+    findall(M, ( member(M0, Ms0),
+                 ( M0 = F/A, trait_default(T, F, A, Mod) -> M = default(F/A) ; M = M0 ) ), Ms).
+
+% DS: the meta-argument spec of 'T$default.F' (the datum first), for
+% each member F/A of a trait of Mod with a default and declared
+% meta_predicate
+default_meta_spec(DS, Mod) :-
+    trait_default(T, F, A, Mod),
+    trait_decl(meta_predicate, T, F, A, Args, Mod),
+    mangle_default(T, F, DF),
+    DS =.. [DF, ?|Args].
+
+% (in the module that defines Trait, a head (S as Trait).H :- B with a
+% variable self S not bound by the first goal of B, see self_term/4)
+% The default definition of the member H: the clause
+% 'Trait$default.F'(S, X1, ..., XA) :- B, exported, and the member is
+% default(F/A) in the .itf
+default_sent(Self, Trait, H, B, Clauses, Mod) :-
+    functor(H, F, A),
+    ( trait_member(Trait, F, A, Mod) ->
+        H =.. [_|Xs],
+        mangle_default(Trait, F, DF),
+        DH =.. [DF, Self|Xs],
+        ( trait_default(Trait, F, A, Mod) ->
+            Clauses = [(DH :- B)]
+        ; assertz_fact(trait_default(Trait, F, A, Mod)),
+          A1 is A + 1,
+          Clauses = [(:- export(DF/A1)), (:- discontiguous(DF/A1)), (DH :- B)]
+        )
+    ; tr_error(['Unknown member ', F, '/', A, ' of trait ', Trait, ' in a default definition']),
+      Clauses = []
+    ).
 
 member_spec(M, F, A) :- nonvar(M), M = F/A, atom(F), integer(A), !.
 member_spec(M, F, A) :- nonvar(M), M = default(F/A), atom(F), integer(A), !.
@@ -419,10 +463,6 @@ impl_pred(Trait, IP) :-
 % declarations seen in Mod
 :- data trait_def/2.
 :- data trait_member/4.
-% trait_undef(Trait, F, A, Mod): the member F/A of Trait is allowed
-% undefined (per member); undef_all(Trait, Mod): the same per trait
-:- data trait_undef/4.
-:- data undef_all/2.
 % trait_alias(Alias, Traits, Mod): the alias declared in Mod
 :- data trait_alias/3.
 
@@ -455,51 +495,149 @@ record_members([M|Ms], Trait, Mod) :-
 % ET, Opts) in its declaration, see map_opts/1)
 :- data trait_map/5.
 
-% Declarations about members (:- Decl)
-member_decl(allow_undefined(_)).
+% ---------------------------------------------------------------------------
+% Declarations about members
 
-% Record :- allow_undefined(Spec) in Mod (Spec: T or T.F/N; T declared
-% before); fails after an error
-record_member_decl(Decl, Mod) :-
-    Decl =.. [D, Spec],
-    ( spec_members(Spec, Trait, FAs, Mod) -> true
+% member_decl(Name, Own): :- Name(S1, ..., Sn) is a declaration about
+% members, in the module that defines their trait, if its specs are
+% Own (all: each spec; dotted: those of the form T.X, the others are
+% the declaration of other predicates); each spec names members of a
+% trait declared before, in the forms of decl_form/2:
+%  - allow_undefined: the members are optional (see required_member/4);
+%  - meta_predicate: the meta-argument specs of the member (the same as
+%    for its predicates, see member_meta_spec/6)
+member_decl(allow_undefined, all).
+member_decl(meta_predicate, dotted).
+
+decl_form(allow_undefined, trait). % T: each member
+decl_form(allow_undefined, pred).  % T.F/N
+decl_form(meta_predicate, head).   % T.F(S1, ..., SN)
+
+own_spec(all, _).
+own_spec(dotted, S) :- nonvar(S), S = '\6\dot'(_, _).
+
+% Cs: the elements of the conjunction C1, ..., Cn
+comma_list(C, [C]) :- var(C), !.
+comma_list((C, Cs0), [C|Cs]) :- !, comma_list(Cs0, Cs).
+comma_list(C, [C]).
+
+% The conjunction of the elements Cs (a list, not empty)
+list_comma([C], C) :- !.
+list_comma([C|Cs], (C, Cs1)) :- list_comma(Cs, Cs1).
+
+% The clauses of the specs Ss of :- Name(...) declared in Mod: the .itf
+% entry of each and the declarations of the predicates of its members
+% (decl_member_sents/7); none for an invalid spec (an error)
+member_decl_sents([], _, [], _).
+member_decl_sents([S|Ss], Name, Clauses, Mod) :-
+    ( record_member_decl(Name, S, Trait, Ms, Mod) ->
+        findall(C, ( member(m(F, A, Arg), Ms),
+                     decl_member_sents(Name, Trait, F, A, Arg, Cs, Mod),
+                     member(C, Cs) ), Cs0),
+        Clauses = [(:- 'itf$trait_decl'(Name, S))|Clauses1],
+        append(Cs0, Clauses0, Clauses1)
+    ; Clauses = Clauses0
+    ),
+    member_decl_sents(Ss, Name, Clauses0, Mod).
+
+% trait_decl(Name, Trait, F, A, Arg, Mod): the member F/A of Trait is
+% declared Name in Mod (Arg: the arguments of its spec T.F(...), or none)
+:- data trait_decl/6.
+
+% Record the spec Spec of :- Name(...) in Mod (its members Ms, of
+% Trait, see spec_members/5); fails after an error
+record_member_decl(Name, Spec, Trait, Ms, Mod) :-
+    ( spec_members(Name, Spec, Trait, Ms, Mod) -> true
     ; ( nonvar(Spec), Spec = '\6\dot'(T, F)/A -> Shown = [T, '.', F, '/', A]
+      ; nonvar(Spec), Spec = '\6\dot'(T, H) -> Shown = [T, '.', ~~(H)]
       ; Shown = [~~(Spec)]
       ),
-      append(['Invalid :- ', D, '('|Shown], [') (a trait or a member T.F/N declared before)'], Msg),
+      decl_expected(Name, Exp),
+      append(['Invalid :- ', Name, '('|Shown], [') (', Exp, ')'], Msg),
       tr_error(Msg),
       fail
     ),
-    record_member_decl_(D, Spec, Trait, FAs, Mod).
-
-record_member_decl_(allow_undefined, Spec, Trait, FAs, Mod) :-
-    ( atom(Spec) ->
-        set_once(undef_all(Trait, Mod))
-    ; FAs = [F/A],
-      set_once(trait_undef(Trait, F, A, Mod))
+    ( member(m(F1, A1, Arg), Ms),
+        set_once(trait_decl(Name, Trait, F1, A1, Arg, Mod)),
+      fail
+    ; true
     ).
+
+decl_expected(allow_undefined, 'a trait or a member T.F/N declared before').
+decl_expected(meta_predicate, 'a member T.F(S1, ..., SN) declared before, each Si a meta-argument spec that keeps the arity').
 
 set_once(Fact) :-
     ( current_fact(Fact) -> true ; assertz_fact(Fact) ).
 
-% The members FAs of the trait Trait named by Spec (T: all; T.F/N: F/N)
-spec_members(Spec, Trait, FAs, Mod) :-
-    ( atom(Spec) ->
-        Trait = Spec,
-        trait_def(Trait, Mod),
-        findall(F/A, trait_member(Trait, F, A, Mod), FAs)
-    ; nonvar(Spec), Spec = '\6\dot'(Trait, F)/A,
-      atom(Trait), atom(F), integer(A),
-      trait_member(Trait, F, A, Mod),
-      FAs = [F/A]
+% Ms: the members m(F, A, Arg) of the trait Trait named by Spec in Mod,
+% in a form of decl_form/2 for Name: T (each member, Arg none), T.F/N
+% (Arg none), T.F(S1, ..., SN) (Arg [S1, ..., SN], valid for Name, see
+% decl_arg/2)
+spec_members(Name, Spec, Trait, Ms, Mod) :-
+    nonvar(Spec),
+    ( atom(Spec) -> Form = trait, Trait = Spec
+    ; Spec = '\6\dot'(Trait, F)/A -> Form = pred
+    ; Spec = '\6\dot'(Trait, H), callable(H) -> Form = head
+    ),
+    decl_form(Name, Form),
+    atom(Trait), trait_def(Trait, Mod),
+    ( Form = trait ->
+        findall(m(F1, A1, none), trait_member(Trait, F1, A1, Mod), Ms)
+    ; Form = pred ->
+        atom(F), integer(A), trait_member(Trait, F, A, Mod),
+        Ms = [m(F, A, none)]
+    ; functor(H, F, A), trait_member(Trait, F, A, Mod),
+      H =.. [_|Args], decl_arg(Name, Args),
+      Ms = [m(F, A, Args)]
+    ).
+
+% (the predicates of a member keep its arguments after the datum: no
+% addmodule, checked here; the other specs are checked by c_itf)
+decl_arg(meta_predicate, Args) :-
+    \+ ( member(S, Args), ( var(S) ; S = addmodule(_) ; S = addterm(_) ) ).
+
+% Cs: the declarations, in the defining module, of the predicates of the
+% member F/A of Trait declared Name (Arg, see trait_decl/6)
+decl_member_sents(meta_predicate, Trait, F, _A, Args, Cs, _Mod) :- !,
+    % (the defaults, at the end: default_meta_spec/2)
+    mangle_member(Trait, F, NF),
+    MS =.. [NF, ?|Args],
+    Cs = [(:- meta_predicate(MS))].
+decl_member_sents(_, _, _, _, _, [], _).
+
+% Spec: the meta-argument spec of G, a goal of a predicate of the member
+% F/A of Trait (its last A arguments are those of the member, after the
+% datum or none), if F/A is declared meta_predicate in Mod
+member_meta_spec(Trait, F, A, G, Spec, Mod) :-
+    trait_decl(meta_predicate, Trait, F, A, Args, Mod),
+    functor(G, P, N),
+    K is N - A, K >= 0,
+    length(Qs, K), qs(Qs),
+    append(Qs, Args, Ss),
+    Spec =.. [P|Ss].
+
+qs([]).
+qs([?|Qs]) :- qs(Qs).
+
+% (pass 2, before the clauses of G, a local predicate that implements
+% the member F/A of Trait in Mod) Its meta-argument spec, for the head
+% expansion of its clauses by c_itf: this module knows it only from the
+% .itf of the defining module, read in pass 2, after c_itf collects the
+% meta_predicate declarations of Mod (end of pass 1), so it adds the
+% spec to that table (c_itf:meta_args/2) itself
+local_meta_spec(Trait, F, A, G, Mod) :-
+    ( member_meta_spec(Trait, F, A, G, Spec, Mod) ->
+        ( c_itf:meta_args(Mod, Spec) -> true
+        ; assertz_fact(c_itf:meta_args(Mod, Spec))
+        )
+    ; true
     ).
 
 % F/A of Trait is required in Mod (no default, not allowed undefined)
 required_member(Trait, F, A, Mod) :-
     trait_member(Trait, F, A, Mod),
     \+ trait_default(Trait, F, A, Mod),
-    \+ trait_undef(Trait, F, A, Mod),
-    \+ undef_all(Trait, Mod).
+    \+ trait_decl(allow_undefined, Trait, F, A, _, Mod).
 
 % Record the alias Alias of the traits Traits (declared before, with
 % no member in two of them) declared in Mod
@@ -536,8 +674,7 @@ trait_has_member(Trait, Head, Mod) :-
 clean_traits(Mod) :-
     retractall_fact(trait_def(_, Mod)),
     retractall_fact(trait_member(_, _, _, Mod)),
-    retractall_fact(trait_undef(_, _, _, Mod)),
-    retractall_fact(undef_all(_, Mod)),
+    retractall_fact(trait_decl(_, _, _, _, _, Mod)),
     retractall_fact(trait_alias(_, _, Mod)),
     retractall_fact(defining_here(Mod)),
     retractall_fact(trait_owner(_, _, Mod)),
@@ -547,6 +684,7 @@ clean_traits(Mod) :-
     retractall_fact(elem_holder(_, _, Mod)),
     retractall_fact(trait_map(_, _, _, _, Mod)),
     retractall_fact(trait_default(_, _, _, Mod)),
+    retractall_fact(local_trait(_, _, Mod)),
     clean_impl(Mod).
 
 % ---------------------------------------------------------------------------
@@ -561,7 +699,7 @@ clean_traits(Mod) :-
 % imported_loaded(Mod): the traits that Mod imports are recorded
 :- data imported_loaded/1.
 
-% Record the traits, aliases and allow_undefined declarations in the
+% Record the traits, aliases and declarations about members in the
 % .itf of the modules that Mod imports (once, in pass 2); a trait
 % defined in two of them (or in Mod and one of them) is an error
 load_imported_traits(Mod) :-
@@ -580,8 +718,8 @@ load_imported_traits(Mod) :-
           fail
         ; true
         ),
-        ( member(_-'itf$allow_undefined'(Spec), Ds),
-            ( record_member_decl(allow_undefined(Spec), Mod) -> true ; true ),
+        ( member(_-'itf$trait_decl'(Name, Spec), Ds),
+            ( record_member_decl(Name, Spec, _, _, Mod) -> true ; true ),
           fail
         ; true
         )
@@ -598,7 +736,7 @@ imported_decl(Base, OM, D) :-
 
 itf_trait_decl('itf$trait'(_, _)).
 itf_trait_decl('itf$trait_alias'(_, _)).
-itf_trait_decl('itf$allow_undefined'(_)).
+itf_trait_decl('itf$trait_decl'(_, _)).
 
 load_trait(T, Ms, OM, Mod) :-
     ( trait_owner(T, O, Mod) ->
@@ -717,7 +855,10 @@ impl_sent(Sent, Clauses, Mod) :-
                   (:- pop_prolog_flag(multi_arity_warnings))],
                  Clauses)
         )
-    ; tr_error(['Invalid head (', ~~(Self0), ' as ', ~~(T), ').', ~~(M), ' (expected (D as T).m(...), T an atom, D an atom, a term, or a variable bound by the first goal of the body, D = f(...))']),
+    ; var(Self0), atom(T), callable(M), trait_owner(T, local, Mod) ->
+        % (not bound by the first goal) a default definition
+        default_sent(Self0, T, M, B, Clauses, Mod)
+    ; tr_error(['Invalid head (', ~~(Self0), ' as ', ~~(T), ').', ~~(M), ' (expected (D as T).m(...), T an atom, D an atom, a term, or a variable bound by the first goal of the body, D = f(...); a variable not bound by it only for a default, in the module that defines T)']),
       Clauses = []
     ).
 
@@ -938,7 +1079,24 @@ path_datum([M-K|Path], D, Datum) :-
 
 % (clause translation, pass 2) The clauses of the hooks for an entry
 % (of the trait's defining module if imported, see owner_head/4), or an
-% error
+% error; at the start (clause(0, 0), before any clause), the
+% meta-argument specs of the bare heads that are members (their entries
+% follow their clauses, see cand_entries/2; the other local predicates
+% of members get them at their entry, see member_clauses/6)
+impl_clause(clause(0, 0), _, Mod) :- !,
+    ( impl_module(T, _, Mod) ->
+        load_imported_traits(Mod),
+        ( defines_module(Base, Mod),
+          cand_pred(Base, H),
+          resolve_member(T, H, T1, Mod),
+          functor(H, F, A),
+            local_meta_spec(T1, F, A, H, Mod),
+          fail
+        ; true
+        )
+    ; true
+    ),
+    fail.
 impl_clause(clause('$impl_entry'(TA, D), _), clauses(Cls), Mod) :- !,
     load_imported_traits(Mod),
     ( known_traits(TA, Traits, Mod) ->
@@ -966,15 +1124,7 @@ impl_clause(clause('$member_entry'(D, TA, M), B), clauses(Cls), Mod) :- !,
         translation_error([DS, ' does not implement ', T]),
         Cls = []
     ; resolve_member(TA, M, T, Mod),
-        M =.. [_|Xs],
-        mangle_member(T, F, NM),
-        Dispatch =.. [NM, D|Xs],
-        defined_pred(T, DP),
-        Defined =.. [DP, D, F, A],
-        owner_head(T, Dispatch, H1, Mod),
-        owner_head(T, Defined, H2, Mod),
-        set_once(entry_member(T, F, A, D, Mod)),
-        Cls = [clause(H1, B), clause(H2, true)]
+        member_clauses(T, D, M, B, Cls, Mod)
     ).
 impl_clause(clause('$cand'(D, TA, H), B), clauses(Cls), Mod) :- !,
     % a member of D, or dropped (a helper)
@@ -1043,9 +1193,12 @@ map_impl_clause(ETs, T, M, QH, Body, Mod) :-
     Body =.. [NM, _, _, X].
 
 % The clauses of the member H (of Trait) for D: its dispatch clause with
-% body B and (once for D and the member) its defined fact
+% body B, the call of the local predicate that implements it (which
+% gets its meta-argument spec here, before its clauses, see
+% local_meta_spec/5), and (once for D and the member) its defined fact
 member_clauses(T, D, H, B, Cls, Mod) :-
     functor(H, F, A),
+    local_meta_spec(T, F, A, B, Mod),
     H =.. [_|Xs],
     mangle_member(T, F, NM),
     Dispatch =.. [NM, D|Xs],

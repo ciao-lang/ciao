@@ -29,12 +29,37 @@
 @end{verbatim}
 
    Members are required (every datum that implements the trait defines
-   them) unless declared @tt{:- allow_undefined(T)} or
-   @tt{:- allow_undefined(T.F/N)}; calls to an undefined optional member
-   fail.  An alias names a group of traits with no member in two of
-   them: implementing or calling through it is implementing or calling
-   the trait with that member.  A member @tt{map(M, T2)} is the member
+   them) unless they have a default definition or are declared
+   @tt{:- allow_undefined(T)} or @tt{:- allow_undefined(T.F/N)}; calls
+   to an undefined optional member fail.  A default definition, used by
+   the datums that do not define the member, is written in the defining
+   module as clauses with a variable self, the datum (not bound by the
+   first goal of the body, which would make it the implementation for a
+   datum with arguments):
+
+@begin{verbatim}
+(_ as shape).name(unnamed).
+@end{verbatim}
+
+   An alias names a group of traits with no member in two of them:
+   implementing or calling through it is implementing or calling the
+   trait with that member.  A member @tt{map(M, T2)} is the member
    @tt{M/2}, a map from keys to objects that implement @tt{T2}.
+
+   A member takes meta-arguments by @tt{:- meta_predicate T.F(S1, ...,
+   SN)}, with the specs of @decl{meta_predicate/1} that keep the arity
+   (e.g., @tt{goal}, @tt{pred(N)}, not @tt{addmodule}):
+
+@begin{verbatim}
+:- trait(task, [run/1]).
+:- meta_predicate task.run(goal).
+@end{verbatim}
+
+   A call @tt{(D as task).run(G)} expands @tt{G} in the module of the
+   call, and an implementation @tt{(d as task).run(foo)} expands
+   @tt{foo} in its module.  As for @pred{call/N}, a call whose trait or
+   member is known only at run time expands them in the defining
+   module.
 
    @section{Implementing a trait}
 

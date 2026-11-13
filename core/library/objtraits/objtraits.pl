@@ -18,5 +18,5 @@
 % The traits of a defining module, in its .itf (see objtraits_tr)
 :- new_declaration('itf$trait'/2, on).
 :- new_declaration('itf$trait_alias'/2, on).
-:- new_declaration('itf$allow_undefined'/1, on).
+:- new_declaration('itf$trait_decl'/2, on).
 :- use_module(library(objtraits/objtraits_rt)).
