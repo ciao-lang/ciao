@@ -70,9 +70,12 @@ err_call :-
     bad_ws(tberr4, ["(lns 2-2) Unknown member nope/1 of trait bundledef in a call"]).
 
 :- test err_items + not_fails
-   # "A flag in the block of an item".
+   # "A flag in the block of an item, and a foreign dependency in the
+      block of a nested item (checked when the builder loads the
+      bundle)".
 err_items :-
-    bad_ws(tberr7, ["Invalid flag(x) in the item a at 'tberr7' (flags and foreign dependencies belong to the bundle)"]).
+    bad_ws(tberr7, ["Invalid flag(x) in the item tberr7.a (flags and foreign dependencies belong to the bundle) at 'tberr7'",
+                    "Invalid foreign_dep(y) in the item tberr7.a.b (flags and foreign dependencies belong to the bundle) at 'tberr7'"]).
 
 :- test err_old_forms + not_fails
    # "The list forms of flags and third-party libraries: unknown
