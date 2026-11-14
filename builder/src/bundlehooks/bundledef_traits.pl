@@ -47,13 +47,19 @@
     map('$children', bundledef, [key_path, inherit_impl]),
     item_alias/1,
     item_dep/1,
-    explicit_only/0
+    item_dep/2,              % (Item, Props), Props as for bundles ([optional])
+    explicit_only/0,
+    % An optional item: built when its flag is yes (see item_flags)
+    optional/0,
+    comment/1,
+    details/1
 ]).
 :- allow_undefined(bundledef_item).
 % (a path of items from the bundle, e.g. engine, is the datum of the
 % item, core.engine)
 :- meta_predicate bundledef_item.item_alias('$elem'('$children')),
-                  bundledef_item.item_dep('$elem'('$children')).
+                  bundledef_item.item_dep('$elem'('$children')),
+                  bundledef_item.item_dep('$elem'('$children'), ?).
 
 % The bin grade: its targets and steps (a step replaces the default of
 % the grade, if any)

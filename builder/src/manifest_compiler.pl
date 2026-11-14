@@ -360,7 +360,7 @@ reg_sentence(version(_)).
 reg_sentence(alias_paths(_)).
 
 check_item_def(Def, _Path, Bundle) :-
-    ( Def = item_dep(Path) ; Def = item_alias(Path) ), !,
+    ( Def = item_dep(Path) ; Def = item_dep(Path, _) ; Def = item_alias(Path) ), !,
     % (Path is relative to the bundle)
     ( item_path(Path) -> true
     ; error_message("Invalid item path in ~w at Manifest.pl for ~w", [Def, Bundle])
@@ -503,6 +503,8 @@ bundle_info_src(Bundle) :-
 % TODO: Merge with code in autodoc:get_last_version/3
 % TODO: customize format (e.g., like in 'git log')
 
+:- use_module(library(bundle/bundle_flags), [current_bundle_flag/2]).
+
 :- export(bundle_info/1).
 :- pred bundle_info(Bundle) # "Show info of @var{Bundle}".
 bundle_info(Bundle) :-
@@ -541,6 +543,12 @@ bundle_info(Bundle) :-
             member(X, Xs),
             format("  - ~w", [X]),
             ( (X as bundledef_item).explicit_only -> format(" (explicit only)", []) ; true ),
+            ( (X as bundledef_item).optional ->
+                split_target(X, Bundle, P),
+                ( current_bundle_flag(Bundle:P, V) -> true ; V = unset ),
+                format(" (optional: ~w)", [V])
+            ; true
+            ),
             nl,
             fail
         ; true

@@ -128,7 +128,7 @@ do_clean_bundle(Bundle) :-
 % ---------------------------------------------------------------------------
 % Primitive targets for bin grade
 
-:- use_module(library(lists), [member/2]).
+:- use_module(library(lists), [member/2, append/3]).
 :- use_module(library(pathnames), [path_concat/3, path_split/3]).
 :- use_module(library(bundle/bundle_paths), [bundle_path/3]).
 :- use_module(ciaobld(messages_aux), [normal_message/2]).
@@ -140,13 +140,23 @@ do_clean_bundle(Bundle) :-
 :- use_module(library(objtraits/objtraits_rt), [obj_invoke/3, obj_defines/3]).
 :- use_module(library(aggregates), [findall/3]).
 
-% The directories (absolute) of the hook skip_lib/1 of Bundle
-skip_lib_dirs(Bundle) := Ds :-
+% The directories (absolute) that a lib/1 directory Dir of Bundle
+% leaves out: those of the hook skip_lib/1 of Bundle, and the lib/1
+% directories of its items (they build them) other than Dir
+skip_lib_dirs(Bundle, Dir) := Ds :-
     ( obj_defines(Bundle, bundledef_bin, skip_lib(_)) ->
-        Ds = ~findall(D, ( obj_invoke(Bundle, bundledef_bin, skip_lib(P)),
-                           bundle_path(Bundle, P, D) )) % (not ~bundle_path: it would run before findall)
-    ; Ds = []
-    ).
+        Ds0 = ~findall(D, ( obj_invoke(Bundle, bundledef_bin, skip_lib(P)),
+                            bundle_path(Bundle, P, D) )) % (not ~bundle_path: it would run before findall)
+    ; Ds0 = []
+    ),
+    Ds1 = ~findall(D, ( bundle_item(Bundle, I),
+                        obj_defines(I, bundledef_bin, lib(_)),
+                        obj_invoke(I, bundledef_bin, lib(P)),
+                        bundle_path(Bundle, P, D),
+                        \+ D == Dir )),
+    Ds = ~append(Ds0, Ds1).
+
+:- use_module(ciaobld(bundlehooks/item_flags), [bundle_item/2]).
 :- use_module(ciaobld(car_maker), [
     eng_build/1,
     eng_clean/1
@@ -171,9 +181,10 @@ skip_lib_dirs(Bundle) := Ds :-
 prim(_, _, prebuild_bin) :- !. % (default is nop)
 prim(_, _, register) :- !. % (default is nop)
 prim(_, _, unregister) :- !. % (default is nop)
-% lib/1 (without its subdirectories in skip_lib/1)
+% lib/1 (without its subdirectories in skip_lib_dirs/3)
 prim(lib(Path), Bundle, build_bin) :- !,
-    build_libs(Bundle, ~bundle_path(Bundle, Path), ~skip_lib_dirs(Bundle)).
+    Dir = ~bundle_path(Bundle, Path),
+    build_libs(Bundle, Dir, ~skip_lib_dirs(Bundle, Dir)).
 prim(lib(_), _Bundle, clean_bin) :- !.
 % (lib/1, src/1, assets/1,2 are installed and uninstalled with the
 % bundle directory, see install_bundle_tree/1 and uninstall_bin_dirs/1)

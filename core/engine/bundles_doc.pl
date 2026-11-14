@@ -84,7 +84,9 @@ is new. Several sentences may have the same path. @tt{S} is one of:
 @begin{itemize}
 @item @tt{cmd/1}, @tt{cmd/2}, or @tt{eng/2}, as above;
 @item @tt{item_dep(I2)}: the item @tt{I2} (a path from the bundle) is
-  built first;
+  built first; @tt{item_dep(I2, Props)} with properties, as for
+  bundles (@tt{[optional]}: only when @tt{I2} is on, see
+  @ref{Optional items});
 @item @tt{item_alias(I2)}: the item is another name for @tt{I2};
 @item @tt{explicit_only}: the item is not built with its parent, only
   when it is named as a target or it is a dependency.
@@ -265,6 +267,39 @@ ciaosh_wasm.cmd('ciaosh-wasm', [main='NONE_AUTOGEN', shscript, ...]).
 ciaosh_wasm.build_bin :-
     cmd_build_copy(core, shscript, ~ciaosh_wasm_sh, 'ciaosh-wasm').
 @end{verbatim}
+
+@subsection{Optional items}
+
+An item with @tt{optional} is built only when its flag is @tt{yes}:
+the flag @tt{B:I} of the bundle @tt{B} for the item at the path
+@tt{I} (e.g., @tt{--ciaopp:tr_parallel=no}, or @tt{--b:a.c=no} for a
+nested item), with its comment and details. It defaults to @tt{yes}
+when the @tt{lib/1} directories of the item are present (they may be
+left out of a distribution) and the optional items that it needs are
+on, and when it is @tt{yes} the bundle has the compilation fact
+@tt{has_B__I} (with @tt{__} for each dot in @tt{I}, e.g.,
+@tt{has_b__a__c}; see @tt{builder_aux:generate_config_auto/2}):
+
+@begin{verbatim}
+ctchecks {
+    optional.
+    comment("Cost support for compile-time checking (ctchecks)").
+    details("Interval checks of cost functions and cost function plots in\n"||
+            "the static checker.").
+    lib('src/ctchecks').
+}.
+ctchecks.item_dep(infercost). % (needs the optional item infercost)
+ctchecks.item_dep(res_plai).
+@end{verbatim}
+
+An optional item needs the optional items of its @tt{item_dep/1}; an
+item that is not optional can only use them as @tt{item_dep(I2,
+[optional])}. An item that is off is not built with its parent, and
+naming it as a target is an error. The @tt{lib/1} directories of an
+item belong to it: the other @tt{lib/1} directories of the bundle
+leave them out, whether the item is on or not (e.g., @tt{lib('src')}
+of the bundle does not compile @tt{src/ctchecks}). @tt{ciao info}
+shows the value of the flag of each optional item.
 
 @subsection{Build steps}
 

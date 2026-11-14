@@ -34,7 +34,7 @@
      @tt{manifest_sents}.
    @end{itemize}
 
-   Item names in @tt{item_dep/1} and @tt{item_alias/1} are paths from
+   Item names in @tt{item_dep/1,2} and @tt{item_alias/1} are paths from
    the bundle (e.g., @tt{engine} for @tt{core.engine}): @lib{objtraits}
    makes them datums (their kind @tt{'$elem'('$children')} in
    @tt{bundledef_traits}).").
@@ -167,6 +167,7 @@ manifest_sentence(Sent, Clauses, Mod) :-
 
 manifest_item_sent(Def) :- manifest_item_def(Def, _), !.
 manifest_item_sent(item_dep(_)).
+manifest_item_sent(item_dep(_, _)).
 manifest_item_sent(item_alias(_)).
 
 % A fact of the bundle, as a member of bundledef

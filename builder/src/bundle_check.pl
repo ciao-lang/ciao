@@ -17,7 +17,14 @@
      bundle, with no cycle; and an @tt{indirect} block is named by
      some @tt{depends/1};
    @item flags and foreign dependencies belong to the bundle, not to
-     its items.
+     its items;
+   @item an optional item (see @lib{item_flags}) has a @tt{comment/1},
+     its name has no @tt{__} (each dot of its path is @tt{__} in its
+     compilation fact), and it is not needed by a non-optional item
+     (unless declared @tt{item_dep(J, [optional])});
+   @item no two flags of the bundle have the same name (of the hooks,
+     of foreign dependencies, of optional items);
+   @item there is no cycle of @tt{item_dep/1,2}.
    @end{itemize}").
 
 :- use_module(library(lists), [member/2, append/3]).
@@ -53,11 +60,58 @@ bundle_error(B, ['Invalid ', M, '(', K, ') in the item ', I, ' (flags and foreig
     ( (I as bundledef_config).flag(K, _), M = flag
     ; (I as bundledef_config).foreign_dep(K, _), M = foreign_dep
     ).
+bundle_error(B, ['Duplicated bundle flag name \'', K, '\'']) :-
+    findall(K0, bundle_flag_datum(B, K0, _), Ks),
+    duplicated(Ks, Ds),
+    member(K, Ds).
+bundle_error(B, ['The item ', I|Msg]) :-
+    bundle_item(B, I),
+    item_error(I, Msg).
 
-% I: an item of B, at any depth
-bundle_item(B, I) :-
-    (B as bundledef_item).'$children'(_, I0),
-    ( I = I0 ; bundle_item(I0, I) ).
+:- use_module(ciaobld(bundle_configure), [bundle_flag_datum/3]).
+:- use_module(ciaobld(manifest_compiler), [split_target/3]).
+:- use_module(ciaobld(bundlehooks/item_flags), [bundle_item/2, item_dep_props/3]).
+
+% Ds: the elements that appear more than once in Ks (in order, once)
+duplicated([], []).
+duplicated([K|Ks], Ds) :-
+    ( member(K1, Ks), K1 == K ->
+        Ds = [K|Ds1], remove_all(Ks, K, Ks1)
+    ; Ds = Ds1, Ks1 = Ks
+    ),
+    duplicated(Ks1, Ds1).
+
+remove_all([], _, []).
+remove_all([Y|Ys], X, Zs) :-
+    ( Y == X -> Zs = Zs1 ; Zs = [Y|Zs1] ),
+    remove_all(Ys, X, Zs1).
+
+% ---------------------------------------------------------------------------
+% Items
+
+% Msg: an error of the item I, after "The item I"
+item_error(I, [' is optional but has no comment/1']) :-
+    (I as bundledef_item).optional,
+    \+ (I as bundledef_item).comment(_).
+item_error(I, [' is optional but its name is not a valid flag name (each part of its path must match [a-z][0-9a-z_]*)']) :-
+    (I as bundledef_item).optional,
+    split_target(I, _, P), \+ valid_item_flag_name(P).
+item_error(I, [' is optional and its name has __ (a dot in its compilation fact)']) :-
+    (I as bundledef_item).optional,
+    split_target(I, _, P), atom_codes(P, Cs), append(_, "__"||_, Cs).
+item_error(I, [' needs the optional item ', J, ' (an optional dependency is item_dep(', P, ', [optional]))']) :-
+    \+ (I as bundledef_item).optional,
+    item_dep_props(I, J, Props), \+ member(optional, Props),
+    (J as bundledef_item).optional,
+    split_target(J, _, P).
+item_error(I, [' depends on itself (a cycle of item_dep/1,2)']) :-
+    item_reaches(I, I, []), !.
+
+% The item I depends on L (directly or not); Seen avoids looping on
+% other cycles
+item_reaches(I, L, Seen) :-
+    item_dep_props(I, J, _), \+ member(J, Seen),
+    ( J == L -> true ; item_reaches(J, L, [J|Seen]) ).
 
 % ---------------------------------------------------------------------------
 % Flags
@@ -66,6 +120,15 @@ valid_bundle_flag_name(Name) :-
     atom(Name),
     atom_codes(Name, Cs),
     Cs = [C|Cs1], alpha(C), ualphanums(Cs1).
+
+% (the flag of an optional item: its path, e.g., a.b)
+valid_item_flag_name(P) :-
+    atom_codes(P, Cs),
+    ( append(Cs0, "."||Cs1, Cs) ->
+        atom_codes(P0, Cs0), atom_codes(P1, Cs1),
+        valid_bundle_flag_name(P0), valid_item_flag_name(P1)
+    ; valid_bundle_flag_name(P)
+    ).
 
 ualphanums([]).
 ualphanums([C|Cs]) :- ualphanum(C), ualphanums(Cs).

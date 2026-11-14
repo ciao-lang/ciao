@@ -1,7 +1,7 @@
 :- module(test_bundlehooks,
     [members/0, info/0, err_path_member/0, err_flag_prop/0, err_block/0,
      err_call/0, err_old_forms/0, err_foreign_deps/0, err_items/0,
-     err_foreign_dep_clause/0],
+     err_foreign_dep_clause/0, err_optional_items/0],
     [assertions, fsyntax]).
 
 :- doc(title, "Bundle hooks").
@@ -26,28 +26,36 @@
       gives a flag), :- impl(T) for a trait defined in an imported
       module (the bundle and its items implement it), and item names
       (paths from the bundle) in item_dep/1 and item_alias/1 of the
-      bundle, of items in hooks and in Manifest.pl".
+      bundle, of items in hooks and in Manifest.pl, and optional items
+      (their flags, after the others: defaults, needs and details; the
+      flag of a nested one is its path) and item_dep/2".
 members :-
     ciao_ws(tb, [custom_run, tb, show], St, Out),
     status_ok(St, Out),
-    same(Out, "flags([with_x,other,libx.origin])\n"||
-              "defaults([-(with_x,no),-(other,a),-(libx.origin,rule)])\n"||
+    same(Out, "flags([with_x,other,libx.origin,opt_a,opt_b,nest.opt_n])\n"||
+              "defaults([-(with_x,no),-(other,a),-(libx.origin,rule),-(opt_a,yes),-(opt_b,rule),-(nest.opt_n,yes)])\n"||
               "foreign_dep([-(libx,1.0)])\n"||
-              "items([other,engine])\n"||
+              "items([other,engine,opt_a,opt_b,uses_b,nest])\n"||
               "engine_items([sub])\n"||
               "hello([world])\n"||
               "engine_hello([eng])\n"||
               "deps([tb.engine])\n"||
               "engine_deps([tb.other])\n"||
               "other_deps([tb.engine.sub])\n"||
-              "other_alias([tb.engine])\n").
+              "other_alias([tb.engine])\n"||
+              "uses_b_deps([-(tb.opt_b,[optional])])\n"||
+              "item_needs([-(opt_a,[path(opt_a)]),-(opt_b,[path(opt_b),=(:(tb,opt_a),yes)]),-(nest.opt_n,[])])\n"||
+              "item_details([-(opt_a,Some optional part.\n"||
+              "Defaults to \"yes\" when its sources are present.),-(opt_b,Defaults to \"yes\" when its sources are present.),-(nest.opt_n,Defaults to \"yes\" when its sources are present.)])\n").
 
 :- test info + not_fails
-   # "The parts of the bundle (its items, not theirs) in ciao info".
+   # "The items of the bundle (not theirs) in ciao info, with the value
+      of the flag of an optional one (unset: not configured)".
 info :-
     ciao_ws(tb, [info, tb], St, Out),
     status_ok(St, Out),
-    has(Out, "  - tb.engine (explicit only)\n").
+    has(Out, "  - tb.engine (explicit only)\n"),
+    has(Out, "  - tb.opt_a (optional: unset)\n").
 
 :- test err_path_member + not_fails
    # "A path head for a member that no trait of the item has".
@@ -106,6 +114,20 @@ err_foreign_deps :-
       error)".
 err_foreign_dep_clause :-
     bad_ws(tberr8, ["Clause for foreign_dep(g) with no element foreign_dep(g) declared before"]).
+
+:- test err_optional_items + not_fails
+   # "Optional items, checked when the builder loads the bundle: a name
+      that is also a flag, no comment/1, __ in the name, a
+      non-optional item that needs an optional one, a cycle of
+      item_dep/1,2, and an invalid name".
+err_optional_items :-
+    bad_ws(tberr9, ["Duplicated bundle flag name 'dup' at 'tberr9'",
+                    "The item tberr9.nocomment is optional but has no comment/1 at 'tberr9'",
+                    "The item tberr9.bad__name is optional and its name has __ (a dot in its compilation fact) at 'tberr9'",
+                    "The item tberr9.plain needs the optional item tberr9.dup (an optional dependency is item_dep(dup, [optional])) at 'tberr9'",
+                    "The item tberr9.c1 depends on itself (a cycle of item_dep/1,2) at 'tberr9'",
+                    "The item tberr9.c2 depends on itself (a cycle of item_dep/1,2) at 'tberr9'",
+                    "The item tberr9.Opt is optional but its name is not a valid flag name"]).
 
 % ---------------------------------------------------------------------------
 

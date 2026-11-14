@@ -238,8 +238,9 @@ emit_config_has_bundle(HasBundles, Fact) :-
     ).
 
 % Facts: the facts of the hooks `cond_config_fact(Flag, Value, Fact)`
-% of Bundle whose flag Flag has value Value (an error if a flag is
-% not configured)
+% of Bundle whose flag Flag has value Value, then those of its
+% optional items that are on (see item_flags:item_fact/2) (an error if
+% a flag is not configured)
 bundle_config_facts(Bundle, Facts) :-
     ensure_load_manifest(Bundle),
     findall(Fact, bundle_config_fact(Bundle, Fact), Facts).
@@ -247,6 +248,10 @@ bundle_config_facts(Bundle, Facts) :-
 bundle_config_fact(Bundle, Fact) :-
     (Bundle as bundledef_config).cond_config_fact(Flag, Value, Fact),
     get_bundle_flag(Flag, Value).
+bundle_config_fact(Bundle, Fact) :-
+    item_fact(Bundle, Fact).
+
+:- use_module(ciaobld(bundlehooks/item_flags), [item_fact/2]).
 
 % ---------------------------------------------------------------------------
 % TODO: move somewhere else?

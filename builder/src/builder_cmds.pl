@@ -302,6 +302,14 @@ builder_cmd_(Cmd, Target) :-
         true
     ; ensure_load_manifest(Target) % TODO: increment reference counting?
     ),
+    % An optional item that is off (only reached when named: the
+    % traversals leave it out)
+    ( \+ 'cmd.runs_when_off'(Cmd),
+      split_target(Target, Bundle, Item), \+ Item = '',
+      \+ item_on(Target) ->
+        throw(error_msg("~w is off (the flag ~w:~w is not yes)", [Target, Bundle, Item]))
+    ; true
+    ),
     % Command on dependant targets (forward, e.g., install)
     ( 'cmd.recursive'(Cmd, forward) -> builder_cmd_on_set(Cmd, ~forward_deps(Cmd, Target)) ; true ),
     % The host of a fragment first, or the group of a host prepared
@@ -479,7 +487,8 @@ defs_do([X|Xs], Grade, Bundle, Cmd) :-
 
 % (child(_);item_alias(_)), with full targets, in order and
 % without repetitions (an item may be declared in the manifest and in
-% the hooks), except items with explicit_only
+% the hooks), except items with explicit_only and optional items that
+% are off
 get_nested_items(Target, Defs) :-
     findall(Def, get_nested_item(Target, Def), Defs0),
     Defs = ~remove_repeated(Defs0).
@@ -488,6 +497,7 @@ get_nested_item(Target, Def) :-
     ( (Target as bundledef_item).'$children'(_, X),
       obj_implements(X, bundledef_item),
       \+ (X as bundledef_item).explicit_only,
+      item_on(X),
       Def = child(X)
     ; (Target as bundledef_item).item_alias(X),
       Def = item_alias(X)
@@ -514,8 +524,12 @@ target_dep(Target, Dep) :-
 target_dep(Target, Dep) :-
     split_target(Target, Bundle, Item),
     ( Item = '' -> bundle_dep(Bundle, Dep)
-    ; (Target as bundledef_item).item_dep(Dep)
+    ; item_dep_props(Target, Dep, Props),
+      % (an optional dependency, only when the item is on)
+      ( member(optional, Props) -> item_on(Dep) ; true )
     ).
+
+:- use_module(ciaobld(bundlehooks/item_flags), [item_dep_props/3, item_on/1]).
 
 % Special case for the root build structure
 % TODO: add as the 'initial' dependency for every bundle? (with reference counting)

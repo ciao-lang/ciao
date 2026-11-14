@@ -81,16 +81,19 @@ set_input_flag(Bundle:Name, Value) :-
 :- export(bundle_flag_datum/3).
 :- pred bundle_flag_datum(Bundle, Name, Datum) # "@var{Datum} (which
    implements @tt{bundle_flag}) is the flag @var{Name} of @var{Bundle}:
-   the element @var{Name} of its map @tt{flag} (in its hooks), or a
-   flag derived from one of its foreign dependencies (see
-   @tt{foreign_dep_flags}); in this order.".
+   the element @var{Name} of its map @tt{flag} (in its hooks), a flag
+   derived from one of its foreign dependencies (see
+   @tt{foreign_dep_flags}), or the flag of one of its optional items
+   (see @tt{item_flags}); in this order.".
 
 bundle_flag_datum(Bundle, Name, Datum) :-
     ( (Bundle as bundledef_config).flag(Name, Datum)
     ; fdep_flag_datum(Bundle, Name, Datum)
+    ; item_flag_datum(Bundle, Name, Datum)
     ).
 
 :- use_module(ciaobld(bundlehooks/foreign_dep_flags), [fdep_flag_datum/3]).
+:- use_module(ciaobld(bundlehooks/item_flags), [item_flag_datum/3]).
 
 % The datum of the flag Bundle:Name
 flag_datum(Bundle:Name, Datum) :-

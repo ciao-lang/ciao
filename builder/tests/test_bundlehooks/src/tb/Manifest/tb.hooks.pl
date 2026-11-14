@@ -3,6 +3,7 @@
 :- use_module(library(aggregates), [findall/3]).
 :- use_module(mytr).
 :- use_module(ciaobld(bundle_configure), [bundle_flag_datum/3]).
+:- use_module(ciaobld(bundlehooks/item_flags), [item_flag_datum/3, item_dep_props/3]).
 
 % (the bundle and its items also implement mytr)
 :- impl(mytr).
@@ -37,6 +38,30 @@ foreign_dep(libx) {
     source_url(tar('http://example.invalid/libx-1.0.tar.gz')).
 }.
 
+% optional items: opt_a (its lib/1 directory is present), opt_b
+% (needs opt_a), nested (nest.opt_n, no lib/1), and a non-optional item
+% that uses opt_b when it is on
+opt_a {
+    optional.
+    comment("Optional A").
+    details("Some optional part.").
+    lib('opt_a').
+}.
+opt_b {
+    optional.
+    comment("Optional B").
+    lib('opt_b').
+}.
+opt_b.item_dep(opt_a).
+uses_b {}.
+uses_b.item_dep(opt_b, [optional]).
+nest {
+    opt_n {
+        optional.
+        comment("Optional N").
+    }.
+}.
+
 % (what the builder reads, printed by a custom command)
 custom_run(show, []) :-
     findall(K, bundle_flag_datum(tb, K, _), Fs), display(flags(Fs)), nl,
@@ -49,7 +74,10 @@ custom_run(show, []) :-
     findall(D, (tb as bundledef_item).item_dep(D), BDs), display(deps(BDs)), nl,
     findall(D, ('tb.engine' as bundledef_item).item_dep(D), EDs), display(engine_deps(EDs)), nl,
     findall(D, ('tb.other' as bundledef_item).item_dep(D), ODs), display(other_deps(ODs)), nl,
-    findall(D, ('tb.other' as bundledef_item).item_alias(D), OAs), display(other_alias(OAs)), nl.
+    findall(D, ('tb.other' as bundledef_item).item_alias(D), OAs), display(other_alias(OAs)), nl,
+    findall(D-Ps, item_dep_props('tb.uses_b', D, Ps), UDs), display(uses_b_deps(UDs)), nl,
+    findall(K-Ns, ( item_flag_datum(tb, K, D), (D as bundle_flag).needs(yes, Ns) ), INs), display(item_needs(INs)), nl,
+    findall(K-C, ( item_flag_datum(tb, K, D), (D as bundle_flag).details(C0), atom_codes(C, C0) ), ICs), display(item_details(ICs)), nl.
 
 % (rule: the default needs another flag, see flag/1, only in configure)
 flag_default(K, V) :-
