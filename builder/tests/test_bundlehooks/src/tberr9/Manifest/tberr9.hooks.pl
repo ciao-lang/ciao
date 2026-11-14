@@ -2,6 +2,7 @@
 flag(dup) { comment("A flag"). valid_values([yes, no]). }.
 dup { optional. comment("An item with the name of a flag"). }.
 nocomment { optional. }.
+twice { optional. optional('twice'). comment("Twice"). }.
 bad__name { optional. comment("X"). }.
 plain {}.
 plain.item_dep(dup).

@@ -51,6 +51,7 @@
     explicit_only/0,
     % An optional item: built when its flag is yes (see item_flags)
     optional/0,
+    optional/1,              % (RelPath) present when RelPath exists
     comment/1,
     details/1
 ]).

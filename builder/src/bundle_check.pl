@@ -19,6 +19,7 @@
    @item flags and foreign dependencies belong to the bundle, not to
      its items;
    @item an optional item (see @lib{item_flags}) has a @tt{comment/1},
+     at most one of @tt{optional} and @tt{optional(P)},
      its name has no @tt{__} (each dot of its path is @tt{__} in its
      compilation fact), and it is not needed by a non-optional item
      (unless declared @tt{item_dep(J, [optional])});
@@ -70,7 +71,7 @@ bundle_error(B, ['The item ', I|Msg]) :-
 
 :- use_module(ciaobld(bundle_configure), [bundle_flag_datum/3]).
 :- use_module(ciaobld(manifest_compiler), [split_target/3]).
-:- use_module(ciaobld(bundlehooks/item_flags), [bundle_item/2, item_dep_props/3]).
+:- use_module(ciaobld(bundlehooks/item_flags), [bundle_item/2, item_dep_props/3, item_optional/1]).
 
 % Ds: the elements that appear more than once in Ks (in order, once)
 duplicated([], []).
@@ -90,19 +91,21 @@ remove_all([Y|Ys], X, Zs) :-
 % Items
 
 % Msg: an error of the item I, after "The item I"
+item_error(I, [' has more than one optional/0,1']) :-
+    findall(x, ( (I as bundledef_item).optional ; (I as bundledef_item).optional(_) ), [_,_|_]).
 item_error(I, [' is optional but has no comment/1']) :-
-    (I as bundledef_item).optional,
+    item_optional(I),
     \+ (I as bundledef_item).comment(_).
 item_error(I, [' is optional but its name is not a valid flag name (each part of its path must match [a-z][0-9a-z_]*)']) :-
-    (I as bundledef_item).optional,
+    item_optional(I),
     split_target(I, _, P), \+ valid_item_flag_name(P).
 item_error(I, [' is optional and its name has __ (a dot in its compilation fact)']) :-
-    (I as bundledef_item).optional,
+    item_optional(I),
     split_target(I, _, P), atom_codes(P, Cs), append(_, "__"||_, Cs).
 item_error(I, [' needs the optional item ', J, ' (an optional dependency is item_dep(', P, ', [optional]))']) :-
-    \+ (I as bundledef_item).optional,
+    \+ item_optional(I),
     item_dep_props(I, J, Props), \+ member(optional, Props),
-    (J as bundledef_item).optional,
+    item_optional(J),
     split_target(J, _, P).
 item_error(I, [' depends on itself (a cycle of item_dep/1,2)']) :-
     item_reaches(I, I, []), !.

@@ -270,19 +270,20 @@ ciaosh_wasm.build_bin :-
 
 @subsection{Optional items}
 
-An item with @tt{optional} is built only when its flag is @tt{yes}:
+An item with @tt{optional(P)} is built only when its flag is @tt{yes}:
 the flag @tt{B:I} of the bundle @tt{B} for the item at the path
 @tt{I} (e.g., @tt{--ciaopp:tr_parallel=no}, or @tt{--b:a.c=no} for a
 nested item), with its comment and details. It defaults to @tt{yes}
-when the @tt{lib/1} directories of the item are present (they may be
-left out of a distribution) and the optional items that it needs are
-on, and when it is @tt{yes} the bundle has the compilation fact
+when the item is present, that is, the path @tt{P} (relative to the
+bundle) exists (it may be left out of a distribution), and the
+optional items that it needs are on; @tt{optional} (with no path) is
+an item that is always present. When it is @tt{yes} the bundle has the compilation fact
 @tt{has_B__I} (with @tt{__} for each dot in @tt{I}, e.g.,
 @tt{has_b__a__c}; see @tt{builder_aux:generate_config_auto/2}):
 
 @begin{verbatim}
 ctchecks {
-    optional.
+    optional('src/ctchecks').
     comment("Cost support for compile-time checking (ctchecks)").
     details("Interval checks of cost functions and cost function plots in\n"||
             "the static checker.").

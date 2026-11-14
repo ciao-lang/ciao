@@ -504,6 +504,7 @@ bundle_info_src(Bundle) :-
 % TODO: customize format (e.g., like in 'git log')
 
 :- use_module(library(bundle/bundle_flags), [current_bundle_flag/2]).
+:- use_module(ciaobld(bundlehooks/item_flags), [item_optional/1]).
 
 :- export(bundle_info/1).
 :- pred bundle_info(Bundle) # "Show info of @var{Bundle}".
@@ -543,7 +544,7 @@ bundle_info(Bundle) :-
             member(X, Xs),
             format("  - ~w", [X]),
             ( (X as bundledef_item).explicit_only -> format(" (explicit only)", []) ; true ),
-            ( (X as bundledef_item).optional ->
+            ( item_optional(X) ->
                 split_target(X, Bundle, P),
                 ( current_bundle_flag(Bundle:P, V) -> true ; V = unset ),
                 format(" (optional: ~w)", [V])

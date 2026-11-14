@@ -117,12 +117,13 @@ err_foreign_dep_clause :-
 
 :- test err_optional_items + not_fails
    # "Optional items, checked when the builder loads the bundle: a name
-      that is also a flag, no comment/1, __ in the name, a
+      that is also a flag, no comment/1, optional and optional(P), __ in the name, a
       non-optional item that needs an optional one, a cycle of
       item_dep/1,2, and an invalid name".
 err_optional_items :-
     bad_ws(tberr9, ["Duplicated bundle flag name 'dup' at 'tberr9'",
                     "The item tberr9.nocomment is optional but has no comment/1 at 'tberr9'",
+                    "The item tberr9.twice has more than one optional/0,1 at 'tberr9'",
                     "The item tberr9.bad__name is optional and its name has __ (a dot in its compilation fact) at 'tberr9'",
                     "The item tberr9.plain needs the optional item tberr9.dup (an optional dependency is item_dep(dup, [optional])) at 'tberr9'",
                     "The item tberr9.c1 depends on itself (a cycle of item_dep/1,2) at 'tberr9'",

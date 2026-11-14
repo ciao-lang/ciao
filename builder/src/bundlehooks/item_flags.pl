@@ -1,10 +1,11 @@
-:- module(item_flags, [bundle_item/2, item_dep_props/3, item_on/1,
-    item_flag_datum/3, item_fact/2], [assertions, ciaobld(bundledef_calls)]).
+:- module(item_flags, [bundle_item/2, item_dep_props/3, item_optional/1,
+    item_on/1, item_flag_datum/3, item_fact/2], [assertions, ciaobld(bundledef_calls)]).
 
 :- doc(title, "Optional items").
 
-:- doc(module, "An item of a bundle with @tt{optional} (in its block)
-   is built only when its flag is @tt{yes}: the flag @tt{B:P} of the
+:- doc(module, "An item of a bundle with @tt{optional(P)} or
+   @tt{optional} (in its block) is built only when its flag is
+   @tt{yes}: the flag @tt{B:P} of the
    item at path @tt{P} of the bundle @tt{B} (e.g., @tt{ciaopp:tr_parallel},
    @tt{tb:a.b}), a flag of the bundle (see
    @tt{bundle_configure:bundle_flag_datum/3}) whose datum is
@@ -12,12 +13,13 @@
 
    @begin{itemize}
    @item its values are @tt{yes} and @tt{no}, and its default is
-     @tt{yes} when the @tt{lib/1} directories of the item exist (they
-     may be left out of a distribution) and the optional items that it
-     needs are on;
+     @tt{yes} when the item is present (the path @tt{P} of
+     @tt{optional(P)}, relative to the bundle, exists: it may be left
+     out of a distribution; an item with @tt{optional} is always
+     present) and the optional items that it needs are on;
    @item its comment and details are those of the item;
-   @item the value @tt{yes} needs those directories and the flags of
-     those items.
+   @item the value @tt{yes} needs that path and the flags of those
+     items.
    @end{itemize}
 
    An item needs the items of its @tt{item_dep(J)} and @tt{item_dep(J,
@@ -66,11 +68,16 @@ remove_all([Y|Ys], X, Zs) :-
 item_dep_props(I, J, []) :- (I as bundledef_item).item_dep(J).
 item_dep_props(I, J, Props) :- (I as bundledef_item).item_dep(J, Props).
 
+:- pred item_optional(I) # "The item @var{I} is optional.".
+
+item_optional(I) :- (I as bundledef_item).optional, !.
+item_optional(I) :- (I as bundledef_item).optional(_), !.
+
 :- pred item_on(I) # "The item @var{I} is built: it is not optional,
    or its flag is @tt{yes}.".
 
 item_on(I) :-
-    ( (I as bundledef_item).optional ->
+    ( item_optional(I) ->
         split_target(I, B, P),
         get_bundle_flag(B:P, yes)
     ; true
@@ -82,7 +89,7 @@ item_on(I) :-
 
 item_flag_datum(B, Name, item_flag(B, I)) :-
     bundle_item(B, I),
-    (I as bundledef_item).optional,
+    item_optional(I),
     split_target(I, _, Name).
 
 :- pred item_fact(Bundle, Fact) # "@var{Fact}: the compilation fact
@@ -105,11 +112,12 @@ dots_as_underscores([C|Cs], [C|Ds]) :- dots_as_underscores(Cs, Ds).
 needed_optional(I, J) :-
     item_dep_props(I, J, Props),
     \+ member(optional, Props),
-    (J as bundledef_item).optional.
+    item_optional(J).
 
-% D: a lib/1 directory of I (relative to its bundle)
-item_lib(I, D) :-
-    (I as bundledef_bin).lib(D).
+% P: the path whose existence tells that I is present (relative to its
+% bundle; none for optional/0)
+item_presence(I, P) :-
+    (I as bundledef_item).optional(P).
 
 % ---------------------------------------------------------------------------
 % The flags, as objects
@@ -126,7 +134,7 @@ item_lib(I, D) :-
     ).
 (item_flag(_, _) as bundle_flag).valid_values([yes, no]).
 (item_flag(B, I) as bundle_flag).rule_default(V) :-
-    ( \+ ( item_lib(I, D), bundle_path(B, D, Dir), \+ file_exists(Dir) ),
+    ( \+ ( item_presence(I, P), bundle_path(B, P, Path), \+ file_exists(Path) ),
       \+ ( needed_optional(I, J), \+ item_flag_on(J) ) ->
         V = yes
     ; V = no
@@ -141,5 +149,5 @@ item_flag_on(J) :-
     F =.. [P, yes],
     flag(B:F).
 
-item_need(I, path(D)) :- item_lib(I, D).
+item_need(I, path(P)) :- item_presence(I, P).
 item_need(I, (B:P)=yes) :- needed_optional(I, J), split_target(J, B, P).

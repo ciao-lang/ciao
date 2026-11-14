@@ -38,17 +38,17 @@ foreign_dep(libx) {
     source_url(tar('http://example.invalid/libx-1.0.tar.gz')).
 }.
 
-% optional items: opt_a (its lib/1 directory is present), opt_b
-% (needs opt_a), nested (nest.opt_n, no lib/1), and a non-optional item
-% that uses opt_b when it is on
+% optional items: opt_a (present), opt_b (needs opt_a), nested
+% (nest.opt_n, always present), and a non-optional item that uses opt_b
+% when it is on
 opt_a {
-    optional.
+    optional('opt_a').
     comment("Optional A").
     details("Some optional part.").
     lib('opt_a').
 }.
 opt_b {
-    optional.
+    optional('opt_b').
     comment("Optional B").
     lib('opt_b').
 }.
