@@ -191,7 +191,7 @@ builder_cmd_nobndl(clean_mod(Base)) :- !,
     [obj_invoke/3, obj_defines/3, obj_implements/2]).
 :- use_module(ciaobld(manifest_compiler), [
     ensure_load_manifest/1,
-    target_is_bundle/1, % (no part)
+    target_is_bundle/1, % (no item)
     split_target/3
 ]).
 
@@ -271,7 +271,7 @@ builder_cmd_(Cmd, _Target) :-
 builder_cmd_(Cmd, Target) :-
     \+ 'cmd.runs_when_off'(Cmd),
     \+ target_is_workspace(Target),
-    split_target(Target, Bundle, _Part),
+    split_target(Target, Bundle, _Item),
     \+ bundle_enabled(Bundle),
     !,
     % Skip this command (the bundle is disabled)
@@ -437,7 +437,7 @@ cmd_action(Cmd, Target, Do, Pending) :-
       ; Defs2 = Defs
       ),
       % TODO: use another prop for recursion in nested?
-      split_target(Target, Bundle, _Part),
+      split_target(Target, Bundle, _Item),
       ( 'cmd.recursive'(Cmd, forward) ->
           Pending = ~get_nested_items(Target)
       ; 'cmd.recursive'(Cmd, backward) ->
@@ -512,8 +512,8 @@ target_dep(Target, Dep) :-
     target_is_workspace(Target), !,
     workspace_bundles(Target, Dep).
 target_dep(Target, Dep) :-
-    split_target(Target, Bundle, Part),
-    ( Part = '' -> bundle_dep(Bundle, Dep)
+    split_target(Target, Bundle, Item),
+    ( Item = '' -> bundle_dep(Bundle, Dep)
     ; (Target as bundledef_item).item_dep(Dep)
     ).
 
@@ -527,9 +527,9 @@ clean_root_target(_Target) :-
     builddir_clean(core, bin). % TODO: 'core' hardwired
 
 % ---------------------------------------------------------------------------
-% Kinds of targets (workspaces, bundles, or parts of a bundle)
+% Kinds of targets (workspaces, bundles, or items of a bundle)
 
-% (bundle or bundle part)
+% (bundle or item of a bundle)
 check_no_workspace(Target) :-
     ( \+ target_is_workspace(Target) -> true
     ; throw(error_msg("Operation not allowed on workspaces.", []))
@@ -632,7 +632,7 @@ is_sys_bundle(Bundle) :-
 :- use_module(ciaobld(bundle_configure), [bundle_has_config/1]).
 
 ensure_configured(Target) :-
-    split_target(Target, Bundle, _Part),
+    split_target(Target, Bundle, _Item),
     ( member(B, ~bundle_group(Bundle)), % (a host and its fragments)
       \+ bundle_has_config(B) ->
         % Configure with default values
@@ -772,7 +772,7 @@ reach_sys_bundle(Target) :-
     get_builder_flag(recursive, same_workspace),
     ( root_target(Target) -> true % contain system bundles
     ; target_is_workspace(Target) -> fail % do not contain system bundle
-    ; split_target(Target, Bundle, _Part),
+    ; split_target(Target, Bundle, _Item),
       is_sys_bundle(Bundle) % is a system bundle
     ).
 reach_sys_bundle(core). % (depends on itself) % TODO: 'core' hardwired
@@ -1338,34 +1338,34 @@ foreign_target(Target, Bundle, Lib) :-
 % foreign:info B or B.L (see show_foreign_info/2)
 'cmd.do.decl'(foreign_info(_)).
 'cmd.do'(foreign_info(_Args), Target) :- !,
-    split_target(Target, Bundle, Part),
-    ( Part == '' -> true ; foreign_target(Target, _, _) ),
-    show_foreign_info(Bundle, Part).
+    split_target(Target, Bundle, L),
+    ( L == '' -> true ; foreign_target(Target, _, _) ),
+    show_foreign_info(Bundle, L).
 
 'cmd.do.decl'(foreign_install(_)).
 'cmd.do'(foreign_install(_Args), Target) :- !,
-    split_target(Target, Bundle, Part),
-    ( Part == '' -> % (all those whose choice is own)
+    split_target(Target, Bundle, L),
+    ( L == '' -> % (all those whose choice is own)
         foreign_target_bundle(Bundle),
         foreign_install:foreign_deps_install(Bundle)
     ; foreign_target(Target, _, _),
-      foreign_install:auto_install(Bundle, Part)
+      foreign_install:auto_install(Bundle, L)
     ).
 
 'cmd.do.decl'(foreign_uninstall(_)).
 'cmd.do'(foreign_uninstall(_Args), Target) :- !,
-    foreign_target(Target, Bundle, Part),
-    foreign_install:uninstall(Bundle:Part).
+    foreign_target(Target, Bundle, L),
+    foreign_install:uninstall(Bundle:L).
 
 'cmd.do.decl'(foreign_activate(_)).
 'cmd.do'(foreign_activate(_Args), Target) :- !,
-    foreign_target(Target, Bundle, Part),
-    foreign_install:activate(Bundle:Part).
+    foreign_target(Target, Bundle, L),
+    foreign_install:activate(Bundle:L).
 
 'cmd.do.decl'(foreign_deactivate(_)).
 'cmd.do'(foreign_deactivate(_Args), Target) :- !,
-    foreign_target(Target, Bundle, Part),
-    foreign_install:deactivate(Bundle:Part).
+    foreign_target(Target, Bundle, L),
+    foreign_install:deactivate(Bundle:L).
 
 % ---------------------------------------------------------------------------
 % gen_pbundle
@@ -1435,12 +1435,12 @@ foreign_target(Target, Bundle, Lib) :-
 %                 SrcPath2]),
 
 % Show bundle documentation
-% TODO: allow only one manual per bundle, allow manuals on parts
+% TODO: allow only one manual per bundle, allow manuals on items
 'cmd.do.decl'(doc).
 'cmd.do'(doc, Target) :- !,
     check_no_workspace(Target),
     check_no_part(Target),
-    split_target(Target, Bundle, _Part),
+    split_target(Target, Bundle, _Item),
     DocFormat = html, % TODO: customize?
     % just open all manuals
     ( % (failure-driven loop)

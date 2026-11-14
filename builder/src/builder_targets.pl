@@ -15,14 +15,14 @@
 
 :- regtype target/1 # "A target for the builder".
 target(X) :- bundle(X). % e.g., core
-target(X) :- bundle_part(X). % e.g., core.engine
+target(X) :- bundle_item(X). % e.g., core.engine
 target(X) :- workspace(X). % e.g., CIAOROOT or any path in CIAOPATH
 
 :- regtype bundle/1 # "A bundle name".
 bundle(X) :- atm(X).
 
-:- regtype bundle_part/1 # "Part (item) of a bundle".
-bundle_part(X) :- atm(X).
+:- regtype bundle_item/1 # "An item of a bundle (e.g., core.engine)".
+bundle_item(X) :- atm(X).
 
 :- regtype workspace/1 # "A workspace (absolute path)".
 workspace(X) :- atm(X).
@@ -94,13 +94,13 @@ collect_workspace(Mode, Target) :-
     ; true
     ).
 
-% Target is the registered bundle Bundle, by name (or a part of it) or
+% Target is the registered bundle Bundle, by name (or an item of it) or
 % by its directory (as resolve_target/3)
 target_registered_bundle(Target, Bundle) :-
     ( is_dir(Target) ->
         lookup_bundle_root(Target, BundleDir),
         dir_to_bundle(BundleDir, Bundle)
-    ; split_target(Target, Bundle, _Part),
+    ; split_target(Target, Bundle, _Item),
       known_bundle(Bundle)
     ).
 
@@ -109,7 +109,7 @@ target_registered_bundle(Target, Bundle) :-
 target_to_workspace(Target, Path) :-
     ( is_dir(Target) ->
         Path0 = Target
-    ; split_target(Target, Bundle, _Part),
+    ; split_target(Target, Bundle, _Item),
       known_bundle(Bundle),
       '$bundle_srcdir'(Bundle, Path0)
     ),
@@ -134,9 +134,9 @@ resolve_target(OnUnknown, Target0, Target) :-
         Target = Target1 % (absolute paths are workspace targets)
     ; resolve_bundle_alias(Target0, Bundle) ->
         Target = Bundle
-    ; split_target(Target0, Bundle, _Part),
+    ; split_target(Target0, Bundle, _Item),
       known_bundle(Bundle) ->
-        Target = Target0 % TODO: missing check that _Part is a valid item
+        Target = Target0 % TODO: missing check that _Item is a valid item
     ; ( OnUnknown = error ->
           throw(unknown_target(Target0))
       ; % OnUnknown = silent

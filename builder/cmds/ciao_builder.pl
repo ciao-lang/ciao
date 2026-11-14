@@ -374,8 +374,8 @@ builder_error_message(unknown_cmd(Cmd)) :- !,
     error_message("Unknown command '~w'.~n", [Cmd]).
 builder_error_message(builder_cmd_failed(Bundle, '', Target)) :- !,
     error_message("Command '~w' on bundle '~w' failed.~n", [Target, Bundle]).
-builder_error_message(builder_cmd_failed(Bundle, Part, Target)) :- !,
-    error_message("Command '~w' on bundle '~w' (part '~w') failed.~n", [Target, Bundle, Part]).
+builder_error_message(builder_cmd_failed(Bundle, Item, Target)) :- !,
+    error_message("Command '~w' on '~w.~w' failed.~n", [Target, Bundle, Item]).
 builder_error_message(E) :-
     default_error_message(E).
 

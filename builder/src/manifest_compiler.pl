@@ -170,16 +170,16 @@ check_known_bundle(Bundle) :-
 
 ensure_load_manifest(Target) :-
     ensure_load_manifest_(Target).
-%   % If target is a bundle part, check that it is a valid part
+%   % If target is an item of a bundle, check that it is a valid item
 %   % TODO: we can use '$children' but it is not declared for all items (e.g., static_engine)
-%   ( _Part = '' -> true
+%   ( _Item = '' -> true
 %   ; ...
 %   ).
 
 % If the load fails or throws, nothing is marked loaded (so that a
 % later call loads again and reports the same error).
 ensure_load_manifest_(Target) :-
-    split_target(Target, Bundle, _Part),
+    split_target(Target, Bundle, _Item),
     ( manifest_loaded(Bundle, Loaded) -> true ; Loaded = none ),
     ( Loaded = loading ->
         throw(error_msg("loading the manifest of ~w needs it already loaded (cycle)", [Bundle]))
@@ -400,28 +400,29 @@ manifest_current_predicate(Target, Head) :-
     obj_defines(Target, bundledef, Head).
 
 :- export(split_target/3).
-% decompose target names
+% decompose target names: Item, the item after the bundle ('' if none;
+% for the foreign:* commands, the name of a foreign dependency)
 % E.g., 'core.engine' -> ('core','engine')
-split_target(Target, Bundle, Part) :-
+split_target(Target, Bundle, Item) :-
     ( atom_codes(Target, Codes),
-      append(Bundle0, "."||Part0, Codes) ->
+      append(Bundle0, "."||Item0, Codes) ->
         atom_codes(Bundle, Bundle0),
-        atom_codes(Part, Part0)
-    ; Bundle = Target, Part = ''
+        atom_codes(Item, Item0)
+    ; Bundle = Target, Item = ''
     ).
 
 :- export(compose_target/3).
 % compose target names
 % E.g., ('core','engine') -> 'core.engine'
 compose_target(Bundle, '', Target) :- !, Target = Bundle.
-compose_target(Bundle, Part, Target) :-
-    atom_concat([Bundle, '.', Part], Target).
+compose_target(Bundle, Item, Target) :-
+    atom_concat([Bundle, '.', Item], Target).
 
 :- export(target_is_bundle/1).
-% (the bundle, not a part)
+% (the bundle, not an item)
 target_is_bundle(Target) :-
-    split_target(Target, _Bundle, Part),
-    Part = ''.
+    split_target(Target, _Bundle, Item),
+    Item = ''.
 
 % ===========================================================================
 :- doc(section, "Manifest to bundlereg compiler").
@@ -535,7 +536,7 @@ bundle_info(Bundle) :-
                 obj_implements(X, bundledef_item)), Xs0),
     Xs = ~remove_repeated(Xs0),
     ( Xs = [_|_] -> % some items
-        format("  parts:\n", []),
+        format("  items:\n", []),
         ( % (failure-driven loop)
             member(X, Xs),
             format("  - ~w", [X]),
