@@ -200,58 +200,86 @@ generate_version_auto(Bundle, File) :-
 :- use_module(ciaobld(manifest_compiler), [ensure_load_manifest/1]).
 
 :- export(generate_config_auto/2).
-% generate_config_auto/3 for the active optional dependencies of Bundle
-% (see bundle_group:active_optional_deps/2)
+% generate_config_auto/5 for the optional dependencies of Bundle, those
+% that are active on (see bundle_group:active_optional_deps/2)
 generate_config_auto(ConfigFile, Bundle) :-
-    generate_config_auto(ConfigFile, Bundle, ~active_optional_deps(Bundle)).
+    generate_config_auto(ConfigFile, Bundle,
+        ~optional_deps(Bundle), ~active_optional_deps(Bundle), []).
 
-:- use_module(ciaobld(bundle_group), [active_optional_deps/2]).
+:- use_module(ciaobld(bundle_group), [optional_deps/2, active_optional_deps/2]).
 
 :- export(generate_config_auto/3).
-% Create a file (ConfigFile) with the configuration of Bundle as
-% conditional compilation facts (`:- compilation_fact(Fact)`):
-%
-%  - the configuration facts of Bundle (see `bundle_config_facts/2`)
-%  - for every bundle `B` in the `HasBundles` list, when the bundle is
-%    available (and if it defines the `enabled` flag, when its value
-%    is `yes`), the fact `has_<<B>>` followed by the configuration
-%    facts of `B`.
-
-% TODO: currently only for available bundles
-
+% generate_config_auto/5 for the bundles HasBundles, all of them on
+% (if present)
 generate_config_auto(ConfigFile, Bundle, HasBundles) :-
-    update_file_from_clauses(~findall(C, emit_config(Bundle, HasBundles, C)), ConfigFile, _).
+    generate_config_auto(ConfigFile, Bundle, HasBundles, HasBundles, []).
 
-emit_config(Bundle, HasBundles, C) :-
-    ( bundle_config_facts(Bundle, Facts),
-      member(Fact, Facts)
-    ; emit_config_has_bundle(HasBundles, Fact)
+:- export(generate_config_auto/5).
+% Create a file (ConfigFile) with the configuration of Bundle as
+% conditional compilation facts, each one `:- compilation_fact(Fact)`
+% when it holds, else `:- compilation_fact((Fact :- fail))` (declared,
+% so that a condition that calls a name that is none of them is an
+% error, see condcomp), unless Opts has `positive_only`:
+%
+%  - the configuration facts of Bundle (see bundle_config_fact_value/3);
+%  - for every bundle `B` in `HasBundles`: `has_<<B>>`, which holds when
+%    `B` is in `On` and present (and enabled), followed, when `B` is
+%    present, by the configuration facts of `B` (none holds if
+%    `has_<<B>>` does not).
+%
+% The facts of a bundle that is not present are not known (not
+% declared).
+generate_config_auto(ConfigFile, Bundle, HasBundles, On, Opts) :-
+    update_file_from_clauses(~findall(C, emit_config(Bundle, HasBundles, On, Opts, C)), ConfigFile, _).
+
+emit_config(Bundle, HasBundles, On, Opts, C) :-
+    ( bundle_config_fact_value(Bundle, Fact, V)
+    ; has_bundle_fact_value(HasBundles, On, Fact, V)
     ),
-    C = (:- compilation_fact(Fact)).
-
-emit_config_has_bundle(HasBundles, Fact) :-
-    member(B, HasBundles),
-    '$bundle_id'(B), % (present and enabled)
-    ( atom_concat('has_', B, Fact)
-    ; bundle_config_facts(B, Facts),
-      member(Fact, Facts)
+    ( V = yes -> C = (:- compilation_fact(Fact))
+    ; \+ member(positive_only, Opts),
+      C = (:- compilation_fact((Fact :- fail)))
     ).
 
-% Facts: the facts of the hooks `cond_config_fact(Flag, Value, Fact)`
-% of Bundle whose flag Flag has value Value, then those of its
-% optional items that are on (see item_flags:item_fact/2) (an error if
-% a flag is not configured)
-bundle_config_facts(Bundle, Facts) :-
+has_bundle_fact_value(HasBundles, On, Fact, V) :-
+    member(B, HasBundles),
+    ( member(B, On), '$bundle_id'(B) -> VB = yes ; VB = no ), % ('$bundle_id': present and enabled)
+    ( atom_concat('has_', B, Fact), V = VB
+    ; '$bundle_id'(B), % (present: its facts are known)
+      bundle_config_fact_value(B, Fact, V0),
+      ( VB = yes -> V = V0 ; V = no )
+    ).
+
+% Fact, V: a configuration fact of Bundle and whether it holds (yes or
+% no): those of the hooks `cond_config_fact(Flag, Value, Fact)` (it
+% holds when the flag Flag of one of them has value Value), then those
+% of its optional items (see item_flags:item_fact/3); in order, once
+% each (an error if a flag is not configured)
+bundle_config_fact_value(Bundle, Fact, V) :-
     ensure_load_manifest(Bundle),
-    findall(Fact, bundle_config_fact(Bundle, Fact), Facts).
+    findall(F, (Bundle as bundledef_config).cond_config_fact(_, _, F), Fs0),
+    remove_dups(Fs0, Fs),
+    ( member(Fact, Fs),
+      ( (Bundle as bundledef_config).cond_config_fact(Flag, Value, Fact),
+        get_bundle_flag(Flag, Value) ->
+          V = yes
+      ; V = no
+      )
+    ; item_fact(Bundle, Fact, V)
+    ).
 
-bundle_config_fact(Bundle, Fact) :-
-    (Bundle as bundledef_config).cond_config_fact(Flag, Value, Fact),
-    get_bundle_flag(Flag, Value).
-bundle_config_fact(Bundle, Fact) :-
-    item_fact(Bundle, Fact).
+:- use_module(ciaobld(bundlehooks/item_flags), [item_fact/3]).
 
-:- use_module(ciaobld(bundlehooks/item_flags), [item_fact/2]).
+% (in order, keeping the first)
+remove_dups([], []).
+remove_dups([X|Xs], [X|Ys]) :-
+    remove_eq(Xs, X, Xs1),
+    remove_dups(Xs1, Ys).
+
+remove_eq([], _, []).
+remove_eq([Y|Ys], X, Zs) :-
+    ( Y == X -> Zs = Zs1 ; Zs = [Y|Zs1] ),
+    remove_eq(Ys, X, Zs1).
 
 % ---------------------------------------------------------------------------
 % TODO: move somewhere else?

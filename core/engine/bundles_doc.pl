@@ -277,9 +277,12 @@ nested item), with its comment and details. It defaults to @tt{yes}
 when the item is present, that is, the path @tt{P} (relative to the
 bundle) exists (it may be left out of a distribution), and the
 optional items that it needs are on; @tt{optional} (with no path) is
-an item that is always present. When it is @tt{yes} the bundle has the compilation fact
-@tt{has_B__I} (with @tt{__} for each dot in @tt{I}, e.g.,
-@tt{has_b__a__c}; see @tt{builder_aux:generate_config_auto/2}):
+an item that is always present. When it is @tt{yes} the bundle has the
+compilation fact @tt{has_B__I} (with @tt{__} for each dot in @tt{I},
+e.g., @tt{has_b__a__c}), else it is declared with no clauses, so that
+@tt{:- if(has_B__I)} is false and a misspelled name is an error (see
+@tt{builder_aux:generate_config_auto/2}, which also declares
+@tt{has_B} for each optional dependency @tt{B}, present or not):
 
 @begin{verbatim}
 ctchecks {

@@ -67,6 +67,12 @@ check_fragment_decls(Host) :-
 % Active optional dependencies (they need the configuration of the
 % bundle and of its dependencies)
 
+:- export(optional_deps/2).
+% Deps: the optional dependencies of Bundle, present or not (in the
+% order of its depends/1)
+optional_deps(Bundle) := ~findall(D, ( bundle_dep(Bundle, D, Props),
+                                      member(optional, Props) )).
+
 :- export(active_optional_deps/2).
 % Deps: the active optional dependencies of Bundle (see
 % active_optional_dep/2)

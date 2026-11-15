@@ -1,5 +1,5 @@
 :- module(item_flags, [bundle_item/2, item_dep_props/3, item_optional/1,
-    item_on/1, item_flag_datum/3, item_fact/2], [assertions, ciaobld(bundledef_calls)]).
+    item_on/1, item_flag_datum/3, item_fact/3], [assertions, ciaobld(bundledef_calls)]).
 
 :- doc(title, "Optional items").
 
@@ -92,12 +92,13 @@ item_flag_datum(B, Name, item_flag(B, I)) :-
     item_optional(I),
     split_target(I, _, Name).
 
-:- pred item_fact(Bundle, Fact) # "@var{Fact}: the compilation fact
-   @tt{has_B__P} of an optional item of @var{Bundle} that is on.".
+:- pred item_fact(Bundle, Fact, V) # "@var{Fact}: the compilation fact
+   @tt{has_B__P} of an optional item of @var{Bundle}; @var{V} is
+   @tt{yes} if the item is on, else @tt{no}.".
 
-item_fact(B, Fact) :-
+item_fact(B, Fact, V) :-
     item_flag_datum(B, P, _),
-    get_bundle_flag(B:P, yes),
+    ( get_bundle_flag(B:P, yes) -> V = yes ; V = no ),
     atom_codes(B, BCs),
     atom_codes(P, PCs),
     dots_as_underscores(PCs, PCs1),

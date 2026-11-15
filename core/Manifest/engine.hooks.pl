@@ -63,7 +63,7 @@ flag(m64) {
 }.
 
 :- use_module(ciaobld(car_maker), [sysconf_os/1, sysconf_arch/3]).
-:- use_module(ciaobld(builder_aux), [generate_config_auto/3]).
+:- use_module(ciaobld(builder_aux), [generate_config_auto/5]).
 :- use_module(library(bundle/bundle_paths), [bundle_path/3]).
 :- use_module(library(bundle/bundle_flags), [get_bundle_flag/2]).
 :- use_module(library(system), [file_exists/1]).
@@ -213,7 +213,10 @@ static_engine.prepare_build_bin :-
 
 create_engine_config :-
     bundle_path(core, 'engine/ciaoengine_config_auto.pl', File),
-    generate_config_auto(File, core, []).
+    % (positive_only: the bootstrap compiler, which may compile this
+    % file, rejects compilation_fact((F :- fail)); until a boot
+    % promotion)
+    generate_config_auto(File, core, [], [], [positive_only]).
 
 % cond_config_fact(Flag, Value, Fact): an engine built with Flag=Value
 % has the compilation fact Fact (what such a value needs is in the
