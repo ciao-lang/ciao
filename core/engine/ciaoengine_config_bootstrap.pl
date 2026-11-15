@@ -4,3 +4,5 @@
 :- compilation_fact(has_frozen_segments).
 :- compilation_fact(has_tries).
 :- compilation_fact(has_freezing_tabling).
+:- compilation_fact((has_continuations :- fail)).
+:- compilation_fact((has_copying_tabling :- fail)).

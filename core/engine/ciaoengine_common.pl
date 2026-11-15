@@ -58,14 +58,14 @@
 
 % frozen segments (the substrate of freezing tabling), whose trail cactus
 % stack is the one user of mem_segstk
-:- if(defined(has_frozen_segments)).
+:- if(has_frozen_segments).
 :- '$native_include_c_source'('mem_segstk.c').
 :- '$native_include_c_source'('eng_frozen.c').
 :- endif.
 
 % term tries, over the gap-buffer and arena memory primitives (their only
 % clients so far, with native tabling, which needs the tries)
-:- if(defined(has_tries)).
+:- if(has_tries).
 :- '$native_include_c_source'('mem_gapbuf.c').
 :- '$native_include_c_source'('mem_arena.c').
 :- '$native_include_c_source'('eng_tries.c').
@@ -73,15 +73,15 @@
 :- '$native_include_c_source'('eng_trie_store.c').
 :- endif.
 
-:- if(defined(has_continuations)).
+:- if(has_continuations).
 :- include(engine('conts/eng_cont_decls')).
 :- endif.
-:- if(defined(has_copying_tabling)).
+:- if(has_copying_tabling).
 :- include(engine('tab_copy/eng_tab_copy_decls')).
 :- endif.
 
 % native (freezing) tabling; needs eng_frozen, eng_tries and eng_gc above
-:- if(defined(has_freezing_tabling)).
+:- if(has_freezing_tabling).
 :- include(engine('tab_freeze/eng_tab_freeze_decls')).
 :- endif.
 

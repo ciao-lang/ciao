@@ -20,7 +20,7 @@
 % it, so there the second branch is never taken.
 :- include(engine(ciaoengine_config_auto)).
 
-:- if(defined(has_copying_tabling)).
+:- if(has_copying_tabling).
 :- use_package(tablingcc).
 
 :- if(defined('SHELL')).

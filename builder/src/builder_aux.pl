@@ -200,26 +200,26 @@ generate_version_auto(Bundle, File) :-
 :- use_module(ciaobld(manifest_compiler), [ensure_load_manifest/1]).
 
 :- export(generate_config_auto/2).
-% generate_config_auto/5 for the optional dependencies of Bundle, those
+% generate_config_auto/4 for the optional dependencies of Bundle, those
 % that are active on (see bundle_group:active_optional_deps/2)
 generate_config_auto(ConfigFile, Bundle) :-
     generate_config_auto(ConfigFile, Bundle,
-        ~optional_deps(Bundle), ~active_optional_deps(Bundle), []).
+        ~optional_deps(Bundle), ~active_optional_deps(Bundle)).
 
 :- use_module(ciaobld(bundle_group), [optional_deps/2, active_optional_deps/2]).
 
 :- export(generate_config_auto/3).
-% generate_config_auto/5 for the bundles HasBundles, all of them on
+% generate_config_auto/4 for the bundles HasBundles, all of them on
 % (if present)
 generate_config_auto(ConfigFile, Bundle, HasBundles) :-
-    generate_config_auto(ConfigFile, Bundle, HasBundles, HasBundles, []).
+    generate_config_auto(ConfigFile, Bundle, HasBundles, HasBundles).
 
-:- export(generate_config_auto/5).
+:- export(generate_config_auto/4).
 % Create a file (ConfigFile) with the configuration of Bundle as
 % conditional compilation facts, each one `:- compilation_fact(Fact)`
 % when it holds, else `:- compilation_fact((Fact :- fail))` (declared,
 % so that a condition that calls a name that is none of them is an
-% error, see condcomp), unless Opts has `positive_only`:
+% error, see condcomp):
 %
 %  - the configuration facts of Bundle (see bundle_config_fact_value/3);
 %  - for every bundle `B` in `HasBundles`: `has_<<B>>`, which holds when
@@ -229,16 +229,15 @@ generate_config_auto(ConfigFile, Bundle, HasBundles) :-
 %
 % The facts of a bundle that is not present are not known (not
 % declared).
-generate_config_auto(ConfigFile, Bundle, HasBundles, On, Opts) :-
-    update_file_from_clauses(~findall(C, emit_config(Bundle, HasBundles, On, Opts, C)), ConfigFile, _).
+generate_config_auto(ConfigFile, Bundle, HasBundles, On) :-
+    update_file_from_clauses(~findall(C, emit_config(Bundle, HasBundles, On, C)), ConfigFile, _).
 
-emit_config(Bundle, HasBundles, On, Opts, C) :-
+emit_config(Bundle, HasBundles, On, C) :-
     ( bundle_config_fact_value(Bundle, Fact, V)
     ; has_bundle_fact_value(HasBundles, On, Fact, V)
     ),
     ( V = yes -> C = (:- compilation_fact(Fact))
-    ; \+ member(positive_only, Opts),
-      C = (:- compilation_fact((Fact :- fail)))
+    ; C = (:- compilation_fact((Fact :- fail)))
     ).
 
 has_bundle_fact_value(HasBundles, On, Fact, V) :-
