@@ -61,10 +61,15 @@ ones are accepted:
 @item Conjunctions, disjunctions, or negations of conditions.
 @item Calls to facts previously defined with @tt{:-
   compilation_fact(Fact)}. This is an experimental feature that may change
-  in the future.
+  in the future.  Calling a fact that is not declared is an error;
+  @tt{:- compilation_fact((Head :- fail))} declares it with no clauses
+  (a known false condition, e.g., the configuration of an absent
+  optional part).
 @item @tt{defined(F/N)} (or @tt{defined(F)}, equivalent to
   @tt{defined(F/0)}), which succeeds only if there is a definition for
-  the compilation fact @tt{F/N}.
+  the compilation fact @tt{F/N} with some clause (so it fails for
+  @tt{(F :- fail)}; unlike a call, it is not an error if @tt{F/N} is not
+  declared).
 @end{itemize}
 ").
 
