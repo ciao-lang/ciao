@@ -276,8 +276,11 @@ delete_stored_itf_data(Base) :-
 % delete_itf_data_opt/1)
 :- data itf_data_of/1.
 
-% Delete itf data for Base
+% Delete itf data for Base (also the levels recorded for it, see
+% already_have_itf/2: they describe the data deleted here, which a later
+% read may replace with less, e.g., only the dependencies)
 delete_itf_data(Base) :-
+    retractall_fact(already_have_itf(Base,_)),
     retractall_fact(itf_data_of(Base)),
     retractall_fact(defines_module(Base,_)),
     retractall_fact(direct_export(Base,_,_,_,_)),
