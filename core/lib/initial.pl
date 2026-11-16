@@ -32,6 +32,7 @@
 :- dynamic('$current_module'/1).
 :- multifile('$ldlibs'/1).
 :- multifile('$has_so'/1).
+:- multifile('$itf_hash'/2).
 :- dynamic('$multifile'/3). % TODO:[oc-merge] new!
 :- multifile('$multifile'/3).
 :- multifile('$load_libs'/0).

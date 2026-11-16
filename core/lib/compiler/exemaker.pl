@@ -7,6 +7,7 @@
 
 :- use_module(library(compiler/c_itf),
         [handle_exc/1,
+         itf_hash_now/2,
          process_file/7,
          process_files_from/7,
          false/1,
@@ -315,7 +316,8 @@ dyn_load(Base, _Module, Lds, Lds_) :- lib_rel(Base, _), !,
     Lds = Lds_.
 dyn_load(Base, Module, Lds, Lds_) :-
     file_data(Base, PlName, _),
-    Lds = 'basiccontrol:,'('internals:$load_lib'(Module, PlName), Lds_).
+    itf_hash_now(Base, H),
+    Lds = 'basiccontrol:,'('internals:$load_lib'(Module, PlName, executable, H), Lds_).
 
 % Load: how the executable loads the .so of Base (of Module, included
 % in the executable) when it starts: for this platform, as the

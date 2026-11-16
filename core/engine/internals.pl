@@ -1450,16 +1450,19 @@ opt_suff('_opt').
 :- use_module(engine(messages_basic), [message/2]).
 :- use_module(engine(runtime_control), [prolog_flag/3, set_prolog_flag/2]).
 
-:- export('$load_lib'/2).
-:- pred '$load_lib'(Module,File) : atm * atm.
+:- export('$load_lib'/4).
+:- pred '$load_lib'(Module,File,Caller,Hash) : atm * atm * atm * atm.
 % Load Module (from File), if not loaded: its .po, the libraries it
 % loads at run time ('$ldlibs'), then its .so if its .po says it has
-% one ('$has_so', see c_itf:compile_ldlibs/3).  Called only by the code
-% that ciaoc generates ('$ldlibs' and the loads of executables, see
-% exemaker)
-'$load_lib'(Module, _File) :-
-    '$current_module'(Module), !.
-'$load_lib'(Module, File) :- % loads both .so and .po - JFMC
+% one ('$has_so', see c_itf:compile_ldlibs/3); then, loaded now or
+% before, check that its interface is the one Caller (a module, or an
+% executable) was compiled with, of hash Hash ('$itf_hash').  Called
+% only by the code that ciaoc generates ('$ldlibs' and the loads of
+% executables, see exemaker)
+'$load_lib'(Module, File, Caller, Hash) :-
+    '$current_module'(Module), !,
+    check_itf_hash(Module, File, Caller, Hash).
+'$load_lib'(Module, File, Caller, Hash) :- % loads both .so and .po - JFMC
     prolog_flag(fileerrors, OldFE, off),
     ( find_pl_filename(File, _, Base, _) ->
         ( po_filename(Base, PoName),
@@ -1477,10 +1480,20 @@ opt_suff('_opt').
     ; true
     ),
     set_prolog_flag(fileerrors, OldFE),
-    check_module_loaded(Module, File).
+    check_module_loaded(Module, File),
+    check_itf_hash(Module, File, Caller, Hash).
 
 ldlibs(X) :- '$ldlibs'(X).
 has_so(X) :- '$has_so'(X).
+
+check_itf_hash(Module, _File, _Caller, Hash) :-
+    '$itf_hash'(Module, Hash0), Hash0 == Hash, !.
+check_itf_hash(Module, File, Caller, Hash) :-
+    ( '$itf_hash'(Module, Hash0) -> true ; Hash0 = none ),
+    message(error, ['library ', File, ' has interface ', Hash0,
+                    ', but ', Caller, ' was compiled with ', Hash,
+                    ' (', Module, ' changed since), exiting...']),
+    halt(1).
 
 check_module_loaded(Module,_File) :- '$current_module'(Module), !.
 check_module_loaded(_Module,File) :-
@@ -1541,7 +1554,7 @@ last_slash([C|Cs], Dir) :-
     ).
 
 :- export(poversion/1).
-poversion(version(68)).
+poversion(version(69)).
 
 :- endif.
 

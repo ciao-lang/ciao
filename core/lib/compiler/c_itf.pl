@@ -106,7 +106,7 @@ compiler_name(c_itf).
 % compilation cannot deal with deep changes in the libraries (e.g.,
 % default imports) or the compiler (format, runtime information, etc.)
 
-itf_version(7).
+itf_version(8).
 
 % ---------------------------------------------------------------------------
 % (Register static compilation modules that are part of bootstrap ciaoc)
@@ -1873,6 +1873,7 @@ hashed_itf(d(_)).
 dep_hash_now(File, H) :-
     ( base_name(File, B) -> itf_hash_now(B, H) ; H = none ).
 
+:- export(itf_hash_now/2).
 % The interface hash of B now: the one read from its itf file, unless a
 % module it reexports changed its interface since (the only way the
 % interface of B changes while its source does not), or computed from
@@ -2612,24 +2613,31 @@ compile_goal_decls_([_|Decls], DeclM, Module, Mode) :-
 :- doc(section, "Compile module meta information").
 % ldlibs, dependencies, etc. as multifile preds
 
-% The libraries Module loads at run time ('$ldlibs'), and whether it
-% has a .so ('$has_so', so that internals:'$load_lib'/2 loads it)
+% The libraries Module loads at run time ('$ldlibs', each with the hash
+% of the interface Module is compiled with), its interface hash
+% ('$itf_hash', checked by internals:'$load_lib'/4 when loaded at run
+% time) and whether it has a .so ('$has_so', so that
+% internals:'$load_lib'/4 loads it)
 compile_ldlibs(Base, Module, Mode) :-
-    findall('internals:$load_lib'(M, F), module_lib(Base, F, M), LLibs),
+    findall('internals:$load_lib'(M, F, Module, H), module_lib(Base, F, M, H), LLibs),
     list_to_conjunction(LLibs, LoadLibs),
     compile_clause_mt(Mode, 'multifile:$ldlibs'(Module), LoadLibs, Module),
+    itf_hash_now(Base, Hash),
+    compile_clause_mt(Mode, 'multifile:$itf_hash'(Module, Hash), 'basiccontrol:true', Module),
     ( foreign_base(Base) ->
         compile_clause_mt(Mode, 'multifile:$has_so'(Module), 'basiccontrol:true', Module)
     ; true
     ).
 
-% Lib (defining LibMod) is loaded at run time by Base: a module of
-% core/lib* (see lib_rel/2), however Base imports it
-module_lib(Base, library(Rel), LibMod) :-
+% Lib (defining LibMod, of interface hash H when Base was compiled) is
+% loaded at run time by Base: a module of core/lib* (see lib_rel/2),
+% however Base imports it
+module_lib(Base, library(Rel), LibMod, H) :-
     uses_or_adds(Base, File),
     base_name(File, LibBase),
     lib_rel(LibBase, Rel),
-    defines_module(LibBase, LibMod).
+    defines_module(LibBase, LibMod),
+    ( dep_hash(Base, File, H0) -> H = H0 ; dep_hash_now(File, H) ).
 
 :- export(lib_rel/2).
 % Base is a module of core/lib or core/library (both on the library
