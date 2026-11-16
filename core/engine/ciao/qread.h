@@ -24,4 +24,9 @@ void qread_set_source(intmach_t file_len, const unsigned char *mem, size_t mem_l
 #define BYTECODE_VERSION_MIN 67
 #define BYTECODE_VERSION_MAX 69
 
+/* Exit status when the program cannot be assembled from its parts
+   (bytecode of another version here; see internals:exit_unassembled/0
+   for the others): EX_SOFTWARE in sysexits.h */
+#define EXIT_UNASSEMBLED 70
+
 #endif /* _CIAO_QREAD_H */

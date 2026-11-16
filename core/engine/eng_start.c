@@ -97,7 +97,7 @@ static bool_t check_bytecode_version(tagged_t t) {
     else fprintf(stderr, "unknown");
     fprintf(stderr, ", this engine runs %d..%d}\n",
             BYTECODE_VERSION_MIN, BYTECODE_VERSION_MAX);
-    engine_exit(1);
+    engine_exit(EXIT_UNASSEMBLED);
   }
   return TRUE;
 }
@@ -117,7 +117,7 @@ CVOID__PROTO(load_ql_files, FILE *qfile, intmach_t file_len,
   more_ql = qread1(w,qfile,&X(0));
   if (more_ql && !check_bytecode_version(X(0))) {
     fprintf(stderr, "{ERROR: %s: no bytecode version}\n", source_path);
-    engine_exit(1);
+    engine_exit(EXIT_UNASSEMBLED);
   }
   w->heap_top = NodeGlobalTop(w->choice);           /* Reset heap pointer */
   
