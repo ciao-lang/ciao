@@ -24,17 +24,18 @@ decl__treat(package(_),_Base,_M,_VNs, Ln0, Ln1) :- !,
 % TODO: Load compilation modules in a separate module so that the
 %   scope of runtime module expansions is reduced.
 
-do_load_compilation_module(BFile, _, _) :- % TODO: simplify
+% (Loaded = no if it has errors, see use_mod_loaded/4)
+do_load_compilation_module(BFile, _, _, yes) :- % TODO: simplify
     % Already processed
     in_mode(In), processed(BFile, In),
     % and loaded dynamically (fix 'compmod_skip' bug)
     defines_module(BFile, Module),
     this_module(M), dyn_imports(M, Module),
     !.
-do_load_compilation_module(_, File, Base) :-
+do_load_compilation_module(_, File, Base, Loaded) :-
     undo_decls(Base),
     this_module(M),
-    catch(use_mod(File, all, M), E, compmod_abort(E, Base)),
+    catch(use_mod_loaded(File, all, M, Loaded), E, compmod_abort(E, Base)),
     redo_decls(Base).
 
 compmod_abort(E, Base) :-
@@ -43,6 +44,22 @@ compmod_abort(E, Base) :-
     throw(E).
 compmod_abort(E, _) :-
     throw(E).
+
+% The compilation module BFile that Base loads is not loaded: an error
+% of Base (its compilation is aborted), and the translation hooks of
+% that module are not installed (see hook_not_loaded/2)
+compmod_failed(BFile, Base, Error, Ln0, Ln1) :-
+    compiler_error(Ln0, Ln1, Error),
+    set_fact(module_error),
+    ( defines_module(BFile, Module) -> true
+    ; path_basename(BFile, Module)
+    ),
+    assertz_fact(compmod_not_loaded(Base, Module)).
+
+% Hook P is of a compilation module that Base could not load
+hook_not_loaded(Base, P) :-
+    nonvar(P), P = (Module:_),
+    current_fact(compmod_not_loaded(Base, Module)).
 
 % Translation hooks without module qualification is ambiguous.
 % (there is no explicit connection with load_compilation_module)
@@ -75,13 +92,16 @@ do_add_term_trans(M, P, Prior, Base, Ln0, Ln1) :-
 % load_compilation_module/1 - Load a compilation module
 
 decl__treatDom(load_compilation_module(_)).
-decl__treat(load_compilation_module(File), Base,_M,_VNs,_Ln0,_Ln1) :- !,
+decl__treat(load_compilation_module(File), Base,_M,_VNs, Ln0, Ln1) :- !,
     get_base_name(File, BFile, _, _),
     assertz_fact(loads(Base, File)),
     % (a compilation module compiled against another interface of a
     % module of this compiler is not an error of Base: interface_mismatch
     % goes to the caller, see check_static_deps/3)
-    do_load_compilation_module(BFile, File, Base).
+    do_load_compilation_module(BFile, File, Base, Loaded),
+    ( Loaded = yes -> true
+    ; compmod_failed(BFile, Base, compmod_not_loaded(File), Ln0, Ln1)
+    ).
 
 % ---------------------------------------------------------------------------
 % add_sentence_trans/2 - Add a sentence translation hook
@@ -89,7 +109,9 @@ decl__treat(load_compilation_module(File), Base,_M,_VNs,_Ln0,_Ln1) :- !,
 decl__treatDom(add_sentence_trans(_,_)).
 decl__treat(add_sentence_trans(P, Prior), Base, M,_VNs, Ln0, Ln1) :- !,
     check_qualified_hook(P, add_sentence_trans, 2, Ln0, Ln1),
-    do_add_sentence_trans(M, P, Prior, Base, Ln0, Ln1).
+    ( hook_not_loaded(Base, P) -> true % (error already reported)
+    ; do_add_sentence_trans(M, P, Prior, Base, Ln0, Ln1)
+    ).
 
 % ---------------------------------------------------------------------------
 % add_term_trans/2 - Add a term translation hook
@@ -97,7 +119,9 @@ decl__treat(add_sentence_trans(P, Prior), Base, M,_VNs, Ln0, Ln1) :- !,
 decl__treatDom(add_term_trans(_,_)).
 decl__treat(add_term_trans(P, Prior), Base, M,_VNs, Ln0, Ln1) :- !,
     check_qualified_hook(P, add_term_trans, 2, Ln0, Ln1),
-    do_add_term_trans(M, P, Prior, Base, Ln0, Ln1).
+    ( hook_not_loaded(Base, P) -> true % (error already reported)
+    ; do_add_term_trans(M, P, Prior, Base, Ln0, Ln1)
+    ).
 
 % ---------------------------------------------------------------------------
 % add_goal_trans/2 - Add a goal translation hook

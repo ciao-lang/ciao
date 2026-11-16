@@ -212,13 +212,15 @@ shell_expand(RawQuery, ShMod, VarNames, Query) :-
 :- use_module(library(goal_trans), [add_goal_trans/3, add_clause_trans/3]).
 
 do_add_goal_trans(P, Prior, ShMod) :-
-    ( goal_trans:add_goal_trans(ShMod, P, Prior) ->
+    ( hook_not_loaded(ShMod, P) -> true % (error already reported)
+    ; goal_trans:add_goal_trans(ShMod, P, Prior) ->
         true
     ; shell_error(declaration_failed(add_goal_trans(P, Prior)))
     ).
 
 do_add_clause_trans(P, Prior, ShMod) :-
-    ( goal_trans:add_clause_trans(ShMod, P, Prior) ->
+    ( hook_not_loaded(ShMod, P) -> true % (error already reported)
+    ; goal_trans:add_clause_trans(ShMod, P, Prior) ->
         true
     ; shell_error(declaration_failed(add_clause_trans(P, Prior)))
     ).
@@ -342,12 +344,35 @@ do_new_decl(S, _ITF, ShMod) :-
 :- doc(section, "'load_compilation_module' declaration").
 
 :- use_module(engine(hiord_rt), [this_module/1]).
+:- use_module(library(pathnames), [path_basename/2]).
+:- use_module(library(compiler/c_itf),
+    [cleanup_c_itf_data/0, use_mod_loaded/4, base_name/2, defines_module/2]).
+
+% compmod_not_loaded(ShMod, Module): the compilation module Module
+% could not be loaded for ShMod (it or a module that it uses has errors):
+% its translation hooks are not installed
+:- data compmod_not_loaded/2.
 
 do_load_compilation_module(File, ShM) :-
     % TODO: only once?
     this_module(M),
-    use_module(File, all, M), % Here for sentence/term expansions
-    use_module(File, all, ShM). % In toplevel_scope for goal expansions
+    cleanup_c_itf_data,
+    use_mod_loaded(File, all, M, Loaded), % Here for sentence/term expansions
+    base_name(File, Base),
+    ( defines_module(Base, Module) -> true
+    ; path_basename(Base, Module)
+    ),
+    retractall_fact(compmod_not_loaded(ShM, Module)),
+    ( Loaded = yes ->
+        use_module(File, all, ShM) % In toplevel_scope for goal expansions
+    ; assertz_fact(compmod_not_loaded(ShM, Module)),
+      shell_error(compmod_not_loaded(Module))
+    ).
+
+% Hook P is of a compilation module that could not be loaded for ShMod
+hook_not_loaded(ShMod, P) :-
+    nonvar(P), P = (Module:_),
+    current_fact(compmod_not_loaded(ShMod, Module)).
 
 % ---------------------------------------------------------------------------
 :- doc(section, "op/3 declaration").
@@ -378,13 +403,15 @@ do_pop_pl_flag(A, _ShMod) :-
 :- doc(section, "sentence and term translations declarations").
 
 do_add_sentence_trans(P, Prior, ShMod) :-
-    ( add_trans_hook(ShMod, sentence, P, Prior) ->
+    ( hook_not_loaded(ShMod, P) -> true % (error already reported)
+    ; add_trans_hook(ShMod, sentence, P, Prior) ->
         true
     ; shell_error(declaration_failed(add_sentence_trans(P, Prior)))
     ).
 
 do_add_term_trans(P, Prior, ShMod) :-
-    ( add_trans_hook(ShMod, term, P, Prior) ->
+    ( hook_not_loaded(ShMod, P) -> true % (error already reported)
+    ; add_trans_hook(ShMod, term, P, Prior) ->
         true
     ; shell_error(declaration_failed(add_term_trans(P, Prior)))
     ).
@@ -399,6 +426,9 @@ shell_error(bad_package_file(F)) :- !,
 shell_error(badly_formed(new_decl(_), S)) :- !,
     message(error, ['Bad predicate specifier ', S,
                     'in new_declaration directive']).
+shell_error(compmod_not_loaded(M)) :- !,
+    message(error, ['Cannot load compilation module ', M,
+                    ': it or a module that it uses has errors']).
 shell_error(declaration_failed(Decl)) :- !,
     message(warning, [Decl, ' - declaration failed']).
 shell_error(package_already_loaded_in_toplevel(F)) :- !,

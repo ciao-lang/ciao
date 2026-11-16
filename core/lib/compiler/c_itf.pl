@@ -581,6 +581,12 @@ delete_module_data(M) :-
 :- meta_predicate undo_decl(_, goal, goal).
 :- data undo_decl/3.
 
+:- pred compmod_not_loaded(Base, Module)
+    # "The compilation module @var{Module} that @var{Base}.pl loads could
+       not be loaded (an error of @var{Base}): its translation hooks are
+       not installed.".
+:- data compmod_not_loaded/2.
+
 :- export(discontiguous/3).
 :- pred discontiguous(F, A, Base).
 :- data discontiguous/3.
@@ -597,7 +603,8 @@ clean_read_record_data(Base) :-
     retractall_fact(reading_pred(_, _, Base)),
     retractall_fact(pred_read(_, _, Base)),
     retractall_fact(new_decl(Base, _, _)),
-    retractall_fact(undo_decl(Base, _, _)).
+    retractall_fact(undo_decl(Base, _, _)),
+    retractall_fact(compmod_not_loaded(Base, _)).
 
 % ---------------------------------------------------------------------------
 
@@ -2198,6 +2205,9 @@ compiler_error(L0, L1, Error) :-
     compiler_error_data(Error, Message),
     error_in_lns(L0, L1, error, Message).
 
+compiler_error_data(compmod_not_loaded(M),
+    ['Cannot load compilation module ', M,
+     ': it or a module that it uses has errors']).
 compiler_error_data(module_missing,
     ['Source used as module without module declaration']).
 compiler_error_data(bad_module(_Base, M),
@@ -3269,14 +3279,20 @@ load_compilation_module(File) :-
 % Use a module dynamically (incremental compilation and load)
 % NOTE: internal, does not clean c_itf data afterwards
 use_mod(File, Imports, ByThisModule) :-
-    use_mod_common(File, module, Imports, ByThisModule).
+    use_mod_common(File, module, Imports, ByThisModule, _).
 
-use_mod_common(File, Type, Imports, ByThisModule) :-
+:- export(use_mod_loaded/4).
+% Like use_mod/3, Loaded = no if File is not loaded (it or a module that
+% it needs has errors, already reported)
+use_mod_loaded(File, Imports, ByThisModule, Loaded) :-
+    use_mod_common(File, module, Imports, ByThisModule, Loaded).
+
+use_mod_common(File, Type, Imports, ByThisModule, Loaded) :-
     % (a module_error of a compilation in progress, e.g., of a module whose
     % imports load this one as a compilation module, is not an error of
     % this load: set apart, then restored)
     ( retract_fact(module_error) -> HadModError = yes ; HadModError = no ),
-    catch(use_mod_common_(File, Type, Imports, ByThisModule),
+    catch(use_mod_common_(File, Type, Imports, ByThisModule, Loaded),
           E, use_mod_abort(E, HadModError)),
     ( HadModError = yes -> set_fact(module_error) ; true ).
 
@@ -3290,6 +3306,27 @@ use_mod_abort(E, HadModError) :-
 use_mod_abort(E, _) :-
     throw(E).
 
+% Nothing of a load with errors is linked
+use_mod_discard(Fake_Base) :-
+    retractall_fact(imports_pred(Fake_Base, _, _, _, _, _, _)),
+    discard_delayed_dynlinks.
+
+% Base, or a module that it uses (transitively), has errors: its code
+% is not loaded (the walk only if there are errors)
+uses_with_errors(Base) :-
+    current_fact(module_error(_)), !,
+    uses_with_errors_([Base], []).
+
+uses_with_errors_([B|_], _) :-
+    current_fact(module_error(B)), !.
+uses_with_errors_([B|Bs], Seen) :-
+    member(B, Seen), !,
+    uses_with_errors_(Bs, Seen).
+uses_with_errors_([B|Bs], Seen) :-
+    findall(B2, ( ( uses(B, F) ; adds(B, F) ), base_name(F, B2) ), Bs2),
+    append(Bs2, Bs, Bs1),
+    uses_with_errors_(Bs1, [B|Seen]).
+
 process_abort(E, In, Fake_Base) :-
     E = error(interface_mismatch(_, _, _, _), _), !,
     del_in_mode(In),
@@ -3300,7 +3337,7 @@ process_abort(E, In, Fake_Base) :-
 process_abort(E, _, _) :-
     throw(E).
 
-use_mod_common_(File, Type, Imports, ByThisModule) :-
+use_mod_common_(File, Type, Imports, ByThisModule, Loaded) :-
     Fake_Base = executable(ByThisModule, File),
     store_imports(Imports, File, Fake_Base, 0, 0),
     new_in_mode(In),
@@ -3319,9 +3356,13 @@ use_mod_common_(File, Type, Imports, ByThisModule) :-
         message(error0, ['{Compilation aborted}']),
         signal_compilation_error,    
         retractall_fact(module_error),
-        retractall_fact(imports_pred(Fake_Base, _, _, _, _, _, _)),
-        discard_delayed_dynlinks
-    ; base_name(File, Base),
+        use_mod_discard(Fake_Base),
+        Loaded = no
+    ; uses_with_errors(Base) -> % (reported, see check_itf_data/2)
+        use_mod_discard(Fake_Base),
+        Loaded = no
+    ; Loaded = yes,
+      base_name(File, Base),
       defines_module(Base, Module),
       include_dyn_imports(ByThisModule, Module, Fake_Base),
       ( make_delayed_dynlinks -> true % JFMC
@@ -3333,7 +3374,7 @@ use_mod_common_(File, Type, Imports, ByThisModule) :-
 :- export(use_mod_user/2).
 % Like use_mod/3 but accepts user files.
 use_mod_user(File, ByThisModule) :-
-    use_mod_common(File, any, all, ByThisModule).
+    use_mod_common(File, any, all, ByThisModule, _).
 
 %% Old Code JF[]
 % use_mod_user(File) :-
