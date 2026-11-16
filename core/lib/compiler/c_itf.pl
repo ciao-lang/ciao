@@ -60,6 +60,7 @@
     '$module_is_static'/1,
     '$unlock_predicate'/1, dynlink/2, dynunlink/1,
     poversion/1, '$qread'/2, '$push_qlinfo'/0, '$pop_qlinfo'/0,
+    '$fast_write_hash'/2,
     % Used by mexpand
     module_concat/3, term_to_meta/2]).
 :- use_module(engine(internals), [ciao_root/1]).
@@ -105,7 +106,7 @@ compiler_name(c_itf).
 % compilation cannot deal with deep changes in the libraries (e.g.,
 % default imports) or the compiler (format, runtime information, etc.)
 
-itf_version(6).
+itf_version(7).
 
 % ---------------------------------------------------------------------------
 % (Register static compilation modules that are part of bootstrap ciaoc)
@@ -242,6 +243,17 @@ uses_file(Base, File) :- uses(Base, File).
     # "The source @var{Base}.pl reexports all predicates of @var{File}.".
 :- data reexports_all/2.
 
+:- pred itf_hash(Base, Hash)
+    # "@var{Hash} is the hash of the interface of @var{Base}.pl: what
+       its importers read from its itf file (see
+       @pred{compute_itf_hash/1}).".
+:- data itf_hash/2.
+
+:- pred dep_hash(Base, File, Hash)
+    # "@var{Hash} was the interface hash of @var{File} (imported or
+       added by @var{Base}.pl) when @var{Base}.pl was compiled.".
+:- data dep_hash/3.
+
 :- export(includes/2).
 :- pred includes(Base, File)
     # "The source @var{Base}.pl includes file @var{File}.  Stored in
@@ -294,7 +306,9 @@ delete_itf_data(Base) :-
     retractall_fact(imports_pred(Base,_,_,_,_,_,_)),
     retractall_fact(reexports_all(Base, _)),
     retractall_fact(reexports(Base, _, _, _)),
-    retractall_fact(decl(Base,_)).
+    retractall_fact(decl(Base,_)),
+    retractall_fact(itf_hash(Base,_)),
+    retractall_fact(dep_hash(Base,_,_)).
 
 do_use_module(UsedFile, Imports, Base, Ln0, Ln1) :-
     nonvar(UsedFile),
@@ -1787,6 +1801,7 @@ get_base_dir(File, BFile, BFileDir) :-
 % TODO: move to a separate file (not dealing with incremental compilation)
 
 generate_itf(ItfName, Mode, Base) :-
+    store_itf_hashes(Base),
     file_buffer_begin(ItfName, Buffer, Stream),
     current_output(CO),
     set_output(Stream),
@@ -1810,6 +1825,79 @@ write_itf_data_of(Format, Base) :-
         do_write(Format, ITF),
     fail.
 write_itf_data_of(_, _).
+
+% Store the interface hash of Base and the hashes of the files it
+% imports or adds, as they are now
+store_itf_hashes(Base) :-
+    retractall_fact(itf_hash(Base,_)),
+    retractall_fact(dep_hash(Base,_,_)),
+    compute_itf_hash(Base),
+    ( ( uses(Base, File) ; adds(Base, File) ),
+        dep_hash_now(File, H),
+        assertz_fact(dep_hash(Base, File, H)),
+        fail
+    ; true
+    ).
+
+% Store the interface hash of Base (whose interface data is complete):
+% that of the list of the terms of hashed_itf/1, as written in the itf
+% file, followed by the hashes of the modules reexported by Base
+compute_itf_hash(Base) :-
+    asserta_fact(hashing_itf(Base)),
+    findall(T, hashed_itf_term(Base, T), Ts),
+    retract_fact(hashing_itf(Base)),
+    '$fast_write_hash'(Ts, Hash),
+    assertz_fact(itf_hash(Base, Hash)).
+
+% (to stop at cycles of reexports)
+:- data hashing_itf/1.
+
+hashed_itf_term(Base, ITF) :-
+    itf_data(ITF, Base, _, _, Fact),
+      hashed_itf(ITF),
+      current_fact(Fact).
+hashed_itf_term(Base, h(File,H)) :-
+    reexports_from(Base, File),
+      dep_hash_now(File, H).
+
+% What importers read from the itf file of a module
+hashed_itf(m(_)).
+hashed_itf(m(_,_,_)).
+hashed_itf(h(_)).
+hashed_itf(e(_,_,_,_)).
+hashed_itf(r(_,_,_)).
+hashed_itf(r(_)).
+hashed_itf(d(_)).
+
+% The interface hash of File now (none if not known)
+dep_hash_now(File, H) :-
+    ( base_name(File, B) -> itf_hash_now(B, H) ; H = none ).
+
+% The interface hash of B now: the one read from its itf file, unless a
+% module it reexports changed its interface since (the only way the
+% interface of B changes while its source does not), or computed from
+% its interface data (e.g., read from its source, the itf file not
+% written); cycle within a loop of reexports (an error elsewhere)
+itf_hash_now(B, H) :-
+    ( current_fact(hashing_itf(B)) ->
+        H = cycle
+    ; current_fact(itf_hash(B, H0)), \+ changed_reexport(B) ->
+        H = H0
+    ; get_file_itf(1, B, any) -> % (B processed, see get_file_deps/2)
+        retractall_fact(itf_hash(B, _)),
+        compute_itf_hash(B),
+        current_fact(itf_hash(B, H))
+    ; H = none
+    ).
+
+% B reexports a module whose interface is not the one recorded in B
+changed_reexport(B) :-
+    reexports_from(B, File),
+    \+ ( dep_hash(B, File, HR),
+          HR \== none,
+          dep_hash_now(File, H),
+          H == HR ),
+    !.
 
 do_write(f,Term) :- fast_write(Term).
 do_write(r,Term) :- term_write(Term).
@@ -1913,6 +2001,8 @@ itf_data(l(File),          Base, File, 0, loads(Base,File)).
 %itf_data(h(File),          Base, user, 0, reexports_from(Base,File)). % TODO: OLD
 itf_data(h(File),          Base, File, 0, reexports_from(Base,File)).
 itf_data(m(F,A,Def),       Base, user, 0, def_multifile(Base,F,A,Def)). % TODO: this should not be in deps but generate_multifile_data/2 from compute_load_action/4 needs it
+itf_data(hash(H),          Base, user, 0, itf_hash(Base,H)).
+itf_data(dh(File,H),       Base, File, 0, dep_hash(Base,File,H)).
 % (interface section)
 itf_data(e(F,A,Def,Meta),  Base, user, 1, direct_export(Base,F,A,Def,Meta)).
 %itf_data(m(F,A,Def),       Base, user, 1, def_multifile(Base,F,A,Def)).
@@ -1938,6 +2028,8 @@ itf_assertz(imports_all(Base,File)) :- assertz_fact(imports_all(Base,File)).
 itf_assertz(reexports(Base,File,F,A)) :- assertz_fact(reexports(Base,File,F,A)).
 itf_assertz(reexports_all(Base,File)) :- assertz_fact(reexports_all(Base,File)).
 itf_assertz(decl(Base,Decl)) :- assertz_fact(decl(Base,Decl)).
+itf_assertz(itf_hash(Base,H)) :- assertz_fact(itf_hash(Base,H)).
+itf_assertz(dep_hash(Base,File,H)) :- assertz_fact(dep_hash(Base,File,H)).
 
 % ---------------------------------------------------------------------------
 :- doc(section, "_Fill data for mexpand (and treat_file/2)").
@@ -1974,17 +2066,19 @@ generate_module_data(_, _).
 % ---------------------------------------------------------------------------
 :- doc(section, "_Detect changes in dependencies").
 
-changed_dependencies(Base, ItfTime) :-
-    % Assume that if any of the imported files have changed our
-    % dependencies have potentially changed too (which is faster than
-    % comparing the imported predicates with their exports, although it
-    % may raise some false positives); a module that the imported one
-    % reexports counts too (its exports are part of the imported ones)
+changed_dependencies(Base, _ItfTime) :-
+    % The interface of a file imported or added is not the one Base was
+    % compiled with (see dep_hash/3); its hash covers the modules it
+    % reexports, and none of its own imports (a change there does not
+    % reach Base)
     ( uses(Base, File)
     ; adds(Base, File)
     ),
-    base_name(File, BFile),
-    changed_since(BFile, ItfTime, [BFile]).
+    \+ ( dep_hash(Base, File, H0),
+          H0 \== none,
+          dep_hash_now(File, H),
+          H == H0 ),
+    !.
 changed_dependencies(Base, ItfTime) :-
     includes(Base, File),
     base_name(File, BFile),
@@ -2009,7 +2103,8 @@ changed_dependencies(Base, ItfTime) :-
     !.
 
 % The source of BFile, or of a module it reexports (transitively), is
-% newer than ItfTime (Covered: the modules visited, against loops)
+% newer than ItfTime (Covered: the modules visited, against loops); for
+% compilation modules, whose code (not only their interface) is used
 changed_since(BFile, ItfTime, _) :-
     file_data(BFile, PlName, _),
     src_time(PlName, PlTime),
