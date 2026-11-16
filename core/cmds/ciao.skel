@@ -66,9 +66,32 @@ fi
 # ---------------------------------------------------------------------------
 # Access to the builder
 
+rlrun() {
+    if [ x"$enable_rlwrap" = x"yes" ]; then
+	rlwrap -O "\?[- ]" -p'1;34' -w -1 "$@"
+    else
+	"$@"
+    fi
+}
+
+# The builder exits with status 70 when it cannot be assembled from its
+# parts (see internals:exit_unassembled/0), e.g., a library that it
+# loads when it starts changed since it was compiled: then it is
+# rebuilt with the boot builder and run again (once)
 rlexec_builder() {
     if [ -x "$ciao_builder_bin" ]; then
-	rlexec "$ciao_builder_bin" "$@"
+	rlrun "$ciao_builder_bin" "$@"
+	st=$?
+	if [ $st -eq 70 ]; then
+	    if [ -x "$boot_ciaoroot"/ciao-boot.sh ]; then
+		echo "Note: $ciao_builder_bin was compiled against other libraries, rebuilding it" >&2
+		"$boot_ciaoroot"/ciao-boot.sh build --bin builder || exit $?
+		rlexec "$ciao_builder_bin" "$@"
+	    else
+		echo "ERROR: $ciao_builder_bin was compiled against other libraries, rebuild it (ciao-boot.sh build --bin builder)" >&2
+	    fi
+	fi
+	exit $st
     else
 	# if [ -x "$boot_ciaoengine" ]; then
 	unset CIAOALIASPATH
