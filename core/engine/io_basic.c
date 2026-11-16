@@ -19,6 +19,7 @@
 #endif
 
 #include <errno.h>
+#include <inttypes.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -1511,39 +1512,75 @@ static CFUN__PROTO(fast_read_aux, int, fr_src_t *src, tagged_t *out,
   }
 }
 
-static inline CVOID__PROTO(fast_write_string, stream_node_t *stream, const char * s) {
-  for (;*s; s++) {
-    CVOID__CALL(writebyte, *s, stream);
+/* Where fast_write/1 sends its bytes: a stream, or (if hash is not
+   NULL) the 64-bit FNV-1a hash of the bytes, see '$fast_write_hash'/2 */
+typedef struct fw_sink {
+  stream_node_t *stream;
+  uint64_t *hash;
+} fw_sink_t;
+
+static inline CVOID__PROTO(fw_byte, fw_sink_t *o, int c) {
+  if (o->hash != NULL) {
+    *o->hash ^= (unsigned char)c;
+    *o->hash *= UINT64_C(0x100000001b3); /* FNV prime */
+  } else {
+    CVOID__CALL(writebyte, c, o->stream);
   }
 }
 
-CVOID__PROTO(fast_write_number,
-             stream_node_t *stream,
-             tagged_t term) {
-  CVOID__CALL(number_to_string,term, 10);
-  CVOID__CALL(fast_write_string, stream, Atom_Buffer);
+static inline CVOID__PROTO(fast_write_string, fw_sink_t *o, const char * s) {
+  for (;*s; s++) {
+    CVOID__CALL(fw_byte, o, *s);
+  }
 }
 
-CVOID__PROTO(prolog_fast_write_in_c_aux,
-             tagged_t in,
-             tagged_t *vars, 
-             int *lastvar);
+static CVOID__PROTO(fast_write_number,
+                    fw_sink_t *o,
+                    tagged_t term) {
+  CVOID__CALL(number_to_string,term, 10);
+  CVOID__CALL(fast_write_string, o, Atom_Buffer);
+}
+
+static CVOID__PROTO(prolog_fast_write_in_c_aux,
+                    fw_sink_t *o,
+                    tagged_t in,
+                    tagged_t *vars, 
+                    int *lastvar);
 
 /* OPA */
 CBOOL__PROTO(prolog_fast_write_in_c) {
   tagged_t vars[FASTRW_MAX_VARS];
   int lastvar = 0;
+  fw_sink_t o = { Output_Stream_Ptr, NULL };
 
   DEREF(X(0),X(0));
-  CVOID__CALL(writebyte, FASTRW_VERSION, Output_Stream_Ptr);
-  CVOID__CALL(prolog_fast_write_in_c_aux,X(0),vars,&lastvar);
+  CVOID__CALL(fw_byte, &o, FASTRW_VERSION);
+  CVOID__CALL(prolog_fast_write_in_c_aux,&o,X(0),vars,&lastvar);
   CBOOL__PROCEED;
 }
 
-CVOID__PROTO(prolog_fast_write_in_c_aux,
-             tagged_t in,
-             tagged_t *vars,
-             int *lastvar) {
+/* internals:'$fast_write_hash'(Term, Hash): Hash is the 64-bit FNV-1a
+   hash of the bytes that fast_write/1 writes for Term, an atom of 16
+   hex digits (to tell when an interface changed, see c_itf) */
+CBOOL__PROTO(prolog_fast_write_hash) {
+  tagged_t vars[FASTRW_MAX_VARS];
+  int lastvar = 0;
+  uint64_t h = UINT64_C(0xcbf29ce484222325); /* FNV-1a offset basis */
+  fw_sink_t o = { NULL, &h };
+
+  DEREF(X(0),X(0));
+  CVOID__CALL(fw_byte, &o, FASTRW_VERSION);
+  CVOID__CALL(prolog_fast_write_in_c_aux,&o,X(0),vars,&lastvar);
+  char hex[17];
+  snprintf(hex, sizeof(hex), "%016" PRIx64, h);
+  CBOOL__LASTUNIFY(GET_ATOM(hex), X(1));
+}
+
+static CVOID__PROTO(prolog_fast_write_in_c_aux,
+                    fw_sink_t *o,
+                    tagged_t in,
+                    tagged_t *vars,
+                    int *lastvar) {
   int i, j;
   intmach_t b;
   tagged_t term;
@@ -1554,8 +1591,8 @@ CVOID__PROTO(prolog_fast_write_in_c_aux,
     DerefCdr(in,in);
     if (TaggedIsSmall(term) && (b = GetSmall(term)))
       if ((b > 0) && (b < 256)) {
-        for (CVOID__CALL(writebyte,'"',Output_Stream_Ptr);(b > 0) && (b < 256);) {
-          CVOID__CALL(writebyte,b,Output_Stream_Ptr);
+        for (CVOID__CALL(fw_byte,o,'"');(b > 0) && (b < 256);) {
+          CVOID__CALL(fw_byte,o,b);
           if (TagOf(in) == LST) {
             DerefCar(term,in);
             DerefCdr(in,in);
@@ -1565,16 +1602,16 @@ CVOID__PROTO(prolog_fast_write_in_c_aux,
               b = GetSmall(term);
             }
           } else {
-            CVOID__CALL(writebyte,0,Output_Stream_Ptr);
-            CVOID__CALL(prolog_fast_write_in_c_aux,in,vars,lastvar);
+            CVOID__CALL(fw_byte,o,0);
+            CVOID__CALL(prolog_fast_write_in_c_aux,o,in,vars,lastvar);
             return;
           }       
         }
-        CVOID__CALL(writebyte,0,Output_Stream_Ptr);
+        CVOID__CALL(fw_byte,o,0);
       }
-    CVOID__CALL(writebyte,'[',Output_Stream_Ptr);
-    CVOID__CALL(prolog_fast_write_in_c_aux,term,vars,lastvar);
-    CVOID__CALL(prolog_fast_write_in_c_aux,in,vars,lastvar);
+    CVOID__CALL(fw_byte,o,'[');
+    CVOID__CALL(prolog_fast_write_in_c_aux,o,term,vars,lastvar);
+    CVOID__CALL(prolog_fast_write_in_c_aux,o,in,vars,lastvar);
     return;
 #if !defined(OPTIM_COMP)
   case UBV:
@@ -1582,7 +1619,7 @@ CVOID__PROTO(prolog_fast_write_in_c_aux,
   case SVA:
   case HVA:
   case CVA:
-    CVOID__CALL(writebyte,'_',Output_Stream_Ptr);
+    CVOID__CALL(fw_byte,o,'_');
     DEREF(in,in);
     for (i = 0;i < *lastvar; i++) {
       if (vars[i] == in) break;
@@ -1591,36 +1628,36 @@ CVOID__PROTO(prolog_fast_write_in_c_aux,
       vars[(*lastvar)++] = in;
     }
     sprintf((char *) Atom_Buffer,"%i",i);
-    CVOID__CALL(fast_write_string,Output_Stream_Ptr,Atom_Buffer);
-    CVOID__CALL(writebyte,0,Output_Stream_Ptr);
+    CVOID__CALL(fast_write_string,o,Atom_Buffer);
+    CVOID__CALL(fw_byte,o,0);
     return;
   case STR:
     if (!STRIsLarge(in)) {
-      CVOID__CALL(writebyte,'S',Output_Stream_Ptr);
-      CVOID__CALL(fast_write_string,Output_Stream_Ptr,TaggedToAtom(TaggedToHeadfunctor(in))->name);
-      CVOID__CALL(writebyte,0,Output_Stream_Ptr);
-      CVOID__CALL(writebyte,j = Arity(TaggedToHeadfunctor(in)),Output_Stream_Ptr);
-      for (i = 1; i <= j; CVOID__CALL(prolog_fast_write_in_c_aux,term,vars,lastvar)) {
+      CVOID__CALL(fw_byte,o,'S');
+      CVOID__CALL(fast_write_string,o,TaggedToAtom(TaggedToHeadfunctor(in))->name);
+      CVOID__CALL(fw_byte,o,0);
+      CVOID__CALL(fw_byte,o,j = Arity(TaggedToHeadfunctor(in)));
+      for (i = 1; i <= j; CVOID__CALL(prolog_fast_write_in_c_aux,o,term,vars,lastvar)) {
         DerefArg(term,in,i++);
       }
       return;
     }
   case NUM:
     if (IsFloat(in)) {
-      CVOID__CALL(writebyte,'F',Output_Stream_Ptr);
+      CVOID__CALL(fw_byte,o,'F');
     } else {
-      CVOID__CALL(writebyte,'I',Output_Stream_Ptr);
+      CVOID__CALL(fw_byte,o,'I');
     }
-    CVOID__CALL(fast_write_number,Output_Stream_Ptr,in);
-    CVOID__CALL(writebyte,0,Output_Stream_Ptr);
+    CVOID__CALL(fast_write_number,o,in);
+    CVOID__CALL(fw_byte,o,0);
     return;
   case ATM:
     if (in != atom_nil) {
-      CVOID__CALL(writebyte,'A',Output_Stream_Ptr);
-      CVOID__CALL(fast_write_string,Output_Stream_Ptr,TaggedToAtom(in)->name);
-      CVOID__CALL(writebyte,0,Output_Stream_Ptr);
+      CVOID__CALL(fw_byte,o,'A');
+      CVOID__CALL(fast_write_string,o,TaggedToAtom(in)->name);
+      CVOID__CALL(fw_byte,o,0);
     } else {
-      CVOID__CALL(writebyte,']',Output_Stream_Ptr);
+      CVOID__CALL(fw_byte,o,']');
     }
     return;
   }

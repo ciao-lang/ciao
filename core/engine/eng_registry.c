@@ -1053,6 +1053,7 @@ CBOOL__PROTO(prolog_displayq);
 CBOOL__PROTO(prolog_displayq2);
 CBOOL__PROTO(prolog_fast_read_in_c);
 CBOOL__PROTO(prolog_fast_write_in_c);
+CBOOL__PROTO(prolog_fast_write_hash);
 CBOOL__PROTO(prolog_format_print_float);
 CBOOL__PROTO(prolog_format_print_integer);
 CBOOL__PROTO(raw_copy_stdout);
@@ -1788,6 +1789,7 @@ void init_once(void) {
   define_c_mod_predicate("io_basic","displayq",2,prolog_displayq2);
   define_c_mod_predicate("fastrw","fast_read",1,prolog_fast_read_in_c);
   define_c_mod_predicate("fastrw","fast_write",1,prolog_fast_write_in_c);
+  define_c_mod_predicate("internals","$fast_write_hash",2,prolog_fast_write_hash);
   define_c_mod_predicate("compressed_bytecode","copyLZ",1,raw_copy_stdout); /* TODO: remove on next bootstrap promotion */
   define_c_mod_predicate("io_basic","$raw_copy_stdout",1,raw_copy_stdout);
   define_c_mod_predicate("io_basic","$set_unbuf",1,prolog_set_unbuf);

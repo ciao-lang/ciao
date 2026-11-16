@@ -1524,6 +1524,13 @@ load_so_rel(Module, Rel) :-
 
 :- impl_defined('$current_executable'/1).
 
+:- export('$fast_write_hash'/2).
+:- trust pred '$fast_write_hash'(Term, Hash) => atm(Hash)
+   # "@var{Hash} is the 64-bit FNV-1a hash of the bytes that
+      @pred{fast_write/1} writes for @var{Term}, an atom of 16
+      hexadecimal digits.".
+:- impl_defined('$fast_write_hash'/2).
+
 % DirCs: Cs up to its last '/' (excluded), or "." if none
 dir_codes(Cs, DirCs) :-
     ( last_slash(Cs, DirCs0) -> DirCs = DirCs0 ; DirCs = "." ).
