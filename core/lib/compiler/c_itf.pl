@@ -2519,11 +2519,42 @@ compile_ldlibs(Base, Module, Mode) :-
     list_to_conjunction(LLibs, LoadLibs),
     compile_clause_mt(Mode, 'multifile:$ldlibs'(Module), LoadLibs, Module).
 
-module_lib(Base, Lib, LibMod) :-
-    Lib = library(_),
-    uses_or_adds(Base, Lib),
-    base_name(Lib, LibBase),
+% Lib (defining LibMod) is loaded at run time by Base: a module of
+% core/lib* (see lib_rel/2), however Base imports it
+module_lib(Base, library(Rel), LibMod) :-
+    uses_or_adds(Base, File),
+    base_name(File, LibBase),
+    lib_rel(LibBase, Rel),
     defines_module(LibBase, LibMod).
+
+:- export(lib_rel/2).
+% Base is a module of core/lib or core/library (both on the library
+% alias) not needed to boot (see boot_base/1), Rel its path there:
+% executables load it at run time as library(Rel) (see exemaker)
+lib_rel(Base, Rel) :-
+    ciao_root(CiaoRoot),
+    atom_concat(CiaoRoot, Name, Base),
+    ( atom_concat('/core/lib/', Rel, Name) -> true
+    ; atom_concat('/core/library/', Rel, Name) -> true
+    ),
+    \+ boot_base(Base).
+
+:- export(boot_base/1).
+% Base is needed to boot the system (see engine(internals)): everything
+% under core/engine and the modules of boot_module/1
+boot_base(Base) :-
+    defines_module(Base, Module),
+    boot_module(Module),
+    !.
+boot_base(Base) :-
+    ciao_root(CiaoRoot),
+    atom_concat(CiaoRoot, Name, Base),
+    atom_concat('/core/engine/', _, Name).
+
+% TODO: Obtain automatically (e.g., from dependencies of engine(internals))
+boot_module(datafacts_rt).
+% boot_module(pathnames).
+% boot_module(lists).
 
 uses_or_adds(Base, File) :- uses(Base, File).
 uses_or_adds(Base, File) :- adds(Base, File).

@@ -1,6 +1,6 @@
 :- module(exemaker,
         [make_exec/2,
-         dynamic_search_path/1],
+         dynamic_all/0],
         [assertions, define_flag, datafacts]).
 
 :- use_module(library(aggregates), [findall/3]).
@@ -21,7 +21,9 @@
          make_gluecode/1,
          exports/5,
          decl/2,
-         load_compilation_module/1]).
+         load_compilation_module/1,
+         lib_rel/2,
+         boot_base/1]).
 :- use_module(library(compiler/file_buffer)).
 :- use_module(engine(stream_basic)).
 :- use_module(engine(io_basic)).
@@ -40,7 +42,7 @@
             set_exec_mode/2,
             delete_file/1,
             file_property/2]).
-:- use_module(library(lists), [append/3, length/2]).
+:- use_module(library(lists), [append/3, length/2, member/2, contains1/2]).
 :- use_module(engine(internals), [ciao_root/1, '$bundle_alias_path'/3, find_pl_filename/4]).
 :- use_module(library(pathnames), [path_concat/3, path_get_relative/3]).
 :- use_module(engine(system_info), [get_platform/1, get_os/1]).
@@ -100,7 +102,8 @@ make_exec_prot(Files, ExecName) :-
     get_file_itf(1, Base, any), % (its exports, see maingoal/4)
     compute_main_def(Module, Base, MainDef),
     current_prolog_flag(executables, ExecMode),
-    compute_objects_loads(ExecMode, ExecFiles, InitLoads),
+    findall(B, (member(F, Files), base_name(F, B)), StaBases),
+    compute_objects_loads(ExecMode, StaBases, ExecFiles, InitLoads),
     create_init(Module, ExecMode, MainDef, InitLoads, InitFile),
     ( current_prolog_flag(exec_lib, Kind), Kind \== none ->
         create_image(Kind, ExecName, Base, InitFile, ExecFiles)
@@ -135,7 +138,7 @@ treat_file(Base) :-
 stopOnlib(Base) :-
     current_prolog_flag(check_libraries, off),
     current_prolog_flag(executables,     Mode), Mode \== static,
-    in_lib_not_boot(Base).
+    lib_rel(Base, _).
 
 % Base (not related files) will not be treated if:
 %   Base is in /lib
@@ -155,23 +158,8 @@ skipOnlib(Base) :-
 % ---------------------------------------------------------------------------
 % Classification of modules
 %
-%   lib ---> under /core/lib
-%   boot --> needed for booting the system (see engine(internals))
-%            Currently everything under engine(_) and some defined by
-%            boot_module/1
-
-% TODO: Obtain automatically (e.g., from dependencies of engine(internals))
-boot_module(datafacts_rt).
-% boot_module(pathnames).
-% boot_module(lists).
-
-in_lib_not_boot(Base) :-
-    ciao_root(CiaoRoot),
-    atom_concat(CiaoRoot, Name, Base),
-    ( atom_concat('/core/lib', _, Name) -> true % In lib/ or library/
-    ; fail
-    ),
-    \+ boot_base(Base).
+%   lib ---> under /core/lib (see c_itf:lib_rel/2)
+%   boot --> needed for booting the system (see c_itf:boot_base/1)
 
 in_lib_or_boot(Base) :-
     boot_base(Base),
@@ -181,17 +169,6 @@ in_lib_or_boot(Base) :-
     atom_concat(CiaoRoot, Name, Base),
     ( atom_concat('/core/lib', _, Name) -> true % In lib/ or library/
     ; atom_concat('/core/engine/', _, Name) -> true % In engine/
-    ; fail
-    ).
-
-boot_base(Base) :-
-    defines_module(Base, Module),
-    boot_module(Module),
-    !.
-boot_base(Base) :-
-    ciao_root(CiaoRoot),
-    atom_concat(CiaoRoot, Name, Base),
-    ( atom_concat('/core/engine/', _, Name) -> true % In engine/
     ; fail
     ).
 
@@ -267,43 +244,48 @@ create_interfaces :-
 
 %%% --- Computing load type for each module --- %%%
 
-compute_objects_loads(ExecMode, ExecFiles, InitLoads) :-
+% (StaBases: the bases of the files given to make_exec/2, always in the
+% executable: no '$ldlibs' loads them, even under core/lib*)
+compute_objects_loads(ExecMode, StaBases, ExecFiles, InitLoads) :-
     findall(Base, processed(Base, po), Bases),
-    compute_load_types(ExecMode),
+    compute_load_types(ExecMode, StaBases),
     compute_exec_data(Bases, ExecFiles, InitLoads).
 
-:- data load_type/2. % BASE should be loaded as TYPE, one of static,
-% dynamic or eager (dynamic is used if eagerload).
+:- data load_type/2. % BASE should be loaded as TYPE: static (in the
+% executable) or dynamic (from its .po when the executable starts, see
+% c_itf:module_lib/3)
 
-compute_load_types(_) :- retractall_fact(load_type(_, _)), fail.
-compute_load_types(static) :-
+compute_load_types(_, _) :- retractall_fact(load_type(_, _)), fail.
+compute_load_types(static, _) :-
     assertz_fact(load_type(_Base, static)).
-compute_load_types(eagerload) :-
-    (dynamic_search_path(_) -> Dyn_type = eager ; Dyn_type = dynamic),
+compute_load_types(eagerload, StaBases) :-
     ( processed(Base, po),
-        sta_or_dyn_type(Base, Dyn_type),
+        sta_or_dyn_type(Base, StaBases),
         fail
     ; true
     ).
 
-base_is_sta(Base) :-
-    boot_base(Base).
+base_is_sta(Base, _) :-
+    boot_base(Base), !.
+base_is_sta(Base, StaBases) :-
+    contains1(StaBases, Base).
 
-file_is_dyn(library(_)).
-
-:- data dynamic_search_path/1.
-
-sta_or_dyn_type(Base, Dyn_type) :-
-    base_name(File, Base), !,
-    ( base_is_sta(Base) ->
+sta_or_dyn_type(Base, StaBases) :-
+    ( base_is_sta(Base, StaBases) ->
         Type = static
-    ; file_is_dyn(File) ->
-        Type = Dyn_type
-    ; dynamic_search_path(Fun), functor(File, Fun, _) ->
-        Type = Dyn_type
+    ; lib_rel(Base, _) -> % (as c_itf:module_lib/3)
+        Type = dynamic
+    ; dynamic_all ->
+        Type = dynamic
     ; Type = static
     ),
     asserta_fact(load_type(Base, Type)).
+
+:- data dynamic_all/0.
+% (experimental, ciaoc -d) every module not needed to boot is dynamic;
+% those outside core/lib* (no '$ldlibs' lists them) are loaded by the
+% executable itself, by their absolute source path (not relocatable)
+% and with no consistency check of their .po files
 
 %%% --- Compiling changed files, computing info to make executable --- %%%
 
@@ -317,24 +299,23 @@ compute_exec_data([Base|Bases], ExFs, Lds) :- % both .so and .po - JFMC
             so_load(Module, Base, Load),
             ExFs = [PoName|ExFs_], Lds = 'basiccontrol:,'(Load, Lds_)
         ; LdType = dynamic ->
-            ExFs = ExFs_, Lds = Lds_
-        ; LdType = eager ->
-            base_name(File, Base),
-            ExFs = ExFs_, Lds = 'basiccontrol:,'('internals:load_so'(
-                    Module, Base), 'basiccontrol:,'('internals:load_po'(
-                        File), Lds_))
+            ExFs = ExFs_, dyn_load(Base, Module, Lds, Lds_)
         )
     ; ( LdType = static ->
             ExFs = [PoName|ExFs_], Lds = Lds_
         ; LdType = dynamic ->
-            ExFs = ExFs_, Lds = Lds_
-        ; LdType = eager ->
-            base_name(File, Base),
-            ExFs = ExFs_, Lds = 'basiccontrol:,'('internals:load_po'(File),
-                Lds_)
+            ExFs = ExFs_, dyn_load(Base, Module, Lds, Lds_)
         )
     ), !,
     compute_exec_data(Bases, ExFs_, Lds_).
+
+% Lds: Lds_ preceded by the load of dynamic Base (of Module) if no
+% '$ldlibs' loads it (see dynamic_all/0)
+dyn_load(Base, _Module, Lds, Lds_) :- lib_rel(Base, _), !,
+    Lds = Lds_.
+dyn_load(Base, Module, Lds, Lds_) :-
+    file_data(Base, PlName, _),
+    Lds = 'basiccontrol:,'('internals:load_lib'(Module, PlName), Lds_).
 
 % Load: how the executable loads the .so of Base (of Module, included
 % in the executable) when it starts: for this platform, as the

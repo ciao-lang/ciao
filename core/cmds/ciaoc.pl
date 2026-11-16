@@ -350,8 +350,7 @@ available when invoking @apl{ciaoc}:
 :- use_module(library(read_from_string), [read_from_atom/2]).
 :- use_module(library(compiler/global_module_options)).
 
-:- use_module(library(compiler/exemaker),
-        [make_exec/2, dynamic_search_path/1]).
+:- use_module(library(compiler/exemaker), [make_exec/2, dynamic_all/0]).
 
 :- use_module(engine(runtime_control), [set_prolog_flag/2, current_prolog_flag/2]).
 
@@ -498,9 +497,10 @@ main(Args) :-
     continue, [M, P0|Args], Args).
 %
 :- simple_option('-d',
-    assertz_fact(dynamic_search_path(Path)),
-    "<Path> Files using this path alias are dynamic (default: library).",
-    continue, [Path|Args], Args).
+    set_fact(dynamic_all),
+    "(Experimental) Load every module not needed to boot from its .po\n\t" ||
+    "when the executable starts (no consistency checks).",
+    continue, Args, Args).
 %
 :- simple_option('-o',
     set_fact(output_file(OutputName)),

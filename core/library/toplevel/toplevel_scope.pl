@@ -9,8 +9,6 @@
 :- use_module(library(compiler), 
     [make_po/1, unload/1,
      set_debug_mode/1, set_nodebug_mode/1]).
-:- use_module(library(compiler/exemaker), 
-    [dynamic_search_path/1]).
 :- endif.
 
 :- if(defined(optim_comp)).

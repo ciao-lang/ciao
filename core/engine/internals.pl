@@ -1532,11 +1532,6 @@ last_slash([C|Cs], Dir) :-
     ; C == 0'/ -> Dir = []
     ).
 
-:- export(load_po/1).
-load_po(File) :-
-    find_po_filename(File, PoName),
-    poload(PoName).
-
 :- export(poversion/1).
 poversion(version(67)).
 

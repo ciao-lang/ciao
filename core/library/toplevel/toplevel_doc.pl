@@ -213,8 +213,6 @@ yes
 :- reexport(library(compiler),
     [make_po/1, unload/1,
      set_debug_mode/1, set_nodebug_mode/1]).
-:- reexport(library(compiler/exemaker),
-    [dynamic_search_path/1]).
 :- reexport(library(compiler/c_itf),
     [multifile/1]).
 :- use_module(library(debugger), []).
@@ -282,11 +280,6 @@ yes
 :- pred set_nodebug_mode(File) : sourcename
     # "Set the loading mode of @var{File} to @em{compile}. See
       @ref{The interactive debugger}.".
-
-:- pred dynamic_search_path(Name) : atm
-    # "Asserting a fact to this data predicate, files using
-      @concept{path alias} @var{Name} will be treated as dynamic in
-      the subsequent created executables.".
 
 :- pred multifile(Pred) : predname
     # "Dynamically declare predicate @var{Pred} as multifile.  This
