@@ -150,15 +150,21 @@ match_catching_frame(catching_frame(Chpt0,E0,Prev0), E, Chpt, Prev) :-
 
 % (an error while reporting is ignored: e.g., user_error is a closed
 % pipe, and reporting that error would come back here)
+% (a module that a use_module/1 at run time could not load, see
+% c_itf:check_static_deps/3, uncaught: as a program that cannot be
+% assembled, see exit_unassembled/0)
 no_handler(Error) :-
     catch(( display(user_error, '{'),
             message(error, ['No handle found for thrown error ', ~~(Error), '}']) ),
           _, true),
-    abort.
+    ( Error = error(interface_mismatch(_, _, _, _), _) ->
+        exit_unassembled
+    ; abort
+    ).
 
 % ===========================================================================
 
-:- use_module(engine(internals), ['$setarg'/4]).
+:- use_module(engine(internals), ['$setarg'/4, exit_unassembled/0]).
 
 :- meta_predicate intercept(primitive(goal), ?, primitive(goal)).
 

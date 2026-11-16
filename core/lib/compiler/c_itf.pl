@@ -3276,15 +3276,37 @@ use_mod_common(File, Type, Imports, ByThisModule) :-
     % imports load this one as a compilation module, is not an error of
     % this load: set apart, then restored)
     ( retract_fact(module_error) -> HadModError = yes ; HadModError = no ),
-    use_mod_common_(File, Type, Imports, ByThisModule),
+    catch(use_mod_common_(File, Type, Imports, ByThisModule),
+          E, use_mod_abort(E, HadModError)),
     ( HadModError = yes -> set_fact(module_error) ; true ).
+
+% (a module that cannot be loaded, see check_static_deps/3: nothing more
+% is loaded, the error is for the caller)
+use_mod_abort(E, HadModError) :-
+    E = error(interface_mismatch(_, _, _, _), _), !,
+    retractall_fact(module_error),
+    ( HadModError = yes -> set_fact(module_error) ; true ),
+    throw(E).
+use_mod_abort(E, _) :-
+    throw(E).
+
+process_abort(E, In, Fake_Base) :-
+    E = error(interface_mismatch(_, _, _, _), _), !,
+    del_in_mode(In),
+    retractall_fact(imports_all(Fake_Base, _)),
+    retractall_fact(imports_pred(Fake_Base, _, _, _, _, _, _)),
+    discard_delayed_dynlinks,
+    throw(E).
+process_abort(E, _, _) :-
+    throw(E).
 
 use_mod_common_(File, Type, Imports, ByThisModule) :-
     Fake_Base = executable(ByThisModule, File),
     store_imports(Imports, File, Fake_Base, 0, 0),
     new_in_mode(In),
-    process_files_from_(File, In, Type,
-                        load_compile, static_base, c_itf:false, needs_reload),
+    catch(process_files_from_(File, In, Type,
+                              load_compile, static_base, c_itf:false, needs_reload),
+          E, process_abort(E, In, Fake_Base)),
     del_in_mode(In),
     % (make sure that ItfLevel=1 data is available for gen_imports/1)
     base_name(File, Base),
@@ -3386,16 +3408,19 @@ compute_load_action(Base, Module, Mode, Load_Action) :-
         ( modif_time0_us(PlName, PlTime),
           ( PlTime >= ItfTime -> FTime = PlTime ; FTime = ItfTime),
           not_changed(Module, Base, Mode, FTime) -> fail
-        ; Load_Action = load_interpreted(PlName, Base, Module)
+        ; check_static_deps(Base, Module, now),
+          Load_Action = load_interpreted(PlName, Base, Module)
         )
     ; po_filename(Base, PoName),
       modif_time0_us(PoName, PoTime),
       ( ( ItfTime = 0, PoTime = 0 % (for read-only file systems)
         ; PoTime < ItfTime ) ->
           \+ not_changed(Module, Base, fail, _), % to give message
+          check_static_deps(Base, Module, now),
           Load_Action = load_make_po(Base, PlName, PoName, Mode, Module)
       ; not_changed(Module, Base, Mode, PoTime) -> fail
-      ; abolish_module(Module),
+      ; check_static_deps(Base, Module, recorded),
+        abolish_module(Module),
         % TODO: debug, get ItfLevel=1 data (it should not be needed)
         %   get_file_itf(1, Base, Mode),
         %   itf_follow_reexports(Base),
@@ -3407,6 +3432,30 @@ compute_load_action(Base, Module, Mode, Load_Action) :-
         fail
       )
     ).
+
+% Module (of Base) is loaded into the running executable: throw
+% error(interface_mismatch(Module, Dep, Hash, ExecHash), use_module/1)
+% if a module Dep that it imports or adds is in the executable (static,
+% never loaded again) with an interface ExecHash other than the one Hash
+% Base is compiled against: the hash recorded in its .itf if it is
+% loaded from its .po (When = recorded), else the one of the itf file of
+% Dep now (When = now, as it will be compiled).  No check if a hash is
+% not known (e.g., an executable linked by a compiler that recorded no
+% '$itf_hash')
+check_static_deps(Base, Module, When) :-
+    ( uses(Base, File) ; adds(Base, File) ),
+      base_name(File, DepBase),
+      defines_module(DepBase, Dep),
+      static_module(Dep),
+      '$itf_hash'(Dep, ExecHash),
+      ( When = recorded, dep_hash(Base, File, H0) -> Hash = H0
+      ; dep_hash_now(File, Hash)
+      ),
+      Hash \== none,
+      Hash \== ExecHash,
+        throw(error(interface_mismatch(Module, Dep, Hash, ExecHash), use_module/1)),
+    fail.
+check_static_deps(_, _, _).
 
 generate_multifile_data(Base, M) :-
     def_multifile(Base, F, A, Def),

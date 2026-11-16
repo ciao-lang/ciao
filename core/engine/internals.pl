@@ -1492,6 +1492,7 @@ has_so(X) :- '$has_so'(X).
 % sysexits.h), as the engine for bytecode of another version (see
 % BYTECODE_VERSION_MIN), so that a caller can tell it from a failure
 % of the program (e.g., ciao.skel rebuilds the builder)
+:- export(exit_unassembled/0).
 exit_unassembled :-
     halt(70).
 

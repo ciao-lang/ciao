@@ -34,8 +34,15 @@ do_load_compilation_module(BFile, _, _) :- % TODO: simplify
 do_load_compilation_module(_, File, Base) :-
     undo_decls(Base),
     this_module(M),
-    use_mod(File, all, M),
+    catch(use_mod(File, all, M), E, compmod_abort(E, Base)),
     redo_decls(Base).
+
+compmod_abort(E, Base) :-
+    E = error(interface_mismatch(_, _, _, _), _), !,
+    redo_decls(Base),
+    throw(E).
+compmod_abort(E, _) :-
+    throw(E).
 
 % Translation hooks without module qualification is ambiguous.
 % (there is no explicit connection with load_compilation_module)
@@ -71,6 +78,9 @@ decl__treatDom(load_compilation_module(_)).
 decl__treat(load_compilation_module(File), Base,_M,_VNs,_Ln0,_Ln1) :- !,
     get_base_name(File, BFile, _, _),
     assertz_fact(loads(Base, File)),
+    % (a compilation module compiled against another interface of a
+    % module of this compiler is not an error of Base: interface_mismatch
+    % goes to the caller, see check_static_deps/3)
     do_load_compilation_module(BFile, File, Base).
 
 % ---------------------------------------------------------------------------

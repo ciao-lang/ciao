@@ -303,7 +303,16 @@ main(Args) :-
     catch(main_(Args), E, builder_error(E)),
     !.
 
-builder_error(E) :- builder_error_message(E), halt(1).
+% (a module that the builder could not load, e.g., hooks compiled
+% against another interface of a module of the builder: status 70, so
+% that ciao.skel rebuilds it, see exit_unassembled/0)
+builder_error(E) :-
+    builder_error_message(E),
+    ( E = error(interface_mismatch(_, _, _, _), _) -> exit_unassembled
+    ; halt(1)
+    ).
+
+:- use_module(engine(internals), [exit_unassembled/0]).
     
 main_([Help0|Args]) :-
     norm_underscores(Help0, Help),

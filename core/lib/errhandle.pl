@@ -111,6 +111,10 @@ get_error(domain_error(Domain, Culprit),
 get_error(syntax_error([L0, L1, Msg, ErrorLoc]),
     ['syntax error '|Message], T) :- !,
     add_lines(L0, L1, ['\n', [](Msg), ':', ErrorLoc|T], Message).
+get_error(interface_mismatch(Module, Dep, Hash, ExecHash),
+    ['cannot load ', Module, ': compiled against interface ', Hash,
+     ' of ', Dep, ', but this executable has ', ExecHash,
+     ' (', Dep, ' changed since)'|T], T) :- !.
 get_error(unintercepted_signal(Signal), Msg, T) :- !, % TODO: deprecate
     Msg = ['No handle found for sent signal ', ~~(Signal)|T].
 
