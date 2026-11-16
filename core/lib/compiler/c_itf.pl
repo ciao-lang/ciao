@@ -2514,10 +2514,16 @@ compile_goal_decls_([_|Decls], DeclM, Module, Mode) :-
 :- doc(section, "Compile module meta information").
 % ldlibs, dependencies, etc. as multifile preds
 
+% The libraries Module loads at run time ('$ldlibs'), and whether it
+% has a .so ('$has_so', so that internals:'$load_lib'/2 loads it)
 compile_ldlibs(Base, Module, Mode) :-
-    findall('internals:load_lib'(M, F), module_lib(Base, F, M), LLibs),
+    findall('internals:$load_lib'(M, F), module_lib(Base, F, M), LLibs),
     list_to_conjunction(LLibs, LoadLibs),
-    compile_clause_mt(Mode, 'multifile:$ldlibs'(Module), LoadLibs, Module).
+    compile_clause_mt(Mode, 'multifile:$ldlibs'(Module), LoadLibs, Module),
+    ( foreign_base(Base) ->
+        compile_clause_mt(Mode, 'multifile:$has_so'(Module), 'basiccontrol:true', Module)
+    ; true
+    ).
 
 % Lib (defining LibMod) is loaded at run time by Base: a module of
 % core/lib* (see lib_rel/2), however Base imports it
@@ -3452,20 +3458,29 @@ foreign_dynlink(SoName, Module):-
 % Make foreign interface gluecode (if necessary)
 :- use_module(exemaker, [needs_interface/2]).
 :- export(make_gluecode/1).
-% (the declarations come from the foreign_interface package and are in
-% the rest of the .itf; when only the dependencies were read, that is
-% read for the modules that include the package)
 make_gluecode(Base) :- % JFMC
+    foreign_decls(Base, Decls),
+    !,
+    assertz_fact(needs_interface(Base, Decls)).
+make_gluecode(_).
+
+% Base declares foreign code (it has a .so)
+foreign_base(Base) :-
+    foreign_decls(Base, _), !.
+
+% Decls: the declarations of Base, which declare foreign code (see
+% build_foreign_interface:do_interface/1); they come from the
+% foreign_interface package and are in the rest of the .itf: when only
+% the dependencies were read, that is read for the modules that include
+% the package
+foreign_decls(Base, Decls) :-
     ( already_have_itf(Base, 0) ->
         uses_foreign_interface(Base),
         get_file_itf(1, Base, module)
     ; true
     ),
     findall(X, decl(Base, X), Decls),
-    do_interface(Decls),
-    !,
-    assertz_fact(needs_interface(Base, Decls)).
-make_gluecode(_).
+    do_interface(Decls).
 
 uses_foreign_interface(Base) :-
     includes(Base, File),

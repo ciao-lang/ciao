@@ -315,7 +315,7 @@ dyn_load(Base, _Module, Lds, Lds_) :- lib_rel(Base, _), !,
     Lds = Lds_.
 dyn_load(Base, Module, Lds, Lds_) :-
     file_data(Base, PlName, _),
-    Lds = 'basiccontrol:,'('internals:load_lib'(Module, PlName), Lds_).
+    Lds = 'basiccontrol:,'('internals:$load_lib'(Module, PlName), Lds_).
 
 % Load: how the executable loads the .so of Base (of Module, included
 % in the executable) when it starts: for this platform, as the

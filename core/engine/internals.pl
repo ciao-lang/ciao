@@ -1369,11 +1369,6 @@ get_os_arch_suffix(OsArchSuffix) :-
     atom_concat(Os, Arch, OsArch),
     atom_concat('_', OsArch, OsArchSuffix).
 
-%:- export(find_po_filename/2).
-find_po_filename(File, Abs) :-
-    find_pl_filename(File, _PlName, Base, _Dir),
-    po_filename(Base, Abs).
-
 :- export(find_pl_filename/4).
 find_pl_filename(File, PlName, Base, Dir) :-
     find_pl_filename(File, '.', PlName, Base, Dir).
@@ -1455,31 +1450,37 @@ opt_suff('_opt').
 :- use_module(engine(messages_basic), [message/2]).
 :- use_module(engine(runtime_control), [prolog_flag/3, set_prolog_flag/2]).
 
-:- export(load_lib/2).
-:- pred load_lib(Module,File) : atm * atm.
-
-load_lib(Module,_File) :-
+:- export('$load_lib'/2).
+:- pred '$load_lib'(Module,File) : atm * atm.
+% Load Module (from File), if not loaded: its .po, the libraries it
+% loads at run time ('$ldlibs'), then its .so if its .po says it has
+% one ('$has_so', see c_itf:compile_ldlibs/3).  Called only by the code
+% that ciaoc generates ('$ldlibs' and the loads of executables, see
+% exemaker)
+'$load_lib'(Module, _File) :-
     '$current_module'(Module), !.
-load_lib(Module, File) :- % loads both .so and .po - JFMC
+'$load_lib'(Module, File) :- % loads both .so and .po - JFMC
     prolog_flag(fileerrors, OldFE, off),
-    ( find_pl_filename(File, _, Base, _),
-      so_filename(Base, SoName),
-      file_exists(SoName, 0),
-        dynlink(SoName, Module),
-%            assertz_fact(current_module(Module)),
-        fail
-    ; true
-    ),
-    ( find_po_filename(File, PoName),
-        poload(PoName),
-        ldlibs(Module),
-        fail
+    ( find_pl_filename(File, _, Base, _) ->
+        ( po_filename(Base, PoName),
+            poload(PoName),
+            ldlibs(Module),
+            fail
+        ; true
+        ),
+        ( has_so(Module),
+          so_filename(Base, SoName),
+            dynlink(SoName, Module),
+            fail
+        ; true
+        )
     ; true
     ),
     set_prolog_flag(fileerrors, OldFE),
     check_module_loaded(Module, File).
 
 ldlibs(X) :- '$ldlibs'(X).
+has_so(X) :- '$has_so'(X).
 
 check_module_loaded(Module,_File) :- '$current_module'(Module), !.
 check_module_loaded(_Module,File) :-
@@ -1533,7 +1534,7 @@ last_slash([C|Cs], Dir) :-
     ).
 
 :- export(poversion/1).
-poversion(version(67)).
+poversion(version(68)).
 
 :- endif.
 
