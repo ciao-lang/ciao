@@ -7,7 +7,7 @@
  *  Copyright (C) 2002-2015 Ciao Developer Team
  */
 
-#include <stdlib.h> /* atoi(), atol(), atof() */
+#include <stdlib.h> /* atof() */
 #include <stddef.h>
 #include <string.h> /* memcpy() */
 
@@ -118,16 +118,28 @@ static inline CVOID__PROTO(getstring_ab, FILE *f) {
   }
 }
 
+/* Read an integer written in decimal, an optional '-' and digits,
+   ended by a NUL (as wamql.pl writes them), from its first char c
+   (already read); parsed as it is read, with no copy and no strtol() */
+static inline long qr_dec(FILE *f, int c) {
+  long v = 0;
+  int neg = (c == '-');
+  if (neg) c = GETC(f);
+  while (c > 0) { /* (stops at NUL, and at EOF) */
+    v = v*10 + (c - '0');
+    c = GETC(f);
+  }
+  return neg ? -v : v;
+}
+
 /* Read a int16_t integer */
 static int qr_int16(FILE *f) { 
-  getstring_ws(f, workstring);
-  return atoi(workstring);
+  return (int)qr_dec(f, GETC(f));
 }
 
 /* Read a int32_t integer */
 static int32_t qr_int32(FILE *f) {
-  getstring_ws(f, workstring);
-  return atol(workstring);
+  return (int32_t)qr_dec(f, GETC(f));
 }
 
 static flt64_t qr_flt64(FILE *f) {
@@ -694,20 +706,16 @@ CVOID__PROTO(getbytecode32, FILE *f,
     }
       
     case '+':
-      getstring_ws(f, workstring);
-      EMIT_l(atol(workstring));
+      EMIT_l(qr_dec(f, GETC(f)));
       break;
       
     case 'C':
-      getstring_ws(f, workstring);
-      EMIT_C(builtintab[atoi(workstring)]);
+      EMIT_C(builtintab[qr_dec(f, GETC(f))]);
       break;
       
     default:
-      workstring[0] = c;
-      getstring_ws(f, workstring+1);
       /* TODO: assumes that f_o,f_x,f_y,etc. have the same size */
-      EMIT_o(atoi(workstring));
+      EMIT_o(qr_dec(f, c));
     }
   }
 
