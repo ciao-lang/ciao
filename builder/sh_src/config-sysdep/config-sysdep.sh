@@ -510,14 +510,16 @@ case "$CIAOOS$CIAOARCH" in
         LDFLAGS="$LDFLAGS $OPTIM_FLAGS"
         # Other hardwired options (see ciaowasm)
         # TODO: customize
-        # TODO: Debug flags: -sSAFE_HEAP=1 -gsource-map -g
-        #   surprisingly "-s ASSERTIONS=0" makes it slower
+        # TODO: Debug flags: -sSAFE_HEAP=1 -sASSERTIONS=2 -gsource-map -g
+        #   (with assertions the engine is not faster, and it checks the
+        #   browser version in the user agent, which some embedded views,
+        #   e.g., Emacs xwidgets, give as an old Safari, preventing Ciao load)
         # TODO: future flags: -sJSPI (node requires --experimental-wasm-jspi, performance seems OK)
         LDFLAGS="$LDFLAGS \
 -s MODULARIZE=1 \
 -s EXPORT_ES6=1 \
 -s EXPORT_NAME='CIAOENG' \
--s ASSERTIONS=2 \
+-s ASSERTIONS=0 \
 -s SAFE_HEAP=0 \
 -s MAIN_MODULE=2 \
 -s DEFAULT_LIBRARY_FUNCS_TO_INCLUDE=['\$Browser'] \

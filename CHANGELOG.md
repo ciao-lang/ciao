@@ -741,6 +741,10 @@ WebAssembly (ciaowasm):
  - FIXED: the HTTP assets of a bundle (`.html`, `.js`, ...) were placed
    apart from its other files, and left out for a bundle in an
    implicit workspace
+ - FIXED: Ciao (wasm) did not load in WebKit views whose user agent
+   claims an old Safari, e.g., Emacs's xwidgets: the wasm engine is
+   now linked without Emscripten's assertions, which made that check
+   (and did not make the engine faster)
 
 Ciao emacs mode:
 
