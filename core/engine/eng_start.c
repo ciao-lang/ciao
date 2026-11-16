@@ -79,9 +79,33 @@ bool_t quiet_flag_bool;
 
 bool_t expand_file_name(const char *name, bool_t abs, char *target);
 
+/* t is version(N) (that of the bytecode of a .po): exit if this engine
+   cannot run it (see BYTECODE_VERSION_MIN) */
+static bool_t check_bytecode_version(tagged_t t) {
+  static tagged_t functor_version = 0;
+  tagged_t n;
+  if (functor_version == 0) functor_version = deffunctor((char *)"version", 1);
+  DEREF(t, t);
+  if (!TaggedIsSTR(t) || TaggedToHeadfunctor(t) != functor_version) {
+    return FALSE;
+  }
+  DerefArg(n, t, 1);
+  if (!TaggedIsSmall(n) ||
+      GetSmall(n) < BYTECODE_VERSION_MIN || GetSmall(n) > BYTECODE_VERSION_MAX) {
+    fprintf(stderr, "{ERROR: %s: bytecode version ", source_path);
+    if (TaggedIsSmall(n)) fprintf(stderr, "%ld", (long)GetSmall(n));
+    else fprintf(stderr, "unknown");
+    fprintf(stderr, ", this engine runs %d..%d}\n",
+            BYTECODE_VERSION_MIN, BYTECODE_VERSION_MAX);
+    engine_exit(1);
+  }
+  return TRUE;
+}
+
 /* Load the bytecode of a read session: from qfile, at most file_len
    bytes (-1: up to its end), or the mem_len bytes at mem if it is not
-   NULL (see qread_set_source()) */
+   NULL (see qread_set_source()); it is .po files one after the other,
+   each starting with its version, checked here */
 CVOID__PROTO(load_ql_files, FILE *qfile, intmach_t file_len,
              const unsigned char *mem, size_t mem_len)
 {
@@ -90,11 +114,16 @@ CVOID__PROTO(load_ql_files, FILE *qfile, intmach_t file_len,
   push_qlinfo(NULL);
   qread_set_source(file_len, mem, mem_len);
 
-  more_ql = qread1(w,qfile,&X(0));                  /* ignore version no. */
+  more_ql = qread1(w,qfile,&X(0));
+  if (more_ql && !check_bytecode_version(X(0))) {
+    fprintf(stderr, "{ERROR: %s: no bytecode version}\n", source_path);
+    engine_exit(1);
+  }
   w->heap_top = NodeGlobalTop(w->choice);           /* Reset heap pointer */
   
   while (more_ql) {
-    while ((more_ql = qread1(w,qfile,&X(0))) && run_determ_c(w,X(0))) {
+    while ((more_ql = qread1(w,qfile,&X(0))) &&
+           (check_bytecode_version(X(0)) || run_determ_c(w,X(0)))) {
       w->heap_top = NodeGlobalTop(w->choice);
     }
   }

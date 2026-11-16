@@ -1554,6 +1554,7 @@ last_slash([C|Cs], Dir) :-
     ).
 
 :- export(poversion/1).
+% (keep it equal to BYTECODE_VERSION_MAX in qread.h)
 poversion(version(69)).
 
 :- endif.

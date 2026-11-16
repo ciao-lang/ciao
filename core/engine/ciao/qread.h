@@ -16,4 +16,12 @@ CBOOL__PROTO(push_qlinfo);
 CBOOL__PROTO(qread1, FILE *qfile, tagged_t *rungoal);
 void qread_set_source(intmach_t file_len, const unsigned char *mem, size_t mem_len);
 
+/* The bytecode versions (version(N), the first term of each .po, see
+   internals:poversion/1) that this engine runs: MAX is the current one
+   (keep it equal to poversion/1); MIN goes up only when bytecode older
+   than it cannot run here (e.g., an instruction or the format of the
+   reader changed); 67: the bootstrap compiler */
+#define BYTECODE_VERSION_MIN 67
+#define BYTECODE_VERSION_MAX 69
+
 #endif /* _CIAO_QREAD_H */
