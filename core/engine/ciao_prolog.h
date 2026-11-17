@@ -55,7 +55,10 @@ void ciao_ctx_free(ciao_ctx ctx);
 /* Engine boot */
 
 int ciao_boot(ciao_ctx ctx);
-/* (a library image, with no main entry: the initialization of its modules) */
+/* (a library image, with no main entry: the initialization of its modules;
+   0, or the status of the halt/1 that stopped it, e.g., 70 if the program
+   cannot be assembled (see internals:exit_unassembled/0): then the engine
+   must not be used) */
 int ciao_boot_lib(ciao_ctx ctx);
 
 /* PO load operations */
