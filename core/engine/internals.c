@@ -1751,11 +1751,15 @@ CBOOL__PROTO(prolog_eng_killothers);
 /* (abort_env is valid only while this runs: on return the abort
    context of the caller, if any, is restored; e.g., none after
    ciao_boot_lib() in the C host of a library image, so that a fault
-   there is not a jump to a returned frame, see abortmsg()) */
+   there is not a jump to a returned frame, see abortmsg())
+   (each start, also after an abort, with the action of goal_desc at
+   entry: a query from C (ciao_query_begin_term_s()) leaves BACKTRACKING,
+   with which wam() would resume the state of that query, not restart) */
 CFUN__PROTO(call_firstgoal, intmach_t, tagged_t goal_term, goal_descriptor_t *goal_desc) {
   int i, exit_code;
   SIGJMP_BUF saved_env;
   bool_t saved_in_abort_context = in_abort_context;
+  int action = goal_desc->action;
 
   memcpy(&saved_env, &abort_env, sizeof(abort_env));
 
@@ -1767,6 +1771,7 @@ CFUN__PROTO(call_firstgoal, intmach_t, tagged_t goal_term, goal_descriptor_t *go
     if (i == 0){                /* Just made longjmp */
       w->x[0] = w->choice->x[0];
       in_abort_context = TRUE;
+      goal_desc->action = action;
       wam(w, goal_desc);
       w = goal_desc->worker_registers; /* segfault patch -- jf */
       exit_code = w->misc->exit_code;
