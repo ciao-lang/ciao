@@ -36,11 +36,17 @@ halt(E) :- integer(E), !, '$exit'(E).
 halt(V) :- var(V), !, throw(error(instantiation_error, halt/1-1)).
 halt(N) :- throw(error(type_error(integer, N), halt/1-1)).
 
-:- doc(abort, "Abort the current execution.").
+:- doc(abort, "Abort the current execution.  In a query from C (see
+   the foreign interface), abort that query: it fails.").
 
 abort :-
     reset_error,
-    '$exit'(-32768).
+    ( '$global_vars_get'(7, Stack),
+      c_query_choice(Stack, Choice) ->
+        '$metacut'(Choice),
+        fail
+    ; '$exit'(-32768)
+    ).
 
 % ---------------------------------------------------------------------------
 
@@ -153,6 +159,8 @@ match_catching_frame(catching_frame(Chpt0,E0,Prev0), E, Chpt, Prev) :-
 % (a module that a use_module/1 at run time could not load, see
 % c_itf:check_static_deps/3, uncaught: as a program that cannot be
 % assembled, see exit_unassembled/0)
+% (uncaught in a query from C: abort/0 makes that query fail, see
+% '$c_query'/1)
 no_handler(Error) :-
     catch(( display(user_error, '{'),
             message(error, ['No handle found for thrown error ', ~~(Error), '}']) ),
@@ -161,6 +169,27 @@ no_handler(Error) :-
         exit_unassembled
     ; abort
     ).
+
+c_query_choice(catching_frame(_, _, Prev), Choice) :-
+    c_query_choice(Prev, Choice).
+c_query_choice(c_query_frame(Choice, _), Choice).
+
+:- if(defined(optim_comp)).
+:- else.
+:- entry '$c_query'/1.
+:- endif.
+% Run a query from C (see ciao_query_begin_term_s() in ciao_prolog.c):
+% call(Goal), as a boundary for exceptions: catch/3 outside the query
+% (below the C caller in the stacks) are not seen from inside it, and
+% an exception not caught inside it, or abort/0, makes it fail (see
+% no_handler/1).
+% Undone on backtracking, as catch/3, with no choice point of its own
+'$c_query'(Goal) :-
+    '$metachoice'(Choice),
+    '$global_vars_get'(7, Outer),
+    '$global_vars_set'(7, c_query_frame(Choice, Outer)),
+    '$meta_call'(Goal),
+    '$global_vars_set'(7, Outer).
 
 % ===========================================================================
 

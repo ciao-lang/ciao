@@ -1027,7 +1027,7 @@ ciao_query *ciao_query_begin_term_s(ciao_ctx ctx, ciao_term goal) {
   choice_t *b;
   ciao_query *query;
 
-  goal = ciao_structure_s(ctx, "hiord_rt:call", 1, goal);
+  goal = ciao_structure_s(ctx, "exceptions:$c_query", 1, goal);
 
   WITH_WORKER(ctx->worker_registers, {
     DEREF(X(0), ciao_unref(ctx, goal)); /* Will be the arg. of a call/1 */

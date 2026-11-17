@@ -603,6 +603,12 @@ resources used for finding it:
 
 @end{itemize}
 
+An exception raised in a query from C and not caught inside it (by a
+@pred{catch/3} in the goal of the query) is reported on the standard
+error and the query fails (no more solutions): a @pred{catch/3} of
+the Prolog code that called the C function that makes the query does
+not see it.  An @pred{abort/0} in a query from C makes it fail too.
+
 If more than one solution is needed, it is necessary to use the
 @tt{ciao_query} operations.  A consult begins with a
 @tt{ciao_query_begin} which returns a @tt{ciao_query} object.
