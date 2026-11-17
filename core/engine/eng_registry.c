@@ -974,6 +974,7 @@ CBOOL__PROTO(prolog_unifyOC);
 /* internals.c */
 CBOOL__PROTO(prolog_global_vars_set_root);
 CBOOL__PROTO(prolog_global_vars_get_root);
+CBOOL__PROTO(prolog_halt_now);
 CBOOL__PROTO(prompt);
 CBOOL__PROTO(unknown);
 CBOOL__PROTO(setarg);
@@ -1733,6 +1734,7 @@ void init_once(void) {
   define_c_mod_predicate("internals","$set_property",2,set_property);
   define_c_mod_predicate("internals","$global_vars_get_root", 1, prolog_global_vars_get_root);
   define_c_mod_predicate("internals","$global_vars_set_root", 1, prolog_global_vars_set_root);
+  define_c_mod_predicate("exceptions","$halt_now", 1, prolog_halt_now);
 #if defined(ATOMGC)
   define_c_mod_predicate("internals","$erase_atom", 1, prolog_erase_atom);
 #endif

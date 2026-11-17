@@ -1966,6 +1966,15 @@ CBOOL__PROTO(prolog_global_vars_get_root) {
 }
 #endif
 
+/* '$halt_now'(Code): exit the process now, with status Code (a small
+   integer), as an executable that halts (see halt/1 in a query from C) */
+CBOOL__PROTO(prolog_halt_now) {
+  DEREF(X(0), X(0));
+  if (!TaggedIsSmall(X(0))) MINOR_FAULT("$halt_now/1: not a small integer");
+  engine_exit((int)GetSmall(X(0)));
+  CBOOL__PROCEED;
+}
+
 /* ------------------------------------------------------------------------- */
 /* BUILTIN C PREDICATES */
 

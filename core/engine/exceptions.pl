@@ -24,7 +24,7 @@
 
 :- doc(halt, "Halt the system, exiting to the invoking shell.").
 
-halt :- '$exit'(0).
+halt :- halt_(0).
 
 :- pred halt(+int) => int + (iso, equiv(fail)).
 % TODO: equiv(fail) temporary until we implement more accurate builtin
@@ -32,9 +32,25 @@ halt :- '$exit'(0).
 :- doc(halt(Code), "Halt the system, exiting to the invoking shell,
    returning exit code @var{Code}.").
 
-halt(E) :- integer(E), !, '$exit'(E).
+halt(E) :- integer(E), !, halt_(E).
 halt(V) :- var(V), !, throw(error(instantiation_error, halt/1-1)).
 halt(N) :- throw(error(type_error(integer, N), halt/1-1)).
+
+% (in a query from C, see '$c_query'/1: '$exit'/1 would return to the C
+% caller, cutting its frame; exit the process instead)
+halt_(E) :-
+    '$global_vars_get'(7, Stack),
+    c_query_choice(Stack, _), !,
+    '$halt_now'(E).
+halt_(E) :-
+    '$exit'(E).
+
+:- if(defined(optim_comp)).
+:- else.
+% (exit the process now, as an executable that halts, see internals.c)
+:- trust pred '$halt_now'(A) : int(A).
+:- impl_defined('$halt_now'/1).
+:- endif.
 
 :- doc(abort, "Abort the current execution.  In a query from C (see
    the foreign interface), abort that query: it fails.").
@@ -182,7 +198,7 @@ c_query_choice(c_query_frame(Choice, _), Choice).
 % call(Goal), as a boundary for exceptions: catch/3 outside the query
 % (below the C caller in the stacks) are not seen from inside it, and
 % an exception not caught inside it, or abort/0, makes it fail (see
-% no_handler/1).
+% no_handler/1); halt/1 exits the process (see halt_/1).
 % Undone on backtracking, as catch/3, with no choice point of its own
 '$c_query'(Goal) :-
     '$metachoice'(Choice),

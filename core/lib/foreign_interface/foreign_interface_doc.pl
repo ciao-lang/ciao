@@ -607,7 +607,9 @@ An exception raised in a query from C and not caught inside it (by a
 @pred{catch/3} in the goal of the query) is reported on the standard
 error and the query fails (no more solutions): a @pred{catch/3} of
 the Prolog code that called the C function that makes the query does
-not see it.  An @pred{abort/0} in a query from C makes it fail too.
+not see it.  An @pred{abort/0} in a query from C makes it fail too,
+and a @pred{halt/1} exits the process with its status, as in an
+executable.
 
 If more than one solution is needed, it is necessary to use the
 @tt{ciao_query} operations.  A consult begins with a
