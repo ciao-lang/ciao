@@ -623,7 +623,7 @@ CVOID__PROTO(ensure_tabling_init);
 
 #define DO_COMMIT_CALL(ARG, TERM) do { \
   ciao_frame_re_begin((ARG)->misc->goal_desc_ptr); \
-  ciao_commit_call_term(ciao_refer(TERM)); \
+  ciao_commit_call_term_reentry(ciao_refer(TERM)); \
   ciao_frame_re_end(); \
 } while(0);
 
@@ -631,7 +631,7 @@ CVOID__PROTO(ensure_tabling_init);
    into RES (exec_* read it to decide whether to commit the output arg). */
 #define DO_COMMIT_CALL_R(ARG, TERM, RES) do { \
   ciao_frame_re_begin((ARG)->misc->goal_desc_ptr); \
-  (RES) = ciao_commit_call_term(ciao_refer(TERM)); \
+  (RES) = ciao_commit_call_term_reentry(ciao_refer(TERM)); \
   ciao_frame_re_end(); \
 } while(0)
 

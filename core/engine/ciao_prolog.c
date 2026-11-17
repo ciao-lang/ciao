@@ -1033,11 +1033,11 @@ void ciao_query_end(ciao_query *query) {
   ciao_free(query);
 }
 
-ciao_query *ciao_query_begin_term_s(ciao_ctx ctx, ciao_term goal) {
+static ciao_query *query_begin_wrapped(ciao_ctx ctx, const char *wrapper, ciao_term goal) {
   choice_t *b;
   ciao_query *query;
 
-  goal = ciao_structure_s(ctx, "exceptions:$c_query", 1, goal);
+  goal = ciao_structure_s(ctx, wrapper, 1, goal);
 
   WITH_WORKER(ctx->worker_registers, {
     DEREF(X(0), ciao_unref(ctx, goal)); /* Will be the arg. of a call/1 */
@@ -1062,6 +1062,10 @@ ciao_query *ciao_query_begin_term_s(ciao_ctx ctx, ciao_term goal) {
     CVOID__CALL(wam, ctx);
   });
   return query;
+}
+
+ciao_query *ciao_query_begin_term_s(ciao_ctx ctx, ciao_term goal) {
+  return query_begin_wrapped(ctx, "exceptions:$c_query", goal);
 }
 
 ciao_query *ciao_query_begin_term(ciao_term goal) {
@@ -1091,6 +1095,17 @@ ciao_bool ciao_commit_call_term_s(ciao_ctx ctx, ciao_term goal) {
 
 ciao_bool ciao_commit_call_term(ciao_term goal) {
   return ciao_commit_call_term_s(ciao_implicit_ctx, goal);
+}
+
+ciao_bool ciao_commit_call_term_reentry(ciao_term goal) {
+  ciao_bool ok;
+  ciao_query *query;
+
+  query = query_begin_wrapped(ciao_implicit_ctx, "hiord_rt:call", goal);
+  ok = ciao_query_ok(query);
+  ciao_query_end(query);
+
+  return ok;
 }
 
 ciao_bool ciao_commit_call_s(ciao_ctx ctx, const char *name, int arity, ...) {

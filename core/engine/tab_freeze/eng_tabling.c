@@ -371,7 +371,7 @@ CBOOL__PROTO(get_trie_answer, struct l_ans *la,
    each fresh OUTPUT arg in place -- a self-referential HVA living in the
    structure's own slot, captured into a local to read back after the call --
    then write h back to heap_top and tag the term as Tagp(STR, h - ncells)
-   (functor + args).  DO_COMMIT_CALL_R runs it via ciao_commit_call_term.
+   (functor + args).  DO_COMMIT_CALL_R runs it via ciao_commit_call_term_reentry.
    load_term (which allocates heap) is called before h is cached, so the
    structure stays contiguous. */
 

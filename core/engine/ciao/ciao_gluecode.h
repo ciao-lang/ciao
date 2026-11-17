@@ -37,6 +37,12 @@ extern jmp_buf ciao_gluecode_jmpbuf;
 
 ciao_term ciao_ref(ciao_ctx ctx, tagged_t x);
 
+/* As ciao_commit_call_term(), with no exceptions:'$c_query'/1 around the
+   goal: for the engine's own calls from C (e.g., the trail goals of the
+   tabling engine, whose undo of global variables '$c_query'/1 would
+   overwrite) */
+ciao_bool ciao_commit_call_term_reentry(ciao_term goal);
+
 #if !defined(OPTIM_COMP)
 /* TODO: deprecate? */
 /* tagged_t <-> ciao_term */
