@@ -2736,6 +2736,8 @@ include_runtime_data(_, _).
 c_itf_internal_pred('$primitive_meta_predicate',2).
 c_itf_internal_pred('$current_module',1).
 c_itf_internal_pred('$ldlibs',1).
+c_itf_internal_pred('$itf_hash',2).
+c_itf_internal_pred('$has_so',1).
 c_itf_internal_pred('$multifile',3).
 c_itf_internal_pred('$load_libs',0).
 c_itf_internal_pred('$meta_args',2).
