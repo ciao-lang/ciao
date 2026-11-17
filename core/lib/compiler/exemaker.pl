@@ -271,6 +271,11 @@ base_is_sta(Base, _) :-
 base_is_sta(Base, StaBases) :-
     contains1(StaBases, Base).
 
+% A module is static if it is needed to boot or given to make_exec/2;
+% else dynamic if it is in a registered bundle (core/lib* through the
+% '$ldlibs' of its importers, see c_itf:module_lib/4; any other by the
+% executable itself, see dyn_load/4) or with dynamic_all/0; else (a
+% file outside any bundle, e.g., of the user's program) static
 sta_or_dyn_type(Base, StaBases) :-
     ( base_is_sta(Base, StaBases) ->
         Type = static
@@ -278,14 +283,16 @@ sta_or_dyn_type(Base, StaBases) :-
         Type = dynamic
     ; dynamic_all ->
         Type = dynamic
+    ; file_data(Base, PlName, _),
+      bundle_rel(PlName, _, _) ->
+        Type = dynamic
     ; Type = static
     ),
     asserta_fact(load_type(Base, Type)).
 
 :- data dynamic_all/0.
-% (experimental, ciaoc -d) every module not needed to boot is dynamic;
-% those outside core/lib* (no '$ldlibs' lists them) are loaded by the
-% executable itself (see dyn_load/4)
+% (ciaoc -d) also the modules outside any bundle are dynamic, loaded by
+% their absolute source path
 
 %%% --- Compiling changed files, computing info to make executable --- %%%
 

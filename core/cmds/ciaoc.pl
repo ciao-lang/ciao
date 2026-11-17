@@ -191,16 +191,16 @@ startup time @cite{ciaoc-entcs}:
 
   @apl{ciaoc} produces by default @em{dynamic} executables. In this
   case the executable produced is a @concept{platform-independent}
-  file which includes in compiled form all the user defined files. On
-  the other hand, any system libraries used by the application are
-  loaded dynamically at startup. More precisely, any files that appear
-  as @tt{library(...)} in @decl{use_module/1} and
-  @decl{ensure_loaded/1} declarations will not be included explicitly
-  in the executable and will instead be loaded dynamically.  Is is also
-  possible to mark other @concept{path aliases} (see the documentation
-  for @pred{file_search_path/2}) for dynamic loading by using the
-  @tt{-d} option. Files accessed through such aliases will also be
-  loaded dynamically.
+  file which includes in compiled form the files of the program that
+  are not in any bundle (e.g., the user's own files) and the modules
+  needed to start. Every other module (the Ciao libraries and the
+  modules of any registered bundle) is loaded from its compiled form
+  when the executable starts, found through its bundle wherever the
+  bundle is, so it must have been built (e.g., with @tt{ciao build}).
+  The executable checks that each of them has the interface it was
+  compiled with, and refuses to start otherwise (exit status 70).  The
+  @tt{-d} option also loads the files outside any bundle that way, by
+  their absolute path.
 
   Dynamic loading allows making smaller executables. Such executables
   may be used directly in the same machine in which they were
@@ -498,8 +498,8 @@ main(Args) :-
 %
 :- simple_option('-d',
     set_fact(dynamic_all),
-    "(Experimental) Load every module not needed to boot from its .po\n\t" ||
-    "when the executable starts (no consistency checks).",
+    "Also load the modules outside any bundle from their .po when the\n\t" ||
+    "executable starts (by absolute path).",
     continue, Args, Args).
 %
 :- simple_option('-o',
