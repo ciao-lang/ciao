@@ -350,7 +350,7 @@ available when invoking @apl{ciaoc}:
 :- use_module(library(read_from_string), [read_from_atom/2]).
 :- use_module(library(compiler/global_module_options)).
 
-:- use_module(library(compiler/exemaker), [make_exec/2, dynamic_all/0]).
+:- use_module(library(compiler/exemaker), [make_exec/2, make_archive/2, dynamic_all/0]).
 
 :- use_module(engine(runtime_control), [set_prolog_flag/2, current_prolog_flag/2]).
 
@@ -496,6 +496,13 @@ main(Args) :-
     "<Module> <Packages> Use the given Packages (term) for compiling Module.",
     continue, [M, P0|Args], Args).
 %
+:- simple_option('--archive',
+    set_fact(output_kind(archive)),
+    "Make a bytecode archive (-o) of the input modules and those they use,\n\t" ||
+    "with no main, for executables that include it instead of those\n\t" ||
+    "modules (they must be in bundles, with no foreign code).",
+    continue, Args, Args).
+%
 :- simple_option('-d',
     set_fact(dynamic_all),
     "Also load the modules outside any bundle from their .po when the\n\t" ||
@@ -595,6 +602,8 @@ run_ciaoc(Args) :-
         clean_mods(Args)
     ; output_kind(wam) ->
         make_wam(Args) % TODO: OutputName is ignored, show warning if nonvar?
+    ; output_kind(archive) ->
+        make_archive(Args, OutputName)
     ; % (default)
       make_exec(Args, OutputName)
     ).

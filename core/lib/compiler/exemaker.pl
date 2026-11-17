@@ -1,5 +1,6 @@
 :- module(exemaker,
         [make_exec/2,
+         make_archive/2,
          dynamic_all/0],
         [assertions, define_flag, datafacts]).
 
@@ -33,7 +34,8 @@
 :- use_module(engine(internals),
         [po_filename/2,
             so_filename/2,
-            itf_filename/2]).
+            itf_filename/2,
+            '$fast_write_hash'/2]).
 :- use_module(library(stream_utils), [open_input/2, close_input/1]).
 :- use_module(library(system),
         [file_exists/1,
@@ -127,6 +129,79 @@ make_exec_prot(_, _) :-
     cleanup_c_itf_data,
     % (ciaoc exits with status 1; ignored if there is no handler)
     send_signal(compilation_error, _).
+
+% ---------------------------------------------------------------------------
+%! # Bytecode archives
+
+% ArchName: a bytecode archive of the modules that an executable of
+% Files (linked by default, see sta_or_dyn_type/2) contains, with no
+% header, no main and no initialization of its own: a version, then
+% '$archive'(Hash, Mods), then their .po; Mods lists each module as
+% m(Bundle, Rel, ItfHash) (its interface hash, see itf_hash_now/2), Hash
+% is that of Mods.  The engine loads it when an executable says so
+% (include_archive() in eng_start.c).  Modules with foreign code are not
+% supported.
+make_archive(Files, ArchName) :-
+    catch(make_archive_prot(Files, ArchName), Error, handle_exc(Error)).
+
+make_archive_prot(Files, ArchName) :-
+    current_prolog_flag(executables, Mode),
+    set_prolog_flag(executables, eagerload),
+    ( make_archive_(Files, ArchName) -> Ok = yes ; Ok = no ),
+    set_prolog_flag(executables, Mode),
+    Ok = yes,
+    !,
+    delete_temp,
+    cleanup_c_itf_data.
+make_archive_prot(_, _) :-
+    message(user, '{Archive generation aborted}'),
+    delete_temp,
+    cleanup_c_itf_data,
+    send_signal(compilation_error, _).
+
+make_archive_(_, ArchName) :- var(ArchName), !,
+    message(error, ['no name for the bytecode archive (use -o)']),
+    fail.
+make_archive_(Files, ArchName) :-
+    process_files_from(Files, po, any,
+        treat_file, stopOnlib, skipOnlib, redo_po),
+    \+ current_fact(module_error(_)),
+    findall(B, (member(F, Files), base_name(F, B)), StaBases),
+    compute_load_types(eagerload, StaBases),
+    findall(Base, (processed(Base, po), load_type(Base, static)), Bases),
+    archive_mods(Bases, Mods, PoFiles),
+    '$fast_write_hash'(Mods, Hash),
+    create_archive_header(Hash, Mods, HeaderPo),
+    current_prolog_flag(exec_prefix, Prefix),
+    set_prolog_flag(exec_prefix, none),
+    ( create_exec_(ArchName, [HeaderPo|PoFiles]) -> Ok = yes ; Ok = no ),
+    set_prolog_flag(exec_prefix, Prefix),
+    Ok = yes.
+
+archive_mods([], [], []).
+archive_mods([Base|Bases], [m(Bundle, Rel, H)|Mods], [PoName|PoFiles]) :-
+    file_data(Base, PlName, _),
+    ( really_has_so_file(Base) ->
+        message(error, ['bytecode archives do not support foreign code: ', PlName]),
+        fail
+    ; bundle_rel(PlName, Bundle, Rel) ->
+        true
+    ; message(error, ['not in a bundle, cannot be in a bytecode archive: ', PlName]),
+      fail
+    ),
+    itf_hash_now(Base, H),
+    po_filename(Base, PoName),
+    archive_mods(Bases, Mods, PoFiles).
+
+% (the first .po of an archive: a version and '$archive'(Hash, Mods))
+create_archive_header(Hash, Mods, TmpPoFile) :-
+    temp_filename(TmpPoFile, Ref),
+    open(TmpPoFile, write, Out),
+    set_compiler_mode_out(ql(unprofiled), Out),
+    emit_load_term('$archive'(Hash, Mods)),
+    cleanup_compilation_data,
+    close(Out),
+    erase(Ref).
 
 treat_file(Base) :-
     treat_so_lib(Base), % JFMC

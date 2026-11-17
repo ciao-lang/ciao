@@ -9,6 +9,7 @@
     mod_declaration_in_mode/2,
     proc_declaration/4,
     proc_declaration_in_mode/5,
+    emit_load_term/1,
     cleanup_compilation_data/0
    ], [assertions,nortchecks,dcg,datafacts]).
 
@@ -219,6 +220,13 @@ proc_declaration_in_mode(Mode, Decl, P, F, A) :-
     asserta_fact(compiler_mode(Mode), Ref),
     proc_declaration(Decl, P, F, A),
     erase(Ref).
+
+% T, written as is to the compiler output: the engine runs it as a goal
+% when it loads the .po (or reads it as data: the '$archive'/2 term of a
+% bytecode archive, see include_archive() in eng_start.c)
+emit_load_term(T) :-
+    compiler_out(Out),
+    ql_emit_directive(T, _, _, Out).
 
 cleanup_compilation_data :-
     retractall_fact(counter(_)), % jf-new
