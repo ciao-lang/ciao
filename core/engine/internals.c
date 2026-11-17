@@ -1748,8 +1748,16 @@ SIGJMP_BUF abort_env; /* Shared */
 
 CBOOL__PROTO(prolog_eng_killothers);
 
+/* (abort_env is valid only while this runs: on return the abort
+   context of the caller, if any, is restored; e.g., none after
+   ciao_boot_lib() in the C host of a library image, so that a fault
+   there is not a jump to a returned frame, see abortmsg()) */
 CFUN__PROTO(call_firstgoal, intmach_t, tagged_t goal_term, goal_descriptor_t *goal_desc) {
   int i, exit_code;
+  SIGJMP_BUF saved_env;
+  bool_t saved_in_abort_context = in_abort_context;
+
+  memcpy(&saved_env, &abort_env, sizeof(abort_env));
 
   w->choice->x[0] = X(0) = goal_term;
   w->next_insn = bootcode;
@@ -1797,6 +1805,8 @@ CFUN__PROTO(call_firstgoal, intmach_t, tagged_t goal_term, goal_descriptor_t *go
       EMIT_E(address_restart);
     }
   }
+  memcpy(&abort_env, &saved_env, sizeof(abort_env));
+  in_abort_context = saved_in_abort_context;
   return exit_code;
 }
 

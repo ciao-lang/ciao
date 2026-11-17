@@ -91,12 +91,14 @@ void enable_conditions(void) {
 }
 
 static void abortmsg(int rc) {
+  char message[1024];
+  char *msg;
   switch(rc) {
   case SIGINT:
-    SERIOUS_FAULT("interrupted");
+    msg = "interrupted";
     break;
   case SIGFPE:
-    SERIOUS_FAULT("floating point exception");
+    msg = "floating point exception";
     break;
   case SIGSEGV:
 #if USE_SEGV_BACKTRACE
@@ -107,29 +109,36 @@ static void abortmsg(int rc) {
       fflush(stderr);
     }
 #endif
-    PANIC_FAULT("segmentation violation");
+    msg = "segmentation violation";
     break;
   case SIGILL:
-    PANIC_FAULT("illegal instruction");
+    msg = "illegal instruction";
     break;
 #if defined(_WIN32) || defined(_WIN64)
 #else
   case SIGBUS:
-    PANIC_FAULT("bus error");
+    msg = "bus error";
     break;
 #if defined(LINUX)||defined(EMSCRIPTEN)
 #else
   case SIGSYS:
-    PANIC_FAULT("bad system call arg");
+    msg = "bad system call arg";
     break;
 #endif
 #endif
   default:
-    {
-      char message[1024];
-      sprintf(message, "miscellaneous error condition: received signal number %d\n", rc);
-      PANIC_FAULT(message);
-    }
+    snprintf(message, sizeof(message), "miscellaneous error condition: received signal number %d\n", rc);
+    msg = message;
     break;
   }
+  if (!in_abort_context) {
+    /* No execution to abort (e.g., in the C host of a library image,
+       outside ciao_boot_lib()): report it and take the default action
+       of the signal (as with no handler), once this handler returns */
+    fprintf(stderr, "{ERROR: %s}\n", msg);
+    SIGNAL(rc, SIG_DFL);
+    raise(rc);
+    return;
+  }
+  PANIC_FAULT(msg);
 }
