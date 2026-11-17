@@ -320,9 +320,22 @@ case "$cmd" in
     update)
         cmd_update "$@"
         ;;
-    # Actions implemented in ciao_builder
+    # Actions implemented in ciao_builder; it exits with status 70 when
+    # it cannot be assembled from its parts (see
+    # internals:exit_unassembled/0), e.g., hooks compiled against
+    # another interface of one of its modules: then it is rebuilt (as
+    # boot-rebuild) and run again (once)
     *)
+        st=0
         eng_name=$eng_name eng_cfg=`boot_eng_cfg` \
-            autoboot_exec "$boot_builddir" "$builder_mod" "$cmd" "$@"
+            autoboot_exec "$boot_builddir" "$builder_mod" "$cmd" "$@" || st=$?
+        if [ $st -eq 70 ]; then
+            echo "Note: the bootstrap ciao_builder was compiled against other libraries, rebuilding it" 1>&2
+            "$ciaoroot"/ciao-boot.sh boot-rebuild
+            eng_name=$eng_name eng_cfg=`boot_eng_cfg` \
+                autoboot_exec "$boot_builddir" "$builder_mod" "$cmd" "$@"
+        else
+            exit $st
+        fi
 esac
 
