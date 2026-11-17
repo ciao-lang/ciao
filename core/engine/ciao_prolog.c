@@ -802,8 +802,18 @@ int ciao_boot(ciao_ctx ctx) {
   return ciao_firstgoal(ctx, ciao_structure_s(ctx, "internals:boot", 0));
 }
 
-int ciao_boot_lib(ciao_ctx ctx) {
-  return ciao_firstgoal(ctx, ciao_structure_s(ctx, "internals:boot_lib", 0));
+ciao_bool ciao_boot_lib(ciao_ctx ctx, int *status) {
+  int st = ciao_firstgoal(ctx, ciao_structure_s(ctx, "internals:boot_lib", 0));
+  ciao_bool done;
+  if (status != NULL) *status = st;
+  if (st != 0) return FALSE;
+  /* (a halt(0) during the start also exits with 0: after it, as after
+     a complete start, the engine runs queries, in a frame begun after
+     the start) */
+  ciao_frame_begin_s(ctx);
+  done = ciao_commit_call_term_s(ctx, ciao_structure_s(ctx, "internals:boot_lib_done", 0));
+  ciao_frame_end_s(ctx);
+  return done;
 }
 
 /* ------------------------------------------------------------------------- */

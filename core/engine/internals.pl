@@ -1661,9 +1661,14 @@ boot :-
 :- entry boot_lib/0.
 :- endif.
 % Boot a library image (embedded in a host program, see ciao_boot_lib()
-% in ciao_prolog.c): as boot/0, without a main entry
+% in ciao_prolog.c): as boot/0, without a main entry; boot_lib_done/0
+% tells a complete start from one stopped by halt/1 (both exit wam()
+% with status 0 for halt(0))
+:- data boot_lib_done/0.
 boot_lib :-
-    init.
+    retractall_fact(boot_lib_done),
+    init,
+    asserta_fact(boot_lib_done).
 
 % TODO: recode in C?
 % High level part of the initialization
