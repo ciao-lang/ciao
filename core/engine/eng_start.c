@@ -75,6 +75,10 @@ char *c_headers_path = NULL;
    eng_set_boot_bytecode()), else NULL */
 static const unsigned char *boot_bytecode = NULL;
 static size_t boot_bytecode_len = 0;
+
+/* The directory of the engine's executable (symbolic links resolved),
+   where its bytecode archives are (see include_archive()), else NULL */
+static char *exec_engine_dir = NULL;
 bool_t quiet_flag_bool;
 
 bool_t expand_file_name(const char *name, bool_t abs, char *target);
@@ -102,6 +106,23 @@ static bool_t check_bytecode_version(tagged_t t) {
   return TRUE;
 }
 
+static CBOOL__PROTO(include_archive, tagged_t t);
+
+/* The terms of the current read session, from qfile, after its first
+   version: a version starts the next .po; internals:'$include_archive'/2
+   loads an archive (see include_archive()); any other is a goal, run */
+static CVOID__PROTO(load_ql_terms, FILE *qfile) {
+  int more_ql = TRUE;
+  while (more_ql) {
+    while ((more_ql = qread1(w,qfile,&X(0))) &&
+           (check_bytecode_version(X(0)) ||
+            CBOOL__SUCCEED(include_archive, X(0)) ||
+            run_determ_c(w,X(0)))) {
+      w->heap_top = NodeGlobalTop(w->choice);
+    }
+  }
+}
+
 /* Load the bytecode of a read session: from qfile, at most file_len
    bytes (-1: up to its end), or the mem_len bytes at mem if it is not
    NULL (see qread_set_source()); it is .po files one after the other,
@@ -121,14 +142,81 @@ CVOID__PROTO(load_ql_files, FILE *qfile, intmach_t file_len,
   }
   w->heap_top = NodeGlobalTop(w->choice);           /* Reset heap pointer */
   
-  while (more_ql) {
-    while ((more_ql = qread1(w,qfile,&X(0))) &&
-           (check_bytecode_version(X(0)) || run_determ_c(w,X(0)))) {
-      w->heap_top = NodeGlobalTop(w->choice);
-    }
-  }
+  if (more_ql) CVOID__CALL(load_ql_terms, qfile);
   
   pop_qlinfo(NULL);
+}
+
+/* A bytecode archive: a file next to the engine's executable with the
+   .po of some modules, after a version and '$archive'(Hash, Modules)
+   (see exemaker.pl).  An executable that does not contain those modules
+   starts with internals:'$include_archive'(Name, Hash), handled here (in
+   the middle of its read session, not as a goal: that would run in the
+   heap of the goal that loads it): load the archive Name, which must
+   have that Hash, else exit (see EXIT_UNASSEMBLED).  Fails if t is
+   not such a term. */
+static CBOOL__PROTO(include_archive, tagged_t t) {
+  static tagged_t functor_include = 0;
+  static tagged_t functor_archive = 0;
+  tagged_t name, hash, h;
+  char outer_path[MAXPATHLEN];
+  char path[MAXPATHLEN];
+  FILE *qfile;
+  if (functor_include == 0) {
+    functor_include = deffunctor((char *)"internals:$include_archive", 2);
+    functor_archive = deffunctor((char *)"$archive", 2);
+  }
+  DEREF(t, t);
+  if (!TaggedIsSTR(t) || TaggedToHeadfunctor(t) != functor_include) {
+    CBOOL__FAIL;
+  }
+  DerefArg(name, t, 1);
+  DerefArg(hash, t, 2);
+  if (!TaggedIsATM(name) || !TaggedIsATM(hash)) {
+    fprintf(stderr, "{ERROR: %s: bad archive reference}\n", source_path);
+    engine_exit(EXIT_UNASSEMBLED);
+  }
+  if (exec_engine_dir == NULL ||
+      snprintf(path, MAXPATHLEN, "%s/%s", exec_engine_dir, GetString(name)) >= MAXPATHLEN) {
+    fprintf(stderr, "{ERROR: %s: archive %s: the directory of the engine is unknown}\n",
+            source_path, GetString(name));
+    engine_exit(EXIT_UNASSEMBLED);
+  }
+  qfile = fopen(path, "rb");
+  if (qfile == NULL) {
+    fprintf(stderr, "{ERROR: %s: archive %s not found}\n", source_path, path);
+    engine_exit(EXIT_UNASSEMBLED);
+  }
+  strcpy(outer_path, source_path);
+  strcpy(source_path, path);
+
+  push_qlinfo(NULL);
+  if (!qread1(w,qfile,&X(0)) || !check_bytecode_version(X(0))) {
+    fprintf(stderr, "{ERROR: %s: no bytecode version}\n", source_path);
+    engine_exit(EXIT_UNASSEMBLED);
+  }
+  w->heap_top = NodeGlobalTop(w->choice);
+  if (!qread1(w,qfile,&X(0))) goto bad_header;
+  t = X(0);
+  DEREF(t, t);
+  if (!TaggedIsSTR(t) || TaggedToHeadfunctor(t) != functor_archive) goto bad_header;
+  DerefArg(h, t, 1);
+  if (h != hash) {
+    fprintf(stderr, "{ERROR: %s: archive %s is %s, linked against %s: relink it}\n",
+            outer_path, path, TaggedIsATM(h) ? GetString(h) : "?", GetString(hash));
+    engine_exit(EXIT_UNASSEMBLED);
+  }
+  w->heap_top = NodeGlobalTop(w->choice);
+  CVOID__CALL(load_ql_terms, qfile);
+  pop_qlinfo(NULL);
+  fclose(qfile);
+
+  strcpy(source_path, outer_path);
+  CBOOL__PROCEED;
+ bad_header:
+  fprintf(stderr, "{ERROR: %s: not a bytecode archive}\n", source_path);
+  engine_exit(EXIT_UNASSEMBLED);
+  CBOOL__FAIL;
 }
 
 /* The trailer of a standalone executable (ciaoc -S): its bytecode is
@@ -478,6 +566,10 @@ static void dirs_from_exec(const char *exec_path) {
   char *r = abs_exec_path(p != NULL ? p : exec_path);
   free(p);
   if (r == NULL) return;
+  {
+    char *slash = strrchr(r, '/');
+    if (slash != NULL) exec_engine_dir = prefix_dup(r, slash-r, "");
+  }
   /* s[i]: the (i+1)-th slash from the end; the components after them
      are exec, arch, "objs", eng, "eng", builddir */
   char *s[6];

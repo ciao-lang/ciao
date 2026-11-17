@@ -987,6 +987,11 @@ struct qlinfo_ {
   intmach_t file_left;
   const unsigned char *mem;
   size_t mem_left;
+  /* (its input buffer: a session may start in the middle of another,
+     see include_archive() in eng_start.c) */
+  unsigned char buff[QLBFSIZE];
+  int buffidx;
+  int buffend;
 };
 
 tagged_t *qlarray=NULL;                   /* Shared, but with locked access */
@@ -996,6 +1001,9 @@ qlinfo_t *qlstack=NULL;                   /* Shared, locked access */
 CBOOL__PROTO(push_qlinfo) {
   qlinfo_t *p = checkalloc_TYPE(qlinfo_t);
   
+  memcpy(p->buff, qlbuff, QLBFSIZE);
+  p->buffidx = qlbuffidx;
+  p->buffend = qlbuffend;
   qlbuffidx = QLBFSIZE; /* Empty */
   qlbuffend = QLBFSIZE; 
 
@@ -1030,6 +1038,9 @@ CBOOL__PROTO(pop_qlinfo)
   qllimit = p->qllimit;
   qloffset = p->qloffset;
   qread_set_source(p->file_left, p->mem, p->mem_left);
+  memcpy(qlbuff, p->buff, QLBFSIZE);
+  qlbuffidx = p->buffidx;
+  qlbuffend = p->buffend;
   checkdealloc_TYPE(qlinfo_t, p);
 
 #if defined(ABSMACH_OPT__regmod2)
