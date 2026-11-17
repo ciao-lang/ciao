@@ -44,7 +44,7 @@
             delete_file/1,
             file_property/2]).
 :- use_module(library(lists), [append/3, length/2, member/2, contains1/2]).
-:- use_module(engine(internals), [ciao_root/1, '$bundle_alias_path'/3, find_pl_filename/4]).
+:- use_module(engine(internals), [ciao_root/1, '$bundle_alias_path'/3, '$bundle_srcdir'/2, find_pl_filename/4]).
 :- use_module(library(pathnames), [path_concat/3, path_get_relative/3]).
 :- use_module(engine(system_info), [get_platform/1, get_os/1]).
 :- use_module(library(compiler/engine_path), [get_engine_file/2]).
@@ -285,8 +285,7 @@ sta_or_dyn_type(Base, StaBases) :-
 :- data dynamic_all/0.
 % (experimental, ciaoc -d) every module not needed to boot is dynamic;
 % those outside core/lib* (no '$ldlibs' lists them) are loaded by the
-% executable itself, by their absolute source path (not relocatable)
-% and with no consistency check of their .po files
+% executable itself (see dyn_load/4)
 
 %%% --- Compiling changed files, computing info to make executable --- %%%
 
@@ -311,13 +310,33 @@ compute_exec_data([Base|Bases], ExFs, Lds) :- % both .so and .po - JFMC
     compute_exec_data(Bases, ExFs_, Lds_).
 
 % Lds: Lds_ preceded by the load of dynamic Base (of Module) if no
-% '$ldlibs' loads it (see dynamic_all/0)
+% '$ldlibs' loads it (see dynamic_all/0): by its path in its bundle
+% (see bundle_rel/3), else by its absolute source path
 dyn_load(Base, _Module, Lds, Lds_) :- lib_rel(Base, _), !,
     Lds = Lds_.
 dyn_load(Base, Module, Lds, Lds_) :-
     file_data(Base, PlName, _),
+    ( bundle_rel(PlName, Bundle, Rel) -> File = bundle(Bundle, Rel)
+    ; File = PlName
+    ),
     itf_hash_now(Base, H),
-    Lds = 'basiccontrol:,'('internals:$load_lib'(Module, PlName, executable, H), Lds_).
+    Lds = 'basiccontrol:,'('internals:$load_lib'(Module, File, executable, H), Lds_).
+
+% File is Rel in the source directory of a registered Bundle (the
+% innermost one), as internals:'$load_lib'/4 finds it wherever the
+% bundle is
+bundle_rel(File, Bundle, Rel) :-
+    findall(N-(B-R), ( '$bundle_srcdir'(B, Dir),
+                       atom_concat(Dir, '/', DirS),
+                       atom_concat(DirS, R, File),
+                       atom_length(Dir, N) ), Ms),
+    Ms = [_|_],
+    max_match(Ms, _-(Bundle-Rel)).
+
+max_match([M], M) :- !.
+max_match([N-X|Ms], Max) :-
+    max_match(Ms, N1-X1),
+    ( N >= N1 -> Max = N-X ; Max = N1-X1 ).
 
 % Load: how the executable loads the .so of Base (of Module, included
 % in the executable) when it starts: for this platform, as the

@@ -1451,20 +1451,22 @@ opt_suff('_opt').
 :- use_module(engine(runtime_control), [prolog_flag/3, set_prolog_flag/2]).
 
 :- export('$load_lib'/4).
-:- pred '$load_lib'(Module,File,Caller,Hash) : atm * atm * atm * atm.
+:- pred '$load_lib'(Module,File,Caller,Hash) : atm * term * atm * atm.
 % Load Module (from File), if not loaded: its .po, the libraries it
 % loads at run time ('$ldlibs'), then its .so if its .po says it has
 % one ('$has_so', see c_itf:compile_ldlibs/3); then, loaded now or
 % before, check that its interface is the one Caller (a module, or an
-% executable) was compiled with, of hash Hash ('$itf_hash').  Called
-% only by the code that ciaoc generates ('$ldlibs' and the loads of
-% executables, see exemaker)
+% executable) was compiled with, of hash Hash ('$itf_hash').  File is
+% a file spec, or bundle(Bundle, Rel): Rel in the source directory of
+% Bundle wherever it is.  Called only by the code that ciaoc generates
+% ('$ldlibs' and the loads of executables, see exemaker)
 '$load_lib'(Module, File, Caller, Hash) :-
     '$current_module'(Module), !,
     check_itf_hash(Module, File, Caller, Hash).
 '$load_lib'(Module, File, Caller, Hash) :- % loads both .so and .po - JFMC
     prolog_flag(fileerrors, OldFE, off),
-    ( find_pl_filename(File, _, Base, _) ->
+    ( lib_file(File, File1),
+      find_pl_filename(File1, _, Base, _) ->
         ( po_filename(Base, PoName),
             poload(PoName),
             ldlibs(Module),
@@ -1485,6 +1487,11 @@ opt_suff('_opt').
 
 ldlibs(X) :- '$ldlibs'(X).
 has_so(X) :- '$has_so'(X).
+
+lib_file(bundle(Bundle, Rel), File) :- !,
+    '$bundle_srcdir'(Bundle, Dir),
+    path_concat(Dir, Rel, File).
+lib_file(File, File).
 
 % Exit when the program cannot be assembled from its parts (a library
 % not found, or of another version or interface than the program was
