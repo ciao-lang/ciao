@@ -293,7 +293,7 @@ builder_cmd_(Cmd, Target) :-
     % Check that config exists if needed (does a plain configuration)
     ( target_is_workspace(Target) -> true % (not for workspaces)
     ; 'cmd.needs_config'(Cmd) ->
-        ensure_configured(Target)
+        ensure_configured(Cmd, Target)
     ; true
     ),
     % Ensure that metasrc is loaded if needed
@@ -334,7 +334,7 @@ builder_cmd_(Cmd, Target) :-
     % Post-processing after command
     ( 'cmd.do_after.decl'(Cmd) -> 'cmd.do_after'(Cmd, Target) ; true ),
     % Backward commands on dependencies
-    ( 'cmd.recursive'(Cmd, backward) -> builder_cmd_on_set(Cmd, ~reverse(~target_deps(Target))) ; true ),
+    ( 'cmd.recursive'(Cmd, backward) -> builder_cmd_on_set(Cmd, ~reverse(~target_deps(Cmd, Target))) ; true ),
     % Reversing the 'initial' setup if needed
     ( Cmd = clean, root_target(Target) -> % TODO: do reference counting, treat as 'initial' dependency
         clean_root_target(Target)
@@ -422,9 +422,9 @@ forward_deps(build_bin, Target) := Deps :-
     group_members(Target, Members),
     !,
     Deps = ~findall(D, ( member(M, Members),
-                         target_dep(M, D),
+                         target_dep(build_bin, M, D),
                          \+ member(D, Members) )).
-forward_deps(_, Target) := ~target_deps(Target).
+forward_deps(Cmd, Target) := ~target_deps(Cmd, Target).
 
 % Obtain action Do for the command and pending nested Pending when needed
 cmd_action(Cmd, Target, Do, Pending) :-
@@ -447,9 +447,9 @@ cmd_action(Cmd, Target, Do, Pending) :-
       % TODO: use another prop for recursion in nested?
       split_target(Target, Bundle, _Item),
       ( 'cmd.recursive'(Cmd, forward) ->
-          Pending = ~get_nested_items(Target)
+          Pending = ~get_nested_items(Cmd, Target)
       ; 'cmd.recursive'(Cmd, backward) ->
-          Pending = ~reverse(~get_nested_items(Target))
+          Pending = ~reverse(~get_nested_items(Cmd, Target))
       ; Pending = []
       ),
       Do = defs(Cmd, Defs2, Grade, Bundle)
@@ -489,15 +489,15 @@ defs_do([X|Xs], Grade, Bundle, Cmd) :-
 % without repetitions (an item may be declared in the manifest and in
 % the hooks), except items with explicit_only and optional items that
 % are off
-get_nested_items(Target, Defs) :-
-    findall(Def, get_nested_item(Target, Def), Defs0),
+get_nested_items(Cmd, Target, Defs) :-
+    findall(Def, get_nested_item(Cmd, Target, Def), Defs0),
     Defs = ~remove_repeated(Defs0).
 
-get_nested_item(Target, Def) :-
+get_nested_item(Cmd, Target, Def) :-
     ( (Target as bundledef_item).'$children'(_, X),
       obj_implements(X, bundledef_item),
       \+ (X as bundledef_item).explicit_only,
-      item_on(X),
+      item_for_cmd(Cmd, X),
       Def = child(X)
     ; (Target as bundledef_item).item_alias(X),
       Def = item_alias(X)
@@ -514,19 +514,27 @@ items_to_targets([X|Xs], [Y|Ys]) :-
     ),
     items_to_targets(Xs, Ys).
 
-target_deps(Target, Deps) :-
-    findall(P, target_dep(Target, P), Deps).
+target_deps(Cmd, Target, Deps) :-
+    findall(P, target_dep(Cmd, Target, P), Deps).
 
 % Dependencies of a bundle or bundles under a workspace
-target_dep(Target, Dep) :-
+target_dep(_Cmd, Target, Dep) :-
     target_is_workspace(Target), !,
     workspace_bundles(Target, Dep).
-target_dep(Target, Dep) :-
+target_dep(Cmd, Target, Dep) :-
     split_target(Target, Bundle, Item),
     ( Item = '' -> bundle_dep(Bundle, Dep)
     ; item_dep_props(Target, Dep, Props),
       % (an optional dependency, only when the item is on)
-      ( member(optional, Props) -> item_on(Dep) ; true )
+      ( member(optional, Props) -> item_for_cmd(Cmd, Dep) ; true )
+    ).
+
+% The item X is visited by the command Cmd: it is on, or Cmd also runs
+% on what is off (e.g., clean removes what an earlier build of an item
+% now off left, and needs no configuration of its flag)
+item_for_cmd(Cmd, X) :-
+    ( 'cmd.runs_when_off'(Cmd) -> true
+    ; item_on(X)
     ).
 
 :- use_module(ciaobld(bundlehooks/item_flags), [item_dep_props/3, item_on/1]).
@@ -643,12 +651,20 @@ is_sys_bundle(Bundle) :-
 % ---------------------------------------------------------------------------
 % Ensures that we have a configuration for the given target
 
-:- use_module(ciaobld(bundle_configure), [bundle_has_config/1]).
+:- use_module(ciaobld(bundle_configure), [bundle_has_config/1, bundle_config_stale/1]).
 
-ensure_configured(Target) :-
+% (also when its configuration lacks a flag that the builder derives,
+% e.g., of an optional item added since: the recorded input is replayed;
+% not for a command that also runs on what is off, e.g., clean, which
+% reads no item flag, see item_for_cmd/2)
+ensure_configured(Cmd, Target) :-
     split_target(Target, Bundle, _Item),
     ( member(B, ~bundle_group(Bundle)), % (a host and its fragments)
-      \+ bundle_has_config(B) ->
+      ( \+ bundle_has_config(B) -> true
+      ; \+ 'cmd.runs_when_off'(Cmd),
+        ensure_load_manifest(B),
+        bundle_config_stale(B)
+      ) ->
         % Configure with default values
         builder_cmd(configure([]), Bundle)
         % throw(error_msg("Cannot do '~w' on bundle '~w' without a configuration. Please run 'configure' before.", [Cmd, Bundle]))

@@ -178,6 +178,18 @@ config_flag_lit(Flag0) :-
 
 :- use_module(library(system), [file_exists/1]).
 
+:- export(bundle_config_stale/1).
+% Bundle has a configuration that lacks a flag derived by the builder
+% (of an optional item or a foreign dependency), which configure always
+% gives a value: e.g., an item added after it was configured (the flags
+% of its hooks may have no value, see needed_if)
+bundle_config_stale(Bundle) :-
+    ( item_flag_datum(Bundle, Name, _)
+    ; fdep_flag_datum(Bundle, Name, _)
+    ),
+    \+ current_bundle_flag(Bundle:Name, _),
+    !.
+
 :- export(bundle_has_config/1).
 bundle_has_config(Bundle) :-
     FlagsFile = ~bundle_flags_file(Bundle),
