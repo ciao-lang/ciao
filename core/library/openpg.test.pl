@@ -63,6 +63,12 @@ pg_code_url(PGLoc, Code, Opts, URL) :- openpg:pg_code_url(PGLoc, Code, Opts, URL
    + not_fails
    # "The page can be a number, the others strings or atoms.".
 
+:- test pg_code_url(L, C, O, U)
+   : (L = ciaolang, C = "a.", O = [theme(dark), layout('E')])
+   => (U = "https://ciao-lang.org/playground/?code=a.&ext=.pl&layout=E&theme=dark")
+   + not_fails
+   # "The theme goes last.".
+
 :- test pg_code_url(L, C, O, U) : (L = elsewhere, C = "", O = [])
    + exception(error(bad_pgloc, _))
    # "An unknown location is an error.".

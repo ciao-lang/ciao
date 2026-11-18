@@ -84,6 +84,10 @@ openpg(PGLoc, Path) :-
    mode, and, if provided, at the slide given by
    @tt{page(}@em{N}@tt{)} (the first one is 1).
 
+   @item{@tt{theme(}@em{Theme}@tt{)}} @tt{light}, @tt{dark} or
+   @tt{system}: the theme it is shown in, instead of the one chosen
+   by the reader, which is left as it is.
+
    @end{description}
 
    The values of the options can be given as atoms or strings (or a
@@ -109,9 +113,9 @@ pg_code_url(PGLoc, Code, Opts, URL) :-
         percent_encode(~text_codes(Name), NameQuery1, ViewQuery)
     ; NameQuery = ViewQuery
     ),
-    view_query([layout, presentation, menus, slides, page], Opts, ViewQuery).
+    view_query([layout, presentation, menus, slides, page, theme], Opts, ViewQuery).
 
-% (in this order, that of view_from_URL in ciao_playground.js)
+% (in this order, that of attrs_view_query in ciao_playground.js)
 view_query([], _, "").
 view_query([Key|Keys], Opts, Query) :-
     functor(Opt, Key, 1),
