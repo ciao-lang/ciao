@@ -920,6 +920,14 @@ read_itf(ItfLevel, ItfName, ItfTime, Base, Dir, Type) :-
 get_treat_action(Base, Status, Mode, StopP, SkipP, RedoP, Action) :-
     ( StopP(Base) ->
         do_not_treat_action(Status, Action)
+    ; Status = itf_read(ItfName,ItfTime),
+      changed_includes(Base, ItfTime),
+      \+ SkipP(Base) ->
+        % Read again from its source: the related files of its .itf may
+        % be gone or not compile (e.g., an import that the changed include
+        % no longer has), so only those of the record read are queued
+        % (see do_treat_action/8)
+        Action = action_treat_file(read_record, gen_itf, ItfName)
     ; handle_related_files(Base, Mode),
       ( SkipP(Base) ->
           do_not_treat_action(Status, Action)
@@ -2118,11 +2126,7 @@ changed_dependencies(Base, _ItfTime) :-
           H == H0 ),
     !.
 changed_dependencies(Base, ItfTime) :-
-    includes(Base, File),
-    base_name(File, BFile),
-    file_data(BFile, PlName, _),
-    src_time(PlName, PlTime),
-    PlTime > ItfTime.
+    changed_includes(Base, ItfTime).
 changed_dependencies(Base, ItfTime) :-
     % A compilation module counts by sources too: its own, or those of
     % the modules it imports (as above), never by the time of its .itf,
@@ -2138,6 +2142,15 @@ changed_dependencies(Base, ItfTime) :-
       base_name(File2, BFile2),
       changed_since(BFile2, ItfTime, [BFile2])
     ),
+    !.
+
+% A file included by Base is newer than ItfTime (needs no other module)
+changed_includes(Base, ItfTime) :-
+    includes(Base, File),
+    base_name(File, BFile),
+    file_data(BFile, PlName, _),
+    src_time(PlName, PlTime),
+    PlTime > ItfTime,
     !.
 
 % The source of BFile, or of a module it reexports (transitively), is
