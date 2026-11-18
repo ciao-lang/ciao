@@ -1610,7 +1610,9 @@ last_slash([C|Cs], Dir) :-
     ).
 
 :- export(poversion/1).
-% (keep it equal to BYTECODE_VERSION_MAX in qread.h)
+% The version of the .po and .itf files (also in the header of the .itf,
+% see c_itf:itf_version/1: a bump recompiles every module).  Keep it
+% equal to BYTECODE_VERSION_MAX in ciao/qread.h.
 poversion(version(69)).
 
 :- endif.

@@ -101,12 +101,13 @@ compiler_version(109). % TODO: keep synchronized with optim_comp
 :- export(compiler_name/1).
 compiler_name(c_itf).
 
-% Interface version number. Increment to enforce invalidation of
-% previously compiled files. This is useful when incremental
-% compilation cannot deal with deep changes in the libraries (e.g.,
-% default imports) or the compiler (format, runtime information, etc.)
-
-itf_version(8).
+% The version of the .itf and .po files: that of the .po
+% (internals:poversion/1), also in the header of the .itf, so that an
+% .itf of another version is not used and its module is recompiled
+% (see do_read_itf_/4).  Bump poversion to invalidate the previously
+% compiled files (a format change of either, deep changes in the
+% libraries, e.g., default imports, or in what the compiler emits).
+itf_version(V) :- poversion(version(V)).
 
 % ---------------------------------------------------------------------------
 % (Register static compilation modules that are part of bootstrap ciaoc)
