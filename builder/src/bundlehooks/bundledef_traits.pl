@@ -52,6 +52,7 @@
     % An optional item: built when its flag is yes (see item_flags)
     optional/0,
     optional/1,              % (RelPath) present when RelPath exists
+    needs_dep/1,             % (Bundle) an optional dependency of the bundle that must be active
     comment/1,
     details/1
 ]).

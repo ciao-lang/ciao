@@ -378,9 +378,11 @@ check_bundle_config(BundleSet) :-
    of @var{Bundle} has a value whose needs do not hold: the option
    @tt{needs(Value, Needs)} of a flag declaration says that the value
    @var{Value} requires each element of @var{Needs}, either
-   @tt{Bundle2:Name2=Value2} (another flag value) or @tt{path(Dir)} (a
+   @tt{Bundle2:Name2=Value2} (another flag value), @tt{path(Dir)} (a
    directory of @var{Bundle}, e.g., sources that a distribution may
-   leave out).  It is checked when configuring (the tree is not checked
+   leave out), or @tt{active(Dep)} (an optional dependency of
+   @var{Bundle} that is active, see
+   @pred{bundle_group:active_optional_dep/2}).  It is checked when configuring (the tree is not checked
    again before each build).  A flag value of another bundle should
    only be needed if that bundle is a dependency, so that it is fetched
    and configured with this one.".
@@ -400,12 +402,16 @@ check_bundle_flag_needs(Bundle) :-
 
 flag_need_holds(_, Flag=Value) :- current_bundle_flag(Flag, Value).
 flag_need_holds(Bundle, path(Dir)) :- file_exists(~bundle_path(Bundle, Dir)).
+flag_need_holds(Bundle, active(Dep)) :- active_optional_dep(Bundle, Dep).
 
 flag_need_error(Flag, Value, Flag2=Value2) :-
     throw(error_msg("~w=~w needs ~w=~w", [Flag, Value, Flag2, Value2])).
 flag_need_error(Bundle:Name, Value, path(Dir)) :-
     throw(error_msg("~w=~w needs ~w/~w/, which this source tree does not have",
                     [Bundle:Name, Value, Bundle, Dir])).
+flag_need_error(Flag, Value, active(Dep)) :-
+    throw(error_msg("~w=~w needs the bundle ~w, which is absent or disabled",
+                    [Flag, Value, Dep])).
 
 save_modified_flags(BundleSet) :-
     save_modified_flags_sh(BundleSet),
@@ -500,7 +506,8 @@ check_bundle_params(BundleSet) :-
 
 in_bundleset(set(Bundles), Bundle) :- member(Bundle, Bundles).
 
-:- use_module(ciaobld(bundle_group), [bundle_group/2, check_fragment_decls/1]).
+:- use_module(ciaobld(bundle_group), [bundle_group/2, check_fragment_decls/1,
+    active_optional_dep/2]).
 
 % The bundle set with the groups of its bundles (see bundle_group/2)
 bundleset_groups(set(Bundles0)) := set(Bundles) :-

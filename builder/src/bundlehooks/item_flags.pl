@@ -16,10 +16,12 @@
      @tt{yes} when the item is present (the path @tt{P} of
      @tt{optional(P)}, relative to the bundle, exists: it may be left
      out of a distribution; an item with @tt{optional} is always
-     present) and the optional items that it needs are on;
+     present), the optional items that it needs are on, and the
+     optional dependencies of its @tt{needs_dep(D)} are active (see
+     @tt{bundle_group:active_optional_dep/2});
    @item its comment and details are those of the item;
-   @item the value @tt{yes} needs that path and the flags of those
-     items.
+   @item the value @tt{yes} needs that path, the flags of those
+     items, and those dependencies.
    @end{itemize}
 
    An item needs the items of its @tt{item_dep(J)} and @tt{item_dep(J,
@@ -37,6 +39,7 @@
 :- use_module(library(bundle/bundle_flags), [get_bundle_flag/2]).
 :- use_module(ciaobld(bundlehooks/bundlehooks_rt), [flag/1]).
 :- use_module(ciaobld(manifest_compiler), [split_target/3]).
+:- use_module(ciaobld(bundle_group), [active_optional_dep/2]).
 
 :- pred bundle_item(B, I) # "@var{I}: an item of the bundle @var{B}, at
    any depth (in declaration order, parents first, without
@@ -136,7 +139,8 @@ item_presence(I, P) :-
 (item_flag(_, _) as bundle_flag).valid_values([yes, no]).
 (item_flag(B, I) as bundle_flag).rule_default(V) :-
     ( \+ ( item_presence(I, P), bundle_path(B, P, Path), \+ file_exists(Path) ),
-      \+ ( needed_optional(I, J), \+ item_flag_on(J) ) ->
+      \+ ( needed_optional(I, J), \+ item_flag_on(J) ),
+      \+ ( (I as bundledef_item).needs_dep(D), \+ active_optional_dep(B, D) ) ->
         V = yes
     ; V = no
     ).
@@ -152,3 +156,4 @@ item_flag_on(J) :-
 
 item_need(I, path(P)) :- item_presence(I, P).
 item_need(I, (B:P)=yes) :- needed_optional(I, J), split_target(J, B, P).
+item_need(I, active(D)) :- (I as bundledef_item).needs_dep(D).

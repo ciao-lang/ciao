@@ -23,6 +23,8 @@
      its name has no @tt{__} (each dot of its path is @tt{__} in its
      compilation fact), and it is not needed by a non-optional item
      (unless declared @tt{item_dep(J, [optional])});
+   @item an item with @tt{needs_dep(D)} is optional, and @tt{D} is an
+     optional dependency of its bundle (in @tt{depends/1});
    @item no two flags of the bundle have the same name (of the hooks,
      of foreign dependencies, of optional items);
    @item there is no cycle of @tt{item_dep/1,2}.
@@ -72,6 +74,7 @@ bundle_error(B, ['The item ', I|Msg]) :-
 :- use_module(ciaobld(bundle_configure), [bundle_flag_datum/3]).
 :- use_module(ciaobld(manifest_compiler), [split_target/3]).
 :- use_module(ciaobld(bundlehooks/item_flags), [bundle_item/2, item_dep_props/3, item_optional/1]).
+:- use_module(library(bundle/bundle_info), [bundle_dep/3]).
 
 % Ds: the elements that appear more than once in Ks (in order, once)
 duplicated([], []).
@@ -107,6 +110,13 @@ item_error(I, [' needs the optional item ', J, ' (an optional dependency is item
     item_dep_props(I, J, Props), \+ member(optional, Props),
     item_optional(J),
     split_target(J, _, P).
+item_error(I, [' has needs_dep(', D, ') but is not optional']) :-
+    (I as bundledef_item).needs_dep(D),
+    \+ item_optional(I).
+item_error(I, [' has needs_dep(', D, ') but ', D, ' is not an optional dependency of ', B]) :-
+    (I as bundledef_item).needs_dep(D),
+    split_target(I, B, _),
+    \+ ( bundle_dep(B, D, Props), member(optional, Props) ).
 item_error(I, [' depends on itself (a cycle of item_dep/1,2)']) :-
     item_reaches(I, I, []), !.
 

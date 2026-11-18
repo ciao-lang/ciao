@@ -305,6 +305,22 @@ leave them out, whether the item is on or not (e.g., @tt{lib('src')}
 of the bundle does not compile @tt{src/ctchecks}). @tt{ciao info}
 shows the value of the flag of each optional item.
 
+An optional item with @tt{needs_dep(D)} also needs the
+optional dependency @tt{D} of its bundle (declared in @tt{depends/1}):
+its flag defaults to @tt{no}, and cannot be @tt{yes}, when @tt{D} is
+not active (absent, disabled, or not accepted by
+@tt{optional_dep_active/1}). E.g., the part of @tt{ciaopp} that needs
+@tt{poly_clpq}:
+
+@begin{verbatim}
+polyhedra_clpq {
+    optional('domains/polyhedra_clpq').
+    needs_dep(poly_clpq).
+    comment(\"Polyhedra domain based on CLP(Q) (polyhedra_clpq)\").
+    lib('domains/polyhedra_clpq').
+}.
+@end{verbatim}
+
 @subsection{Build steps}
 
 Each builder command runs some @em{steps} on the bundle and its items:
