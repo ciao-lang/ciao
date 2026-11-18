@@ -155,7 +155,7 @@ is not affected. See @ref{ciao_builder:Installation} for the details.
 
 Once installed, the source tree is no longer needed by the
 installation, and it can be cleaned up with `./ciao-boot.sh
-realclean`.
+distclean`.
 
 # Uninstalling
 

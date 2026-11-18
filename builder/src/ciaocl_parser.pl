@@ -32,10 +32,6 @@ cmd_rw(boot_rebuild, _Cmd2, _Opts, _Opts2, _Args, _Args2, _CmdFmt2) :- !,
 cmd_fmt(boot_clean, [raw_args]).
 cmd_rw(boot_clean, _Cmd2, _Opts, _Opts2, _Args, _Args2, _CmdFmt2) :- !,
     throw(not_in_builder_boot(boot_clean)).
-%
-cmd_fmt(realclean, [raw_args]).
-cmd_rw(realclean, _Cmd2, _Opts, _Opts2, _Args, _Args2, _CmdFmt2) :- !,
-    throw(not_in_builder_boot(realclean)).
 
 cmd_fmt(boot_promote, [target_args]).
 

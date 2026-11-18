@@ -123,6 +123,8 @@ builddir_clean(Bundle, doc) :- !,
     remove_dir_nofail(~bundle_path(Bundle, builddir, 'doc')).
 builddir_clean(Bundle, all) :-
     remove_dir_nofail(~bundle_path(Bundle, builddir, '.')).
+builddir_clean(Bundle, boot) :- % (the bootstrap build area, never the seed)
+    remove_dir_nofail(~bundle_path(Bundle, bootbuilddir, '.')).
 
 % ===========================================================================
 :- doc(section, "Build Template Files with Parameters").

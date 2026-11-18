@@ -2,13 +2,15 @@
 
 ## [1.26.0] - Unreleased
 
-Upgrading: build from a clean state once (`./ciao-boot.sh realclean`,
-then configure and build again, e.g., `./ciao-boot.sh local-install`;
-`realclean` also removes the configuration, so give your configure
-options again).  The formats of `.itf` and `.po` files, the bundle
-registry and the bundle hooks changed; later changes of the compiled
-formats compile every module again by themselves (see "one version"
-below).
+Upgrading: build from a clean state once.  From a tree built before
+1.26, use `./ciao-boot.sh emergency-clean` (a shell script that removes
+`build/` and `build-boot/`; `distclean` would run the builder of the old
+tree), then configure and build again, e.g., `./ciao-boot.sh
+local-install`, giving your configure options again (the configuration
+is removed too); later, `./ciao-boot.sh distclean` does the same.
+The formats of `.itf` and `.po` files, the bundle registry and the
+bundle hooks changed; later changes of the compiled formats compile
+every module again by themselves (see "one version" below).
 
 Compiler:
 
@@ -615,6 +617,20 @@ Builder and installation:
  - FIXED: an installation changed the permissions of the source files
    instead of those of the copies, and stopped at a dangling symbolic
    link
+ - CHANGED: `distclean` with no targets removes everything that
+   configuring and building created: `build/` and the bootstrap build
+   area `build-boot/` (the bootstrap compiler in `core/bootstrap`
+   stays), as the standard `distclean`; `realclean`, which did that
+   after a `distclean`, is gone
+ - FIXED: `distclean` (and the former `realclean`) stopped when cleaning
+   an engine that was never built (e.g., the wasm engines of `ciaowasm`
+   without emscripten)
+ - FIXED: a builder command (even `clean`) stopped with
+   `unknown_bundle_flag` when the configuration of a bundle predated one
+   of its optional items; commands that also run on what is off
+   (`clean`, `distclean`, `uninstall`, ...) visit every item without
+   reading its flag (an item switched off is cleaned too), and a build
+   configures such a bundle again, with the recorded input
  - IMPROVED: engines of several configurations (e.g., debug levels, the
    wasm engines) no longer rebuild each other on a build with no
    changes: each has its own `configure.<CIAO_CFG>.h`; the engine option

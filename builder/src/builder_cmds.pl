@@ -1108,7 +1108,10 @@ check_known_bundles(Bs) :-
 
 :- use_module(ciaobld(builder_aux), [builddir_clean/2]).
 
-% Like 'clean' but also removes configuration settings.
+% Like 'clean' but also removes configuration settings; for the whole
+% system, everything that configuring and building created: build/ and
+% the bootstrap build area, build-boot/ (the bootstrap compiler in the
+% sources, core/bootstrap, stays)
 'cmd.needs_config'(distclean).
 'cmd.do.decl'(distclean).
 'cmd.do'(distclean, Target) :- !,
@@ -1119,7 +1122,10 @@ check_known_bundles(Bs) :-
     ( root_target(Target) -> % TODO: generalize for all workspaces
         % TODO: make sure that no binary is left after 'clean' (outside builddir)
         builddir_clean(core, bundlereg), % TODO: 'core' hardwired
-        builddir_clean(core, all) % TODO: 'core' hardwired
+        builddir_clean(core, all), % TODO: 'core' hardwired
+        % (last: a distclean of ciao-boot.sh runs from there; its running
+        % files can be removed, as those of build/ above)
+        builddir_clean(core, boot)
     ; true
     ).
 

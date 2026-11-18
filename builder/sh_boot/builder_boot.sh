@@ -170,16 +170,6 @@ cmd_boot_clean() {
     clean_builddir "$boot_builddir"
 }
 
-# Like 'distclean' but also removes bootstrap.
-# (realclean = distclean + boot-clean)
-cmd_realclean() {
-    # Do a distclean (which removes configuration)
-    eng_name=$eng_name eng_cfg=`boot_eng_cfg` \
-        autoboot_exec "$boot_builddir" "$builder_mod" distclean
-    # Finally, clean the bootstrap
-    clean_builddir "$boot_builddir"
-}
-
 # Emergency clean
 cmd_emergency_clean() {
     local d
@@ -314,7 +304,7 @@ fi
 # Execute the command
 case "$cmd" in
     # Special commands implemented in this script
-    boot_build|boot_rebuild|boot_clean|realclean|emergency_clean)
+    boot_build|boot_rebuild|boot_clean|emergency_clean)
         eval cmd_"$cmd"
         ;;
     update)

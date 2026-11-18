@@ -262,21 +262,24 @@ follow their @tt{master} branch. The same applies to @tt{ciao fetch} and
 
 @section{Cleaning}
 
-Configuration and build can be reverted with @em{clean} commands.  The
-meaning of @tt{clean} and @tt{distclean} is based on their standard
-meaning (see the @tt{Makefile} example at
-@href{http://www.gnu.org/software/make/manual/html_node/Complex-Makefile.html}),
-except for @tt{realclean} that cleans both the system and the
-bootstrap (equivalent to @tt{distclean} and @tt{boot-clean}).
+Configuration and build can be reverted with @em{clean} commands, with
+their standard meaning (see the @tt{Makefile} example at
+@href{http://www.gnu.org/software/make/manual/html_node/Complex-Makefile.html}):
+@tt{clean} removes what was built and keeps the configuration;
+@tt{distclean} also removes the configuration.  With no targets,
+@tt{distclean} removes everything that configuring and building
+created, @tt{build/} and the bootstrap build area @tt{build-boot/},
+leaving the sources (with the bootstrap compiler in
+@tt{core/bootstrap}).
 
 The following table summarizes the actions that @em{undo} each build
 operation (see @ref{Installation} for those of the installation):
 
 @begin{table}
-@hrow action @& clean @& distclean @& realclean @br
-boot-build @& @& @& × @br
-configure @& @& × @& × @br
-build @& × @& × @& ×
+@hrow action @& clean @& distclean @br
+boot-build @& @& × (no targets) @br
+configure @& @& × @br
+build @& × @& ×
 @end{table}
 ").
 

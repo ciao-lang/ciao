@@ -305,14 +305,9 @@ cmd_usage(clean, "[<opts>] [<targets>]", [
 cmd_grp(distclean, clean_grp).
 cmd_usage(distclean, "[<targets>]", [
     %1_______________________________________________
-    "Like 'clean' but also removes configuration"
+    "Like 'clean' but also removes configuration",
+    "(with no targets, also the bootstrap build)"
 ]).
-%
-cmd_grp(realclean, clean_grp).
-cmd_usage(realclean, "", [
-    %1_______________________________________________
-    "Like 'distclean' but also clean the bootstrap"
-]) :- advanced, help_mode(_, boot).
 %
 cmd_grp('--', clean_grp).
 %
