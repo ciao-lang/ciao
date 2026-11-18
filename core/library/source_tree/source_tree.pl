@@ -541,7 +541,8 @@ copy_mkpath(TargetDir, Perms, Owner) :-
 copy_file_perms(FileName, TargetFile, CopyOptions, Perms, Owner) :-
     copy_file_or_symlink(FileName, TargetFile, CopyOptions),
     ( var(Perms) -> true
-    ; set_file_perms(FileName, Perms)
+    ; file_property(FileName, linkto(_)) -> true % (chmod follows links)
+    ; set_file_perms(TargetFile, Perms)
     ),
     ( var(Owner) -> true
     ; set_file_owner(TargetFile, Owner)
