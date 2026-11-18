@@ -956,7 +956,7 @@ ask_promote_bootstrap(Eng) :-
 % ---------------------------------------------------------------------------
 % configure
 
-:- use_module(ciaobld(bundle_configure), [bundleset_configure/2]).
+:- use_module(ciaobld(bundle_configure), [bundleset_configure/2, bundleset_groups/2]).
 :- use_module(ciaobld(bundle_switch), [apply_switches/3, try_enable_bundles/2]).
 
 'cmd.comment'(configure(_), ["configuring", "configured"]).
@@ -979,7 +979,10 @@ ask_promote_bootstrap(Eng) :-
     ( get_builder_flag(configure_enable, On) -> true ; On = [] ),
     check_known_bundles(~append(Off, On)),
     apply_switches(Off, On, Bs),
-    New = ~findall(B, ( member(B, Bs), \+ bundle_has_config(B) )),
+    % (the new ones among all those configured: Bs with their groups,
+    % e.g., a fragment that a fresh checkout activates again)
+    set(Configured) = ~bundleset_groups(set(Bs)),
+    New = ~findall(B, ( member(B, Configured), \+ bundle_has_config(B) )),
     bundleset_configure(set(Bs), Flags),
     % Try to enable the named bundles, those given a flag or --enable
     % here, and the new ones, but not those given --disable; one given

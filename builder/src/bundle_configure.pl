@@ -509,6 +509,7 @@ in_bundleset(set(Bundles), Bundle) :- member(Bundle, Bundles).
 :- use_module(ciaobld(bundle_group), [bundle_group/2, check_fragment_decls/1,
     active_optional_dep/2]).
 
+:- export(bundleset_groups/2).
 % The bundle set with the groups of its bundles (see bundle_group/2)
 bundleset_groups(set(Bundles0)) := set(Bundles) :-
     Bundles = ~add_groups(Bundles0, Bundles0).
