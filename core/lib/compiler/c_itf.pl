@@ -1075,6 +1075,8 @@ treat_file(Base, TreatP) :-
     ( TreatP(Base) -> true
     ; message(warning, ['Treatment of ',Base,'(.pl) failed (goal: ', ~~(TreatP), ')'])
     ),
+    % (the partial data (meta_args/2) for imported predicates is kept
+    % until cleanup_file_data/0, or until their module is treated)
     delete_module_data(M).
 
 % ---------------------------------------------------------------------------
@@ -2075,7 +2077,7 @@ generate_module_data(Base, M) :-
     fail.
 generate_module_data(Base, M) :-
     meta_pred(Base, _, _, Meta),
-      assertz_fact(meta_args(M, Meta)),
+      add_meta_args(M, Meta),
     fail.
 generate_module_data(Base, M) :-
     imports_pred(Base, File, F, A, _, Meta, EndFile),
@@ -2083,13 +2085,20 @@ generate_module_data(Base, M) :-
       ( EndFile = '.' -> EM = IM ; file_defines_module(EndFile, EM) ),
       assertz_fact(imports(M, IM, F, A, EM)),
       Meta \== 0,
-      assertz_fact(meta_args(EM, Meta)),
+      add_meta_args(EM, Meta),
     fail.
 generate_module_data(Base, M) :-
     imports_nocheck(Base, IM, F, A),
       assertz_fact(imports(M, IM, F, A, IM)),
     fail.
 generate_module_data(_, _).
+
+% Added once to avoid duplicates, since generate_module_data/2 may also
+% fill partial data (meta_args/2) about the imported modules
+add_meta_args(M, Meta) :-
+    ( current_fact(meta_args(M, Meta)) -> true
+    ; assertz_fact(meta_args(M, Meta))
+    ).
 
 % ---------------------------------------------------------------------------
 :- doc(section, "_Detect changes in dependencies").
@@ -2432,7 +2441,7 @@ compiler_pass(Source, Base, Module, Mode, OK) :-
     ( OK = yes ->
         compile_ldlibs(Base, Module, Mode),
         compile_dependences(Base, Module, Mode),
-        include_module_data(Mode, Module)
+        include_module_data(Base, Mode, Module)
     ; 
         message(error, ['Aborted module compilation']), 
         signal_compilation_error
@@ -2713,18 +2722,20 @@ compile_dependences(Base, Module, Mode) :-
     fail
       ; true.
 
-include_module_data(Mode, Module) :-
+include_module_data(Base, Mode, Module) :-
     compile_clause_mt(Mode, 'multifile:$current_module'(Module), 'basiccontrol:true', Module),
-    include_meta_args(Mode, Module),
+    include_meta_args(Base, Mode, Module),
     retract_fact(runtime_module_exp), !,
     include_runtime_data(Mode, Module).
-include_module_data(_, _).
+include_module_data(_, _, _).
 
-include_meta_args(Mode, M) :-
-    meta_args(M, P),
+% (the declarations of Base.pl itself: meta_args/2 of its module also
+% has those that modules importing from it added)
+include_meta_args(Base, Mode, M) :-
+    meta_pred(Base, _, _, P),
       compile_clause_mt(Mode, 'multifile:$meta_args'(M, P), 'basiccontrol:true', M),
     fail.
-include_meta_args(_, _).
+include_meta_args(_, _, _).
 
 include_runtime_data(Mode, M) :-
     imports(M, IM, F, N, EM),

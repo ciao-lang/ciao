@@ -270,7 +270,9 @@ do_meta_predicate(Spec, Base,_Ln0,_Ln1) :-
     atom(F), integer(A),
     functor(NSpec, F, A),
     normalize_meta_args(1, A, Spec, NSpec), !,
-    assertz_fact(meta_pred(Base,F,A,NSpec)).
+    ( current_fact(meta_pred(Base,F,A,NSpec)) -> true % (repeated)
+    ; assertz_fact(meta_pred(Base,F,A,NSpec))
+    ).
 do_meta_predicate(Bad, _, Ln0, Ln1) :-
     compiler_error(Ln0, Ln1, bad_meta_predicate(Bad)).
 
