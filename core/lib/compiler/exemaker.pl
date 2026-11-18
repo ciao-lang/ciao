@@ -35,7 +35,10 @@
         [po_filename/2,
             so_filename/2,
             itf_filename/2,
-            '$fast_write_hash'/2]).
+            '$fast_write_hash'/2,
+            '$push_qlinfo'/0,
+            '$pop_qlinfo'/0,
+            '$qread'/2]).
 :- use_module(library(stream_utils), [open_input/2, close_input/1]).
 :- use_module(library(system),
         [file_exists/1,
@@ -44,12 +47,14 @@
             winpath/2,
             set_exec_mode/2,
             delete_file/1,
-            file_property/2]).
+            file_property/2,
+            fmode/2,
+            chmod/2]).
 :- use_module(library(lists), [append/3, length/2, member/2, contains1/2]).
 :- use_module(engine(internals), [ciao_root/1, '$bundle_alias_path'/3, '$bundle_srcdir'/2, find_pl_filename/4]).
 :- use_module(library(pathnames), [path_concat/3, path_get_relative/3]).
 :- use_module(engine(system_info), [get_platform/1, get_os/1]).
-:- use_module(library(compiler/engine_path), [get_engine_file/2]).
+:- use_module(library(compiler/engine_path), [get_engine_file/2, get_engine_dir/2]).
 :- use_module(library(compiler/pl2wam)).
 
 :- use_module(library(ctrlcclean), [delete_on_ctrlc/2]).
@@ -105,8 +110,10 @@ make_exec_prot(Files, ExecName) :-
     get_file_itf(1, Base, any), % (its exports, see maingoal/4)
     compute_main_def(Module, Base, MainDef),
     current_prolog_flag(executables, ExecMode),
+    use_boot_archive(ExecMode),
     findall(B, (member(F, Files), base_name(F, B)), StaBases),
-    compute_objects_loads(ExecMode, StaBases, ExecFiles, InitLoads),
+    compute_objects_loads(ExecMode, StaBases, ExecFiles0, InitLoads),
+    archive_mark(ExecFiles0, ExecFiles),
     create_init(Module, ExecMode, MainDef, InitLoads, InitFile),
     ( current_prolog_flag(exec_lib, Kind), Kind \== none ->
         create_image(Kind, ExecName, Base, InitFile, ExecFiles)
@@ -120,12 +127,14 @@ make_exec_prot(Files, ExecName) :-
       standalone_after_link(ExecName)
     ),
     !,
+    cleanup_boot_archive,
     delete_temp,
     cleanup_c_itf_data.
 make_exec_prot(_, _) :-
     message(user, '{Executable generation aborted}'),
     retractall_fact(needs_interface(_, _)), % JFMC
     retractall_fact(skipped_lib(_)),
+    cleanup_boot_archive,
     cleanup_c_itf_data,
     % (ciaoc exits with status 1; ignored if there is no handler)
     send_signal(compilation_error, _).
@@ -171,12 +180,16 @@ make_archive_(Files, ArchName) :-
     findall(Base, (processed(Base, po), load_type(Base, static)), Bases),
     archive_mods(Bases, Mods, PoFiles),
     '$fast_write_hash'(Mods, Hash),
-    create_archive_header(Hash, Mods, HeaderPo),
+    load_term_po('$archive'(Hash, Mods), HeaderPo),
     current_prolog_flag(exec_prefix, Prefix),
     set_prolog_flag(exec_prefix, none),
     ( create_exec_(ArchName, [HeaderPo|PoFiles]) -> Ok = yes ; Ok = no ),
     set_prolog_flag(exec_prefix, Prefix),
-    Ok = yes.
+    Ok = yes,
+    % (readable as its first source, as an executable without the
+    % execute permissions; else private, as the temporary file)
+    Files = [File|_], base_name(File, Base0), file_data(Base0, PlName, _),
+    fmode(PlName, Mode), chmod(ArchName, Mode).
 
 archive_mods([], [], []).
 archive_mods([Base|Bases], [m(Bundle, Rel, H)|Mods], [PoName|PoFiles]) :-
@@ -193,15 +206,108 @@ archive_mods([Base|Bases], [m(Bundle, Rel, H)|Mods], [PoName|PoFiles]) :-
     po_filename(Base, PoName),
     archive_mods(Bases, Mods, PoFiles).
 
-% (the first .po of an archive: a version and '$archive'(Hash, Mods))
-create_archive_header(Hash, Mods, TmpPoFile) :-
+% (a temporary .po with a version and the term T: the first .po of an
+% archive, or the mark of an executable that includes one)
+load_term_po(T, TmpPoFile) :-
     temp_filename(TmpPoFile, Ref),
     open(TmpPoFile, write, Out),
     set_compiler_mode_out(ql(unprofiled), Out),
-    emit_load_term('$archive'(Hash, Mods)),
+    emit_load_term(T),
     cleanup_compilation_data,
     close(Out),
     erase(Ref).
+
+% ---------------------------------------------------------------------------
+% The boot archive (in a default link)
+
+boot_archive_name('ciaoengine.boot').
+
+% use_boot_archive/1 sets it: the boot archive Name (of hash Hash) that
+% the executable includes, instead of embedding its modules
+:- data boot_archive/2.
+% archive_entry(Bundle, Rel, H): a module of that archive (see
+% make_archive/2)
+:- data archive_entry/3.
+
+% A default link (dynamic libraries, a plain executable) includes the
+% boot archive found next to the engine of this build: no archive is an
+% error (it is built with the engine); a static link, a standalone
+% executable or a library image embeds the boot modules (boot_base/1)
+use_boot_archive(ExecMode) :-
+    cleanup_boot_archive,
+    ( ExecMode == eagerload,
+      current_prolog_flag(exec_lib, none),
+      \+ current_prolog_flag(exec_prefix, engine) ->
+        boot_archive_name(Name),
+        get_platform(EngCfg),
+        ( get_engine_dir(EngCfg, EngDir),
+          path_concat(EngDir, Name, Path),
+          file_exists(Path) ->
+            true
+        ; message(error, ['no boot archive ', Name, ' next to the engine (rebuild the engine)']),
+          fail
+        ),
+        ( read_archive_header(Path, Hash, Mods) -> true
+        ; message(error, ['not a bytecode archive: ', Path, ' (rebuild the engine)']),
+          fail
+        ),
+        assertz_fact(boot_archive(Name, Hash)),
+        ( member(m(Bundle, Rel, H), Mods),
+            assertz_fact(archive_entry(Bundle, Rel, H)),
+            fail
+        ; true
+        )
+    ; true
+    ).
+
+cleanup_boot_archive :-
+    retractall_fact(boot_archive(_, _)),
+    retractall_fact(archive_entry(_, _, _)).
+
+% (the version and '$archive'(Hash, Mods) that start an archive)
+read_archive_header(Path, Hash, Mods) :-
+    '$push_qlinfo',
+    open(Path, read, S),
+    ( '$qread'(S, _Version),
+      '$qread'(S, '$archive'(Hash0, Mods0)) ->
+        Ok = yes
+    ; Ok = no
+    ),
+    '$pop_qlinfo',
+    close(S),
+    Ok = yes,
+    Hash = Hash0, Mods = Mods0.
+
+% Base is in the boot archive that the executable includes
+archived(Base) :-
+    current_fact(boot_archive(_, _)),
+    file_data(Base, PlName, _),
+    bundle_rel(PlName, Bundle, Rel),
+    current_fact(archive_entry(Bundle, Rel, _)).
+
+% The interface of archived Base is the one in the archive, else the
+% archive is stale
+check_archived(Base) :-
+    file_data(Base, PlName, _),
+    bundle_rel(PlName, Bundle, Rel),
+    current_fact(archive_entry(Bundle, Rel, H0)),
+    itf_hash_now(Base, H),
+    ( H == H0 -> true
+    ; boot_archive_name(Name),
+      message(error, ['boot archive ', Name, ' has ', PlName,
+                      ' with interface ', H0, ', now ', H,
+                      ' (rebuild the engine)']),
+      fail
+    ).
+
+% ExecFiles: the .po of the executable, after the mark that includes
+% the boot archive (if any), first
+archive_mark(ExecFiles0, ExecFiles) :-
+    ( current_fact(boot_archive(Name, Hash)) ->
+        load_term_po('internals:$include_archive'(Name, Hash), MarkPo),
+        ExecFiles = [MarkPo|ExecFiles0]
+    ; ExecFiles = ExecFiles0
+    ).
 
 treat_file(Base) :-
     treat_so_lib(Base), % JFMC
@@ -328,8 +434,8 @@ compute_objects_loads(ExecMode, StaBases, ExecFiles, InitLoads) :-
     compute_exec_data(Bases, ExecFiles, InitLoads).
 
 :- data load_type/2. % BASE should be loaded as TYPE: static (in the
-% executable) or dynamic (from its .po when the executable starts, see
-% c_itf:module_lib/3)
+% executable), dynamic (from its .po when the executable starts, see
+% c_itf:module_lib/3) or archive (in the boot archive it includes)
 
 compute_load_types(_, _) :- retractall_fact(load_type(_, _)), fail.
 compute_load_types(static, _) :-
@@ -342,17 +448,23 @@ compute_load_types(eagerload, StaBases) :-
     ).
 
 base_is_sta(Base, _) :-
+    \+ current_fact(boot_archive(_, _)),
     boot_base(Base), !.
 base_is_sta(Base, StaBases) :-
     contains1(StaBases, Base).
 
-% A module is static if it is needed to boot or given to make_exec/2;
-% else dynamic if it is in a registered bundle (core/lib* through the
-% '$ldlibs' of its importers, see c_itf:module_lib/4; any other by the
-% executable itself, see dyn_load/4) or with dynamic_all/0; else (a
-% file outside any bundle, e.g., of the user's program) static
+% A module is archive if it is in the boot archive that the executable
+% includes (see use_boot_archive/1); else static if it is needed to
+% boot (with no archive) or given to make_exec/2; else dynamic if it is
+% in a registered bundle (core/lib* through the '$ldlibs' of its
+% importers, see c_itf:module_lib/4; any other, core/engine ones not in
+% the archive too, by the executable itself, see dyn_load/4) or with
+% dynamic_all/0; else (a file outside any bundle, e.g., of the user's
+% program) static
 sta_or_dyn_type(Base, StaBases) :-
-    ( base_is_sta(Base, StaBases) ->
+    ( archived(Base) ->
+        Type = archive
+    ; base_is_sta(Base, StaBases) ->
         Type = static
     ; lib_rel(Base, _) -> % (as c_itf:module_lib/3)
         Type = dynamic
@@ -376,7 +488,10 @@ compute_exec_data([Base|Bases], ExFs, Lds) :- % both .so and .po - JFMC
     defines_module(Base, Module),
     load_type(Base, LdType),
     po_filename(Base, PoName),
-    ( really_has_so_file(Base) ->
+    ( LdType = archive ->
+        check_archived(Base),
+        ExFs = ExFs_, Lds = Lds_
+    ; really_has_so_file(Base) ->
         ( LdType = static ->
             so_load(Module, Base, Load),
             ExFs = [PoName|ExFs_], Lds = 'basiccontrol:,'(Load, Lds_)
