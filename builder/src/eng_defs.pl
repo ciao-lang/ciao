@@ -236,6 +236,9 @@ rel_eng_path(D, Eng) := ~rel_eng_path2(D, Eng).
 
 rel_eng_path2(cfgdir, Eng) := ~path_concat('cfg', ~eng_cfg(Eng)) :- !.
 rel_eng_path2(objdir, Eng) := ~path_concat('objs', ~eng_cfg(Eng)) :- !.
+% (the boot archive, next to the engine executable: see
+% internals:'$include_archive'/2 and exemaker)
+rel_eng_path2(boot_archive, Eng) := ~path_concat(~rel_eng_path2(objdir, Eng), 'ciaoengine.boot') :- !.
 rel_eng_path2(D, _) := ~rel_eng_path1(D).
 
 rel_eng_path1(engdir) := ''.

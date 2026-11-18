@@ -47,12 +47,13 @@ manual('ciao_internals', [main='doc/internals/SETTINGS.pl']) :-
 % NOTE: This target is invoked implicitly by the builder when needed.
 
 % NOTE: each item contains 'item_dep's to enforce a precise build order:
-%   engine < ciaoc < toplevel
+%   engine < ciaoc < boot archive < toplevel
 
 % (engine needs bootstrap ciaoc)
 ciaobase {}. % (Enforced by the builder for any build_bin command)
 ciaobase.item_dep(engine). % (needs bootstrap ciaoc)
 ciaobase.item_dep(ciaoc_). % (depends on engine)
+ciaobase.item_dep(boot_archive_). % (made by ciaoc)
 ciaobase.item_dep(shell_).
 %
 ciaoc_ {}.
@@ -60,10 +61,16 @@ ciaoc_.explicit_only.
 ciaoc_.item_alias(ciaoc).
 ciaoc_.item_dep(engine).
 %
+boot_archive_ {}.
+boot_archive_.explicit_only.
+boot_archive_.item_alias(boot_archive).
+boot_archive_.item_dep(ciaoc_).
+%
 shell_ {}.
 shell_.explicit_only.
 shell_.item_alias(shell).
 shell_.item_dep(ciaoc_).
+shell_.item_dep(boot_archive_).
 
 % ---------------------------------------------------------------------------
 % Enumeration of the standalone utilities in */cmds/
@@ -80,6 +87,23 @@ core_cmds.cmd(rundaemon, [main='library/actmod/rundaemon', libexec]).
 
 ciaoc {}.
 :- include(.('ciaoc.hooks')).
+
+% ---------------------------------------------------------------------------
+% The boot archive: the modules that every executable needs to start
+% (those of engine/ciaoengine_boot.pl), next to the engine; a default
+% link includes it instead of embedding them (see exemaker).  Made by
+% the ciaoc just built, every time (it packs the current .po, which the
+% link of ciaoc has just compiled); installed with the engine (see
+% install_aux).
+
+:- use_module(ciaobld(ciaoc_aux), [invoke_ciaoc/1]).
+
+boot_archive {}.
+boot_archive.build_bin :- % (overrides build)
+    Archive = ~eng_path(boot_archive, ~default_eng_def),
+    normal_message("creating ~w (boot archive)", [~path_basename(Archive)]),
+    invoke_ciaoc(['-x', '--archive', '-o', Archive,
+                  ~bundle_path(core, 'engine/ciaoengine_boot.pl')]).
 
 % ---------------------------------------------------------------------------
 % Interactive toplevel (ciaosh) and ciao-script runtime (ciao-shell)
@@ -191,7 +215,7 @@ ciao_sysconf.build_bin :- % (override build)
 % Command for the options of C code that embeds the engine
 
 :- use_module(library(aggregates), [findall/3]).
-:- use_module(library(pathnames), [path_concat/3]).
+:- use_module(library(pathnames), [path_concat/3, path_basename/2]).
 :- use_module(library(terms), [atom_concat/2]).
 :- use_module(ciaobld(eng_defs), [eng_srcdirs/2, eng_mainmod/2]).
 
