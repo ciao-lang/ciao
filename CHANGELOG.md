@@ -2,6 +2,14 @@
 
 ## [1.26.0] - Unreleased
 
+Upgrading: build from a clean state once (`./ciao-boot.sh realclean`,
+then configure and build again, e.g., `./ciao-boot.sh local-install`;
+`realclean` also removes the configuration, so give your configure
+options again).  The formats of `.itf` and `.po` files, the bundle
+registry and the bundle hooks changed; later changes of the compiled
+formats compile every module again by themselves (see "one version"
+below).
+
 Compiler:
 
  - CHANGED: parametric `modedef` declarations take the property first:
@@ -15,6 +23,34 @@ Compiler:
    a different module (e.g., a `use_module` under `:- if`), the first
    recompilation failed with "undefined in source" or did not load the
    new module
+ - FIXED: when only an included file changed so that the module no
+   longer imports another one that does not compile any more (e.g., a
+   `use_module` under `:- if` on a configuration fact of a bundle just
+   disabled), every build failed on that module and never compiled the
+   includer again
+ - CHANGED: `.itf` and `.po` files have one version: a file of another
+   version is compiled again from its source (a `.po` of another
+   version was refused when loaded, "wrong .po version", and never
+   compiled again)
+ - CHANGED: conditional compilation: `:- compilation_fact((H :- fail))`
+   declares `H` with no clauses (a condition that calls it is false; a
+   call to an undeclared name is an error), and `defined(F/N)` means
+   that `F/N` has a clause; the errors of conditional compilation (a
+   condition that cannot be evaluated, `:- endif` without `:- if`, end
+   of file inside a block) stop the compilation of the module (before,
+   the condition was taken as false)
+ - CHANGED: a compilation module (e.g., the translation of a package)
+   that has errors is reported once and stops the compilation of the
+   file that loads it, also in the toplevel (its hooks are not
+   installed); before, the compiler could stop with an existence error
+ - FIXED: a build from an empty cache could fail with syntax errors or
+   unknown declarations, and a compiler session with "imported
+   predicate ... not exported", when a compilation module loaded in the
+   middle depended on a file being compiled
+ - FIXED: the `.po` of a module could repeat the meta-predicate data of
+   its module (e.g., 150 to 324 clauses for the 33 declarations of
+   `basic_props`), depending on the other modules compiled in the same
+   session; it is now the same however it is compiled
  - NEW: the doc declarations of each module are kept in a separate
    `.docdecl` file (written with the `.asr`), read by LPdoc only when a
    reexport needs them
@@ -32,8 +68,10 @@ Compiler:
    `use_module/1` at run time, and for a module whose compilation
    module (e.g., the translation of a package) imports a module that
    changed, which before was compiled again only by a later build.
-   Any change of the source of an imported module compiles the
-   importers again, even when its interface stays the same
+   Importers are compiled again only when the interface of the module
+   they import changes (what they read from it: exports, declarations,
+   reexports), not on every change of its source; included files and
+   compilation modules still go by the time of their sources
  - NEW: a multifile predicate that its module exports belongs to that
    module: its importers call it as any imported predicate (no
    multifile declaration), and add clauses to it with a head qualified
@@ -90,6 +128,32 @@ Engine:
  - FIXED: reporting an exception with no handler failed again, without
    bound, when `user_error` could not be written (e.g., a closed pipe);
    it is reported once, or not at all
+ - CHANGED: the engine checks the version of each `.po` of an
+   executable before anything runs, and refuses one it cannot run with
+   an error naming the file and both versions (exit status 70); before,
+   it failed silently
+ - CHANGED: queries from C (`ciao_query_begin_term_s()` and the like):
+   an exception not caught inside the query, or `abort/0`, makes the
+   query fail (it could be caught by a `catch/3` of the Prolog code
+   below the C caller, which then ran inside the C call, and the query
+   looked successful); `halt/1` inside a query exits the process with
+   its status, as in an executable; an abort after a query restarts the
+   program (it exited with status 0)
+ - CHANGED: `ciao_boot_lib(ctx, &status)` returns true only if the start
+   of the program completed (a `halt(0)` during it also counts as not
+   completed), with its exit status; the `NAME_open()` of a library
+   made with `ciaoc --lib` returns `NULL` when the start fails (the host
+   went on with an engine half started)
+ - FIXED: a fault in the C host of a library image, after the start,
+   looped forever (segmentation violation, then bus errors); it is
+   reported and the process is killed by the signal
+ - FIXED: executables failed at startup without `HOME` (e.g., under `env
+   -i` or in a daemon): the home directory is `HOME`, else `APPDATA`
+   (Windows), else that of the user's passwd entry; the default
+   workspace `~/.ciao` is used only when there is one
+ - IMPROVED: reading `.po` files is about 25% faster; with the
+   executables that load bundle modules at run time, `ciaopp -h` starts
+   in 126 ms instead of 142 ms
  - IMPROVED: `sort/2` and `keysort/2` implemented in C (Powersort,
    adaptive, O(n) on already sorted data): about 10x faster on average,
    13-17x on integer/variable lists, 3.4x on atom lists
@@ -218,6 +282,13 @@ Libraries:
  - NEW: `openpg:pg_code_url/4` builds Ciao playground URLs for code
  - FIXED: `fsmemo`: tasks whose output did not change were rerun on
    every build; tasks can declare extra files they write
+ - CHANGED: `system:find_executable/2` only finds executable files that
+   are not directories (it accepted any existing path), and looks up a
+   name without a directory only in `PATH` (not in the current
+   directory)
+ - NEW (experimental): `library(objtraits)`, traits for objects given
+   by a datum, with nested objects and maps of elements; the bundle
+   hooks are written with it; it aims at replacing `library(traits)`
 
 Toplevel:
 
@@ -270,9 +341,7 @@ Builder and installation:
  - IMPROVED: the bundle registry stores the dependencies of each bundle
    with their properties (e.g., `optional`, `host`, `fragment`); the
    groups of a host and its fragments, `ciao update` and `ciao get`
-   read them from the registry instead of reading the manifests.
-   After updating, run `./ciao-boot.sh boot-rebuild` and then
-   `./ciao-boot.sh build --bin`
+   read them from the registry instead of reading the manifests
  - IMPROVED: the bundle registry is written again only for the bundles
    whose `Manifest.pl` changed; `ciao build`, `install` and `configure`
    of a bundle rescan only that bundle and the bundles it depends on in
@@ -288,20 +357,15 @@ Builder and installation:
    nest);
    configuration flags are `flag(Name) @{ ... @}` blocks, and foreign
    dependencies that the builder can download and build
-   `foreign_dep(Lib) @{ ... @}` blocks (see below); commands and npm
-   packages from the system are the hook `foreign_dep(Kind, Name,
-   Desc)` (was the multifile `m_bundle_foreign_dep/4`, with the bundle
-   name; `m_bundle_foreign_config_tool/3` is `config_tool/1` of the
-   block, see below); a hook of a
-   bundle is called as `(B as bundledef).H`.  An unknown hook or
+   `foreign_dep(Lib) @{ ... @}` blocks, also for commands and npm
+   packages from the system (was the multifile
+   `m_bundle_foreign_dep/4`; see below); a hook of a bundle is called
+   as `(B as bundledef).H`.  An unknown hook or
    property is an error with its lines.  The old form
    `'$builder_hook'(H)` is an error, `:- bundle_flag(Name, Props)` and
    `:- def_third_party(Lib, Props)` are unknown declarations, and a
    hooks module that does not compile stops the build.  See "Bundle
-   hooks" in the reference manual.  A tree built before this change is
-   built again with `./ciao-boot.sh boot-rebuild` and then
-   `./ciao-boot.sh build --bin` (an older builder does not see the
-   hooks and builds nothing)
+   hooks" in the reference manual
  - NEW: `ciao configure --disable B` and `--enable B` (repeatable)
    switch bundles off and on, without removing anything, before the
    bundles are configured; the choice is kept until changed (it is not
@@ -329,9 +393,9 @@ Builder and installation:
    bindings of `ciao_gsl` and `ciao_ppl` and the declaration
    `:- foreign_dep_flags` (with its options `allow_dummy` and
    `bindings_name`) are gone: a dependent declares the dependency
-   `-[optional]` and guards its code with `has_B`.  `--B:enabled=no` and `--B:enabled=yes` are now `--disable
-   B` and `--enable B`.  A tree configured before this change must be
-   built again from a clean state
+   `-[optional]` and guards its code with `:- if(has_B)`.
+   `--B:enabled=no` and `--B:enabled=yes` are now `--disable B` and
+   `--enable B`
  - CHANGED: the arguments of a builder command (`ciao`,
    `ciao-boot.sh`) are options, configuration flags and targets in any
    order (as GNU `getopt_long`): e.g., `ciao build ciaopp --bin` (before,
@@ -443,8 +507,9 @@ Builder and installation:
    signed once); executables made before keep working (each carries its
    engine).  The engine can also boot from bytecode in memory
    (`eng_set_boot_bytecode()`), for images that carry it in a section
- - CHANGED: an executable (any mode: the program's own and bundle
-   modules by default, all of them with `-s` and `-S`) has the foreign
+ - CHANGED: an executable (any mode: the program's own modules by
+   default, all of them with `-s` and `-S`; the modules of bundles
+   loaded at run time use those of their bundle) has the foreign
    libraries of the modules that it includes copied, with the shared
    libraries they need (transitively, not those of the operating
    system), into `lib/` next to it (`--foreign-libdir REL`; the
@@ -480,9 +545,80 @@ Builder and installation:
    build, with its file and lines (it was reported and ignored); a
    bundle without hooks gets a module of its manifest in
    `build/manifest/`
+ - NEW: optional items: an item with `optional(Path)` (present when
+   `Path` exists, e.g., sources left out of a distribution) or
+   `optional` in its block is built only when its flag is `yes` (the
+   flag `B:I`, e.g., `--ciaopp:tr_parallel=no`, with the item's
+   `comment/1` and `details/1`; `yes` by default when present), and
+   gives the configuration fact `has_B__I`; `item_dep(I2, [optional])`
+   uses `I2` only when it is on; the `lib/1` directories of an item
+   belong to it (the other `lib/1` directories of the bundle leave them
+   out); `ciao info` shows the flags.  E.g., ciaopp's `tr_parallel` and
+   `polyhedra_clpq`, and the parts of `ciaopp_cost`
+ - NEW: `needs_dep(D)` in an optional item: the item needs the optional
+   dependency `D` of its bundle; its flag defaults to `no`, and `yes` is
+   refused, when `D` is not active (absent, disabled, or not accepted by
+   `optional_dep_active/1`)
  - NEW: the bundle hook `skip_lib(Dir)` (bin grade): a subdirectory
-   that `lib/1` leaves out (e.g., a part of the bundle switched off by a
-   flag: ciaopp's `tr_parallel`, the parts of `ciaopp_cost`)
+   that `lib/1` leaves out
+ - CHANGED: the configuration facts generated by
+   `generate_config_auto/2` also declare those that do not hold (with no
+   clauses): `has_B` for each optional dependency, present or not, and
+   the facts of the flags and optional items; guard code with
+   `:- if(has_B)` (not `:- if(defined(has_B))`), so that a misspelled
+   name, or a module that does not include the configuration, is an
+   error
+ - FIXED: `configure` (also when `ciao build` configures a new bundle)
+   did not check whether the new bundles of a group (a host and its
+   fragments) can be enabled: a fragment whose foreign dependency is
+   missing (e.g., ciaopp_llvm without `llvm-config`) was built and
+   stopped the build
+ - CHANGED: an executable linked by default loads the modules of
+   registered bundles when it starts, by their path in the bundle,
+   wherever the bundle is (also after moving or installing the tree);
+   the files of the program outside any bundle stay in it.  Executables
+   built from bundles are much smaller (`build/bin` from 92 MB to 22
+   MB, `ciaopp` from 17.3 MB to 0.7 MB) and start faster, since `.po`
+   files are read faster (see "Engine").  Static (`-s`, `-S`) and
+   library (`--lib`) images still contain everything; `ciaoc -d` makes
+   every module not needed to boot dynamic, and no longer takes an
+   alias; `dynamic_search_path/1` is gone
+ - NEW: the boot archive: `ciaoengine.boot`, next to the engine, holds
+   the modules every program needs to start; executables linked by
+   default include it instead of a copy of those modules.  `ciaoc
+   --archive -o OUT FILE...` makes such an archive.  Without it, or
+   with another one, a link is an error and an executable exits with
+   status 70
+ - CHANGED: an executable that cannot be assembled when it starts (a
+   library not found, a `.po` of another version, a module compiled
+   against another interface of a module of the program, bytecode of a
+   version the engine does not run, or a foreign library that does not
+   load) exits with status 70 (`EX_SOFTWARE`) instead of 1, so that a
+   caller can tell it from a failure of the program; before, a foreign
+   library that did not load only printed an error, and the program ran
+   without it
+ - NEW: loading a module at run time (`use_module/1,2`,
+   `ensure_loaded/1`, a compilation module) that was compiled against
+   another interface of a module already in the executable throws
+   `error(interface_mismatch(M, Dep, Hash, ExecHash), _)` and loads
+   nothing (the toplevel shows it and goes on); before, it was loaded
+   and could misbehave
+ - NEW: the `ciao` command rebuilds the builder (with `ciaoc` and the
+   boot archive) when it exits with status 70 because a library it
+   loads changed since it was compiled, and runs the command again,
+   once
+ - FIXED: `ciaoc` exits with status 1 when the executable is not
+   generated (e.g., a module without `main/0`, or `-S` without a C
+   toolchain); it exited with 0
+ - FIXED: `ciao test` fails when a module of the tests does not compile
+   (its tests did not run, and the status was 0)
+ - FIXED: an installation changed the permissions of the source files
+   instead of those of the copies, and stopped at a dangling symbolic
+   link
+ - IMPROVED: engines of several configurations (e.g., debug levels, the
+   wasm engines) no longer rebuild each other on a build with no
+   changes: each has its own `configure.<CIAO_CFG>.h`; the engine option
+   `cdefs(Defs)` adds other `-D` options
  - NEW: the manifest entry `test_dir(Dir)` (test grade): `ciao test`
    runs the unit tests of the modules under `Dir` when the bundle has
    no `test` hook (`builder`, `lpdoc` and `ciao_zlib` use it instead
@@ -552,6 +688,24 @@ WebAssembly (ciaowasm):
    standard toplevel instead of as a raw term
  - FIXED: Web Workers (and the playground in documents generated by
    LPdoc) work again when loaded from `file://`
+ - CHANGED: the files of each bundle are packaged as two zip files in
+   `build/dist/` (`B.src.zip` and `B.mods.zip`, inflated on demand in
+   the browser), instead of the `.data` files of `file_packager.py`:
+   packaging needs no emsdk, Python or Node, and the packages take half
+   the space (core, builder and ciaowasm: 5.1 MB instead of 10.4 MB);
+   the `.bundle.json` files are gone
+   (no paths of the build machine), and all bundles go into one
+   workspace at a root chosen when the engine starts (`/ciao` by
+   default)
+ - CHANGED: `ciaosh-wasm` options `--mount-ciaoroot`, `--mount-wksp DIR`
+   and `--mount-dir HOST[:GUEST]` instead of `CIAOMOUNTROOT=1`; the
+   current directory is no longer mounted at `/local` by default
+ - CHANGED: `ciaowasm` (and `ciao_zlib`) are on by default; `ciaowasm`
+   is disabled at configure, with the reason, without `emcc` 6.0.0 or
+   later; wasm64 is built with `-m64`
+ - FIXED: the HTTP assets of a bundle (`.html`, `.js`, ...) were placed
+   apart from its other files, and left out for a bundle in an
+   implicit workspace
 
 Ciao emacs mode:
 
@@ -570,6 +724,14 @@ Other bundles:
    `zlib_deflate_file/7` and `zlib_write_buf/2`) and a zip writer
    (`zip_write/2`, reproducible: the same files give the same bytes);
    enabled when the C compiler finds `zlib.h`; required by `ciaowasm`
+ - CHANGED: `ciaopp_llvm` works with LLVM 20 (also tested with 23; the
+   pass of Clausify uses the new pass manager); LLVM is found with
+   `llvm-config` (`--ciaopp_llvm:llvm.path=...` for another one, e.g., a
+   keg-only Homebrew llvm), and the bundle is disabled without it (the
+   flags `llvm_dir` and `with_llvm` are gone).  NEW: C programs can be
+   compiled, translated and run (`exec_c/2,3,4`), with a memory checked
+   as by AddressSanitizer and MemorySanitizer (invalid or uninitialized
+   accesses, use after free, double free) and a subset of the C library
  - FIXED: `tclp` (`t_clpq`, `t_clpr`): stored answers only consistent
    with (not entailed by) a new answer were wrongly removed
  - NEW: `ciaomath`: `poly_roots` library (`poly_real_roots/2`, the
