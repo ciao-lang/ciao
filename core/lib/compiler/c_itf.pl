@@ -675,6 +675,13 @@ define_ops :-
 :- pred processed(Base, Mode).
 :- data processed/2.
 
+:- pred pending(Base)
+    # "Source @var{Base}.pl is being processed (see process_file_/9),
+       from its read to its new status: a process of it started then
+       (e.g., by a compilation module that it needs, loaded in the
+       middle) is a loop (see check_loop/2), never a second read.".
+:- data pending/1.
+
 :- pred status(Base, Status).
 :- data status/2.
 
@@ -695,6 +702,7 @@ delete_time_of_itf_data(Base) :-
 
 delete_process_file_data :-
     retractall_fact(status(_,_)),
+    retractall_fact(pending(_)),
     retractall_fact(process_too(_,_)),
     retractall_fact(processed(_,_)),
     retractall_fact(already_have_itf(_,_)).
@@ -751,6 +759,7 @@ process_file(File, Mode, Type, TreatP, StopP, SkipP, RedoP) :-
 process_file_in_session(File, Mode, Type, TreatP, StopP, SkipP, RedoP) :-
     cleanup_file_data,
     retractall_fact(status(_,_)),
+    retractall_fact(pending(_)),
     get_base_name(File, Base, Pl, Dir),
     process_file_(Base, Pl, Dir, Mode, Type, TreatP, StopP, SkipP, RedoP),
     retractall_fact(process_too(_,_)). % (files to load, not used here)
@@ -776,6 +785,16 @@ process_remaining_files(_, _, _, _, _).
 
 process_file_(Base, PlName, Dir, Mode, Type, TreatP, StopP, SkipP, RedoP) :-
     check_loop(Base, Check),
+    asserta_fact(pending(Base)),
+    ( process_file__(Check, Base, PlName, Dir, Mode, Type, TreatP, StopP, SkipP, RedoP) ->
+        true
+    ; retract_fact(pending(Base)), % (failed: no longer pending)
+      fail
+    ).
+
+:- meta_predicate process_file__(+, +, +, +, +, +, pred(1), pred(1), pred(1), pred(1)).
+
+process_file__(Check, Base, PlName, Dir, Mode, Type, TreatP, StopP, SkipP, RedoP) :-
     ( retract_fact(status(Base, Status)) -> true % already viewed
     ; Check = static -> 
         % TODO: this may not work for all TreatP
@@ -790,11 +809,12 @@ process_file_(Base, PlName, Dir, Mode, Type, TreatP, StopP, SkipP, RedoP) :-
     get_treat_action(Base, Status, Mode, StopP, SkipP, RedoP, Action),
     treat_event(Action, Mode, PlName),
     do_treat_action(Action, Base, PlName, Dir, Type, Mode, TreatP, NewStatus),
+    retract_fact(pending(Base)),
     asserta_fact(status(Base, NewStatus)),
     asserta_fact(processed(Base, Mode)).
 
 check_loop(Base, Check) :-
-    reading_from(Base),
+    ( reading_from(Base) ; pending(Base) ),
     !,
     ( % TODO: make sure that this is a correct backport from optim_comp
       % TODO: at least warn if a changes in a compilation_module are being ignored
