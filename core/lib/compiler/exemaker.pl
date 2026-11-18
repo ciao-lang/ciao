@@ -54,7 +54,7 @@
 :- use_module(engine(internals), [ciao_root/1, '$bundle_alias_path'/3, '$bundle_srcdir'/2, find_pl_filename/4]).
 :- use_module(library(pathnames), [path_concat/3, path_get_relative/3]).
 :- use_module(engine(system_info), [get_platform/1, get_os/1]).
-:- use_module(library(compiler/engine_path), [get_engine_file/2, get_engine_dir/2]).
+:- use_module(library(compiler/engine_path), [get_engine_file/2, get_engine_base_dir/1]).
 :- use_module(library(compiler/pl2wam)).
 
 :- use_module(library(ctrlcclean), [delete_on_ctrlc/2]).
@@ -230,7 +230,7 @@ boot_archive_name('ciaoengine.boot').
 :- data archive_entry/3.
 
 % A default link (dynamic libraries, a plain executable) includes the
-% boot archive found next to the engine of this build: no archive is an
+% boot archive found in the engine directory of this build: no archive is an
 % error (it is built with the engine); a static link, a standalone
 % executable or a library image embeds the boot modules (boot_base/1)
 use_boot_archive(ExecMode) :-
@@ -239,12 +239,10 @@ use_boot_archive(ExecMode) :-
       current_prolog_flag(exec_lib, none),
       \+ current_prolog_flag(exec_prefix, engine) ->
         boot_archive_name(Name),
-        get_platform(EngCfg),
-        ( get_engine_dir(EngCfg, EngDir),
-          path_concat(EngDir, Name, Path),
-          file_exists(Path) ->
-            true
-        ; message(error, ['no boot archive ', Name, ' next to the engine (rebuild the engine)']),
+        get_engine_base_dir(EngDir),
+        path_concat(EngDir, Name, Path),
+        ( file_exists(Path) -> true
+        ; message(error, ['no boot archive ', Path, ' (rebuild the engine)']),
           fail
         ),
         ( read_archive_header(Path, Hash, Mods) -> true

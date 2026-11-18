@@ -76,8 +76,10 @@ char *c_headers_path = NULL;
 static const unsigned char *boot_bytecode = NULL;
 static size_t boot_bytecode_len = 0;
 
-/* The directory of the engine's executable (symbolic links resolved),
-   where its bytecode archives are (see include_archive()), else NULL */
+/* The directory of the engine, shared by its configurations
+   (<builddir>/eng/<eng>, from the path of its executable, symbolic links
+   resolved), where its bytecode archives are (see include_archive()),
+   else NULL */
 static char *exec_engine_dir = NULL;
 bool_t quiet_flag_bool;
 
@@ -147,9 +149,9 @@ CVOID__PROTO(load_ql_files, FILE *qfile, intmach_t file_len,
   pop_qlinfo(NULL);
 }
 
-/* A bytecode archive: a file next to the engine's executable with the
-   .po of some modules, after a version and '$archive'(Hash, Modules)
-   (see exemaker.pl).  An executable that does not contain those modules
+/* A bytecode archive: a file in the directory of the engine (see
+   exec_engine_dir) with the .po of some modules, after a version and
+   '$archive'(Hash, Modules) (see exemaker.pl).  An executable that does not contain those modules
    starts with internals:'$include_archive'(Name, Hash), handled here (in
    the middle of its read session, not as a goal: that would run in the
    heap of the goal that loads it): load the archive Name, which must
@@ -178,7 +180,7 @@ static CBOOL__PROTO(include_archive, tagged_t t) {
   }
   if (exec_engine_dir == NULL ||
       snprintf(path, MAXPATHLEN, "%s/%s", exec_engine_dir, GetString(name)) >= MAXPATHLEN) {
-    fprintf(stderr, "{ERROR: %s: archive %s: the directory of the engine is unknown}\n",
+    fprintf(stderr, "{ERROR: %s: archive %s: the engine is not in <builddir>/eng/<eng>/objs/<cfg>/}\n",
             source_path, GetString(name));
     engine_exit(EXIT_UNASSEMBLED);
   }
@@ -566,10 +568,6 @@ static void dirs_from_exec(const char *exec_path) {
   char *r = abs_exec_path(p != NULL ? p : exec_path);
   free(p);
   if (r == NULL) return;
-  {
-    char *slash = strrchr(r, '/');
-    if (slash != NULL) exec_engine_dir = prefix_dup(r, slash-r, "");
-  }
   /* s[i]: the (i+1)-th slash from the end; the components after them
      are exec, arch, "objs", eng, "eng", builddir */
   char *s[6];
@@ -583,6 +581,7 @@ static void dirs_from_exec(const char *exec_path) {
   if (i == 6 &&
       s[1]-s[2] == 5 && strncmp(s[2], "/objs", 5) == 0 &&
       s[3]-s[4] == 4 && strncmp(s[4], "/eng", 4) == 0) {
+    exec_engine_dir = prefix_dup(r, s[2]-r, "");
     /* (a Ciao root has a core/ directory) */
     char *core = prefix_dup(r, s[5]-r, "/core");
     struct stat st;

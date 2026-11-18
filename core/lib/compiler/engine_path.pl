@@ -37,6 +37,12 @@ get_engine_dir(EngCfg, EngDir) :-
     eng_path(exec, eng_def0('ciaoengine', EngCfg), EngPath), % TODO: customize 'ciaoengine' (for using different engines)
     path_split(EngPath, EngDir, _).
 
+:- export(get_engine_base_dir/1).
+% The directory of the engine, shared by its configurations (e.g.,
+% .../build/eng/ciaoengine)
+get_engine_base_dir(EngDir) :-
+    base_eng_path(eng_def0('ciaoengine', _), EngDir). % TODO: customize 'ciaoengine' (as above)
+
 % (equivalent to eng_defs:eng_path/3)
 eng_path(D, Eng, EngPath) :-
     base_eng_path(Eng, EngDir),

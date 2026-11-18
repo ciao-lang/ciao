@@ -90,7 +90,8 @@ ciaoc {}.
 
 % ---------------------------------------------------------------------------
 % The boot archive: the modules that every executable needs to start
-% (those of engine/ciaoengine_boot.pl), next to the engine; a default
+% (those of engine/ciaoengine_boot.pl), in the directory of the engine,
+% shared by its configurations (debug, profile, ...); a default
 % link includes it instead of embedding them (see exemaker).  Made by
 % the ciaoc just built, every time (it packs the current .po, which the
 % link of ciaoc has just compiled); installed with the engine (see

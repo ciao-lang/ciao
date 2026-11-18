@@ -449,8 +449,8 @@ instdir_install(eng_contents(Eng)) :- !,
     instdir_install(dir(~inst_eng_path(objdir_anyarch, Eng))), % TODO: set_file_perms or set_exec_perms?
     instdir_install(dir(~inst_eng_path(objdir, Eng))), % TODO: set_file_perms or set_exec_perms?
     instdir_install(bin_file(LocalEng, InstEng)),
-    % Install the boot archive (only the default engine has one, see
-    % core.hooks.pl)
+    % Install the boot archive (in the directory of the engine, shared by
+    % its configurations; made for the default one, see core.hooks.pl)
     LocalArchive = ~eng_path(boot_archive, Eng),
     ( file_exists(LocalArchive) ->
         instdir_install(file(LocalArchive, ~inst_eng_path(boot_archive, Eng)))
