@@ -36,6 +36,28 @@ void init_some_bytecode(void);
 int p2_offset(uintmach_t insn);
 try_node_t *def_retry_c(cbool0_t proc, int arity);
 
+/* A C predicate (CBOOL__PROTO) can end with a last call to a Prolog
+   predicate (as the WAM's execute): besides succeeding or failing, it
+   continues into that predicate, which runs in its place, with its
+   continuation, as if it were the last goal of a clause; the C
+   predicate then has the solutions of the callee.
+
+   lastcall_code(Def) is the code for a last call to Def (made once,
+   e.g., on the first use, and kept: it does not depend on the call).
+   CBOOL__EXECUTE(Code) loads nothing: the arguments of Def must be in
+   X(0)..X(n-1); bindings and terms made before stay.  A goal term is
+   called with Def = address_call (call/1) and the goal in X(0).
+
+   It costs a frame with no Y slots (it keeps the continuation) and the
+   call: no choicepoint, and the C frames are gone when the callee
+   runs.  (Not CBOOL__LASTCALL, which is a C tail call.) */
+bcp_t lastcall_code(definition_t *def);
+CVOID__PROTO(lastcall_frame, bcp_t code);
+#define CBOOL__EXECUTE(Code) do { \
+  CVOID__CALL(lastcall_frame, (Code)); \
+  CBOOL__PROCEED; \
+} while (0)
+
 CBOOL__PROTO(run_determ_c, tagged_t goal);
 
 /* ------------------------------------------------------------------------- */

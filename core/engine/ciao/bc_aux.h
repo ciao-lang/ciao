@@ -258,6 +258,26 @@ try_node_t *def_retry_c(cbool0_t proc, int arity)
   return item;
 }
 
+/* A C predicate returning TRUE resumes at w->next_insn, so a last call
+   points it at code that must then find the predicate's own
+   continuation: a frame with no Y slots holds it, and the code is one
+   LASTCALL (deallocate + execute). */
+bcp_t lastcall_code(definition_t *def) {
+  bcp_t P = (bcp_t)checkalloc_ARRAY(char, FTYPE_size(f_e) + FTYPE_size(f_o)
+                                          + FTYPE_size(f_E));
+  EMIT_e(EToY0 * sizeof(tagged_t)); /* FrameSize: no Y slots */
+  bcp_t code = P;
+  EMIT_o(LASTCALL);                 /* e+o is one word: E lands aligned */
+  EMIT_E(def);
+  return code;
+}
+
+CVOID__PROTO(lastcall_frame, bcp_t code) {
+  frame_t *f;
+  CODE_ALLOC(f);
+  CODE_CFRAME(f, code);
+}
+
 /* --------------------------------------------------------------------------- */
 
 liveinfo_t prolog_format_print_integer__liveinfo;

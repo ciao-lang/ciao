@@ -347,7 +347,10 @@ foreign(_,_).
    # "The Prolog predicate @pred{Name} is implemented using the
    function @tt{Name}.  The implementation is not a common C one, but
    it accesses directly the internal Ciao Prolog data structures and
-   functions, and therefore no glue code is generated for it.".
+   functions, and therefore no glue code is generated for it.  Besides
+   succeeding or failing, it can end with a last call to a Prolog
+   predicate, which then runs in its place (@tt{CBOOL__EXECUTE} in
+   @tt{ciao/basiccontrol.h}).".
 foreign_low(_).
 
 :- export(foreign_low/2).
