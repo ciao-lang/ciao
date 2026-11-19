@@ -28,6 +28,7 @@ detect_c_headers(Headers) :-
         process_call(path(Compiler), Args,
                      [stderr(null), stdout(null), status(0)]), Port),
     del_file_nofail(FileName),
+    del_file_nofail(FileBase), % (created by mktemp_in_tmp/2)
     Port = success.
 
 headers_includes([]) --> [].
