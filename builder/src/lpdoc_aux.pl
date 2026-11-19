@@ -16,6 +16,9 @@
 
 lpdoc_exec := ~cmd_path(lpdoc, plexe, 'lpdoc').
 
+:- export(lpdoc_built/0).
+lpdoc_built :- file_exists(~lpdoc_exec).
+
 % TODO: make lpdoc verbose message more descriptive? remove message
 %   here (e.g., show basename of directory containing SETTINGS)
 :- export(invoke_lpdoc/1).

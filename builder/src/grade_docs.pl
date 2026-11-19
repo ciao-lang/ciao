@@ -8,6 +8,8 @@
    from sources.").
 
 :- use_module(ciaobld(builder_cmds), [builder_cmd/2, root_target/1]).
+:- use_module(library(lists), [member/2]).
+:- use_module(library(system), [file_exists/1]).
 :- use_module(ciaobld(manifest_compiler), [main_file_relpath/2]).
 
 % ---------------------------------------------------------------------------
@@ -78,7 +80,8 @@
 :- use_module(library(terms), [atom_concat/2]).
 :- use_module(library(bundle/bundle_info), [bundle_version/2]).
 :- use_module(ciaobld(config_common), [docformat/1]).
-:- use_module(ciaobld(lpdoc_aux), [build_docs_readme/3, build_doc/2, clean_doc/2]).
+:- use_module(ciaobld(lpdoc_aux), [build_docs_readme/3, build_doc/2, clean_doc/2,
+    lpdoc_built/0, bld_manual_path/4]).
 :- use_module(ciaobld(install_aux), [
     register_built_doc/3,
     unregister_built_doc/3,
@@ -116,9 +119,16 @@ prim(manual(Base, Props), Bundle, build_docs) :- !,
     % installation has its own, see install_doc/3)
     register_built_doc(Bundle, Base, info).
 prim(manual(Base, Props), Bundle, clean_docs) :- !,
-    normal_message("cleaning ~w (manual)", [Base]),
-    unregister_built_doc(Bundle, Base, info),
-    clean_doc(Bundle, ~main_file_relpath(Props)).
+    ( \+ manual_generated(Bundle, Base) ->
+        % (nothing to clean, and lpdoc may not be built; also in a clean
+        % of the whole system, whose 'cmd.do_after' has removed build/doc)
+        true
+    ; \+ lpdoc_built ->
+        throw(error_msg("cannot clean the manual ~w: lpdoc is needed for the docs grade and it is not built (ciao build --bin lpdoc)", [Base]))
+    ; normal_message("cleaning ~w (manual)", [Base]),
+      unregister_built_doc(Bundle, Base, info),
+      clean_doc(Bundle, ~main_file_relpath(Props))
+    ).
 prim(manual(Base, _Props), Bundle, install_docs) :- !,
     normal_message("installing ~w (manual)", [Base]),
     install_doc_all_formats(Bundle, Base).
@@ -127,6 +137,14 @@ prim(manual(Base, _Props), Bundle, uninstall_docs) :- !,
     uninstall_doc_all_formats(Bundle, Base).
 prim(X, Bundle, Cmd) :- !,
     throw(unknown_docstgt(X, Bundle, Cmd)).
+
+% Some file of the manual Base is in build/doc
+manual_generated(Bundle, Base) :-
+    ( docformat(Ext)
+    ; member(Ext, [cachedoc, texi, refs])
+    ),
+    file_exists(~bld_manual_path(Bundle, Base, Ext)),
+    !.
 
 install_doc_all_formats(Bundle, Base) :-
     ( % (failure-driven loop)

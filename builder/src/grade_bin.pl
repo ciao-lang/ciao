@@ -50,7 +50,8 @@
 :- use_module(library(pathnames), [path_concat/3]).
 
 % Like 'clean', but keeps documentation targets.
-% (This reverses the 'build_bin' and part of 'build_docs' actions)
+% (This reverses the 'build_bin' and part of 'build_docs' actions:
+% the commands of the bundle, and its compiled modules)
 'cmd.comment'(clean_bin, ["cleaning [bin]", "cleaned [bin]"]).
 'cmd.grade'(clean_bin, bin).
 'cmd.needs_config'(clean_bin).
@@ -139,6 +140,10 @@ do_clean_bundle(Bundle) :-
 ]).
 :- use_module(library(objtraits/objtraits_rt), [obj_invoke/3, obj_defines/3]).
 :- use_module(library(aggregates), [findall/3]).
+% (clean)
+:- use_module(ciaobld(config_common), [cmd_path/4, libcmd_path/4]).
+:- use_module(library(system), [file_exists/1]).
+:- use_module(library(system_extra), [del_file_nofail/1]).
 
 % The directories (absolute) that a lib/1 directory Dir of Bundle
 % leaves out: those of the hook skip_lib/1 of Bundle, and the lib/1
@@ -235,7 +240,17 @@ prim(cmd(Path), Bundle, Cmd) :- atom(Path), !,
     prim(cmd(Name, [main=Path]), Bundle, Cmd).
 prim(cmd(Name, Opts), Bundle, build_bin) :- !,
     cmd_build(~get_cmd_def(Bundle, Name, Opts)).
-prim(cmd(_, _), _Bundle, clean_bin) :- !. % TODO: missing!
+prim(cmd(Name, Opts), Bundle, clean_bin) :- !,
+    cmd_def_kind(Opts, K),
+    ( member(libexec, Opts) ->
+        File = ~libcmd_path(Bundle, K, Name)
+    ; File = ~cmd_path(Bundle, K, Name)
+    ),
+    ( file_exists(File) ->
+        normal_message("cleaning ~w (command)", [Name]),
+        del_file_nofail(File)
+    ; true
+    ).
 prim(cmd(Name, Opts), Bundle, install_bin) :- !,
     % TODO: show the same kind of messages that are used when compiling libraries
     cmd_def_kind(Opts, K),

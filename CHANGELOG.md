@@ -628,7 +628,12 @@ Builder and installation:
  - FIXED: `clean B` (also `clean --docs B` and `distclean B`) removes
    the manuals of `B` from `build/doc`, and their entries in its Info
    index (`build/doc/dir`); they were left (only a clean of the whole
-   system removed `build/doc`)
+   system removed `build/doc`).  Cleaning a manual needs `lpdoc`: without
+   it, the clean stops and says so
+ - FIXED: `clean B` (also `clean --bin B` and `distclean B`) removes the
+   commands of `B` from `build/bin` and `build/libexec`; they were left
+   (only a clean of the whole system removed them), and, with their
+   modules cleaned, exited with status 70
  - FIXED: `distclean` (and the former `realclean`) stopped when cleaning
    an engine that was never built (e.g., the wasm engines of `ciaowasm`
    without emscripten)
