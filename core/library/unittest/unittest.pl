@@ -219,6 +219,7 @@ ciao test
 ]).
 
 :- use_module(library(unittest/unittest_db)).
+:- use_module(library(port_reify), [once_port_reify/2, port_call/1]).
 :- use_module(library(unittest/unittest_regression), [
     save_output/1,
     brief_compare/2,
@@ -348,6 +349,13 @@ show_test_output(Alias, Format) :-
   @var{Target} with options @var{Opts}.".
 
 run_tests(Target, Opts0, Actions) :-
+    % (the run directory is removed also on failure or exception)
+    once_port_reify(run_tests_(Target, Opts0, Actions), Port),
+    get_test_tmp_dir(TestRunDir),
+    cleanup_runner_filedata(TestRunDir),
+    port_call(Port).
+
+run_tests_(Target, Opts0, Actions) :-
     get_filters(Opts0, Filter, Opts),
     check_opts(Opts),
     check_actions(Actions),
