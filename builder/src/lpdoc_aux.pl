@@ -100,6 +100,21 @@ build_doc(Bundle, Path) :-
       message(warning, ['Manual ', Path, ' is missing. Skipping build']) % TODO: error?
     ).
 
+% Clean the manual `Path` of `Bundle` (only its own files in the shared
+% build/doc, see lpdoc --clean)
+:- export(clean_doc/2).
+clean_doc(Bundle, Path) :-
+    BundleDir = ~bundle_path(Bundle, '.'),
+    path_concat(BundleDir, Path, AbsPath),
+    DocDir = ~bundle_path(Bundle, builddir, 'doc'),
+    ( file_exists(AbsPath), file_exists(DocDir) ->
+        invoke_lpdoc([
+            ~atom_concat('--output_dir=', DocDir),
+            '--clean',
+            AbsPath])
+    ; true
+    ).
+
 % ---------------------------------------------------------------------------
 % TODO: merge with help module?
 

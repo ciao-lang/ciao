@@ -617,6 +617,15 @@ register_built_doc(Bundle, ManualBase, DocFormat) :-
     ; true
     ).
 
+:- export(unregister_built_doc/3).
+% (undo register_built_doc/3)
+unregister_built_doc(Bundle, ManualBase, DocFormat) :-
+    From = ~bld_manual_path(Bundle, ManualBase, DocFormat),
+    ( file_exists(From) ->
+        unregister_doc(DocFormat, From)
+    ; true
+    ).
+
 :- export(install_doc/3).
 % Install manual `ManualBase` (name and version) from given `Bundle`
 % and format `DocFormat`. Do nothing if manual is not generated.

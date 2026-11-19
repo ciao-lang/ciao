@@ -265,7 +265,9 @@ follow their @tt{master} branch. The same applies to @tt{ciao fetch} and
 Configuration and build can be reverted with @em{clean} commands, with
 their standard meaning (see the @tt{Makefile} example at
 @href{http://www.gnu.org/software/make/manual/html_node/Complex-Makefile.html}):
-@tt{clean} removes what was built and keeps the configuration;
+@tt{clean} removes what was built and keeps the configuration (for a
+bundle, also its manuals and their entries in the Info index
+@tt{build/doc/dir});
 @tt{distclean} also removes the configuration (for a bundle, its
 flags, those given to @tt{configure}, and its @tt{--disable}, unless it
 requires a disabled bundle).  With no targets,

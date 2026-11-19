@@ -78,9 +78,10 @@
 :- use_module(library(terms), [atom_concat/2]).
 :- use_module(library(bundle/bundle_info), [bundle_version/2]).
 :- use_module(ciaobld(config_common), [docformat/1]).
-:- use_module(ciaobld(lpdoc_aux), [build_docs_readme/3, build_doc/2]).
+:- use_module(ciaobld(lpdoc_aux), [build_docs_readme/3, build_doc/2, clean_doc/2]).
 :- use_module(ciaobld(install_aux), [
     register_built_doc/3,
+    unregister_built_doc/3,
     install_doc/3,
     uninstall_doc/3
 ]).
@@ -114,9 +115,10 @@ prim(manual(Base, Props), Bundle, build_docs) :- !,
     % (the build/doc Info index, for the system used in place; an
     % installation has its own, see install_doc/3)
     register_built_doc(Bundle, Base, info).
-prim(manual(_Base, _Props), _Bundle, clean_docs) :- !,
-    % TODO: use Manifest, use lpdoc to clean?
-    true.
+prim(manual(Base, Props), Bundle, clean_docs) :- !,
+    normal_message("cleaning ~w (manual)", [Base]),
+    unregister_built_doc(Bundle, Base, info),
+    clean_doc(Bundle, ~main_file_relpath(Props)).
 prim(manual(Base, _Props), Bundle, install_docs) :- !,
     normal_message("installing ~w (manual)", [Base]),
     install_doc_all_formats(Bundle, Base).

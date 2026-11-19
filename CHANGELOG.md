@@ -625,6 +625,10 @@ Builder and installation:
    configuration of the bundle `B` (also the flags given to configure,
    and its `--disable`, unless it requires a disabled bundle); before,
    it removed none (only that of core, for the whole system)
+ - FIXED: `clean B` (also `clean --docs B` and `distclean B`) removes
+   the manuals of `B` from `build/doc`, and their entries in its Info
+   index (`build/doc/dir`); they were left (only a clean of the whole
+   system removed `build/doc`)
  - FIXED: `distclean` (and the former `realclean`) stopped when cleaning
    an engine that was never built (e.g., the wasm engines of `ciaowasm`
    without emscripten)
