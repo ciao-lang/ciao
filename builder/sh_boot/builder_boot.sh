@@ -106,7 +106,7 @@ clean_tree() {
         -name "*.po" -o -name "*.itf" -o -name "*.wam" \
         -o -name "*.asr" -o -name "*.ast" \
         -o -name "*.docdecl" \
-        -o -name "*.testout" \
+        -o -name "*.testout" -o -name "*.testin" \
         \
         -o -name "*.cpx" \
         -o -name "*_glue.c" -o -name "*_inline.c" \

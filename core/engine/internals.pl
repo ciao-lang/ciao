@@ -1264,6 +1264,8 @@ so_filename(Base, Name) :- product_filename(gluecode_so, Base, Name).
 %
 :- export(testout_filename/2). % (for unittests)
 testout_filename(Base, Name) :- product_filename(prolog_testout, Base, Name).
+:- export(testin_filename/2). % (for unittests)
+testin_filename(Base, Name) :- product_filename(prolog_testin, Base, Name).
 
 % JF: Name of a file
 :- export(product_filename/3).
@@ -1418,6 +1420,7 @@ filetype(prolog_assertion,  '.asr', noarch).
 filetype(prolog_assertion2, '.ast', noarch).
 filetype(prolog_doc,        '.docdecl', noarch).
 filetype(prolog_testout,    '.testout', noarch).
+filetype(prolog_testin,     '.testin', noarch).
 filetype(c_object,          '.o',   arch).
 filetype(gluecode_c,        '.c',   arch).
 filetype(gluecode_o,        '.o',   arch).

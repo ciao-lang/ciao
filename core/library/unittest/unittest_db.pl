@@ -37,7 +37,10 @@
 %  - test_output_db/2: The result for each solution generated for the
 %    goals under test.
 % 
-% Which are shared in the following files:
+% Which are shared in the following files (the new ones, .testout and
+% .testin, are compilation outputs, next to the .po of the module, e.g.,
+% in build/cache, see product_filename/3; the saved ones are next to
+% the source):
 % 
 %  - module.testout: File that stores test results.
 % 
@@ -59,7 +62,7 @@
 
 :- use_module(library(streams), [open/3, close/1, absolute_file_name/7]).
 :- use_module(library(pathnames), [path_concat/3]).
-:- use_module(engine(internals), [opt_suff/1]).
+:- use_module(engine(internals), [opt_suff/1, testin_filename/2, testout_filename/2]).
 :- use_module(library(system_extra), [del_file_nofail/1]).
 
 % ---------------------------------------------------------------------------
@@ -127,18 +130,19 @@ get_test_tmp_dir(TmpDir) :-
 % ---------------------------------------------------------------------------
 % file suffixes
 
-file_test_input_suffix(new, '.testin').
 file_test_input_suffix(saved, '.testin-saved').
-file_test_output_suffix(new, '.testout').
 file_test_output_suffix(saved, '.testout-saved').
 
 % test input
 
 :- export(file_test_input/3).
 file_test_input(Module, Vers, File) :-
-    file_test_input_suffix(Vers, Suffix),
     module_base_path_db(Module,Base,_),
-    atom_concat(Base,Suffix,File).
+    ( Vers = new ->
+        testin_filename(Base, File)
+    ; file_test_input_suffix(Vers, Suffix),
+      atom_concat(Base,Suffix,File)
+    ).
 
 :- export(load_test_input/2).
 load_test_input(Module, Vers) :-
@@ -154,9 +158,12 @@ remove_test_input(Module, Vers) :-
 
 :- export(file_test_output/3).
 file_test_output(Module, Vers, File) :-
-    file_test_output_suffix(Vers,Suffix),
     module_base_path_db(Module,Base,_),
-    atom_concat(Base,Suffix,File).
+    ( Vers = new ->
+        testout_filename(Base, File)
+    ; file_test_output_suffix(Vers,Suffix),
+      atom_concat(Base,Suffix,File)
+    ).
 
 :- export(load_test_output/2).
 load_test_output(Module,Vers) :-

@@ -614,6 +614,12 @@ Builder and installation:
    toolchain); it exited with 0
  - FIXED: `ciao test` fails when a module of the tests does not compile
    (its tests did not run, and the status was 0)
+ - CHANGED: the results of unit tests (`.testin`, `.testout`) are
+   written with the compilation output of the module (e.g., in
+   `build/cache`), not next to its source; the saved ones for
+   regression (`.testin-saved`, `.testout-saved`) stay next to the
+   source.  `clean` removes `.testin` files too (left next to the
+   sources by earlier versions)
  - FIXED: an installation changed the permissions of the source files
    instead of those of the copies, and stopped at a dangling symbolic
    link
