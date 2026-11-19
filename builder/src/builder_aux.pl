@@ -106,11 +106,12 @@ ensure_bootbuilddir(Bundle, Rel) :-
 :- export(builddir_clean/2).
 builddir_clean(Bundle, bundlereg) :- !,
     remove_dir_nofail(~bundle_path(Bundle, builddir, 'bundlereg')).
-builddir_clean(Bundle, config) :- !,
-    ( Bundle = core -> % TODO: fix!!! clean per bundle!
-        del_file_nofail(~bundle_path(Bundle, builddir, 'bundlereg/core.bundlecfg')),
-        del_file_nofail(~bundle_path(Bundle, builddir, 'bundlereg/core.bundlecfg_sh')),
-        del_file_nofail(~bundle_path(Bundle, builddir, 'bundlereg/core.bundlecfg_input'))
+builddir_clean(Bundle, config) :- !, % (the configuration of Bundle)
+    ( % (failure-driven loop)
+      member(Ext, ['.bundlecfg', '.bundlecfg_sh', '.bundlecfg_input']),
+        Rel = ~atom_concat(['bundlereg/', Bundle, Ext]),
+        del_file_nofail(~bundle_path(Bundle, builddir, Rel)),
+        fail
     ; true
     ).
 builddir_clean(Bundle, bin) :- !,

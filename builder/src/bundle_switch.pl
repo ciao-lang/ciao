@@ -10,7 +10,9 @@
    B} and @tt{--enable B} of @tt{ciao configure} rename the entry,
    before the bundles are configured; configure also asks whether the
    bundles it tries can be enabled (their foreign dependencies can be
-   obtained, and their hook @tt{can_enable/1}).").
+   obtained, and their hook @tt{can_enable/1}).  A @tt{distclean} of a
+   bundle forgets its @tt{--disable}, as the flags given to configure
+   (see @pred{forget_disable/1}).").
 
 :- use_module(library(lists), [member/2, reverse/2, append/3]).
 :- use_module(library(aggregates), [findall/3]).
@@ -104,6 +106,21 @@ optional_on(O, B) :-
 % B requires D, which is disabled
 requires_off(B, D) :-
     bundle_dep(B, D, Props), \+ member(optional, Props), '$bundle_id_off'(D).
+
+:- export(forget_disable/1).
+% Enable B again if it was disabled (configure --disable, or by
+% can_enable/1), as a distclean of B forgets its configuration: unless
+% it requires a disabled bundle (as for --enable); the next configure
+% asks whether it can be enabled (it is new: no configuration)
+forget_disable(B) :-
+    ( '$bundle_id_off'(B) ->
+        ( Ds = ~findall(D, requires_off(B, D)), Ds = [_|_] ->
+            normal_message("~w: stays disabled: it requires ~w, disabled", [B, ~names(Ds)])
+        ; rename_reg(B, on),
+          normal_message("~w: enabled (its configuration is removed)", [B])
+        )
+    ; true
+    ).
 
 % Rename the bundlereg of Bundle to its State (on or off), and reload
 rename_reg(Bundle, State) :-

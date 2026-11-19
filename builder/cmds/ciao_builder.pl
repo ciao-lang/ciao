@@ -266,7 +266,9 @@ Configuration and build can be reverted with @em{clean} commands, with
 their standard meaning (see the @tt{Makefile} example at
 @href{http://www.gnu.org/software/make/manual/html_node/Complex-Makefile.html}):
 @tt{clean} removes what was built and keeps the configuration;
-@tt{distclean} also removes the configuration.  With no targets,
+@tt{distclean} also removes the configuration (for a bundle, its
+flags, those given to @tt{configure}, and its @tt{--disable}, unless it
+requires a disabled bundle).  With no targets,
 @tt{distclean} removes everything that configuring and building
 created, @tt{build/} and the bootstrap build area @tt{build-boot/},
 leaving the sources (with the bootstrap compiler in

@@ -370,8 +370,8 @@ Builder and installation:
    hooks" in the reference manual
  - NEW: `ciao configure --disable B` and `--enable B` (repeatable)
    switch bundles off and on, without removing anything, before the
-   bundles are configured; the choice is kept until changed (it is not
-   a configuration flag).  A disabled bundle is not loaded (its modules
+   bundles are configured; the choice is kept until changed, or until
+   a `distclean` of the bundle (as the flags given to configure).  A disabled bundle is not loaded (its modules
    are not visible, `has_B` does not hold for the bundles that depend
    on it); the builder lists it (`ciao list`), configures it, cleans
    and uninstalls what an earlier build left, and skips it for every
@@ -621,7 +621,10 @@ Builder and installation:
    configuring and building created: `build/` and the bootstrap build
    area `build-boot/` (the bootstrap compiler in `core/bootstrap`
    stays), as the standard `distclean`; `realclean`, which did that
-   after a `distclean`, is gone
+   after a `distclean`, is gone.  `distclean B` removes the
+   configuration of the bundle `B` (also the flags given to configure,
+   and its `--disable`, unless it requires a disabled bundle); before,
+   it removed none (only that of core, for the whole system)
  - FIXED: `distclean` (and the former `realclean`) stopped when cleaning
    an engine that was never built (e.g., the wasm engines of `ciaowasm`
    without emscripten)

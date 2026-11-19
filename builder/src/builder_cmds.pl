@@ -1035,8 +1035,16 @@ check_known_bundles(Bs) :-
 'cmd.do'(configclean, Target) :- !,
     ( root_target(Target) -> % TODO: generalize for all workspaces
         builddir_clean(core, config) % TODO: 'core' hardwired
+    ; target_is_workspace(Target) -> true
+    ; split_target(Target, Bundle, ''), % (a bundle, not an item)
+      % (its configuration, and its switch --disable: as the flags given
+      % to configure, see bundle_switch.pl)
+      builddir_clean(Bundle, config),
+      forget_disable(Bundle)
     ; true
     ).
+
+:- use_module(ciaobld(bundle_switch), [forget_disable/1]).
 
 % ---------------------------------------------------------------------------
 % list, describe, set, get flags
