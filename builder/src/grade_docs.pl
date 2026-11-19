@@ -128,6 +128,7 @@ prim(manual(Base, Props), Bundle, clean_docs) :- !,
         throw(error_msg("cannot clean the manual ~w: lpdoc is needed for the docs grade and it is not built (ciao build --bin lpdoc)", [Base]))
     ; normal_message("cleaning ~w (manual)", [Base]),
       unregister_built_doc(Bundle, Base, info),
+      unregister_built_doc(Bundle, Base, manl),
       clean_doc(Bundle, ~main_file_relpath(Props))
     ).
 prim(manual(Base, _Props), Bundle, install_docs) :- !,

@@ -632,8 +632,9 @@ Builder and installation:
    and its `--disable`, unless it requires a disabled bundle); before,
    it removed none (only that of core, for the whole system)
  - FIXED: `clean B` (also `clean --docs B` and `distclean B`) removes
-   the manuals of `B` from `build/doc`, and their entries in its Info
-   index (`build/doc/dir`); they were left (only a clean of the whole
+   the manuals of `B` from `build/doc`, their entries in its Info
+   index (`build/doc/dir`) and their man page links (`build/doc/manl`);
+   they were left (only a clean of the whole
    system removed `build/doc`).  Cleaning a manual needs `lpdoc`: without
    it, the clean stops and says so
  - FIXED: `clean B` (also `clean --bin B` and `distclean B`) removes the

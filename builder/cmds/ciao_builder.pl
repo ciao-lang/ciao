@@ -267,7 +267,8 @@ their standard meaning (see the @tt{Makefile} example at
 @href{http://www.gnu.org/software/make/manual/html_node/Complex-Makefile.html}):
 @tt{clean} removes what was built and keeps the configuration (for a
 bundle, its compiled modules, its commands, and its manuals with their
-entries in the Info index @tt{build/doc/dir}; cleaning manuals needs
+entries in the Info index @tt{build/doc/dir} and their man page links
+in @tt{build/doc/manl}; cleaning manuals needs
 @apl{lpdoc});
 @tt{distclean} also removes the configuration (for a bundle, its
 flags, those given to @tt{configure}, and its @tt{--disable}, unless it
