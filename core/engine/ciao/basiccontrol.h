@@ -44,8 +44,10 @@ try_node_t *def_retry_c(cbool0_t proc, int arity);
 
    lastcall_code(Def) is the code for a last call to Def (made once,
    e.g., on the first use, and kept: it does not depend on the call).
-   CBOOL__EXECUTE(Code) loads nothing: the arguments of Def must be in
-   X(0)..X(n-1); bindings and terms made before stay.  A goal term is
+   CBOOL__EXECUTE(Code) returns (as CBOOL__PROCEED) and loads nothing:
+   the arguments of Def must be in X(0)..X(n-1); bindings and terms
+   made before stay.  lastcall_frame(Code) is its frame alone, which
+   does not return (for code that goes on).  A goal term is
    called with Def = address_call (call/1) and the goal in X(0).
 
    It costs a frame with no Y slots (it keeps the continuation) and the
@@ -56,6 +58,33 @@ CVOID__PROTO(lastcall_frame, bcp_t code);
 #define CBOOL__EXECUTE(Code) do { \
   CVOID__CALL(lastcall_frame, (Code)); \
   CBOOL__PROCEED; \
+} while (0)
+
+/* CBOOL__RETRY_AFTER(Def, Code): a C predicate that cannot go on yet
+   (e.g., its input is not there) ends with the last call Code (a
+   lastcall_code()), and then Def is called with X(0)..X(n-1) as they
+   are now, n the arity of Def; it returns (as CBOOL__PROCEED).  As if
+   the C predicate were the clause body "Wait, Def(X(0),...,X(n-1))",
+   Wait the predicate of Code: it fails if Wait fails, and Def runs
+   with the continuation of the C predicate.  Code is what waits:
+   e.g., a predicate that ends with internals:'$yield'/0 parks the
+   query until the host resumes it (ciao_query_resume()).
+
+   Def is usually the C predicate itself, with its arguments, and then
+   it must not bind or consume anything before, so that the new call
+   is like the first.  Otherwise, Def or its arguments carry what was
+   done: the C predicate changes X(0)..X(n-1) before, or names another
+   predicate that goes on from there.
+
+   retry_frame(Def) is the frame that calls Def (as the pending calls
+   of interrupts); it does not return, and after it the X registers
+   are free: a C predicate can call it, load the arguments of Code,
+   and CBOOL__EXECUTE(Code).  It costs two frames, and nothing when
+   the predicate does not wait. */
+CVOID__PROTO(retry_frame, definition_t *def);
+#define CBOOL__RETRY_AFTER(Def, Code) do { \
+  CVOID__CALL(retry_frame, (Def)); \
+  CBOOL__EXECUTE(Code); \
 } while (0)
 
 CBOOL__PROTO(run_determ_c, tagged_t goal);

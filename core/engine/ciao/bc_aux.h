@@ -278,6 +278,16 @@ CVOID__PROTO(lastcall_frame, bcp_t code) {
   CODE_CFRAME(f, code);
 }
 
+/* KONTINUE restores the arguments and calls def again */
+CVOID__PROTO(retry_frame, definition_t *def) {
+  frame_t *e;
+  intmach_t i;
+  CODE_ALLOC(e);
+  e->x[0] = PointerToTerm(def);
+  for (i = 0; i < def->arity; i++) e->x[i+1] = X(i);
+  CODE_CFRAME(e, CONTCODE(def->arity+1));
+}
+
 /* --------------------------------------------------------------------------- */
 
 liveinfo_t prolog_format_print_integer__liveinfo;

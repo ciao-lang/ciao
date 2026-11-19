@@ -350,7 +350,9 @@ foreign(_,_).
    functions, and therefore no glue code is generated for it.  Besides
    succeeding or failing, it can end with a last call to a Prolog
    predicate, which then runs in its place (@tt{CBOOL__EXECUTE} in
-   @tt{ciao/basiccontrol.h}).".
+   @tt{ciao/basiccontrol.h}), or end with a last call that waits
+   (e.g., until the host resumes the query) and then be called again
+   with the same arguments (@tt{CBOOL__RETRY_AFTER}).".
 foreign_low(_).
 
 :- export(foreign_low/2).
