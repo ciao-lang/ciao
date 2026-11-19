@@ -115,9 +115,10 @@ prim(readme(_OutName, _Props), _Bundle, uninstall_docs) :- !,
 prim(manual(Base, Props), Bundle, build_docs) :- !,
     normal_message("generating ~w (manual)", [Base]),
     build_doc(Bundle, ~main_file_relpath(Props)),
-    % (the build/doc Info index, for the system used in place; an
-    % installation has its own, see install_doc/3)
-    register_built_doc(Bundle, Base, info).
+    % (the build/doc Info index and man page links, for the system
+    % used in place; an installation has its own, see install_doc/3)
+    register_built_doc(Bundle, Base, info),
+    register_built_doc(Bundle, Base, manl).
 prim(manual(Base, Props), Bundle, clean_docs) :- !,
     ( \+ manual_generated(Bundle, Base) ->
         % (nothing to clean, and lpdoc may not be built; also in a clean

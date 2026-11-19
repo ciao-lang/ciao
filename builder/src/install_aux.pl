@@ -147,6 +147,20 @@ active_docdir(manl) := ~path_concat(~inst_prefix, 'share/man').
 active_docdir(info) := ~path_concat(~inst_prefix, 'share/info').
 % (other docs are kept in builddir, see activate_inst/0)
 
+:- export(active_doc_entry/3).
+:- pred active_doc_entry(Ext, F, Rel) # "@var{Rel} is the path,
+   relative to its @pred{active_docdir/2}, of the activation link of
+   the manual file @var{F} (named as in @tt{build/doc}), of suffix
+   @var{Ext}. @apl{man} only finds a page in the directory of its
+   section, named with the section as suffix: a man page goes in
+   @tt{manl/} as @tt{<name>.l}.".
+
+active_doc_entry(Ext, F, Rel) :-
+    Ext = '.manl', atom_concat(Name, '.manl', F), !,
+    atom_concat(Name, '.l', Page),
+    path_concat('manl', Page, Rel).
+active_doc_entry(_, F, F).
+
 :- export(emacs_site_link/1).
 % Activation link for the Ciao Emacs mode (relative to the prefix)
 emacs_site_link := 'share/emacs/site-lisp/ciao-site-file.el'.
@@ -699,13 +713,31 @@ register_doc(info, Target) :- !,
     % Add to the Info 'dir' file
     path_split(Target, TargetDir, _), % assume 'dir' file is here
     dirfile_install_info(Target, TargetDir).
+register_doc(manl, Target) :- !,
+    % Link it as man expects (so that the directory can be in MANPATH)
+    Link = ~man_page_link(Target),
+    mkpath(~path_dirname(Link), ~perms),
+    ignore_nosuccess(create_rel_link(Target, Link)).
 register_doc(_, _).
 
 unregister_doc(info, Target) :- !,
     % Remove from the Info 'dir' file
     path_split(Target, TargetDir, _), % assume 'dir' file is here
     dirfile_uninstall_info(Target, TargetDir).
+unregister_doc(manl, Target) :- !,
+    Link = ~man_page_link(Target),
+    instdir_uninstall(file(Link)),
+    instdir_uninstall(dir_if_empty(~path_dirname(Link))).
 unregister_doc(_, _).
+
+:- pred man_page_link(Target, Link) # "@var{Link} is the path of the
+   link @tt{manl/<name>.l} next to the man page @var{Target}
+   (@tt{<name>.manl}), which is where @apl{man} looks for it when its
+   directory is in @tt{MANPATH}.".
+
+man_page_link(Target) := Link :-
+    path_split(Target, TargetDir, F),
+    Link = ~path_concat(TargetDir, ~active_doc_entry('.manl', F)).
 
 % ===========================================================================
 :- doc(section, "Activation").
@@ -784,14 +816,15 @@ inst_is_active :-
     !.
 
 % Link each entry of FromDir with suffix Ext ('' for all) into ToDir
+% (as active_doc_entry/3 names it there)
 link_entries(FromDir, ToDir, Ext) :-
     ( file_exists(FromDir) ->
         directory_files(FromDir, Fs),
         ( member(F, Fs), \+ F = '.', \+ F = '..',
           atom_concat(_, Ext, F),
-            mkpath(ToDir, ~perms),
             From = ~path_concat(FromDir, F),
-            To = ~path_concat(ToDir, F),
+            To = ~path_concat(ToDir, ~active_doc_entry(Ext, F)),
+            mkpath(~path_dirname(To), ~perms),
             ignore_nosuccess(create_rel_link(From, To)),
             ( Ext = '.info' ->
                 link_doc_images(info, From, To),
@@ -805,9 +838,11 @@ link_entries(FromDir, ToDir, Ext) :-
     ).
 
 % Remove the activation links that point into Dir (and their Info
-% 'dir' entries)
+% 'dir' entries). Man pages were linked directly in share/man before
+% they went in share/man/manl.
 remove_links_into(Dir) :-
     ( ( ActDir = ~active_bindir
+      ; ActDir = ~path_concat(~active_docdir(manl), 'manl')
       ; ActDir = ~active_docdir(manl)
       ; ActDir = ~active_docdir(info)
       ; ActDir = ~path_dirname(~active_lib_path(~emacs_site_link))

@@ -156,7 +156,7 @@ bld_manual_path(Bundle, ManualBase, DocFormat) := Path :-
 
 % TODO: Move inst_* act_* somewhere else?
 
-:- use_module(ciaobld(install_aux), [active_docdir/2, inst_builddir_path/2]).
+:- use_module(ciaobld(install_aux), [active_docdir/2, active_doc_entry/3, inst_builddir_path/2]).
 
 :- export(inst_manual_path/4).
 % Path for manual in instdir
@@ -170,5 +170,5 @@ inst_manual_path(_Bundle, ManualBase, DocFormat) := Path :-
 act_manual_path(_Bundle, ManualBase, DocFormat) := Path :-
     FileName = ~get_manual_name(ManualBase, DocFormat),
     ActTargetDir = ~active_docdir(DocFormat),
-    Path = ~path_concat(ActTargetDir, FileName).
+    Path = ~path_concat(ActTargetDir, ~active_doc_entry(~atom_concat('.', DocFormat), FileName)).
 
