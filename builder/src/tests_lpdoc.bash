@@ -82,9 +82,9 @@ ensure_dirs() {
 #SUFFIXES="pdf dvi html manl texi info infoindex"
 
 # Clean doc output
-# TODO: use lpdoc realclean, etc.
+# TODO: use lpdoc --clean, etc.
 function clean_docs() {
-    lpdoc --output_dir="$manual_outdir" --realclean "$manual_infile"
+    lpdoc --output_dir="$manual_outdir" --clean "$manual_infile"
 }
 
 # Generate the documentation for $manual
