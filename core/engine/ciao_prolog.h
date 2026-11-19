@@ -271,6 +271,12 @@ ciao_bool ciao_commit_call_term(ciao_term goal);
 ciao_bool ciao_query_suspended(ciao_query *query);
 void ciao_query_resume(ciao_query *query);
 
+#if defined(__EMSCRIPTEN__)
+/* Input for the terminal when the host cannot block (see io_basic.c) */
+void ciao_tty_reset(void);
+void ciao_tty_feed(const char *text);
+#endif
+
 /* Helper functions */
 
 ciao_term ciao_copy_term_s(ciao_ctx src_desc, ciao_term src_term, ciao_ctx dst_desc);
