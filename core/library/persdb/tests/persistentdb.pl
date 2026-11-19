@@ -8,8 +8,14 @@
 :- use_module(ciaobld(ciaoc_aux), [invoke_ciaoc/1]).
 :- use_module(engine(stream_basic)).
 :- use_module(library(process)).
+:- use_module(library(pathnames), [path_concat/3]).
+:- use_module(library(system_extra), [mktempdir_in_tmp/2, rmtempdir/1]).
 
 :- data where_command/2 .
+% The programs are compiled and run in a fresh temporary directory, so
+% that their persistent data ('./pers_queue') is neither written in the
+% working directory of the tests nor kept from an earlier run
+:- data run_dir/1.
 
 command_name(queue).
 command_name(example_dynamic).
@@ -29,13 +35,13 @@ initialize :-
 
 main :- 
     initialize,
+    mktempdir_in_tmp('persdb_tests_XXXXXX', Tmp),
+    retractall_fact(run_dir(_)),
+    assertz_fact(run_dir(Tmp)),
     format("Compiling queue~n", []),
-    where_command(queue, Queue),
-    % TODO: '-x' is needed because the test program lives in lib/ or library/!
-    %   (this seems a bug)
-    invoke_ciaoc(['-x', Queue]),
+    compile_command(queue, Queue),
     format("Starting queue process~n", []),
-    process_call(Queue, [], [stdin(stream(Stdin)), background(QueueP)]),
+    process_call(Queue, [], [cwd(Tmp), stdin(stream(Stdin)), background(QueueP)]),
     format(Stdin, "in(~a).~n", [a]),
     format(Stdin, "in(~a).~n", [b]),
     format(Stdin, "halt.~n", []),
@@ -50,26 +56,35 @@ main :-
     format("Waiting for next persdb test~n~n", []),
     pause(1),
     ex_d_main,
+    rmtempdir(Tmp),
     format("Not doing more persdb/queue tests! Please write some more!~n",[]).
+
+% Compile Command into the run directory, as Exec
+compile_command(Command, Exec) :-
+    where_command(Command, Src),
+    run_dir(Tmp),
+    path_concat(Tmp, Command, Exec),
+    % TODO: '-x' is needed because the test program lives in lib/ or library/!
+    %   (this seems a bug)
+    invoke_ciaoc(['-x', '-o', Exec, Src]).
 
 ex_s_main :-
     format("Compiling an static example of persdb~n", []),
-    where_command(example_static, Static),
-    invoke_ciaoc(['-x', Static]),
+    compile_command(example_static, Static),
     format("Starting static example process~n", []),
     sub_main(Static, 5), nl.
 
 ex_d_main :-
     format("Compiling a dynamic example of persdb~n", []),
-    where_command(example_dynamic, Dynamic),
-    invoke_ciaoc(['-x', Dynamic]),
+    compile_command(example_dynamic, Dynamic),
     format("Starting dynamic example process~n", []),
     sub_main(Dynamic, 5), nl.
 
 
 sub_main(Command, N) :-
     N > 0, !,
-    process_call(Command, [], [stdin(stream(Stdin)), background(P)]),
+    run_dir(Tmp),
+    process_call(Command, [], [cwd(Tmp), stdin(stream(Stdin)), background(P)]),
     pause(1),
     number_codes(N,CN), atom_codes(AN,CN),
     format(Stdin, "~a.~n", [AN]),
