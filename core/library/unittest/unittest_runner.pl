@@ -23,7 +23,7 @@
 ]).
 
 :- data runner_cont/1.
-:- data runner_pending/2.
+:- data runner_pending/2. % (TestId, Deadline): test running, its deadline (walltime, 0 if none)
 
 :- export(unittest_runner/2).
 :- meta_predicate unittest_runner(?, pred(2)).
@@ -100,8 +100,8 @@ unittest_runner_proc(Opts, RecvData) :-
 :- meta_predicate loop_runtest_msgs(?, pred(1), ?).
 loop_runtest_msgs(MsgS, RecvData, P) :-
     repeat,
-    % if there is a pending test, use its timeout
-    ( runner_pending(_, Timeout) -> true ; Timeout = 0 ),
+    % if there is a pending test, wait until its deadline
+    ( runner_pending(_, Deadline) -> time_left(Deadline, Timeout) ; Timeout = 0 ),
     % message(error0, ['log: waiting with timeout ', ''(Timeout)]),
     ( maybe_input_wait(MsgS, Timeout) -> % wait until we have data
         ( catch(read_data(MsgS, Term), E, read_data_err(E)) ->
@@ -119,12 +119,29 @@ loop_runtest_msgs(MsgS, RecvData, P) :-
       process_kill(P)
     ).
 
+:- use_module(engine(runtime_control), [statistics/2]).
+
+% (the timeout covers all the cases and solutions of the test, as in
+% the runner, not the time since its last message)
+deadline(0, 0) :- !.
+deadline(Timeout, Deadline) :-
+    statistics(walltime, [Now, _]),
+    Deadline is Now + Timeout.
+
+% (at least 1 ms: 0 is no limit)
+time_left(0, 0) :- !.
+time_left(Deadline, Timeout) :-
+    statistics(walltime, [Now, _]),
+    Left is Deadline - Now,
+    ( Left >= 1 -> Timeout is truncate(Left) ; Timeout = 1 ).
+
 % TODO: parsing error, better message?
 read_data_err(E) :- message(error0, [bug_read_data(E)]), fail.
 
 maybe_input_wait(_Stream, 0) :- !.
 maybe_input_wait(Stream, MSecs) :-
-    USecs is (MSecs+500)*1000, % Note: give 0.5s extra
+    % (0.5 s more: the runner stops the test by itself when it can)
+    USecs is (MSecs+500)*1000,
     input_wait(Stream, USecs).
 
 :- meta_predicate test_recover(?, ?, ?, pred(1)).
@@ -144,7 +161,7 @@ on_runner_msg(TreatRes, X) :-
     ; X = runner_begin_test(TestId,Timeout) -> % working on TestId
         % other results for the same TestId)
         ( runner_pending(TestId0,_) -> message(error0, [bug_pending(TestId0)]) ; true ),
-        set_fact(runner_pending(TestId,Timeout))
+        set_fact(runner_pending(TestId,~deadline(Timeout)))
         % message(error0, [runner_begin_test(TestId,Timeout)])
     ; X = runner_end_test(TestId) -> % no longer working on TestId
         ( runner_pending(TestId0,_), TestId \== TestId0 -> message(error0, [bug_pending(TestId,TestId0)]) ; true ),
