@@ -75,6 +75,13 @@ extern const stream_ops_t pipe_stream_ops;
 /* A read from a memory pipe with no data and a writer end open */
 #define BYTE_PIPE_WAIT (-4)
 
+/* A read from the memory pipe 's' does not wait: it has data, a
+   one-shot end of file, or no writer end open */
+static inline bool_t pipe_has_input(stream_node_t *s) {
+  membuf_t *b = StreamMembuf(s);
+  return StreamMempos(s) < b->len || b->eof_mark || b->writers == 0;
+}
+
 /* ------------------------------------------------------------------------- */
 /* Memory buffers (see membuf_t in eng.h) */
 

@@ -444,67 +444,15 @@ static inline int read_give_back_cond(int op_type, c_rune_t r) {
 /* ------------------------------------------------------------------------- */
 /* Reading from the terminal */
 
-#if defined(USE_TTY_FEED)
-/* A WebAssembly engine cannot block until the user types something:
-   the browser delivers the input from its event loop, which does not
-   run until the engine returns. So the input for the terminal is kept
-   in this buffer, filled with ciao_tty_feed(), and a builtin that
-   finds it empty waits: readrune() and readbyte() return RUNE_WAIT
-   (BYTE_WAIT), and the builtin ends with CheckWait(), which calls the
-   multifile '$wait_input_hook'/0 (internals.pl; the host feeds the
-   input) and then the builtin again (CBOOL__RETRY_AFTER).  Nothing is
-   lost: at most runes that skipping builtins discard anyway, and runes
-   are not split (input is fed in whole lines). */
-
-static bool_t tty_fed = FALSE; /* read the terminal from the buffer */
-static char *tty_buf = NULL;
-static size_t tty_len = 0;
-static size_t tty_pos = 0;
-static bool_t tty_eof = FALSE; /* end of file was requested */
-
-/* Read the terminal from the buffer, discarding any previous input */
-void ciao_tty_reset(void) {
-  tty_fed = TRUE;
-  tty_len = tty_pos = 0;
-  tty_eof = FALSE;
+/* A byte from the terminal 's' (errors are ignored).  A memory pipe
+   with no data (see ciao_tty_reset()) gives end of file here:
+   tty_before_read() has already decided not to wait. */
+static inline CFUN__PROTO(tty_getbyte, int, stream_node_t *s) {
+  int i;
+  if (StreamIsFile(s)) CFUN__PROCEED(c_getc(StreamFile(s)));
+  i = CFUN__EVAL(s->ops->getbyte, s);
+  CFUN__PROCEED(i == BYTE_PIPE_WAIT ? -1 : i);
 }
-
-/* Add text to the input of the terminal (the empty text is end of file) */
-void ciao_tty_feed(const char *text) {
-  size_t len = strlen(text);
-  size_t rest = tty_len - tty_pos;
-  char *buf;
-  if (len == 0) {
-    tty_eof = TRUE;
-    return;
-  }
-  buf = malloc(rest + len);
-  if (buf == NULL) return;
-  if (rest > 0) memcpy(buf, tty_buf + tty_pos, rest);
-  memcpy(buf + rest, text, len);
-  free(tty_buf);
-  tty_buf = buf;
-  tty_pos = 0;
-  tty_len = rest + len;
-}
-
-static inline bool_t tty_is_fed(FILE *f) {
-  return tty_fed && f == stdin;
-}
-
-static inline bool_t tty_is_empty(void) {
-  return tty_pos >= tty_len && !tty_eof;
-}
-
-static inline int tty_getc(FILE *f) {
-  if (!tty_is_fed(f)) return c_getc(f);
-  if (tty_pos < tty_len) return (unsigned char)tty_buf[tty_pos++];
-  tty_eof = FALSE; /* (as in a real terminal, later reads wait again) */
-  return -1;
-}
-#else
-#define tty_getc(F) c_getc(F)
-#endif
 
 /* Show the prompt if the terminal is at the beginning of a line */
 static CVOID__PROTO(tty_prompt) {
@@ -515,15 +463,24 @@ static CVOID__PROTO(tty_prompt) {
 }
 
 /* Called before getting each byte from the terminal `s`: TRUE if the
-   builtin must wait for input */
-static CFUN__PROTO(tty_before_read, bool_t, stream_node_t *s, FILE *f,
+   builtin must wait for input.
+
+   The terminal of a WebAssembly engine is a memory pipe fed by the
+   host (see ciao_tty_reset()): a builtin that finds it empty waits:
+   readrune() and readbyte() return RUNE_WAIT (BYTE_WAIT), and the
+   builtin ends with CheckWait(), which calls the multifile
+   '$wait_input_hook'/0 (internals.pl; the host feeds the input) and
+   then the builtin again (CBOOL__RETRY_AFTER).  Nothing is lost: at
+   most runes that skipping builtins discard anyway, and readrune_mb()
+   gives back the bytes of a rune not complete yet. */
+static CFUN__PROTO(tty_before_read, bool_t, stream_node_t *s,
                    int op_type, definition_t *pred_address) {
 #if defined(USE_TTY_FEED)
-  if (tty_is_fed(f)) {
+  if (StreamIsPipe(s)) {
     /* The prompt is shown only when waiting: the builtin is called
        again after that, and must not show it again.  Without a
        builtin to call again, the read gets end of file. */
-    if (s->pending_rune != RUNE_VOID || !tty_is_empty() ||
+    if (s->pending_rune != RUNE_VOID || pipe_has_input(s) ||
         pred_address == NULL) return FALSE;
     if (op_type != DELRET) CVOID__CALL(tty_prompt); /* (see skip_line) */
     return TRUE;
@@ -572,14 +529,14 @@ static CFUN__PROTO(readrune, c_rune_t, stream_node_t *s, int op_type, definition
   if (s->isatty) {
     int_address = pred_address;
     while (TRUE) {
-      if (CFUN__EVAL(tty_before_read, s, f, op_type, pred_address)) {
+      if (CFUN__EVAL(tty_before_read, s, op_type, pred_address)) {
         int_address = NULL;
         return RUNE_WAIT;
       }
 
       if (s->pending_rune == RUNE_VOID) { /* There is no char returned by peek */
         /* ignore errors in tty */
-        r = tty_getc(f);
+        r = CFUN__EVAL(tty_getbyte, s);
       } else {
         r = s->pending_rune;
         s->pending_rune = RUNE_VOID;
@@ -591,7 +548,7 @@ static CFUN__PROTO(readrune, c_rune_t, stream_node_t *s, int op_type, definition
         inc_counts(r,root_stream_ptr);
       }
 
-      if (r==RUNE_EOF) clearerr(f);
+      if (r==RUNE_EOF && StreamIsFile(s)) clearerr(f);
 
       if (read_exit_cond(op_type,r)) {
         int_address = NULL; 
@@ -637,14 +594,14 @@ static CFUN__PROTO(readbyte, int, stream_node_t *s, int op_type,
 
   if (s->isatty) {
     int_address = pred_address;
-    if (CFUN__EVAL(tty_before_read, s, f, op_type, pred_address)) {
+    if (CFUN__EVAL(tty_before_read, s, op_type, pred_address)) {
       int_address = NULL;
       return BYTE_WAIT;
     }
 
     if (s->pending_rune == RUNE_VOID) { /* There is no char returned by peek */
       /* ignore errors in tty */
-      i = tty_getc(f);
+      i = CFUN__EVAL(tty_getbyte, s);
     } else {
       i = s->pending_rune;
       s->pending_rune = RUNE_VOID;
@@ -654,7 +611,7 @@ static CFUN__PROTO(readbyte, int, stream_node_t *s, int op_type,
       s->pending_rune = i;
     }
 
-    if (i==BYTE_EOF) clearerr(f);
+    if (i==BYTE_EOF && StreamIsFile(s)) clearerr(f);
     
     int_address = NULL; 
     return i;
@@ -803,16 +760,18 @@ static CFUN__PROTO(readrune_mb, c_rune_t,
                    definition_t *pred_address, int *typ) {
   c_rune_t r;
   int typ_;
-  /* the stream before the rune (to give back its bytes, see below) */
+  /* the stream before the rune (to give back its bytes, see below);
+     a terminal counts in root_stream_ptr */
+  stream_node_t *cs = s->isatty ? root_stream_ptr : s;
   c_rune_t pending0, previous0;
   intmach_t rune_count0, last_nl_pos0, nl_count0;
   
  again:
   pending0 = s->pending_rune;
-  previous0 = s->previous_rune;
-  rune_count0 = s->rune_count;
-  last_nl_pos0 = s->last_nl_pos;
-  nl_count0 = s->nl_count;
+  previous0 = cs->previous_rune;
+  rune_count0 = cs->rune_count;
+  last_nl_pos0 = cs->last_nl_pos;
+  nl_count0 = cs->nl_count;
   r = CFUN__EVAL(readrune,s,op_type,pred_address);
   if (r<0) { *typ = -1; return r; }
   if (r <= 0x7F) { /* 1 byte */
@@ -830,7 +789,7 @@ static CFUN__PROTO(readrune_mb, c_rune_t,
     s->in_rune = TRUE;
     for (int i=1; i<len; i++) {
       r = CFUN__EVAL(readrune,s,GET,pred_address);
-      if (r == RUNE_PIPE_WAIT) {
+      if (r == RUNE_PIPE_WAIT || (r == RUNE_WAIT && StreamIsPipe(s))) {
         s->in_rune = FALSE;
         /* The rest of the rune is not in the pipe yet: give back the
            bytes taken from it (the lead byte, unless it was pending,
@@ -838,10 +797,10 @@ static CFUN__PROTO(readrune_mb, c_rune_t,
            pipe_stream_ops) */
         StreamMempos(s) -= (pending0 == RUNE_VOID ? 1 : 0) + (i-1);
         s->pending_rune = pending0;
-        s->previous_rune = previous0;
-        s->rune_count = rune_count0;
-        s->last_nl_pos = last_nl_pos0;
-        s->nl_count = nl_count0;
+        cs->previous_rune = previous0;
+        cs->rune_count = rune_count0;
+        cs->last_nl_pos = last_nl_pos0;
+        cs->nl_count = nl_count0;
         *typ = -1;
         return r;
       }
@@ -1211,10 +1170,10 @@ static CFUN__PROTO(stream_end_of_stream, int, stream_node_t *s, bool_t dopeek) {
     if (s->isatty) { /* ignore errors in tty */ /* TODO: sure? */
 #if defined(USE_TTY_FEED)
       /* (do not wait: the end of file will be seen when reading) */
-      if (tty_is_fed(StreamFile(s)) && tty_is_empty()) return 0;
+      if (StreamIsPipe(s) && !pipe_has_input(s)) return 0;
 #endif
-      i = tty_getc(StreamFile(s));
-      if (i < 0) clearerr(StreamFile(s));
+      i = CFUN__EVAL(tty_getbyte, s);
+      if (i < 0 && StreamIsFile(s)) clearerr(StreamFile(s));
     } else {
       i = CFUN__EVAL(s->ops->getbyte, s);
       /* (no data yet: not at the end) */
@@ -1941,9 +1900,7 @@ CBOOL__PROTO(prolog_input_wait) {
   /* A memory pipe has it, or is at its end, or nothing else can write
      while this waits */
   if (StreamIsPipe(s)) {
-    membuf_t *b = StreamMembuf(s);
-    CBOOL__LASTTEST(s->pending_rune != RUNE_VOID ||
-                    StreamMempos(s) < b->len || b->writers == 0);
+    CBOOL__LASTTEST(s->pending_rune != RUNE_VOID || pipe_has_input(s));
   }
   /* A socket has no FILE *; its descriptor is in label. */
   int fd = StreamIsSocket(s) ? TaggedToIntmach(s->label)

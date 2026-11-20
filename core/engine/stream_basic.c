@@ -105,6 +105,7 @@ membuf_t *membuf_new(void) {
   b->cap = 0;
   b->refs = 1;
   b->writers = 0;
+  b->eof_mark = 0;
   return b;
 }
 
@@ -338,7 +339,10 @@ const stream_ops_t mem_stream_ops = {
    A memory buffer with one reader end and writer ends, counted in its
    'writers'.  Bytes are read once, in order: at the end of the data a
    read gives BYTE_PIPE_WAIT while a writer end is open, and end of
-   stream once all are closed.  A pipe is not repositionable.
+   stream once all are closed.  A writer can also mark a one-shot end
+   of file ('eof_mark', as ^D on a terminal): the next read at the end
+   of the data gets end of file, and later ones wait again.  A pipe is
+   not repositionable.
 
    The bytes already read are dropped when they are more than half of
    the buffer, by moving the rest to its start: fewer bytes are moved
@@ -352,6 +356,10 @@ static CFUN__PROTO(pipe_getbyte, int, stream_node_t *s) {
   membuf_t *b = StreamMembuf(s);
   size_t pos = StreamMempos(s);
   if (pos >= b->len) {
+    if (b->eof_mark) {
+      b->eof_mark = 0;
+      CFUN__PROCEED(-1); /* EOF (not sticky) */
+    }
     if (b->writers > 0) CFUN__PROCEED(BYTE_PIPE_WAIT);
     s->eof_seen = TRUE;
     CFUN__PROCEED(-1); /* EOF */
@@ -379,6 +387,49 @@ const stream_ops_t pipe_stream_ops = {
   mem_at_eof, mem_clear_err, mem_flush, pipe_close,
   pipe_tell, NULL /* not repositionable */
 };
+
+#if defined(__EMSCRIPTEN__)
+/* The terminal of an engine whose host feeds its input (WebAssembly:
+   it cannot block until the user types, the browser delivers input
+   from its event loop, which does not run until the engine returns).
+   user_input becomes the reader end of a memory pipe whose writer end
+   is the host: ciao_tty_feed() appends to it, and a read that finds no
+   data waits (see tty_before_read() and CheckWait() in io_basic.c). */
+
+/* Read the terminal from the host, discarding any previous input */
+void ciao_tty_reset(void) {
+  stream_node_t *s = stream_user_input;
+  membuf_t *b;
+  if (!StreamIsPipe(s)) {
+    /* (in place: its aliases and the current input keep naming it) */
+    b = membuf_new();
+    b->writers = 1; /* the host */
+    s->ops = &pipe_stream_ops;
+    StreamMembuf(s) = b;
+  } else {
+    b = StreamMembuf(s);
+    b->len = 0;
+    b->eof_mark = 0;
+  }
+  StreamMempos(s) = 0;
+  s->pending_rune = RUNE_VOID;
+  s->eof_seen = FALSE;
+  s->in_rune = FALSE;
+}
+
+/* Add text to the input of the terminal (the empty text is a one-shot
+   end of file) */
+void ciao_tty_feed(const char *text) {
+  stream_node_t *s = stream_user_input;
+  size_t len = strlen(text);
+  if (!StreamIsPipe(s)) return; /* (not fed, see ciao_tty_reset()) */
+  if (len == 0) {
+    StreamMembuf(s)->eof_mark = 1;
+  } else {
+    (void)membuf_append(StreamMembuf(s), text, len); /* (lost if no memory) */
+  }
+}
+#endif
 
 /* --------------------------------------------------------------------------- */
 
@@ -1381,7 +1432,9 @@ CBOOL__PROTO(nd_current_stream) {
 CBOOL__PROTO(prolog_force_interactive) {
   interactive_flag_bool = TRUE;
   /* Update streams so that isatty is enabled */
-  update_stream(stream_user_input,StreamFile(stream_user_input));
+  if (StreamIsFile(stream_user_input)) { /* (not if a pipe, see ciao_tty_reset()) */
+    update_stream(stream_user_input,StreamFile(stream_user_input));
+  }
   update_stream(stream_user_output,StreamFile(stream_user_output));
   update_stream(stream_user_error,StreamFile(stream_user_error));
   /* This will (re)install SIGINT handler (since it is ignored for non interactive) */

@@ -960,6 +960,7 @@ struct membuf_ {
   size_t cap; /* bytes allocated */
   intmach_t refs; /* number of streams/handles sharing this buffer */
   intmach_t writers; /* open writer ends, if a pipe (see pipe_stream_ops) */
+  intmach_t eof_mark; /* a one-shot end of file is pending (a pipe) */
 };
 
 /* TODO: this is commonly known as 'intrusive map container based on
