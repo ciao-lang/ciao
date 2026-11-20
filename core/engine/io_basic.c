@@ -16,11 +16,8 @@
 #include <ciao/stream_basic.h> /* stream_to_ptr_check, stream aliases */
 #include <ciao/eng_bignum.h> /* StringToInt */
 #include <ciao/eng_gc.h> /* explicit_heap_overflow */
-#if defined(EMSCRIPTEN)
-#define USE_TTY_FEED 1 /* the host feeds the terminal: reads wait, never block */
 #include <ciao/basiccontrol.h> /* CBOOL__RETRY_AFTER */
 #include <ciao/internals.h> /* insert_definition */
-#endif
 #endif
 
 #include <errno.h>
@@ -40,8 +37,6 @@
 
 #define BYTE_EOF       (-1)
 #define BYTE_PAST_EOF  (-2)
-#define BYTE_WAIT      (-3) /* no input yet (USE_TTY_FEED) */
-#define RUNE_WAIT      (-3) /* no input yet (USE_TTY_FEED) */
 #define RUNE_PIPE_WAIT BYTE_PIPE_WAIT /* no data yet in a memory pipe */
 
 static CFUN__PROTO(readrune, c_rune_t, stream_node_t *s, int op_type, definition_t *pred_address);
@@ -463,19 +458,10 @@ static CVOID__PROTO(tty_prompt) {
 }
 
 /* Called before getting each byte from the terminal `s`: TRUE if the
-   builtin must wait for input.
-
-   The terminal of a WebAssembly engine is a memory pipe (see
-   tty_reset()): a builtin that finds it empty waits: readrune()
-   and readbyte() return RUNE_WAIT (BYTE_WAIT), and the builtin ends
-   with CheckWait(), which calls the multifile '$wait_input_hook'/0
-   (internals.pl; it gets the input from the host and writes it on the
-   pipe) and then the builtin again (CBOOL__RETRY_AFTER).  Nothing is lost: at
-   most runes that skipping builtins discard anyway, and readrune_mb()
-   gives back the bytes of a rune not complete yet. */
+   builtin must wait for input (the terminal is a memory pipe with no
+   data, see tty_reset() and CheckWait()) */
 static CFUN__PROTO(tty_before_read, bool_t, stream_node_t *s,
                    int op_type, definition_t *pred_address) {
-#if defined(USE_TTY_FEED)
   if (StreamIsPipe(s)) {
     /* The prompt is shown only when waiting: the builtin is called
        again after that, and must not show it again.  Without a
@@ -485,36 +471,26 @@ static CFUN__PROTO(tty_before_read, bool_t, stream_node_t *s,
     if (op_type != DELRET) CVOID__CALL(tty_prompt); /* (see skip_line) */
     return TRUE;
   }
-#endif
   CVOID__CALL(tty_prompt);
   return FALSE;
 }
 
-#if defined(USE_TTY_FEED)
-static bcp_t wait_input_code = NULL; /* (multifile) '$wait_input_hook'/0 */
-
-/* If R is RUNE_WAIT (or BYTE_WAIT), the builtin Def waits and then is
-   called again */
-#define CheckTtyWait(R, Def) do { \
-  if ((R) == RUNE_WAIT) { \
-    if (wait_input_code == NULL) \
-      wait_input_code = lastcall_code(insert_definition(predicates_location, \
-                                        GET_ATOM("multifile:$wait_input_hook"), \
-                                        0, TRUE)); \
-    CBOOL__RETRY_AFTER((Def), wait_input_code); \
-  } \
-} while (0)
-#else
-#define CheckTtyWait(R, Def)
-#endif
-
-/* A read from a memory pipe with no data and a writer end open (R is
-   RUNE_PIPE_WAIT, or BYTE_PIPE_WAIT) is an error: nothing else can
-   write while the builtin waits */
-#define CheckWait(R, Def) do { \
-  CheckTtyWait((R), (Def)); \
+/* A read from a memory pipe S that has no data and a writer end open
+   (R is RUNE_PIPE_WAIT, or BYTE_PIPE_WAIT): the builtin Def waits for
+   the feeder of S (stream_basic:'$pipe_wait'/1, see set_pipe_feeder/2)
+   and then is called again (CBOOL__RETRY_AFTER1, with S the argument
+   of the wait).  Nothing is lost: at most runes that skipping
+   builtins discard anyway, and readrune_mb() gives back the bytes of
+   a rune not complete yet. */
+static bcp_t pipe_wait_code = NULL; /* stream_basic:'$pipe_wait'/1 */
+#define CheckWait(R, Def, S) do { \
   if ((R) == RUNE_PIPE_WAIT) { \
-    BUILTIN_ERROR(ERR_permission_error(input, stream), atom_nil, 0); \
+    if (pipe_wait_code == NULL) \
+      pipe_wait_code = lastcall_code(insert_definition(predicates_location, \
+                                       GET_ATOM("stream_basic:$pipe_wait"), \
+                                       1, TRUE)); \
+    CBOOL__RETRY_AFTER1((Def), pipe_wait_code, \
+                        CFUN__EVAL(ptr_to_stream_noalias, (S))); \
   } \
 } while (0)
 
@@ -531,7 +507,7 @@ static CFUN__PROTO(readrune, c_rune_t, stream_node_t *s, int op_type, definition
     while (TRUE) {
       if (CFUN__EVAL(tty_before_read, s, op_type, pred_address)) {
         int_address = NULL;
-        return RUNE_WAIT;
+        return RUNE_PIPE_WAIT;
       }
 
       if (s->pending_rune == RUNE_VOID) { /* There is no char returned by peek */
@@ -596,7 +572,7 @@ static CFUN__PROTO(readbyte, int, stream_node_t *s, int op_type,
     int_address = pred_address;
     if (CFUN__EVAL(tty_before_read, s, op_type, pred_address)) {
       int_address = NULL;
-      return BYTE_WAIT;
+      return BYTE_PIPE_WAIT;
     }
 
     if (s->pending_rune == RUNE_VOID) { /* There is no char returned by peek */
@@ -648,7 +624,7 @@ CBOOL__PROTO(get) {
   c_rune_t r;
 
   r = CFUN__EVAL(readrune,Input_Stream_Ptr,GET,address_get);
-  CheckWait(r, address_get);
+  CheckWait(r, address_get, Input_Stream_Ptr);
   if (r == RUNE_PAST_EOF) {
     BUILTIN_ERROR(ERR_permission_error(access, past_end_of_stream),atom_nil,0);
   }
@@ -670,7 +646,7 @@ CBOOL__PROTO(get2) {
   }
 
   r = CFUN__EVAL(readrune,s,GET,address_get2);
-  CheckWait(r, address_get2);
+  CheckWait(r, address_get2, s);
   if (r == RUNE_PAST_EOF) {
     BUILTIN_ERROR(ERR_permission_error(access, past_end_of_stream),X(0),1);
   }
@@ -685,7 +661,7 @@ CBOOL__PROTO(get1) {
   c_rune_t r;
   
   r = CFUN__EVAL(readrune,Input_Stream_Ptr,GET1,address_get1); /* skip whitespace */
-  CheckWait(r, address_get1);
+  CheckWait(r, address_get1, Input_Stream_Ptr);
   if (r == RUNE_PAST_EOF) {
     BUILTIN_ERROR(ERR_permission_error(access, past_end_of_stream),atom_nil,0);
   }
@@ -707,7 +683,7 @@ CBOOL__PROTO(get12) {
   }
 
   r = CFUN__EVAL(readrune,s,GET1,address_get12); /* skip whitespace */
-  CheckWait(r, address_get12);
+  CheckWait(r, address_get12, s);
   if (r == RUNE_PAST_EOF) {
     BUILTIN_ERROR(ERR_permission_error(access, past_end_of_stream),X(0),1);
   }
@@ -722,7 +698,7 @@ CBOOL__PROTO(peek) {
   c_rune_t r;
 
   r = CFUN__EVAL(readrune,Input_Stream_Ptr,PEEK,address_peek);
-  CheckWait(r, address_peek);
+  CheckWait(r, address_peek, Input_Stream_Ptr);
   if (r == RUNE_PAST_EOF) {
     BUILTIN_ERROR(ERR_permission_error(access, past_end_of_stream),atom_nil,0);
   }
@@ -744,7 +720,7 @@ CBOOL__PROTO(peek2) {
   }
 
   r = CFUN__EVAL(readrune,s,PEEK,address_peek2);
-  CheckWait(r, address_peek2);
+  CheckWait(r, address_peek2, s);
   if (r == RUNE_PAST_EOF) {
     BUILTIN_ERROR(ERR_permission_error(access, past_end_of_stream),X(0),1);
   }
@@ -789,7 +765,7 @@ static CFUN__PROTO(readrune_mb, c_rune_t,
     s->in_rune = TRUE;
     for (int i=1; i<len; i++) {
       r = CFUN__EVAL(readrune,s,GET,pred_address);
-      if (r == RUNE_PIPE_WAIT || (r == RUNE_WAIT && StreamIsPipe(s))) {
+      if (r == RUNE_PIPE_WAIT) {
         s->in_rune = FALSE;
         /* The rest of the rune is not in the pipe yet: give back the
            bytes taken from it (the lead byte, unless it was pending,
@@ -838,7 +814,7 @@ CBOOL__PROTO(getct) {
   c_rune_t r;
   int typ;
   r = CFUN__EVAL(readrune_mb,Input_Stream_Ptr,GET,address_getct,&typ);
-  CheckWait(r, address_getct);
+  CheckWait(r, address_getct, Input_Stream_Ptr);
   if (r == RUNE_PAST_EOF) {
     BUILTIN_ERROR(ERR_permission_error(access, past_end_of_stream),atom_nil,0);
   }
@@ -851,7 +827,7 @@ CBOOL__PROTO(getct1) {
   c_rune_t r;
   int typ;
   r = CFUN__EVAL(readrune_mb,Input_Stream_Ptr,GET1,address_getct1,&typ);
-  CheckWait(r, address_getct1);
+  CheckWait(r, address_getct1, Input_Stream_Ptr);
   if (r == RUNE_PAST_EOF) {
     BUILTIN_ERROR(ERR_permission_error(access, past_end_of_stream),atom_nil,0);
   }
@@ -961,7 +937,7 @@ CBOOL__PROTO(skip) {
 
   for (r1=r+1; r1!=r;) {
     r1 = CFUN__EVAL(readrune,Input_Stream_Ptr,r,address_skip);
-    CheckWait(r1, address_skip);
+    CheckWait(r1, address_skip, Input_Stream_Ptr);
     if (r1 == RUNE_PAST_EOF) {
       BUILTIN_ERROR(ERR_permission_error(access, past_end_of_stream),atom_nil,0);
     }
@@ -988,7 +964,7 @@ CBOOL__PROTO(skip2) {
 
   for (r1=r+1; r1!=r;) {
     r1 = CFUN__EVAL(readrune,s,r,address_skip2);
-    CheckWait(r1, address_skip2);
+    CheckWait(r1, address_skip2, s);
     if (r1 == RUNE_PAST_EOF) {
       BUILTIN_ERROR(ERR_permission_error(access, past_end_of_stream),X(0),1);
     }
@@ -1006,7 +982,7 @@ CBOOL__PROTO(skip_line) {
   for (r=0; r!=0xa && r!=0xd && r>=0;) {
     r = CFUN__EVAL(readrune,Input_Stream_Ptr,SKIPLN,address_skip_line);
   }
-  CheckWait(r, address_skip_line);
+  CheckWait(r, address_skip_line, Input_Stream_Ptr);
 
   if (r == 0xd) { /* Delete a possible 0xa (win end-of-line) */
     /* (not waiting if there is no input yet: calling skip_line again
@@ -1033,7 +1009,7 @@ CBOOL__PROTO(skip_line1) {
   for (r=0; r!=0xa && r!=0xd && r>=0;) {
     r = CFUN__EVAL(readrune,s,SKIPLN,address_skip_line1);
   }
-  CheckWait(r, address_skip_line1);
+  CheckWait(r, address_skip_line1, s);
 
   if (r == 0xd) { /* Delete a possible 0xa (win end-of-line) */
     /* (not waiting if there is no input yet: calling skip_line again
@@ -1051,7 +1027,7 @@ CBOOL__PROTO(get_byte1) {
   int i;
 
   i = CFUN__EVAL(readbyte,Input_Stream_Ptr,GET,address_get_byte1);
-  CheckWait(i, address_get_byte1);
+  CheckWait(i, address_get_byte1, Input_Stream_Ptr);
   if (i == BYTE_PAST_EOF) {
     BUILTIN_ERROR(ERR_permission_error(access, past_end_of_stream),atom_nil,0);
   }
@@ -1072,7 +1048,7 @@ CBOOL__PROTO(get_byte2) {
   }
 
   i = CFUN__EVAL(readbyte,s,GET,address_get_byte2);
-  CheckWait(i, address_get_byte2);
+  CheckWait(i, address_get_byte2, s);
   if (i == BYTE_PAST_EOF) {
     BUILTIN_ERROR(ERR_permission_error(access, past_end_of_stream),X(0),1);
   }
@@ -1087,7 +1063,7 @@ CBOOL__PROTO(peek_byte1) {
   int i;
 
   i = CFUN__EVAL(readbyte,Input_Stream_Ptr,PEEK,address_peek_byte1);
-  CheckWait(i, address_peek_byte1);
+  CheckWait(i, address_peek_byte1, Input_Stream_Ptr);
   if (i == BYTE_PAST_EOF) {
     BUILTIN_ERROR(ERR_permission_error(access, past_end_of_stream),atom_nil,0);
   }
@@ -1108,7 +1084,7 @@ CBOOL__PROTO(peek_byte2) {
   }
 
   i = CFUN__EVAL(readbyte,s,PEEK,address_peek_byte2);
-  CheckWait(i, address_peek_byte2);
+  CheckWait(i, address_peek_byte2, s);
   if (i == BYTE_PAST_EOF) {
     BUILTIN_ERROR(ERR_permission_error(access, past_end_of_stream),X(0),1);
   }
@@ -1168,10 +1144,8 @@ static CFUN__PROTO(stream_end_of_stream, int, stream_node_t *s, bool_t dopeek) {
   /* TODO: "pending_rune" should be a small byte buffer */
   if (dopeek) { /* peek a byte */
     if (s->isatty) { /* ignore errors in tty */ /* TODO: sure? */
-#if defined(USE_TTY_FEED)
       /* (do not wait: the end of file will be seen when reading) */
       if (StreamIsPipe(s) && !pipe_has_input(s)) return 0;
-#endif
       i = CFUN__EVAL(tty_getbyte, s);
       if (i < 0 && StreamIsFile(s)) clearerr(StreamFile(s));
     } else {

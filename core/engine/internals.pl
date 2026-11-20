@@ -771,12 +771,6 @@ error(ErrCode, PredName, PredArity, Arg, Culprit) :-
       throw(error(ErrorTerm, WhereError))
     ).
 
-% The wait of a builtin that needs input from the terminal, in engines
-% that cannot block waiting for it (WebAssembly, see USE_TTY_FEED in
-% io_basic.c): the host feeds the input, and then the builtin is
-% called again.
-:- multifile('$wait_input_hook'/0).
-
 :- multifile('$internal_error_where_term'/4).
 
 where_term(PredName, PredArity, Arg, WhereError):-

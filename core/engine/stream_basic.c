@@ -106,6 +106,8 @@ membuf_t *membuf_new(void) {
   b->refs = 1;
   b->writers = 0;
   b->eof_mark = 0;
+  b->feeder = (tagged_t)0;
+  b->writer = NULL;
   return b;
 }
 
@@ -374,7 +376,10 @@ static CFUN__PROTO(pipe_getbyte, int, stream_node_t *s) {
 }
 
 static void pipe_close(stream_node_t *s) {
-  if (s->streammode == 'w') StreamMembuf(s)->writers--;
+  if (s->streammode == 'w') {
+    StreamMembuf(s)->writers--;
+    if (StreamMembuf(s)->writer == s) StreamMembuf(s)->writer = NULL;
+  }
   mem_close(s);
 }
 
@@ -392,39 +397,95 @@ const stream_ops_t pipe_stream_ops = {
    it cannot block until the user types, the browser delivers input
    from its event loop, which does not run until the engine returns).
    user_input becomes the reader end of a memory pipe, and the engine
-   keeps a writer end for the code that gets the input from the host
-   (see '$wait_input_hook'/0 in ciaowasm); a read that finds no data
-   waits (see tty_before_read() and CheckWait() in io_basic.c). */
+   keeps a writer end for its feeder, which gets the input from the
+   host (see set_pipe_feeder/2, and tty_init/0 in ciaowasm.pl); a
+   read that finds no data waits for it (see tty_before_read() and
+   CheckWait() in io_basic.c). */
 
 static stream_node_t *tty_writer = NULL; /* (see tty_reset()) */
 
 /* Read the terminal from a memory pipe, discarding any previous input
    (the host calls it before a query that may read the terminal) */
+/* (make user_input, in place, the reader end of a memory pipe, if it
+   is not one: its aliases and the current input keep naming it) */
+static void tty_as_pipe(void) {
+  stream_node_t *s = stream_user_input;
+  membuf_t *b;
+  if (StreamIsPipe(s)) return;
+  b = membuf_new();
+  s->ops = &pipe_stream_ops;
+  StreamMembuf(s) = b;
+  StreamMempos(s) = 0;
+  tty_writer = new_pipe_stream(b, 'w');
+}
+
 void tty_reset(void) {
   stream_node_t *s = stream_user_input;
   membuf_t *b;
-  if (!StreamIsPipe(s)) {
-    /* (in place: its aliases and the current input keep naming it) */
-    b = membuf_new();
-    s->ops = &pipe_stream_ops;
-    StreamMembuf(s) = b;
-    tty_writer = new_pipe_stream(b, 'w');
-  } else {
-    b = StreamMembuf(s);
-    b->len = 0;
-    b->eof_mark = 0;
-  }
+  tty_as_pipe();
+  b = StreamMembuf(s);
+  b->len = 0;
+  b->eof_mark = 0;
   StreamMempos(s) = 0;
   s->pending_rune = RUNE_VOID;
   s->eof_seen = FALSE;
   s->in_rune = FALSE;
 }
 
-/* '$tty_writer'(-W): the writer end of the terminal's pipe (fails if
-   the terminal is not read from one) */
+/* '$tty_writer'(-W): the writer end of the terminal's pipe (made if
+   needed, see tty_reset()) */
 CBOOL__PROTO(prolog_tty_writer) {
-  if (tty_writer == NULL) CBOOL__FAIL;
+  tty_as_pipe();
   CBOOL__LASTUNIFY(CFUN__EVAL(ptr_to_stream, tty_writer), X(0));
+}
+
+/* (the memory pipe whose reader end is X(0), or NULL after raising an
+   error) */
+#define PIPE_READER_CHECK(S, Mode) do { \
+  int errcode_; \
+  (S) = stream_to_ptr_check(X(0), (Mode), &errcode_); \
+  if (!(S)) { \
+    BUILTIN_ERROR(errcode_, X(0), 1); \
+  } \
+} while (0)
+
+/* '$pipe_feeder_set'(+In, +Name): the feeder of the memory pipe whose
+   reader end is In, Name a predicate of arity 2 (a module-qualified
+   atom) */
+CBOOL__PROTO(prolog_pipe_feeder_set) {
+  ERR__FUNCTOR("stream_basic:set_pipe_feeder", 2);
+  stream_node_t *s;
+  PIPE_READER_CHECK(s, 'r');
+  if (!StreamIsPipe(s)) {
+    BUILTIN_ERROR(ERR_domain_error(stream), X(0), 1);
+  }
+  DEREF(X(1), X(1));
+  if (!TaggedIsATM(X(1))) {
+    BUILTIN_ERROR(ERR_type_error(atom), X(1), 2);
+  }
+  StreamMembuf(s)->feeder = X(1);
+  CBOOL__PROCEED;
+}
+
+/* '$pipe_feeder'(+In, -Name): the feeder of In (see
+   '$pipe_feeder_set'/2), if In is the reader end of a memory pipe that
+   has one (fails otherwise) */
+CBOOL__PROTO(prolog_pipe_feeder) {
+  ERR__FUNCTOR("stream_basic:$pipe_feeder", 2);
+  stream_node_t *s;
+  PIPE_READER_CHECK(s, 'r');
+  if (!StreamIsPipe(s) || StreamMembuf(s)->feeder == (tagged_t)0) CBOOL__FAIL;
+  CBOOL__LASTUNIFY(StreamMembuf(s)->feeder, X(1));
+}
+
+/* '$pipe_writer'(+In, -Out): the first writer end of the memory pipe
+   whose reader end is In, if one is open (fails otherwise) */
+CBOOL__PROTO(prolog_pipe_writer) {
+  ERR__FUNCTOR("stream_basic:$pipe_writer", 2);
+  stream_node_t *s;
+  PIPE_READER_CHECK(s, 'r');
+  if (!StreamIsPipe(s) || StreamMembuf(s)->writer == NULL) CBOOL__FAIL;
+  CBOOL__LASTUNIFY(CFUN__EVAL(ptr_to_stream, StreamMembuf(s)->writer), X(1));
 }
 
 /* '$pipe_eof_mark'(+W): a one-shot end of file in the memory pipe of
@@ -519,8 +580,11 @@ stream_node_t *new_membuf_stream(membuf_t *b, char mode) {
 }
 
 stream_node_t *new_pipe_stream(membuf_t *b, char mode) {
+  stream_node_t *s;
   if (mode == 'w') b->writers++;
-  return new_membuf_stream_(b, mode, &pipe_stream_ops);
+  s = new_membuf_stream_(b, mode, &pipe_stream_ops);
+  if (mode == 'w' && b->writer == NULL) b->writer = s;
+  return s;
 }
 
 /* fileno() is -1 for a FILE * with no descriptor, which is not a tty

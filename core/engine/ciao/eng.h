@@ -961,6 +961,11 @@ struct membuf_ {
   intmach_t refs; /* number of streams/handles sharing this buffer */
   intmach_t writers; /* open writer ends, if a pipe (see pipe_stream_ops) */
   intmach_t eof_mark; /* a one-shot end of file is pending (a pipe) */
+  /* The feeder of a pipe (see set_pipe_feeder/2): the name of a
+     predicate of arity 2 (module-qualified atom), 0 if none; and its
+     first writer end ('$pipe_writer'/2), NULL if none is open */
+  tagged_t feeder;
+  stream_node_t *writer;
 };
 
 /* TODO: this is commonly known as 'intrusive map container based on

@@ -172,16 +172,78 @@ io_mode(append).
    on the output stream @var{Out} is read, in order and only once, from
    the input stream @var{In}.  Reading all that was written is the end
    of the stream only once @var{Out} is closed; until then, a read that
-   finds no data is a permission error, since nothing else can write
-   while it waits.  @pred{input_wait/2} on @var{In} succeeds at once if
-   there is data or @var{Out} is closed, and fails at once otherwise.
-   The bytes read are dropped from memory (the pipe holds at most about
-   twice what is unread); the pipe cannot be repositioned.").
+   finds no data calls the feeder of the pipe (see
+   @pred{set_pipe_feeder/2}) and reads again, and is a permission error
+   if it has none, since nothing else can write while it waits.
+   @pred{input_wait/2} on @var{In} succeeds at once if there is data or
+   @var{Out} is closed; otherwise it calls the feeder with its time
+   limit, if there is one, and fails at once if not.  The bytes read
+   are dropped from memory (the pipe holds at most about twice what is
+   unread); the pipe cannot be repositioned.").
 :- trust pred open_buf_pipe(?stream, ?stream) + native.
 :- if(defined(optim_comp)).
 :- '$props'(open_buf_pipe/2, [impnat=cbool(prolog_open_buf_pipe)]).
 :- else.
 :- impl_defined(open_buf_pipe/2).
+:- endif.
+
+:- export(set_pipe_feeder/2).
+:- doc(set_pipe_feeder(In, Pred), "@var{Pred} (a predicate spec
+   @tt{Name/2}) gets more data for the memory pipe whose reader end is
+   @var{In} (see @pred{open_buf_pipe/2}; the terminal is one in a
+   WebAssembly engine).  A read that finds the pipe empty, its writer
+   end open, calls @tt{Name(In, 0)} and then reads again;
+   @pred{input_wait/2} calls @tt{Name(In, TimeOut)} with its time limit
+   (microseconds).  It should write on the writer end of the pipe (see
+   @pred{pipe_writer/2}), close it, or mark a one-shot end of file; it
+   may return without data when the time is up (a read then calls it
+   again).  Any data of its own for the pipe is its business (e.g., a
+   table from the stream).  It replaces any previous feeder of
+   @var{In}.").
+:- meta_predicate set_pipe_feeder(?, spec).
+:- use_module(engine(internals), [term_to_meta/2]).
+set_pipe_feeder(In, Spec) :-
+    ( term_to_meta(Name/2, Spec) -> '$pipe_feeder_set'(In, Name)
+    ; throw(error(domain_error(predicate_spec_of_arity_2, Spec), set_pipe_feeder/2-2))
+    ).
+
+:- export(pipe_writer/2).
+:- doc(pipe_writer(In, Out), "@var{Out} is the first writer end of the
+   memory pipe whose reader end is @var{In}, if it is open (fails
+   otherwise).").
+:- trust pred pipe_writer(+stream, ?stream).
+pipe_writer(In, Out) :- '$pipe_writer'(In, Out).
+
+% Call the feeder of In with TimeOut, if In is the reader end of a
+% memory pipe that has one (fails otherwise; the feeder's own failure
+% is ignored, see input_wait/2)
+:- use_module(engine(hiord_rt), ['$meta_call'/1]).
+:- export('$pipe_feed'/2).
+'$pipe_feed'(In, TimeOut) :-
+    '$pipe_feeder'(In, Name),
+    functor(Goal, Name, 2),
+    arg(1, Goal, In),
+    arg(2, Goal, TimeOut),
+    ( '$meta_call'(Goal) -> true ; true ).
+
+% The wait of a read that finds the pipe S empty, its writer end open
+% (see CheckWait() in io_basic.c): its feeder, and then the read is
+% called again; an error if it has none (nothing else can write while
+% it waits)
+:- export('$pipe_wait'/1).
+'$pipe_wait'(S) :-
+    ( '$pipe_feed'(S, 0) -> true
+    ; throw(error(permission_error(input, stream, S), '$pipe_wait'/1))
+    ).
+
+:- if(defined(optim_comp)).
+:- '$props'('$pipe_feeder_set'/2, [impnat=cbool(prolog_pipe_feeder_set)]).
+:- '$props'('$pipe_feeder'/2, [impnat=cbool(prolog_pipe_feeder)]).
+:- '$props'('$pipe_writer'/2, [impnat=cbool(prolog_pipe_writer)]).
+:- else.
+:- impl_defined('$pipe_feeder_set'/2).
+:- impl_defined('$pipe_feeder'/2).
+:- impl_defined('$pipe_writer'/2).
 :- endif.
 
 :- export(buf_stream_contents/2).

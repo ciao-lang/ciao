@@ -78,12 +78,20 @@ CVOID__PROTO(lastcall_frame, bcp_t code);
 
    retry_frame(Def) is the frame that calls Def (as the pending calls
    of interrupts); it does not return, and after it the X registers
-   are free: a C predicate can call it, load the arguments of Code,
-   and CBOOL__EXECUTE(Code).  It costs two frames, and nothing when
-   the predicate does not wait. */
+   are free for the arguments of Code (see CBOOL__RETRY_AFTER1).  It
+   costs two frames, and nothing when the predicate does not wait. */
 CVOID__PROTO(retry_frame, definition_t *def);
 #define CBOOL__RETRY_AFTER(Def, Code) do { \
   CVOID__CALL(retry_frame, (Def)); \
+  CBOOL__EXECUTE(Code); \
+} while (0)
+
+/* As CBOOL__RETRY_AFTER, with A the argument of Wait (Code is the
+   lastcall_code() of a predicate of arity 1): A is evaluated once the
+   arguments of Def are saved, so it may build on the heap. */
+#define CBOOL__RETRY_AFTER1(Def, Code, A) do { \
+  CVOID__CALL(retry_frame, (Def)); \
+  X(0) = (A); \
   CBOOL__EXECUTE(Code); \
 } while (0)
 
