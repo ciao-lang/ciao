@@ -15,6 +15,7 @@ extern int prolog_argc;
 CVOID__PROTO(load_ql_files, FILE *qfile, intmach_t file_len,
              const unsigned char *mem, size_t mem_len);
 void eng_set_boot_bytecode(const unsigned char *bc, size_t len);
+void eng_set_engine_dir(const char *dir);
 worker_t *create_and_init_wam(void);
 void create_source_path(char *pathname);
 #endif

@@ -158,6 +158,11 @@ eng_supports(processes) :-
         fail
     ; true
     ).
+eng_supports(dynlink) :- % (loading the foreign code of a module, see dynlink/2)
+    ( get_arch(Arch), arch_is_wasm(Arch) -> % (no dlopen in the wasm engines)
+        fail
+    ; true
+    ).
 
 arch_is_wasm(wasm32).
 arch_is_wasm(wasm64).

@@ -268,6 +268,14 @@ static void open_exec_bytecode(const char *file, FILE **stream, intmach_t *len) 
   engine_exit(1);
 }
 
+/* The directory of the engine (exec_engine_dir), for a host where the
+   engine has no executable of its own (e.g., WebAssembly: the host
+   knows where it put the engine's files) */
+void eng_set_engine_dir(const char *dir) {
+  if (exec_engine_dir != NULL) free(exec_engine_dir);
+  exec_engine_dir = strdup(dir);
+}
+
 /* (a linked image) its bytecode, in a section of it, booted from memory
    (instead of a file) */
 void eng_set_boot_bytecode(const unsigned char *bc, size_t len) {

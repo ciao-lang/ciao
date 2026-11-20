@@ -1258,7 +1258,7 @@ update_cache_dir :- % cachedir relative to the workspace
 
 :- if(defined(optim_comp)).
 :- else.
-:- use_module(engine(system_info), [get_os/1, get_arch/1, get_a_ext/1, get_so_ext/1]).
+:- use_module(engine(system_info), [get_os/1, get_arch/1, get_a_ext/1, get_so_ext/1, eng_supports/1]).
 
 %JF: filename for some type of files
 :- export(po_filename/2).
@@ -1565,14 +1565,16 @@ check_poversion(AbsName, Version) :-
 
 % dynlink/2 of the .so of a module of the program, when it starts;
 % nothing if its foreign code is in the engine (e.g., a linked image; as
-% c_itf:foreign_dynlink/2), or if the .so is for another platform than
-% this engine's (a static executable run elsewhere, e.g., the wasm
-% engine: that foreign code cannot run here, the predicates it defines
-% stay undefined)
+% c_itf:foreign_dynlink/2), if the .so is for another platform than
+% this engine's (a static executable run elsewhere), or if the engine
+% cannot load foreign code (the wasm engines): that foreign code cannot
+% run here, the predicates it defines stay undefined
 start_dynlink(_SoName, Module) :-
     '$module_is_static'(Module), !.
 start_dynlink(SoName, _Module) :-
     \+ this_platform_so(SoName), !.
+start_dynlink(_SoName, _Module) :-
+    \+ eng_supports(dynlink), !.
 start_dynlink(SoName, Module) :-
     dynlink(SoName, Module), !.
 start_dynlink(SoName, _Module) :-
