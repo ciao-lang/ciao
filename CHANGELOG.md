@@ -783,6 +783,12 @@ Ciao emacs mode:
    as such, also in the documentation text of programs
  - FIXED: HTML comments were highlighted as comments in documentation
    text, but LPdoc shows them
+ - NEW: tables are aligned as in org mode: `C-c C-c` in a table of a
+   document, or of the documentation text of a program, pads its cells
+   so that the `|` that separate them line up, each column placed as
+   its separator row says (`:---:` centered, `---:` to the right);
+   elsewhere `C-c C-c` does what it did (generate the document, or
+   consult the predicate)
  - NEW: font-lock for internal documentation sections (titles starting
    with `_`)
  - FIXED: clicking a URL in Info follows the whole URL (long links were
