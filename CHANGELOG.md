@@ -108,6 +108,13 @@ Toplevel:
  - IMPROVED: the culprit of permission errors is written with its
    operators (`lists:append/3`; before, `/(lists:append,3)`)
 
+Ciao emacs mode:
+
+ - FIXED: Emacs 31 warned that the files of the mode (and others that
+   Ciao loads into Emacs) had no `lexical-binding` cookie, when
+   building and when loading them: they now use lexical binding; the
+   commands in the manual of the mode no longer show a `(fn ARG)` line
+
 Other bundles:
 
  - FIXED: `tclp`: `t_clpq` and `t_clpr` can be used by different
