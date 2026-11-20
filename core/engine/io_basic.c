@@ -42,6 +42,7 @@
 #define BYTE_PAST_EOF  (-2)
 #define BYTE_WAIT      (-3) /* no input yet (USE_TTY_FEED) */
 #define RUNE_WAIT      (-3) /* no input yet (USE_TTY_FEED) */
+#define RUNE_PIPE_WAIT BYTE_PIPE_WAIT /* no data yet in a memory pipe */
 
 static CFUN__PROTO(readrune, c_rune_t, stream_node_t *s, int op_type, definition_t *pred_address);
 static CVOID__PROTO(writerune, c_rune_t r, stream_node_t *s);
@@ -537,7 +538,7 @@ static bcp_t wait_input_code = NULL; /* (multifile) '$wait_input_hook'/0 */
 
 /* If R is RUNE_WAIT (or BYTE_WAIT), the builtin Def waits and then is
    called again */
-#define CheckWait(R, Def) do { \
+#define CheckTtyWait(R, Def) do { \
   if ((R) == RUNE_WAIT) { \
     if (wait_input_code == NULL) \
       wait_input_code = lastcall_code(insert_definition(predicates_location, \
@@ -547,8 +548,18 @@ static bcp_t wait_input_code = NULL; /* (multifile) '$wait_input_hook'/0 */
   } \
 } while (0)
 #else
-#define CheckWait(R, Def)
+#define CheckTtyWait(R, Def)
 #endif
+
+/* A read from a memory pipe with no data and a writer end open (R is
+   RUNE_PIPE_WAIT, or BYTE_PIPE_WAIT) is an error: nothing else can
+   write while the builtin waits */
+#define CheckWait(R, Def) do { \
+  CheckTtyWait((R), (Def)); \
+  if ((R) == RUNE_PIPE_WAIT) { \
+    BUILTIN_ERROR(ERR_permission_error(input, stream), atom_nil, 0); \
+  } \
+} while (0)
 
 /* Returns RUNE_PAST_EOF when attempting to read past end of file)
 
@@ -605,6 +616,7 @@ static CFUN__PROTO(readrune, c_rune_t, stream_node_t *s, int op_type, definition
         r = CFUN__EVAL(file_getbyte_, f);
       } else {
         r = CFUN__EVAL(s->ops->getbyte, s);
+        if (r == BYTE_PIPE_WAIT) return RUNE_PIPE_WAIT;
       }
 
       if (read_give_back_cond(op_type,r)) {
@@ -655,6 +667,7 @@ static CFUN__PROTO(readbyte, int, stream_node_t *s, int op_type,
       s->pending_rune = RUNE_VOID;
     } else {
       i = CFUN__EVAL(s->ops->getbyte, s);
+      if (i == BYTE_PIPE_WAIT) return i;
     }
     if (op_type == PEEK) { /* read_give_back_cond */
       s->pending_rune = i;
@@ -790,8 +803,16 @@ static CFUN__PROTO(readrune_mb, c_rune_t,
                    definition_t *pred_address, int *typ) {
   c_rune_t r;
   int typ_;
+  /* the stream before the rune (to give back its bytes, see below) */
+  c_rune_t pending0, previous0;
+  intmach_t rune_count0, last_nl_pos0, nl_count0;
   
  again:
+  pending0 = s->pending_rune;
+  previous0 = s->previous_rune;
+  rune_count0 = s->rune_count;
+  last_nl_pos0 = s->last_nl_pos;
+  nl_count0 = s->nl_count;
   r = CFUN__EVAL(readrune,s,op_type,pred_address);
   if (r<0) { *typ = -1; return r; }
   if (r <= 0x7F) { /* 1 byte */
@@ -806,11 +827,28 @@ static CFUN__PROTO(readrune_mb, c_rune_t,
     else if (r <= 0xF7) { len=4; }
     else { len=0; }
     b[0] = (unsigned char)r;
+    s->in_rune = TRUE;
     for (int i=1; i<len; i++) {
       r = CFUN__EVAL(readrune,s,GET,pred_address);
+      if (r == RUNE_PIPE_WAIT) {
+        s->in_rune = FALSE;
+        /* The rest of the rune is not in the pipe yet: give back the
+           bytes taken from it (the lead byte, unless it was pending,
+           and i-1 more), so that the builtin can be called again (see
+           pipe_stream_ops) */
+        StreamMempos(s) -= (pending0 == RUNE_VOID ? 1 : 0) + (i-1);
+        s->pending_rune = pending0;
+        s->previous_rune = previous0;
+        s->rune_count = rune_count0;
+        s->last_nl_pos = last_nl_pos0;
+        s->nl_count = nl_count0;
+        *typ = -1;
+        return r;
+      }
       if (r<0 || (r&0xC0)!=0x80) { len=0; break; } /* force error */
       b[i] = (unsigned char)r;
     }
+    s->in_rune = FALSE;
     /* compose rune */
     switch(len) {
     case 2: /* 2 bytes */
@@ -1003,7 +1041,7 @@ CBOOL__PROTO(skip2) {
 /*----------------------------------------------------------------*/
 
 CBOOL__PROTO(skip_line) {
-  // ERR__FUNCTOR("io_basic:skip_line", 0);
+  ERR__FUNCTOR("io_basic:skip_line", 0);
   int r;
 
   for (r=0; r!=0xa && r!=0xd && r>=0;) {
@@ -1179,6 +1217,8 @@ static CFUN__PROTO(stream_end_of_stream, int, stream_node_t *s, bool_t dopeek) {
       if (i < 0) clearerr(StreamFile(s));
     } else {
       i = CFUN__EVAL(s->ops->getbyte, s);
+      /* (no data yet: not at the end) */
+      if (i == BYTE_PIPE_WAIT) return 0;
     }
     s->pending_rune = i; /* TODO: pending byte */
     if (i < 0) return RUNE_EOF;
@@ -1898,6 +1938,13 @@ CBOOL__PROTO(prolog_input_wait) {
 
   /* A memory stream always has its data to hand. */
   if (StreamIsMem(s)) CBOOL__PROCEED;
+  /* A memory pipe has it, or is at its end, or nothing else can write
+     while this waits */
+  if (StreamIsPipe(s)) {
+    membuf_t *b = StreamMembuf(s);
+    CBOOL__LASTTEST(s->pending_rune != RUNE_VOID ||
+                    StreamMempos(s) < b->len || b->writers == 0);
+  }
   /* A socket has no FILE *; its descriptor is in label. */
   int fd = StreamIsSocket(s) ? TaggedToIntmach(s->label)
                              : fileno(StreamFile(s));

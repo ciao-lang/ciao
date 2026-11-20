@@ -104,6 +104,7 @@ membuf_t *membuf_new(void) {
   b->len = 0;
   b->cap = 0;
   b->refs = 1;
+  b->writers = 0;
   return b;
 }
 
@@ -331,6 +332,54 @@ const stream_ops_t mem_stream_ops = {
   mem_tell, mem_seek
 };
 
+/* ------------------------------------------------------------------------- */
+/* Stream kind: memory pipes
+
+   A memory buffer with one reader end and writer ends, counted in its
+   'writers'.  Bytes are read once, in order: at the end of the data a
+   read gives BYTE_PIPE_WAIT while a writer end is open, and end of
+   stream once all are closed.  A pipe is not repositionable.
+
+   The bytes already read are dropped when they are more than half of
+   the buffer, by moving the rest to its start: fewer bytes are moved
+   than were read since the last move (amortized O(1) per byte read),
+   and the buffer holds at most about twice what is unread.  This is
+   not done while a rune is being read (in_rune), so that readrune_mb()
+   can give back the bytes of a rune it could not complete (moving the
+   cursor back). */
+
+static CFUN__PROTO(pipe_getbyte, int, stream_node_t *s) {
+  membuf_t *b = StreamMembuf(s);
+  size_t pos = StreamMempos(s);
+  if (pos >= b->len) {
+    if (b->writers > 0) CFUN__PROCEED(BYTE_PIPE_WAIT);
+    s->eof_seen = TRUE;
+    CFUN__PROCEED(-1); /* EOF */
+  }
+  if (pos > b->len - pos && !s->in_rune) {
+    memmove(b->data, b->data + pos, b->len - pos);
+    b->len -= pos;
+    pos = 0;
+  }
+  StreamMempos(s) = pos + 1;
+  CFUN__PROCEED((int)(unsigned char)b->data[pos]);
+}
+
+static void pipe_close(stream_node_t *s) {
+  if (s->streammode == 'w') StreamMembuf(s)->writers--;
+  mem_close(s);
+}
+
+static long pipe_tell(stream_node_t *s) {
+  return -1;
+}
+
+const stream_ops_t pipe_stream_ops = {
+  pipe_getbyte, mem_putbyte, mem_putbytes,
+  mem_at_eof, mem_clear_err, mem_flush, pipe_close,
+  pipe_tell, NULL /* not repositionable */
+};
+
 /* --------------------------------------------------------------------------- */
 
 /* Protect the creation of streams: several threads might want to create
@@ -357,6 +406,7 @@ static void init_stream_common(stream_node_t *s,
   s->pending_rune = RUNE_VOID;
   s->previous_rune = RUNE_VOID;
   s->eof_seen = FALSE;
+  s->in_rune = FALSE;
   s->buffered = FALSE;
   /* The payload members overlap; the kind's constructor fills in the
      one it uses. */
@@ -381,11 +431,12 @@ stream_node_t *new_stream(tagged_t streamname,
    The stream is created with ERRORTAG as its name, which is the
    engine's marker for a stream that current_stream/3 skips and that
    atom GC does not scan. */
-stream_node_t *new_membuf_stream(membuf_t *b, char mode) {
+static stream_node_t *new_membuf_stream_(membuf_t *b, char mode,
+                                         const stream_ops_t *ops) {
   stream_node_t *s;
 
   s = checkalloc_TYPE(stream_node_t);
-  init_stream_common(s, ERRORTAG, mode, &mem_stream_ops);
+  init_stream_common(s, ERRORTAG, mode, ops);
   /* label is also the descriptor of a file or socket stream (see
      stream_code/2); a memory stream has none */
   s->label = MakeSmall(-1);
@@ -398,6 +449,15 @@ stream_node_t *new_membuf_stream(membuf_t *b, char mode) {
   s->rune_count = 0;
 
   return insert_new_stream(s);
+}
+
+stream_node_t *new_membuf_stream(membuf_t *b, char mode) {
+  return new_membuf_stream_(b, mode, &mem_stream_ops);
+}
+
+stream_node_t *new_pipe_stream(membuf_t *b, char mode) {
+  if (mode == 'w') b->writers++;
+  return new_membuf_stream_(b, mode, &pipe_stream_ops);
 }
 
 /* fileno() is -1 for a FILE * with no descriptor, which is not a tty
@@ -767,6 +827,17 @@ CBOOL__PROTO(prolog_open_buf_write) {
   stream_node_t *n = new_membuf_stream(b, 'w'); /* takes its own reference */
   membuf_release(b);
   CBOOL__LASTUNIFY(CFUN__EVAL(ptr_to_stream, n), X(0));
+}
+
+/* open_buf_pipe(-In, -Out): the reader and a writer end of a fresh
+   memory pipe (see pipe_stream_ops) */
+CBOOL__PROTO(prolog_open_buf_pipe) {
+  membuf_t *b = membuf_new();
+  stream_node_t *in = new_pipe_stream(b, 'r'); /* each takes a reference */
+  stream_node_t *out = new_pipe_stream(b, 'w');
+  membuf_release(b);
+  CBOOL__UNIFY(CFUN__EVAL(ptr_to_stream, in), X(0));
+  CBOOL__LASTUNIFY(CFUN__EVAL(ptr_to_stream, out), X(1));
 }
 
 /* buf_stream_contents(+Stream, -Bytes): the bytes currently held by

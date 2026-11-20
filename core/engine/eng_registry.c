@@ -999,6 +999,7 @@ CBOOL__PROTO(prolog_sourcepath);
 CBOOL__PROTO(prolog_open);
 CBOOL__PROTO(prolog_open_buf_read);
 CBOOL__PROTO(prolog_open_buf_write);
+CBOOL__PROTO(prolog_open_buf_pipe);
 CBOOL__PROTO(prolog_buf_stream_contents);
 CBOOL__PROTO(prolog_close);
 CBOOL__PROTO(prolog_pipe);
@@ -1669,6 +1670,7 @@ void init_once(void) {
   define_c_mod_predicate("internals","$open",3,prolog_open);
   define_c_mod_predicate("stream_basic","open_buf_read",2,prolog_open_buf_read);
   define_c_mod_predicate("stream_basic","open_buf_write",1,prolog_open_buf_write);
+  define_c_mod_predicate("stream_basic","open_buf_pipe",2,prolog_open_buf_pipe);
   define_c_mod_predicate("stream_basic","buf_stream_contents",2,prolog_buf_stream_contents);
   define_c_mod_predicate("stream_basic","close",1,prolog_close); 
   define_c_mod_predicate("stream_basic","character_count",2,character_count);

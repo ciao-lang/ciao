@@ -43,7 +43,8 @@ void init_streams(void);
    and are declared with the calling-protocol macros. */
 
 struct stream_ops_ {
-  /* Read one byte: 0..255, or -1 at end of stream. */
+  /* Read one byte: 0..255, -1 at end of stream, or BYTE_PIPE_WAIT if
+     a memory pipe has no data yet. */
   CFUN__PROTO((*getbyte), int, stream_node_t *s);
   /* Write one byte. */
   CVOID__PROTO((*putbyte), stream_node_t *s, int ch);
@@ -64,10 +65,15 @@ struct stream_ops_ {
 extern const stream_ops_t file_stream_ops;
 extern const stream_ops_t socket_stream_ops;
 extern const stream_ops_t mem_stream_ops;
+extern const stream_ops_t pipe_stream_ops;
 
 #define StreamIsFile(S)   ((S)->ops == &file_stream_ops)
 #define StreamIsSocket(S) ((S)->ops == &socket_stream_ops)
 #define StreamIsMem(S)    ((S)->ops == &mem_stream_ops)
+#define StreamIsPipe(S)   ((S)->ops == &pipe_stream_ops)
+
+/* A read from a memory pipe with no data and a writer end open */
+#define BYTE_PIPE_WAIT (-4)
 
 /* ------------------------------------------------------------------------- */
 /* Memory buffers (see membuf_t in eng.h) */
@@ -83,6 +89,9 @@ bool_t membuf_append(membuf_t *b, const char *p, size_t n);
 stream_node_t *new_stream(tagged_t name, char *mode, FILE *file);
 /* A stream over 'b' in mode 'r' or 'w'; takes its own reference. */
 stream_node_t *new_membuf_stream(membuf_t *b, char mode);
+/* The reader ('r') or a writer ('w') end of the memory pipe over 'b'
+   (see pipe_stream_ops); takes its own reference. */
+stream_node_t *new_pipe_stream(membuf_t *b, char mode);
 stream_node_t *stream_to_ptr(tagged_t t, int mode);
 stream_node_t *stream_to_ptr_check(tagged_t t, int mode, int *errcode);
 

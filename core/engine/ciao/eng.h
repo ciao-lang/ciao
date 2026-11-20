@@ -959,6 +959,7 @@ struct membuf_ {
   size_t len; /* bytes in use */
   size_t cap; /* bytes allocated */
   intmach_t refs; /* number of streams/handles sharing this buffer */
+  intmach_t writers; /* open writer ends, if a pipe (see pipe_stream_ops) */
 };
 
 /* TODO: this is commonly known as 'intrusive map container based on
@@ -985,6 +986,9 @@ struct stream_node_ {
   /* Sticky end-of-stream, for kinds with no feof() of their own
      (sockets and memory streams).  File streams use feof(). */
   unsigned int eof_seen:1;
+  /* Between the first and the last byte of a rune being read (see
+     readrune_mb() and pipe_stream_ops) */
+  unsigned int in_rune:1;
   /* unsigned int socket_is_unbuffered:1; -- Not used (DCG) */
   c_rune_t previous_rune; /* To correctly count lines in Mac, Win, Unix (DCG) */
   intmach_t last_nl_pos;

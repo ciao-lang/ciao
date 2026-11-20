@@ -167,6 +167,23 @@ io_mode(append).
 :- impl_defined(open_buf_write/1).
 :- endif.
 
+:- export(open_buf_pipe/2).
+:- doc(open_buf_pipe(In, Out), "Open a pipe in memory: what is written
+   on the output stream @var{Out} is read, in order and only once, from
+   the input stream @var{In}.  Reading all that was written is the end
+   of the stream only once @var{Out} is closed; until then, a read that
+   finds no data is a permission error, since nothing else can write
+   while it waits.  @pred{input_wait/2} on @var{In} succeeds at once if
+   there is data or @var{Out} is closed, and fails at once otherwise.
+   The bytes read are dropped from memory (the pipe holds at most about
+   twice what is unread); the pipe cannot be repositioned.").
+:- trust pred open_buf_pipe(?stream, ?stream) + native.
+:- if(defined(optim_comp)).
+:- '$props'(open_buf_pipe/2, [impnat=cbool(prolog_open_buf_pipe)]).
+:- else.
+:- impl_defined(open_buf_pipe/2).
+:- endif.
+
 :- export(buf_stream_contents/2).
 :- doc(buf_stream_contents(Stream, Bytes), "@var{Bytes} is the list of
    bytes currently held by the memory stream @var{Stream} (opened by
