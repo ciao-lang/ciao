@@ -516,8 +516,8 @@ Builder and installation:
    libraries they need (transitively, not those of the operating
    system), into `lib/` next to it (`--foreign-libdir REL`; the
    builder uses `../lib`: `build/lib` for the commands of `build/bin`
-   and `build/libexec`, installed with them), relocated (`@rpath`
-   names, `@loader_path` or `$ORIGIN` rpaths, signed again on macOS),
+   and `build/libexec`, installed with them), relocated (`@@rpath`
+   names, `@@loader_path` or `$ORIGIN` rpaths, signed again on macOS),
    and loads them from there (the real directory of the executable,
    symbolic links resolved).  Before, it loaded them from the build
    tree or the bundle, so a library rebuilt later could disagree with

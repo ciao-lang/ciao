@@ -287,9 +287,9 @@ e.g., @tt{has_b__a__c}), else it is declared with no clauses, so that
 @begin{verbatim}
 ctchecks {
     optional('src/ctchecks').
-    comment("Cost support for compile-time checking (ctchecks)").
-    details("Interval checks of cost functions and cost function plots in\n"||
-            "the static checker.").
+    comment(\"Cost support for compile-time checking (ctchecks)\").
+    details(\"Interval checks of cost functions and cost function plots in\n\"||
+            \"the static checker.\").
     lib('src/ctchecks').
 }.
 ctchecks.item_dep(infercost). % (needs the optional item infercost)
@@ -412,7 +412,7 @@ foreign_dep(npm_packages) {
 
 A clause of a block can also be written after it, outside, as
 @tt{D(K).H :- B} (e.g.,
-@tt{foreign_dep(npm_packages).package('mathjax@4').}, under a
+@tt{foreign_dep(npm_packages).package('mathjax@@4').}, under a
 conditional compilation directive); this holds for the elements of
 any map (blocks @tt{flag(K) @{ ... @}} too).
 
