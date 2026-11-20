@@ -528,6 +528,22 @@ setarg_mode(true).
 :- else.
 :- export('$yield'/0). % (see ciao_query_resume())
 :- impl_defined('$yield'/0). 
+% (answers of the goal to its controller, and the reply to a yielded
+% value; lists of bytes, see eng_query_begin() in ciao_prolog.c)
+:- export('$eng_yield'/2).
+:- trust pred '$eng_yield'(+list, -list).
+:- impl_defined('$eng_yield'/2).
+:- export('$eng_answer'/1).
+:- trust pred '$eng_answer'(+list).
+:- impl_defined('$eng_answer'/1).
+% (the terminal read from a memory pipe whose writer end the engine
+% keeps, for a host that feeds it, see tty_reset() in stream_basic.c)
+:- export('$tty_writer'/1).
+:- trust pred '$tty_writer'(-stream).
+:- impl_defined('$tty_writer'/1).
+:- export('$pipe_eof_mark'/1).
+:- trust pred '$pipe_eof_mark'(+stream).
+:- impl_defined('$pipe_eof_mark'/1).
 :- endif.
 
 :- if(defined(optim_comp)).

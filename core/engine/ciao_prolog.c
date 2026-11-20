@@ -38,6 +38,7 @@
 #if !defined(OPTIM_COMP)
 #include <ciao/eng.h>
 #include <ciao/internals.h>
+#include <ciao/stream_basic.h> /* membuf_append */
 #include <ciao/eng_start.h>
 #include <ciao/eng_profile.h>
 #include <ciao/atomic_basic.h>
@@ -1033,14 +1034,19 @@ void ciao_query_end(ciao_query *query) {
   ciao_free(query);
 }
 
-static ciao_query *query_begin_wrapped(ciao_ctx ctx, const char *wrapper, ciao_term goal) {
+/* Begin a query of the goal wrapper(Goal), Goal a term on the heap
+   (room for wrapper/1 ensured before) */
+static ciao_query *query_begin_wrapped_t(ciao_ctx ctx, const char *wrapper, tagged_t goal) {
   choice_t *b;
   ciao_query *query;
 
-  goal = ciao_structure_s(ctx, wrapper, 1, goal);
-
   WITH_WORKER(ctx->worker_registers, {
-    DEREF(X(0), ciao_unref(ctx, goal)); /* Will be the arg. of a call/1 */
+    tagged_t *pt = G->heap_top;
+    tagged_t *s = pt;
+    HeapPush(pt, deffunctor((char *)wrapper, 1));
+    HeapPush(pt, goal);
+    G->heap_top = pt;
+    X(0) = Tagp(STR, s); /* Will be the arg. of a call/1 */
 
     /* push null choice */
     G->next_insn = default_code;
@@ -1062,6 +1068,11 @@ static ciao_query *query_begin_wrapped(ciao_ctx ctx, const char *wrapper, ciao_t
     CVOID__CALL(wam, ctx);
   });
   return query;
+}
+
+static ciao_query *query_begin_wrapped(ciao_ctx ctx, const char *wrapper, ciao_term goal) {
+  ciao_ensure_heap(ctx, 2);
+  return query_begin_wrapped_t(ctx, wrapper, ciao_unref(ctx, goal));
 }
 
 ciao_query *ciao_query_begin_term_s(ciao_ctx ctx, ciao_term goal) {
@@ -1129,6 +1140,70 @@ ciao_bool ciao_query_suspended(ciao_query *query) {
     b = IsSuspendedGoal(w);
   });
   return b;
+}
+
+/* ------------------------------------------------------------------------- */
+/* Queries controlled from C (e.g., main-ciaowasm.c for the JS of a
+   WebAssembly engine), whose data are bytes, with no terms on the
+   controller's side.  The controller begins the goal Pred(Bytes); the
+   goal gives it answers: internals:'$eng_answer'/1 (e.g., a solution)
+   and '$eng_yield'/2, which suspends the goal until the controller
+   resumes it with a reply.  As with handlers of algebraic effects
+   (Plotkin and Pretnar, 2009), a yielded value is an operation that
+   the controller interprets, and its reply the value the goal goes on
+   with.  Answers and replies are bytes outside the heap: the goal
+   copies an answer out at the builtin and a reply in when it goes on,
+   so the controller never holds or writes heap cells (only the goal
+   of a new query is built on the heap, before the engine runs). */
+
+/* The list of the len bytes at s, on the heap (room ensured before) */
+static CFUN__PROTO(eng_bytes_list, tagged_t, const char *s, size_t len) {
+  tagged_t l = atom_nil;
+  s += len;
+  while (len > 0) {
+    len--;
+    s--;
+    MakeLST(l, MakeSmall((unsigned char)*s), l);
+  }
+  CFUN__PROCEED(l);
+}
+
+/* Begin a query of Pred(Bytes), Bytes the list of the len bytes at
+   bytes */
+ciao_query *eng_query_begin(ciao_ctx ctx, const char *pred,
+                             const char *bytes, size_t len) {
+  tagged_t goal;
+  ciao_ensure_heap(ctx, 2*len + 2 + 2); /* (the list, pred/1, wrapper/1) */
+  WITH_WORKER(ctx->worker_registers, {
+    tagged_t l = CFUN__EVAL(eng_bytes_list, bytes, len);
+    tagged_t *pt = G->heap_top;
+    tagged_t *s = pt;
+    HeapPush(pt, deffunctor((char *)pred, 1));
+    HeapPush(pt, l);
+    G->heap_top = pt;
+    goal = Tagp(STR, s);
+  });
+  return query_begin_wrapped_t(ctx, "exceptions:$c_query", goal);
+}
+
+/* The last answer of the goal, NUL-terminated ("" if none); valid
+   until the goal runs again; the answer is left empty */
+const char *eng_answer_take(ciao_ctx ctx) {
+  membuf_t *b = ctx->answer;
+  if (b == NULL || !membuf_append(b, "", 1)) return "";
+  b->len = 0;
+  return b->data;
+}
+
+/* Resume a query suspended with internals:'$eng_yield'/2, with the
+   reply (the len bytes at bytes, copied): the goal takes it into its
+   own heap when it goes on (see nd_eng_yield) */
+void eng_query_resume(ciao_query *query, const char *bytes, size_t len) {
+  ciao_ctx ctx = query->ctx;
+  if (ctx->reply == NULL) ctx->reply = membuf_new();
+  ctx->reply->len = 0;
+  (void)membuf_append(ctx->reply, bytes, len); /* (lost if no memory) */
+  ciao_query_resume(query);
 }
 
 /* Resume the execution of query suspended with internals:'$yield'/0 [EXPERIMENTAL] */

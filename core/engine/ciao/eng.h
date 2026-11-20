@@ -1291,6 +1291,12 @@ struct goal_descriptor {
   intmach_t goal_number;        /* Snapshot of global counter */
   SLOCK goal_lock_l;
   goal_descriptor_t *forward, *backward;
+  /* The goal and its controller (see eng_query_begin()): the last
+     answer of the goal ('$eng_answer'/1, or the value of
+     '$eng_yield'/2), and the reply the controller gives when it
+     resumes the goal, both as bytes outside the heap */
+  membuf_t *answer;
+  membuf_t *reply;
 };
 
 struct worker_ {
@@ -2281,6 +2287,7 @@ extern try_node_t *address_nd_suspension_point;
 extern bcp_t restart_point_insn;
 #endif
 extern try_node_t *address_nd_yield;
+extern try_node_t *address_nd_eng_yield;
 
 extern definition_t *address_true;
 extern definition_t *address_fail;

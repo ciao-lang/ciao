@@ -445,7 +445,7 @@ static inline int read_give_back_cond(int op_type, c_rune_t r) {
 /* Reading from the terminal */
 
 /* A byte from the terminal 's' (errors are ignored).  A memory pipe
-   with no data (see ciao_tty_reset()) gives end of file here:
+   with no data (see tty_reset()) gives end of file here:
    tty_before_read() has already decided not to wait. */
 static inline CFUN__PROTO(tty_getbyte, int, stream_node_t *s) {
   int i;
@@ -465,12 +465,12 @@ static CVOID__PROTO(tty_prompt) {
 /* Called before getting each byte from the terminal `s`: TRUE if the
    builtin must wait for input.
 
-   The terminal of a WebAssembly engine is a memory pipe fed by the
-   host (see ciao_tty_reset()): a builtin that finds it empty waits:
-   readrune() and readbyte() return RUNE_WAIT (BYTE_WAIT), and the
-   builtin ends with CheckWait(), which calls the multifile
-   '$wait_input_hook'/0 (internals.pl; the host feeds the input) and
-   then the builtin again (CBOOL__RETRY_AFTER).  Nothing is lost: at
+   The terminal of a WebAssembly engine is a memory pipe (see
+   tty_reset()): a builtin that finds it empty waits: readrune()
+   and readbyte() return RUNE_WAIT (BYTE_WAIT), and the builtin ends
+   with CheckWait(), which calls the multifile '$wait_input_hook'/0
+   (internals.pl; it gets the input from the host and writes it on the
+   pipe) and then the builtin again (CBOOL__RETRY_AFTER).  Nothing is lost: at
    most runes that skipping builtins discard anyway, and readrune_mb()
    gives back the bytes of a rune not complete yet. */
 static CFUN__PROTO(tty_before_read, bool_t, stream_node_t *s,

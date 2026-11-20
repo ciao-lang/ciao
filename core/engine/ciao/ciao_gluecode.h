@@ -44,6 +44,12 @@ ciao_term ciao_ref(ciao_ctx ctx, tagged_t x);
 ciao_bool ciao_commit_call_term_reentry(ciao_term goal);
 
 #if !defined(OPTIM_COMP)
+/* Queries controlled from C, whose data are bytes (see ciao_prolog.c) */
+ciao_query *eng_query_begin(ciao_ctx ctx, const char *pred,
+                             const char *bytes, size_t len);
+const char *eng_answer_take(ciao_ctx ctx);
+void eng_query_resume(ciao_query *query, const char *bytes, size_t len);
+
 /* TODO: deprecate? */
 /* tagged_t <-> ciao_term */
 ciao_term ciao_refer(tagged_t x);

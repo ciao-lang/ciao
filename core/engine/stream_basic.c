@@ -388,24 +388,27 @@ const stream_ops_t pipe_stream_ops = {
   pipe_tell, NULL /* not repositionable */
 };
 
-#if defined(__EMSCRIPTEN__)
 /* The terminal of an engine whose host feeds its input (WebAssembly:
    it cannot block until the user types, the browser delivers input
    from its event loop, which does not run until the engine returns).
-   user_input becomes the reader end of a memory pipe whose writer end
-   is the host: ciao_tty_feed() appends to it, and a read that finds no
-   data waits (see tty_before_read() and CheckWait() in io_basic.c). */
+   user_input becomes the reader end of a memory pipe, and the engine
+   keeps a writer end for the code that gets the input from the host
+   (see '$wait_input_hook'/0 in ciaowasm); a read that finds no data
+   waits (see tty_before_read() and CheckWait() in io_basic.c). */
 
-/* Read the terminal from the host, discarding any previous input */
-void ciao_tty_reset(void) {
+static stream_node_t *tty_writer = NULL; /* (see tty_reset()) */
+
+/* Read the terminal from a memory pipe, discarding any previous input
+   (the host calls it before a query that may read the terminal) */
+void tty_reset(void) {
   stream_node_t *s = stream_user_input;
   membuf_t *b;
   if (!StreamIsPipe(s)) {
     /* (in place: its aliases and the current input keep naming it) */
     b = membuf_new();
-    b->writers = 1; /* the host */
     s->ops = &pipe_stream_ops;
     StreamMembuf(s) = b;
+    tty_writer = new_pipe_stream(b, 'w');
   } else {
     b = StreamMembuf(s);
     b->len = 0;
@@ -417,19 +420,28 @@ void ciao_tty_reset(void) {
   s->in_rune = FALSE;
 }
 
-/* Add text to the input of the terminal (the empty text is a one-shot
-   end of file) */
-void ciao_tty_feed(const char *text) {
-  stream_node_t *s = stream_user_input;
-  size_t len = strlen(text);
-  if (!StreamIsPipe(s)) return; /* (not fed, see ciao_tty_reset()) */
-  if (len == 0) {
-    StreamMembuf(s)->eof_mark = 1;
-  } else {
-    (void)membuf_append(StreamMembuf(s), text, len); /* (lost if no memory) */
-  }
+/* '$tty_writer'(-W): the writer end of the terminal's pipe (fails if
+   the terminal is not read from one) */
+CBOOL__PROTO(prolog_tty_writer) {
+  if (tty_writer == NULL) CBOOL__FAIL;
+  CBOOL__LASTUNIFY(CFUN__EVAL(ptr_to_stream, tty_writer), X(0));
 }
-#endif
+
+/* '$pipe_eof_mark'(+W): a one-shot end of file in the memory pipe of
+   the writer end W (as ^D on a terminal, see pipe_stream_ops) */
+CBOOL__PROTO(prolog_pipe_eof_mark) {
+  ERR__FUNCTOR("internals:$pipe_eof_mark", 1);
+  int errcode;
+  stream_node_t *s = stream_to_ptr_check(X(0), 'w', &errcode);
+  if (!s) {
+    BUILTIN_ERROR(errcode, X(0), 1);
+  }
+  if (!StreamIsPipe(s)) {
+    BUILTIN_ERROR(ERR_permission_error(output, stream), X(0), 1);
+  }
+  StreamMembuf(s)->eof_mark = 1;
+  CBOOL__PROCEED;
+}
 
 /* --------------------------------------------------------------------------- */
 
@@ -890,6 +902,39 @@ CBOOL__PROTO(prolog_open_buf_pipe) {
   CBOOL__UNIFY(CFUN__EVAL(ptr_to_stream, in), X(0));
   CBOOL__LASTUNIFY(CFUN__EVAL(ptr_to_stream, out), X(1));
 }
+
+/* ------------------------------------------------------------------------- */
+/* Answers of a goal to its controller (see eng_query_begin() in
+   ciao_prolog.c) */
+
+#if !defined(OPTIM_COMP)
+bool_t eng_answer_set(goal_descriptor_t *ctx, tagged_t l) {
+  tagged_t car;
+  char c;
+  membuf_t *b;
+  if (ctx->answer == NULL) ctx->answer = membuf_new();
+  b = ctx->answer;
+  b->len = 0;
+  DEREF(l, l);
+  while (TaggedIsLST(l)) {
+    DerefCar(car, l);
+    DerefCdr(l, l);
+    if (!TaggedIsSmall(car) || GetSmall(car) < 0 || GetSmall(car) > 255) return FALSE;
+    c = (char)GetSmall(car);
+    if (!membuf_append(b, &c, 1)) return FALSE;
+  }
+  return l == atom_nil;
+}
+
+/* '$eng_answer'(+Bytes): the answer of the current goal */
+CBOOL__PROTO(prolog_eng_answer) {
+  ERR__FUNCTOR("internals:$eng_answer", 1);
+  if (!eng_answer_set(w->misc->goal_desc_ptr, X(0))) {
+    BUILTIN_ERROR(ERR_type_error(list), X(0), 1);
+  }
+  CBOOL__PROCEED;
+}
+#endif
 
 /* buf_stream_contents(+Stream, -Bytes): the bytes currently held by
    a memory stream, as a list.  The stream stays usable. */
@@ -1432,7 +1477,7 @@ CBOOL__PROTO(nd_current_stream) {
 CBOOL__PROTO(prolog_force_interactive) {
   interactive_flag_bool = TRUE;
   /* Update streams so that isatty is enabled */
-  if (StreamIsFile(stream_user_input)) { /* (not if a pipe, see ciao_tty_reset()) */
+  if (StreamIsFile(stream_user_input)) { /* (not if a pipe, see tty_reset()) */
     update_stream(stream_user_input,StreamFile(stream_user_input));
   }
   update_stream(stream_user_output,StreamFile(stream_user_output));

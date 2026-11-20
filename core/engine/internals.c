@@ -1615,6 +1615,8 @@ CFUN__PROTO(attach_me_to_goal_desc_list, goal_descriptor_t *)
   goal_desc_p = checkalloc_TYPE(goal_descriptor_t);
   goal_desc_p->state = WORKING;
   goal_desc_p->goal_number = ++global_goal_number;
+  goal_desc_p->answer = NULL;
+  goal_desc_p->reply = NULL;
   Init_slock(goal_desc_p->goal_lock_l);
   associate_wam_goal(Arg, goal_desc_p);
 

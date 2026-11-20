@@ -287,6 +287,7 @@ bcp_t restart_point_insn;
 #endif
 
 try_node_t *address_nd_yield;
+try_node_t *address_nd_eng_yield;
 
 definition_t *address_true;
 definition_t *address_fail;
@@ -965,6 +966,11 @@ CBOOL__PROTO(nd_fake_choicept);
 #endif
 CBOOL__PROTO(prolog_yield);
 CBOOL__PROTO(nd_yield);
+CBOOL__PROTO(prolog_eng_yield);
+CBOOL__PROTO(nd_eng_yield);
+CBOOL__PROTO(prolog_eng_answer);
+CBOOL__PROTO(prolog_tty_writer);
+CBOOL__PROTO(prolog_pipe_eof_mark);
 /* term_basic.c */
 CBOOL__PROTO(prolog_copy_term);
 CBOOL__PROTO(prolog_copy_term_nat);
@@ -1956,6 +1962,10 @@ void init_once(void) {
   define_c_mod_predicate("internals","$max_arity",1,get_max_arity);
   // (experimental)
   define_c_mod_predicate("internals", "$yield", 0, prolog_yield);
+  define_c_mod_predicate("internals", "$eng_yield", 2, prolog_eng_yield);
+  define_c_mod_predicate("internals", "$eng_answer", 1, prolog_eng_answer);
+  define_c_mod_predicate("internals", "$tty_writer", 1, prolog_tty_writer);
+  define_c_mod_predicate("internals", "$pipe_eof_mark", 1, prolog_pipe_eof_mark);
 
 #if defined(GAUGE)
   /* gauge.c */
@@ -2011,6 +2021,7 @@ void init_once(void) {
   }
 #endif
   address_nd_yield = def_retry_c(nd_yield,0);
+  address_nd_eng_yield = def_retry_c(nd_eng_yield,2);
 
   /* The modules whose foreign code is linked in (see
      eng_set_init_everything()) */

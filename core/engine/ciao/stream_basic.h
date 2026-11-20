@@ -99,6 +99,14 @@ stream_node_t *new_membuf_stream(membuf_t *b, char mode);
 /* The reader ('r') or a writer ('w') end of the memory pipe over 'b'
    (see pipe_stream_ops); takes its own reference. */
 stream_node_t *new_pipe_stream(membuf_t *b, char mode);
+/* Read the terminal from a memory pipe (see stream_basic.c) */
+void tty_reset(void);
+
+#if !defined(OPTIM_COMP)
+/* Copy the list of bytes 'l' into the answer of the goal 'ctx' (FALSE
+   if it is not one) */
+bool_t eng_answer_set(goal_descriptor_t *ctx, tagged_t l);
+#endif
 stream_node_t *stream_to_ptr(tagged_t t, int mode);
 stream_node_t *stream_to_ptr_check(tagged_t t, int mode, int *errcode);
 

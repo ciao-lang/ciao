@@ -19,6 +19,7 @@
 #include <ciao/attributes.h>
 #include <ciao/eng_registry.h>
 #include <ciao/io_basic.h>
+#include <ciao/stream_basic.h> /* eng_answer_set */
 #include <ciao/eng_interrupt.h>
 #include <ciao/eng_start.h>
 #include <ciao/rt_exp.h>

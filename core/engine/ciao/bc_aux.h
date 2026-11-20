@@ -1319,6 +1319,43 @@ CBOOL__PROTO(nd_yield) {
   CBOOL__PROCEED;
 }
 
+/* internals:'$eng_yield'(+Value, -Reply): as '$yield'/0, with Value (a
+   list of bytes) the answer to the controller of the goal, and Reply
+   the reply the controller gives when it resumes the goal (a list of
+   bytes, [] if none, see eng_query_resume()).  The goal copies the
+   reply into its own heap when it goes on (nd_eng_yield): the
+   controller never writes on the heap of a suspended goal. */
+CBOOL__PROTO(prolog_eng_yield) {
+  ERR__FUNCTOR("internals:$eng_yield", 2);
+  goal_descriptor_t *ctx = w->misc->goal_desc_ptr;
+  if (!eng_answer_set(ctx, X(0))) {
+    BUILTIN_ERROR(ERR_type_error(list), X(0), 1);
+  }
+  if (ctx->reply != NULL) ctx->reply->len = 0; /* (no reply yet) */
+  push_choicept(w,address_nd_eng_yield); /* (keeps X(0), X(1)) */
+  Stop_This_Goal(w) = TRUE;
+  SetEvent();
+  SetSuspendedGoal(w, TRUE);
+  ctx->action = BACKTRACKING | KEEP_STACKS; // continue on alternative
+  CBOOL__PROCEED;
+}
+
+CBOOL__PROTO(nd_eng_yield) {
+  goal_descriptor_t *ctx = w->misc->goal_desc_ptr;
+  membuf_t *b = ctx->reply;
+  size_t i = (b == NULL ? 0 : b->len);
+  tagged_t list = atom_nil;
+  pop_choicept(w);
+  ENSURE_HEAP_LST(i, 2); /* (X(0), X(1) live) */
+  b = ctx->reply; /* (unchanged by a GC: outside the heap) */
+  while (i > 0) {
+    i--;
+    MakeLST(list, MakeSmall((unsigned char)b->data[i]), list);
+  }
+  if (b != NULL) b->len = 0;
+  CBOOL__LASTUNIFY(list, X(1));
+}
+
 /*------------------------------------------------------------*/
 
 static CBOOL__PROTO(cunify_args_aux,
