@@ -248,17 +248,16 @@ boot_archive_name('ciaoengine.boot').
 % make_archive/2)
 :- data archive_entry/5.
 
-% A default link (dynamic libraries, a plain executable) includes the
-% boot archive found in the engine directory of this build; a
-% standalone executable or a library image carries it, as part of the
-% engine it carries; no archive is an error (it is built with the
-% engine).  Either way the executable contains no module of the
-% archive (a second copy would replace it, see po_module() in
-% eng_start.c).  A static link (-s) embeds the boot modules
-% (boot_base/1).
+% A default link (dynamic libraries, a plain executable) and a static
+% one (-s: every other module embedded) include the boot archive found
+% in the engine directory of this build; a standalone executable or a
+% library image carries it, as part of the engine it carries; no
+% archive is an error (it is built with the engine).  Either way the
+% executable contains no module of the archive (a second copy would
+% replace it, see po_module() in eng_start.c).
 use_boot_archive(ExecMode) :-
     cleanup_boot_archive,
-    ( ExecMode == eagerload,
+    ( ( ExecMode == eagerload ; ExecMode == static ),
       current_prolog_flag(exec_lib, none),
       \+ current_prolog_flag(exec_prefix, engine) ->
         How = include
@@ -806,8 +805,18 @@ create_exec_(ExecName, PoFiles) :-
     ; fail % TODO: handle error in a better way?
     ).
 
+% The header of bytecode executables (core/lib/compiler/header, a
+% fixed file copied before the bytecode; the engine skips it).  A shell
+% script that runs the engine: CIAOENGINE, or the one under CIAOROOT,
+% or else found without any absolute path (so that executables can be
+% moved with the Ciao root): next to the executable (<dir>/../eng/...,
+% as in the build/bin of a root or of a global installation, also
+% through symlinks), or next to the `ciao' command in PATH (e.g.,
+% executables in a workspace, or made with `ciaoc -o').  CIAOOS+CIAOARCH
+% and CIAODBG select another engine of the same root.  Only following
+% a symlink starts another process (readlink).
+% TODO: native .exe stubs for win32?
 exec_prefix(header) :-
-    % TODO: see ciaoc_aux:eng_exec_header/1
     absolute_file_name(library(compiler/header), '', '', '.', Header, _, _),
     copy_stdout(Header).
 exec_prefix(engine) :-

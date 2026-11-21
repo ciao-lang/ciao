@@ -106,6 +106,10 @@ car_clone_boot() { # booteng_cdir cardir
     mkdir -p "$bld_cdir" "$bld_hdir/ciao"
     copyhere "$bld_cdir" "$booteng_cdir"/*.c "$booteng_cdir"/eng_info_mk "$booteng_cdir"/eng_info_sh
     copyhere "$bld_hdir/ciao" "$booteng_cdir"/*.h
+    # and its boot archive, in the engine directory, where the
+    # bootstrap compiler includes it (see include_archive() in
+    # eng_start.c)
+    copyhere "$cardir" "$booteng_cdir"/ciaoengine.boot
 
     # TODO: do it here?
     update_file "$bld_cdir/eng_static_mod.c" <<EOF
