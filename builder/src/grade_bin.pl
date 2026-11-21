@@ -275,9 +275,7 @@ prim(cmd(Name, Opts), Bundle, uninstall_bin) :- !,
 prim(eng(EngMainSpec, EngOpts), Bundle, build_bin) :- !,
     Eng = eng_def(Bundle, EngMainSpec, EngOpts),
     eng_build(Eng),
-    % (its boot archive, see eng_boot_main/2; core's is made after
-    % ciaoc, see core.hooks.pl)
-    ( Bundle == core -> true ; build_eng_boot(Eng) ),
+    build_eng_boot(Eng), % (its boot archive, see eng_boot_main/2)
     % Activate
     eng_active_bld(Eng).
 prim(eng(EngMainSpec, EngOpts), Bundle, clean_bin) :- !,

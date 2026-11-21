@@ -104,11 +104,14 @@ invoke_ciaoc(Args) :-
 :- export(build_eng_boot/1).
 % Make the boot archive of Eng in its directory (shared by its
 % configurations): what its boot program reaches (see eng_boot_main/2),
-% packed by the ciaoc of this build, from the current .po
+% which executables include instead of embedding it (see exemaker),
+% packed by the bootstrap compiler right after the engine is built (as
+% the engine's C, see car_maker:eng_emugen/1), before any ciaoc of this
+% build exists; installed with the engine (see install_aux)
 build_eng_boot(Eng) :-
     Archive = ~eng_path(boot_archive, Eng),
     normal_message("creating ~w (boot archive)", [~path_basename(Archive)]),
-    invoke_ciaoc(['-x', '--archive', '-o', Archive, ~eng_boot_main(Eng)]).
+    invoke_boot_ciaoc(['-x', '--archive', '-o', Archive, ~eng_boot_main(Eng)], []).
 
 :- export(invoke_ciaosh_batch/1).
 % (fails if the batch does not exit with status 0)

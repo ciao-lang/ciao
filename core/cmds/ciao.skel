@@ -77,9 +77,9 @@ rlrun() {
 # The builder exits with status 70 when it cannot be assembled from its
 # parts (see internals:exit_unassembled/0), e.g., a library that it
 # loads when it starts changed since it was compiled, or the boot
-# archive is missing or another one: then what its link needs (ciaoc,
-# which links it and embeds the boot modules, and the boot archive) and
-# the builder are rebuilt with the boot builder, and it is run again
+# archive is missing or another one: then what its link needs (the
+# engine with its boot archive, and ciaoc, which links it) and the
+# builder are rebuilt with the boot builder, and it is run again
 # (once), which updates whatever else is stale
 rlexec_builder() {
     if [ -x "$ciao_builder_bin" ]; then
@@ -88,10 +88,10 @@ rlexec_builder() {
 	if [ $st -eq 70 ]; then
 	    if [ -x "$boot_ciaoroot"/ciao-boot.sh ]; then
 		echo "Note: $ciao_builder_bin was compiled against other libraries or boot archive, rebuilding it" >&2
-		"$boot_ciaoroot"/ciao-boot.sh build --bin core.ciaoc core.boot_archive builder || exit $?
+		"$boot_ciaoroot"/ciao-boot.sh build --bin core.engine core.ciaoc builder || exit $?
 		rlexec "$ciao_builder_bin" "$@"
 	    else
-		echo "ERROR: $ciao_builder_bin was compiled against other libraries or boot archive, rebuild it (ciao-boot.sh build --bin core.ciaoc core.boot_archive builder)" >&2
+		echo "ERROR: $ciao_builder_bin was compiled against other libraries or boot archive, rebuild it (ciao-boot.sh build --bin core.engine core.ciaoc builder)" >&2
 	    fi
 	fi
 	exit $st
