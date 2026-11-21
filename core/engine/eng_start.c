@@ -109,20 +109,138 @@ static bool_t check_bytecode_version(tagged_t t) {
 }
 
 static CBOOL__PROTO(include_archive, tagged_t t);
+static CBOOL__PROTO(archive_header, tagged_t t);
+static CBOOL__PROTO(po_module, tagged_t t, FILE *qfile);
 
 /* The terms of the current read session, from qfile, after its first
-   version: a version starts the next .po; internals:'$include_archive'/2
-   loads an archive (see include_archive()); any other is a goal, run */
+   version: a version starts the next .po; internals:'$include_archive'/3
+   loads an archive (see include_archive()), an archive header in the
+   session (an embedded archive) records its modules, and
+   internals:'$po_module'/3 comes before an embedded .po (see
+   po_module()); any other is a goal, run */
 static CVOID__PROTO(load_ql_terms, FILE *qfile) {
   int more_ql = TRUE;
   while (more_ql) {
     while ((more_ql = qread1(w,qfile,&X(0))) &&
            (check_bytecode_version(X(0)) ||
             CBOOL__SUCCEED(include_archive, X(0)) ||
+            CBOOL__SUCCEED(archive_header, X(0)) ||
+            CBOOL__SUCCEED(po_module, X(0), qfile) ||
             run_determ_c(w,X(0)))) {
       w->heap_top = NodeGlobalTop(w->choice);
     }
   }
+}
+
+/* The modules of the archives loaded so far (see include_archive() and
+   archive_header()) are in the module table with their interface hash
+   (module_t itf_hash): a module of an archive is never loaded again
+   (see po_module()).  An entry of an archive is m(Bundle, Rel, Module,
+   ItfHash), all atoms. */
+
+/* (the module and its interface hash of the entry m, else FALSE; also
+   its bundle and path, for messages) */
+static bool_t get_mod_entry(tagged_t m, tagged_t *bundle, tagged_t *rel,
+                            tagged_t *mod, tagged_t *hash) {
+  static tagged_t functor_m = 0;
+  if (functor_m == 0) functor_m = deffunctor((char *)"m", 4);
+  DEREF(m, m);
+  if (!TaggedIsSTR(m) || TaggedToHeadfunctor(m) != functor_m) return FALSE;
+  DerefArg(*bundle, m, 1);
+  DerefArg(*rel, m, 2);
+  DerefArg(*mod, m, 3);
+  DerefArg(*hash, m, 4);
+  return TaggedIsATM(*bundle) && TaggedIsATM(*rel) &&
+         TaggedIsATM(*mod) && TaggedIsATM(*hash);
+}
+
+/* (the interface hash of module mod if an archive loaded it, else 0) */
+static tagged_t archive_mod_hash(tagged_t mod) {
+  module_t *m = insert_module(modules_location, mod, FALSE);
+  return m == NULL ? (tagged_t)0 : m->itf_hash;
+}
+
+/* (record the entries of the list l, else FALSE) */
+static bool_t add_archive_mods(tagged_t l) {
+  tagged_t bundle, rel, mod, hash;
+  DEREF(l, l);
+  while (TaggedIsLST(l)) {
+    tagged_t m;
+    DerefCar(m, l);
+    if (!get_mod_entry(m, &bundle, &rel, &mod, &hash)) return FALSE;
+    insert_module(modules_location, mod, TRUE)->itf_hash = hash;
+    DerefCdr(l, l);
+  }
+  return l == atom_nil;
+}
+
+/* An archive header, '$archive'(Hash, Mods, OwnMods) (see exemaker.pl),
+   in the read session itself: the archive of the engine embedded in a
+   standalone executable or a library image, loaded as part of it;
+   records its modules (see po_module()).  Fails if t is not one. */
+static CBOOL__PROTO(archive_header, tagged_t t) {
+  static tagged_t functor_archive = 0;
+  tagged_t mods, own;
+  if (functor_archive == 0) functor_archive = deffunctor((char *)"$archive", 3);
+  DEREF(t, t);
+  if (!TaggedIsSTR(t) || TaggedToHeadfunctor(t) != functor_archive) {
+    CBOOL__FAIL;
+  }
+  DerefArg(mods, t, 2);
+  DerefArg(own, t, 3);
+  if (!add_archive_mods(mods) || !add_archive_mods(own)) {
+    fprintf(stderr, "{ERROR: %s: not a bytecode archive}\n", source_path);
+    engine_exit(EXIT_UNASSEMBLED);
+  }
+  CBOOL__PROCEED;
+}
+
+/* internals:'$po_module'(Module, ItfHash, Bundle, Rel), written by the
+   link before each embedded .po of a module of a bundle (see
+   exemaker.pl): if an archive loaded that module, the .po is skipped
+   (up to the version that starts the next one) when it has the same
+   interface, else exit (a second copy never replaces a module
+   silently); else the .po is loaded.  Fails if t is not such a
+   term. */
+static CBOOL__PROTO(po_module, tagged_t t, FILE *qfile) {
+  static tagged_t functor_po_module = 0;
+  tagged_t mod, hash, bundle, rel, h;
+  if (functor_po_module == 0) {
+    functor_po_module = deffunctor((char *)"internals:$po_module", 4);
+  }
+  DEREF(t, t);
+  if (!TaggedIsSTR(t) || TaggedToHeadfunctor(t) != functor_po_module) {
+    CBOOL__FAIL;
+  }
+  DerefArg(mod, t, 1);
+  DerefArg(hash, t, 2);
+  DerefArg(bundle, t, 3);
+  DerefArg(rel, t, 4);
+  if (!TaggedIsATM(mod) || !TaggedIsATM(hash) ||
+      !TaggedIsATM(bundle) || !TaggedIsATM(rel)) {
+    fprintf(stderr, "{ERROR: %s: bad module mark}\n", source_path);
+    engine_exit(EXIT_UNASSEMBLED);
+  }
+  h = archive_mod_hash(mod);
+  if (h == (tagged_t)0) CBOOL__PROCEED; /* (loaded as usual) */
+  if (h != hash) {
+    fprintf(stderr, "{ERROR: %s: %s/%s is in the boot archive with interface %s, the executable has %s: relink it}\n",
+            source_path, GetString(bundle), GetString(rel),
+            GetString(h), GetString(hash));
+    engine_exit(EXIT_UNASSEMBLED);
+  }
+  /* (skip that .po: its version, then up to the next version) */
+  w->heap_top = NodeGlobalTop(w->choice);
+  if (!qread1(w,qfile,&X(0)) || !check_bytecode_version(X(0))) {
+    fprintf(stderr, "{ERROR: %s: no bytecode version after a module mark}\n", source_path);
+    engine_exit(EXIT_UNASSEMBLED);
+  }
+  for (;;) {
+    w->heap_top = NodeGlobalTop(w->choice);
+    if (!qread1(w,qfile,&X(0))) break; /* (the end of the session) */
+    if (check_bytecode_version(X(0))) break; /* (the next .po) */
+  }
+  CBOOL__PROCEED;
 }
 
 /* Load the bytecode of a read session: from qfile, at most file_len
@@ -153,31 +271,62 @@ CVOID__PROTO(load_ql_files, FILE *qfile, intmach_t file_len,
    exec_engine_dir) with the .po of some modules, after a version and
    '$archive'(Hash, Modules, OwnModules) (see exemaker.pl), Hash that
    of the boot modules.  An executable that does not contain those modules
-   starts with internals:'$include_archive'(Name, Hash), handled here (in
-   the middle of its read session, not as a goal: that would run in the
-   heap of the goal that loads it): load the archive Name, which must
-   have that Hash, else exit (see EXIT_UNASSEMBLED).  Fails if t is
-   not such a term. */
+   starts with internals:'$include_archive'(Name, Hash, OwnUsed), handled
+   here (in the middle of its read session, not as a goal: that would run
+   in the heap of the goal that loads it): load the archive Name, which
+   must have that Hash and, with the same interfaces, the other modules
+   in OwnUsed (m(Bundle, Rel, Module, ItfHash), those the executable
+   was linked against), else exit (see EXIT_UNASSEMBLED).  Fails if t
+   is not such a term. */
 static CBOOL__PROTO(include_archive, tagged_t t) {
   static tagged_t functor_include = 0;
+  static tagged_t functor_include2 = 0;
   static tagged_t functor_archive = 0;
-  tagged_t name, hash, h;
+  tagged_t name, hash, h, own_used, l;
   char outer_path[MAXPATHLEN];
   char path[MAXPATHLEN];
   FILE *qfile;
+  tagged_t *used = NULL; /* (bundle, rel, module, hash) each */
+  size_t used_len = 0;
   if (functor_include == 0) {
-    functor_include = deffunctor((char *)"internals:$include_archive", 2);
+    functor_include = deffunctor((char *)"internals:$include_archive", 3);
+    functor_include2 = deffunctor((char *)"internals:$include_archive", 2);
     functor_archive = deffunctor((char *)"$archive", 3);
   }
   DEREF(t, t);
+  if (TaggedIsSTR(t) && TaggedToHeadfunctor(t) == functor_include2) {
+    fprintf(stderr, "{ERROR: %s: linked against an older boot archive: relink it}\n", source_path);
+    engine_exit(EXIT_UNASSEMBLED);
+  }
   if (!TaggedIsSTR(t) || TaggedToHeadfunctor(t) != functor_include) {
     CBOOL__FAIL;
   }
   DerefArg(name, t, 1);
   DerefArg(hash, t, 2);
+  DerefArg(own_used, t, 3);
   if (!TaggedIsATM(name) || !TaggedIsATM(hash)) {
     fprintf(stderr, "{ERROR: %s: bad archive reference}\n", source_path);
     engine_exit(EXIT_UNASSEMBLED);
+  }
+  /* (OwnUsed is copied: reading the archive reuses the heap) */
+  l = own_used;
+  DEREF(l, l);
+  while (TaggedIsLST(l)) {
+    tagged_t m;
+    tagged_t *u = realloc(used, 4 * (used_len+1) * sizeof(tagged_t));
+    if (u == NULL) {
+      fprintf(stderr, "{ERROR: %s: no memory}\n", source_path);
+      engine_exit(EXIT_UNASSEMBLED);
+    }
+    used = u;
+    u += 4 * used_len;
+    DerefCar(m, l);
+    if (!get_mod_entry(m, &u[0], &u[1], &u[2], &u[3])) {
+      fprintf(stderr, "{ERROR: %s: bad archive reference}\n", source_path);
+      engine_exit(EXIT_UNASSEMBLED);
+    }
+    used_len++;
+    DerefCdr(l, l);
   }
   if (exec_engine_dir == NULL ||
       snprintf(path, MAXPATHLEN, "%s/%s", exec_engine_dir, GetString(name)) >= MAXPATHLEN) {
@@ -209,6 +358,18 @@ static CBOOL__PROTO(include_archive, tagged_t t) {
             outer_path, path, TaggedIsATM(h) ? GetString(h) : "?", GetString(hash));
     engine_exit(EXIT_UNASSEMBLED);
   }
+  if (!CBOOL__SUCCEED(archive_header, t)) goto bad_header;
+  for (size_t i = 0; i < used_len; i++) {
+    tagged_t *u = &used[4*i];
+    tagged_t a = archive_mod_hash(u[2]);
+    if (a != u[3]) {
+      fprintf(stderr, "{ERROR: %s: archive %s %s %s/%s with interface %s: relink it}\n",
+              outer_path, path, a == (tagged_t)0 ? "has no" : "does not have",
+              GetString(u[0]), GetString(u[1]), GetString(u[3]));
+      engine_exit(EXIT_UNASSEMBLED);
+    }
+  }
+  free(used);
   w->heap_top = NodeGlobalTop(w->choice);
   CVOID__CALL(load_ql_terms, qfile);
   pop_qlinfo(NULL);

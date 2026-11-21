@@ -324,6 +324,7 @@ module_t *new_module(tagged_t mod_atm)
   mod = checkalloc_TYPE(module_t);
   mod->printname = mod_atm;
   mod->properties.is_static = FALSE;
+  mod->itf_hash = (tagged_t)0;
   return mod;
 }
 

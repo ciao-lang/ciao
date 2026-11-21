@@ -2025,6 +2025,8 @@ struct module_ {
   struct {
     unsigned int is_static:1;
   } properties;
+  tagged_t itf_hash; /* of a module of a boot archive (see
+                        include_archive() in eng_start.c), else 0 */
 };
 
 /* Classified somewhere else */

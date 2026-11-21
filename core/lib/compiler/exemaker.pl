@@ -149,10 +149,9 @@ make_exec_prot(_, _) :-
 % '$archive'(Hash, Mods, OwnMods), then their .po.  Mods are the boot
 % modules (boot_base/1, but not Files), sorted, which every engine's
 % archive has and executables are linked against; OwnMods the others,
-% the engine's own
-% (e.g., the runtime of the WebAssembly engine); each is
-% m(Bundle, Rel, ItfHash) (its interface hash, see itf_hash_now/2), and
-% Hash is that of Mods only, so that an executable runs on any engine
+% the engine's own (e.g., the runtime of the WebAssembly engine); each
+% is m(Bundle, Rel, Module, ItfHash) (its interface hash, see
+% itf_hash_now/2), and Hash is that of Mods only, so that an executable runs on any engine
 % whose boot modules have those interfaces.  The engine loads it when
 % an executable says so (include_archive() in eng_start.c).  Modules
 % with foreign code are not supported.
@@ -199,7 +198,7 @@ make_archive_(Files, ArchName) :-
     fmode(PlName, Mode), chmod(ArchName, Mode).
 
 archive_mods([], [], []).
-archive_mods([Base|Bases], [m(Bundle, Rel, H)|Mods], [PoName|PoFiles]) :-
+archive_mods([Base|Bases], [m(Bundle, Rel, Module, H)|Mods], [PoName|PoFiles]) :-
     file_data(Base, PlName, _),
     ( really_has_so_file(Base) ->
         message(error, ['bytecode archives do not support foreign code: ', PlName]),
@@ -209,6 +208,7 @@ archive_mods([Base|Bases], [m(Bundle, Rel, H)|Mods], [PoName|PoFiles]) :-
     ; message(error, ['not in a bundle, cannot be in a bytecode archive: ', PlName]),
       fail
     ),
+    defines_module(Base, Module),
     itf_hash_now(Base, H),
     po_filename(Base, PoName),
     archive_mods(Bases, Mods, PoFiles).
@@ -235,78 +235,95 @@ load_term_po(T, TmpPoFile) :-
     erase(Ref).
 
 % ---------------------------------------------------------------------------
-% The boot archive (in a default link)
+% The boot archive of the engine
 
 boot_archive_name('ciaoengine.boot').
 
-% use_boot_archive/1 sets it: the boot archive Name (of hash Hash) that
-% the executable includes, instead of embedding its modules
-:- data boot_archive/2.
-% archive_entry(Bundle, Rel, H): a module of that archive (see
+% use_boot_archive/1 sets it: the boot archive Name (of hash Hash) of
+% the engine, that the executable includes (How = include) or embeds
+% whole (How = embed(Path)), instead of embedding its modules
+:- data boot_archive/3.
+% archive_entry(Bundle, Rel, Module, H, Kind): a module of that
+% archive, Kind boot (its boot modules) or own (the engine's own, see
 % make_archive/2)
-:- data archive_entry/3.
+:- data archive_entry/5.
 
 % A default link (dynamic libraries, a plain executable) includes the
-% boot archive found in the engine directory of this build: no archive is an
-% error (it is built with the engine); a static link, a standalone
-% executable or a library image embeds the boot modules (boot_base/1)
+% boot archive found in the engine directory of this build; a
+% standalone executable or a library image carries it, as part of the
+% engine it carries; no archive is an error (it is built with the
+% engine).  Either way the executable contains no module of the
+% archive (a second copy would replace it, see po_module() in
+% eng_start.c).  A static link (-s) embeds the boot modules
+% (boot_base/1).
 use_boot_archive(ExecMode) :-
     cleanup_boot_archive,
     ( ExecMode == eagerload,
       current_prolog_flag(exec_lib, none),
       \+ current_prolog_flag(exec_prefix, engine) ->
-        boot_archive_name(Name),
-        get_engine_base_dir(EngDir),
-        path_concat(EngDir, Name, Path),
-        ( file_exists(Path) -> true
-        ; message(error, ['no boot archive ', Path, ' (rebuild the engine)']),
-          fail
-        ),
-        ( read_archive_header(Path, Hash, Mods) -> true
-        ; message(error, ['not a bytecode archive: ', Path, ' (rebuild the engine)']),
-          fail
-        ),
-        assertz_fact(boot_archive(Name, Hash)),
-        ( member(m(Bundle, Rel, H), Mods),
-            assertz_fact(archive_entry(Bundle, Rel, H)),
-            fail
-        ; true
-        )
+        How = include
+    ; ( current_prolog_flag(exec_prefix, engine)
+      ; \+ current_prolog_flag(exec_lib, none)
+      ) ->
+        How = embed(_)
+    ; fail
+    ),
+    !,
+    boot_archive_name(Name),
+    get_engine_base_dir(EngDir),
+    path_concat(EngDir, Name, Path),
+    ( file_exists(Path) -> true
+    ; message(error, ['no boot archive ', Path, ' (rebuild the engine)']),
+      fail
+    ),
+    ( read_archive_header(Path, Hash, Mods, OwnMods) -> true
+    ; message(error, ['not a bytecode archive: ', Path, ' (rebuild the engine)']),
+      fail
+    ),
+    ( How = embed(Path) -> true ; true ),
+    assertz_fact(boot_archive(Name, Hash, How)),
+    ( member(m(Bundle, Rel, M, H), Mods),
+        assertz_fact(archive_entry(Bundle, Rel, M, H, boot)),
+        fail
+    ; member(m(Bundle, Rel, M, H), OwnMods),
+        assertz_fact(archive_entry(Bundle, Rel, M, H, own)),
+        fail
     ; true
     ).
+use_boot_archive(_).
 
 cleanup_boot_archive :-
-    retractall_fact(boot_archive(_, _)),
-    retractall_fact(archive_entry(_, _, _)).
+    retractall_fact(boot_archive(_, _, _)),
+    retractall_fact(archive_entry(_, _, _, _, _)).
 
-% (the version and '$archive'(Hash, Mods, _) that start an archive:
-% its boot modules, see make_archive/2)
-read_archive_header(Path, Hash, Mods) :-
+% (the version and '$archive'(Hash, Mods, OwnMods) that start an
+% archive, see make_archive/2)
+read_archive_header(Path, Hash, Mods, OwnMods) :-
     '$push_qlinfo',
     open(Path, read, S),
     ( '$qread'(S, _Version),
-      '$qread'(S, '$archive'(Hash0, Mods0, _)) ->
+      '$qread'(S, '$archive'(Hash0, Mods0, OwnMods0)) ->
         Ok = yes
     ; Ok = no
     ),
     '$pop_qlinfo',
     close(S),
     Ok = yes,
-    Hash = Hash0, Mods = Mods0.
+    Hash = Hash0, Mods = Mods0, OwnMods = OwnMods0.
 
-% Base is in the boot archive that the executable includes
+% Base is in the boot archive of the executable
 archived(Base) :-
-    current_fact(boot_archive(_, _)),
+    current_fact(boot_archive(_, _, _)),
     file_data(Base, PlName, _),
     bundle_rel(PlName, Bundle, Rel),
-    current_fact(archive_entry(Bundle, Rel, _)).
+    current_fact(archive_entry(Bundle, Rel, _, _, _)).
 
 % The interface of archived Base is the one in the archive, else the
 % archive is stale
 check_archived(Base) :-
     file_data(Base, PlName, _),
     bundle_rel(PlName, Bundle, Rel),
-    current_fact(archive_entry(Bundle, Rel, H0)),
+    current_fact(archive_entry(Bundle, Rel, _, H0, _)),
     itf_hash_now(Base, H),
     ( H == H0 -> true
     ; boot_archive_name(Name),
@@ -317,13 +334,25 @@ check_archived(Base) :-
     ).
 
 % ExecFiles: the .po of the executable, after the mark that includes
-% the boot archive (if any), first
+% the boot archive, with the engine's own modules that it uses (their
+% interfaces are checked when it is included), or after the archive
+% itself (embedded)
 archive_mark(ExecFiles0, ExecFiles) :-
-    ( current_fact(boot_archive(Name, Hash)) ->
-        load_term_po('internals:$include_archive'(Name, Hash), MarkPo),
+    ( current_fact(boot_archive(Name, Hash, include)) ->
+        findall(m(Bundle, Rel, M, H), own_used(Bundle, Rel, M, H), OwnUsed),
+        load_term_po('internals:$include_archive'(Name, Hash, OwnUsed), MarkPo),
         ExecFiles = [MarkPo|ExecFiles0]
+    ; current_fact(boot_archive(_, _, embed(Path))) ->
+        ExecFiles = [Path|ExecFiles0]
     ; ExecFiles = ExecFiles0
     ).
+
+% (an own module of the archive that the executable reaches)
+own_used(Bundle, Rel, M, H) :-
+    current_fact(load_type(Base, archive)),
+    file_data(Base, PlName, _),
+    bundle_rel(PlName, Bundle, Rel),
+    current_fact(archive_entry(Bundle, Rel, M, H, own)).
 
 treat_file(Base) :-
     treat_so_lib(Base), % JFMC
@@ -455,7 +484,15 @@ compute_objects_loads(ExecMode, StaBases, ExecFiles, InitLoads) :-
 
 compute_load_types(_, _) :- retractall_fact(load_type(_, _)), fail.
 compute_load_types(static, _) :-
+    \+ current_fact(boot_archive(_, _, _)), !,
     assertz_fact(load_type(_Base, static)).
+compute_load_types(static, _) :- % (archived ones are in the archive)
+    ( processed(Base, po),
+        ( archived(Base) -> Type = archive ; Type = static ),
+        asserta_fact(load_type(Base, Type)),
+        fail
+    ; true
+    ).
 compute_load_types(eagerload, StaBases) :-
     ( processed(Base, po),
         sta_or_dyn_type(Base, StaBases),
@@ -464,7 +501,7 @@ compute_load_types(eagerload, StaBases) :-
     ).
 
 base_is_sta(Base, _) :-
-    \+ current_fact(boot_archive(_, _)),
+    \+ current_fact(boot_archive(_, _, _)),
     boot_base(Base), !.
 base_is_sta(Base, StaBases) :-
     contains1(StaBases, Base).
@@ -510,17 +547,29 @@ compute_exec_data([Base|Bases], ExFs, Lds) :- % both .so and .po - JFMC
     ; really_has_so_file(Base) ->
         ( LdType = static ->
             so_load(Module, Base, Load),
-            ExFs = [PoName|ExFs_], Lds = 'basiccontrol:,'(Load, Lds_)
+            embedded_po(Base, PoName, ExFs, ExFs_), Lds = 'basiccontrol:,'(Load, Lds_)
         ; LdType = dynamic ->
             ExFs = ExFs_, dyn_load(Base, Module, Lds, Lds_)
         )
     ; ( LdType = static ->
-            ExFs = [PoName|ExFs_], Lds = Lds_
+            embedded_po(Base, PoName, ExFs, ExFs_), Lds = Lds_
         ; LdType = dynamic ->
             ExFs = ExFs_, dyn_load(Base, Module, Lds, Lds_)
         )
     ), !,
     compute_exec_data(Bases, ExFs_, Lds_).
+
+% ExFs: the .po PoName of embedded Base, preceded, for a module of a
+% bundle, by internals:'$po_module'(Module, ItfHash, Bundle, Rel), by
+% which the engine never loads it over the same module of an archive
+% (see po_module() in eng_start.c)
+embedded_po(Base, PoName, [MarkPo, PoName|ExFs], ExFs) :-
+    file_data(Base, PlName, _),
+    bundle_rel(PlName, Bundle, Rel), !,
+    defines_module(Base, Module),
+    itf_hash_now(Base, H),
+    load_term_po('internals:$po_module'(Module, H, Bundle, Rel), MarkPo).
+embedded_po(_, PoName, [PoName|ExFs], ExFs).
 
 % Lds: Lds_ preceded by the load of dynamic Base (of Module) if no
 % '$ldlibs' loads it (see dynamic_all/0): by its path in its bundle
