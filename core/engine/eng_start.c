@@ -151,7 +151,8 @@ CVOID__PROTO(load_ql_files, FILE *qfile, intmach_t file_len,
 
 /* A bytecode archive: a file in the directory of the engine (see
    exec_engine_dir) with the .po of some modules, after a version and
-   '$archive'(Hash, Modules) (see exemaker.pl).  An executable that does not contain those modules
+   '$archive'(Hash, Modules, OwnModules) (see exemaker.pl), Hash that
+   of the boot modules.  An executable that does not contain those modules
    starts with internals:'$include_archive'(Name, Hash), handled here (in
    the middle of its read session, not as a goal: that would run in the
    heap of the goal that loads it): load the archive Name, which must
@@ -166,7 +167,7 @@ static CBOOL__PROTO(include_archive, tagged_t t) {
   FILE *qfile;
   if (functor_include == 0) {
     functor_include = deffunctor((char *)"internals:$include_archive", 2);
-    functor_archive = deffunctor((char *)"$archive", 2);
+    functor_archive = deffunctor((char *)"$archive", 3);
   }
   DEREF(t, t);
   if (!TaggedIsSTR(t) || TaggedToHeadfunctor(t) != functor_include) {

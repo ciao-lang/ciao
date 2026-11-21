@@ -51,6 +51,7 @@
             fmode/2,
             chmod/2]).
 :- use_module(library(lists), [append/3, length/2, member/2, contains1/2]).
+:- use_module(library(sort), [sort/2]).
 :- use_module(engine(internals), [ciao_root/1, '$bundle_alias_path'/3, '$bundle_srcdir'/2, find_pl_filename/4]).
 :- use_module(library(pathnames), [path_concat/3, path_get_relative/3]).
 :- use_module(engine(system_info), [get_platform/1, get_os/1]).
@@ -142,20 +143,25 @@ make_exec_prot(_, _) :-
 % ---------------------------------------------------------------------------
 %! # Bytecode archives
 
-% ArchName: a bytecode archive of the modules that an executable of
-% Files (linked by default, see sta_or_dyn_type/2) contains, with no
-% header, no main and no initialization of its own: a version, then
-% '$archive'(Hash, Mods), then their .po; Mods lists each module as
-% m(Bundle, Rel, ItfHash) (its interface hash, see itf_hash_now/2), Hash
-% is that of Mods.  The engine loads it when an executable says so
-% (include_archive() in eng_start.c).  Modules with foreign code are not
-% supported.
+% ArchName: a bytecode archive of everything that Files (the boot
+% program of an engine) reach, as a static link, with no header, no
+% main and no initialization of its own: a version, then
+% '$archive'(Hash, Mods, OwnMods), then their .po.  Mods are the boot
+% modules (boot_base/1, but not Files), sorted, which every engine's
+% archive has and executables are linked against; OwnMods the others,
+% the engine's own
+% (e.g., the runtime of the WebAssembly engine); each is
+% m(Bundle, Rel, ItfHash) (its interface hash, see itf_hash_now/2), and
+% Hash is that of Mods only, so that an executable runs on any engine
+% whose boot modules have those interfaces.  The engine loads it when
+% an executable says so (include_archive() in eng_start.c).  Modules
+% with foreign code are not supported.
 make_archive(Files, ArchName) :-
     catch(make_archive_prot(Files, ArchName), Error, handle_exc(Error)).
 
 make_archive_prot(Files, ArchName) :-
     current_prolog_flag(executables, Mode),
-    set_prolog_flag(executables, eagerload),
+    set_prolog_flag(executables, static),
     ( make_archive_(Files, ArchName) -> Ok = yes ; Ok = no ),
     set_prolog_flag(executables, Mode),
     Ok = yes,
@@ -175,12 +181,13 @@ make_archive_(Files, ArchName) :-
     process_files_from(Files, po, any,
         treat_file, stopOnlib, skipOnlib, redo_po),
     \+ current_fact(module_error(_)),
-    findall(B, (member(F, Files), base_name(F, B)), StaBases),
-    compute_load_types(eagerload, StaBases),
-    findall(Base, (processed(Base, po), load_type(Base, static)), Bases),
-    archive_mods(Bases, Mods, PoFiles),
+    findall(Base, processed(Base, po), Bases),
+    archive_mods(Bases, AllMods, PoFiles),
+    findall(B, (member(F, Files), base_name(F, B)), ProgBases),
+    split_boot_mods(Bases, AllMods, ProgBases, Mods0, OwnMods),
+    sort(Mods0, Mods), % (the same list for every boot program)
     '$fast_write_hash'(Mods, Hash),
-    load_term_po('$archive'(Hash, Mods), HeaderPo),
+    load_term_po('$archive'(Hash, Mods, OwnMods), HeaderPo),
     current_prolog_flag(exec_prefix, Prefix),
     set_prolog_flag(exec_prefix, none),
     ( create_exec_(ArchName, [HeaderPo|PoFiles]) -> Ok = yes ; Ok = no ),
@@ -205,6 +212,16 @@ archive_mods([Base|Bases], [m(Bundle, Rel, H)|Mods], [PoName|PoFiles]) :-
     itf_hash_now(Base, H),
     po_filename(Base, PoName),
     archive_mods(Bases, Mods, PoFiles).
+
+% (the entries of the boot modules, and of the others, in order; the
+% boot program itself, ProgBases, is not a boot module)
+split_boot_mods([], [], _, [], []).
+split_boot_mods([Base|Bases], [M|Ms], ProgBases, Mods, OwnMods) :-
+    ( boot_base(Base), \+ member(Base, ProgBases) ->
+        Mods = [M|Mods1], OwnMods = OwnMods1
+    ; Mods = Mods1, OwnMods = [M|OwnMods1]
+    ),
+    split_boot_mods(Bases, Ms, ProgBases, Mods1, OwnMods1).
 
 % (a temporary .po with a version and the term T: the first .po of an
 % archive, or the mark of an executable that includes one)
@@ -262,12 +279,13 @@ cleanup_boot_archive :-
     retractall_fact(boot_archive(_, _)),
     retractall_fact(archive_entry(_, _, _)).
 
-% (the version and '$archive'(Hash, Mods) that start an archive)
+% (the version and '$archive'(Hash, Mods, _) that start an archive:
+% its boot modules, see make_archive/2)
 read_archive_header(Path, Hash, Mods) :-
     '$push_qlinfo',
     open(Path, read, S),
     ( '$qread'(S, _Version),
-      '$qread'(S, '$archive'(Hash0, Mods0)) ->
+      '$qread'(S, '$archive'(Hash0, Mods0, _)) ->
         Ok = yes
     ; Ok = no
     ),
