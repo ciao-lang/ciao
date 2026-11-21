@@ -20,7 +20,8 @@
   only object or array are valid as top-level for JSON text").
 
 :- use_module(library(strings), [string/3]). % (for DCGs)
-:- use_module(library(lists), [member/2]).
+:- use_module(library(lists), [member/2, append/3]).
+:- use_module(engine(io_basic), [string_bytes/2]).
 
 % ===========================================================================
 
@@ -89,8 +90,8 @@ stringq([]) --> [].
 stringq([C|Cs]) --> { needs_quote(C, C2) }, !, "\\", [C2], stringq(Cs).
 % (quote other C<32)
 stringq([C|Cs]) --> { C < 32 }, !,
-    { H is (C >> 4) + 0'0 },
-    { L is (C /\ 15) + 0'0 },
+    { hex_char(C >> 4, H) },
+    { hex_char(C /\ 15, L) },
     "\\u00", [H, L],
     stringq(Cs).
 stringq([C|Cs]) --> [C], stringq(Cs).
@@ -100,6 +101,16 @@ stringq([C|Cs]) --> [C], stringq(Cs).
    a character list as a JSON value @var{Term}.".
 string_to_json(String, X) :-
     string_to_json_(X, String, []).
+
+:- test string_to_json(S, X) : (S = "\"a\\u0001\\u00e9\\u20AC\\/\"")
+   => (X = string([0'a, 1, 0xC3, 0xA9, 0xE2, 0x82, 0xAC, 0'/])) + (not_fails, is_det)
+   # "\\u escapes (lowercase or uppercase hex digits), as UTF-8".
+:- test string_to_json(S, X) : (S = "\"\\ud83d\\ude00\"")
+   => (X = string([0xF0, 0x9F, 0x98, 0x80])) + (not_fails, is_det)
+   # "A surrogate pair is one rune".
+:- test json_to_string(X, S) : (X = string([0'a, 1, 11, 0x1F]))
+   => (S = "\"a\\u0001\\u000b\\u001f\"") + (not_fails, is_det)
+   # "Control characters as \\u escapes".
 
 string_to_json_(X) --> blanks, str_to_val(X), blanks.
 
@@ -136,14 +147,32 @@ str_to_attr(Id=Val) -->
 quoted_string(Cs) --> "\"", quoted_string_(Cs).
 
 quoted_string_([]) --> "\"", !.
+quoted_string_(Cs) --> "\\u", !, u_escape(R), { rune_bytes(R, Cs, Cs1) }, quoted_string_(Cs1).
 quoted_string_([C|Cs]) --> "\\", [C0], { quoted_as(C0, C1) }, !, { C = C1 }, quoted_string_(Cs).
-% quoted_string_("\\"||Cs) --> "\\\\", !, quoted_string_(Cs).
-% quoted_string_("\b"||Cs) --> "\\b", !, quoted_string_(Cs).
-% quoted_string_("\f"||Cs) --> "\\f", !, quoted_string_(Cs).
-% quoted_string_("\n"||Cs) --> "\\n", !, quoted_string_(Cs).
-% quoted_string_("\r"||Cs) --> "\\r", !, quoted_string_(Cs).
-% quoted_string_("\t"||Cs) --> "\\t", !, quoted_string_(Cs).
 quoted_string_([C|Cs]) --> [C], quoted_string_(Cs).
+
+% (after \u) a rune: a surrogate pair is two escapes; strings are
+% UTF-8 (as the text that streams read), so the rune is its bytes
+u_escape(C) --> hex4(H),
+    ( { H >= 0xD800, H =< 0xDBFF }, "\\u", hex4(L), { L >= 0xDC00, L =< 0xDFFF } ->
+        { C is 0x10000 + ((H - 0xD800) << 10) + (L - 0xDC00) }
+    ; { C = H }
+    ).
+
+rune_bytes(R, Bs, Bs0) :- string_bytes([R], Bs1), append(Bs1, Bs0, Bs).
+
+hex4(N) --> hex_digit(A), hex_digit(B), hex_digit(C), hex_digit(D),
+    { N is A*4096 + B*256 + C*16 + D }.
+
+hex_digit(N) --> [C], { hex_value(C, N) }.
+
+hex_value(C, N) :- C >= 0'0, C =< 0'9, !, N is C - 0'0.
+hex_value(C, N) :- C >= 0'a, C =< 0'f, !, N is C - 0'a + 10.
+hex_value(C, N) :- C >= 0'A, C =< 0'F, N is C - 0'A + 10.
+
+% (the lowercase hex digit of 0 =< N < 16)
+hex_char(N, C) :- N < 10, !, C is N + 0'0.
+hex_char(N, C) :- C is N - 10 + 0'a.
 
 % (no leading blanks)
 str_to_list_([]) --> "]", !.
@@ -206,7 +235,6 @@ digit(C) --> [C], { is_digit(C) }.
 
 is_digit(C) :- C >= 0'0, C =< 0'9.
 
-% TODO: Missing unicode
 needs_quote(0'\", 0'\").
 needs_quote(0'\\, 0'\\).
 needs_quote(0'\b, 0'b).
@@ -215,10 +243,10 @@ needs_quote(0'\n, 0'n).
 needs_quote(0'\r, 0'r).
 needs_quote(0'\t, 0't).
 
-% TODO: Missing unicode
 % (reverse of needs_quote)
 quoted_as(0'\", 0'\").
 quoted_as(0'\\, 0'\\).
+quoted_as(0'/, 0'/).
 quoted_as(0'b, 0'\b).
 quoted_as(0'f, 0'\f).
 quoted_as(0'n, 0'\n).
