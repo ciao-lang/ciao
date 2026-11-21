@@ -969,7 +969,6 @@ CBOOL__PROTO(nd_yield);
 CBOOL__PROTO(prolog_eng_yield);
 CBOOL__PROTO(nd_eng_yield);
 CBOOL__PROTO(prolog_eng_answer);
-CBOOL__PROTO(prolog_tty_writer);
 CBOOL__PROTO(prolog_pipe_eof_mark);
 CBOOL__PROTO(prolog_pipe_feeder_set);
 CBOOL__PROTO(prolog_pipe_feeder);
@@ -1967,7 +1966,6 @@ void init_once(void) {
   define_c_mod_predicate("internals", "$yield", 0, prolog_yield);
   define_c_mod_predicate("internals", "$eng_yield", 2, prolog_eng_yield);
   define_c_mod_predicate("internals", "$eng_answer", 1, prolog_eng_answer);
-  define_c_mod_predicate("internals", "$tty_writer", 1, prolog_tty_writer);
   define_c_mod_predicate("internals", "$pipe_eof_mark", 1, prolog_pipe_eof_mark);
   define_c_mod_predicate("stream_basic", "$pipe_feeder_set", 2, prolog_pipe_feeder_set);
   define_c_mod_predicate("stream_basic", "$pipe_feeder", 2, prolog_pipe_feeder);

@@ -536,11 +536,6 @@ setarg_mode(true).
 :- export('$eng_answer'/1).
 :- trust pred '$eng_answer'(+list).
 :- impl_defined('$eng_answer'/1).
-% (the terminal read from a memory pipe whose writer end the engine
-% keeps, for a host that feeds it, see tty_reset() in stream_basic.c)
-:- export('$tty_writer'/1).
-:- trust pred '$tty_writer'(-stream).
-:- impl_defined('$tty_writer'/1).
 :- export('$pipe_eof_mark'/1).
 :- trust pred '$pipe_eof_mark'(+stream).
 :- impl_defined('$pipe_eof_mark'/1).
@@ -1735,8 +1730,22 @@ init_hooks :-
 init_hooks :-
     setup_paths,
     ( '$load_libs' ; true ), % load dyn linked libs (see exemaker.pl) % TODO: use loader.pl instead
+    init_eng_modules,
     initialize_debugger_state,
     init_hooks_.
+
+% '$eng_module'(M): M is a module of the engine's own (in its boot
+% archive, which says so; e.g., the runtime of the WebAssembly engine,
+% ciaowasm_rt.pl): it gets its libraries ('$ldlibs') and is
+% initialized before the program, which does not import it
+:- multifile('$eng_module'/1).
+init_eng_modules :-
+    ( '$eng_module'(M),
+        ( ldlibs(M) -> true ; true ),
+        initialize_module(M),
+        fail
+    ; true
+    ).
 
 init_hooks_ :-
     main_module(M),

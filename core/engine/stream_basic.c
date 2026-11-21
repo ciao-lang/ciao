@@ -396,13 +396,12 @@ const stream_ops_t pipe_stream_ops = {
 /* The terminal of an engine whose host feeds its input (WebAssembly:
    it cannot block until the user types, the browser delivers input
    from its event loop, which does not run until the engine returns).
-   user_input becomes the reader end of a memory pipe, and the engine
-   keeps a writer end for its feeder, which gets the input from the
-   host (see set_pipe_feeder/2, and tty_init/0 in ciaowasm.pl); a
-   read that finds no data waits for it (see tty_before_read() and
-   CheckWait() in io_basic.c). */
-
-static stream_node_t *tty_writer = NULL; /* (see tty_reset()) */
+   user_input becomes the reader end of a memory pipe, whose feeder
+   (set by a module of the engine's own, see set_pipe_feeder/2 and
+   internals:init_eng_modules/0) gets the input from the host;
+   the engine keeps a writer end, so that a read that finds no data
+   waits for it (see tty_before_read() and CheckWait() in
+   io_basic.c). */
 
 /* Read the terminal from a memory pipe, discarding any previous input
    (the host calls it before a query that may read the terminal) */
@@ -416,7 +415,8 @@ static void tty_as_pipe(void) {
   s->ops = &pipe_stream_ops;
   StreamMembuf(s) = b;
   StreamMempos(s) = 0;
-  tty_writer = new_pipe_stream(b, 'w');
+  /* (a writer end never closed, see pipe_writer/2) */
+  new_pipe_stream(b, 'w');
 }
 
 void tty_reset(void) {
@@ -430,13 +430,6 @@ void tty_reset(void) {
   s->pending_rune = RUNE_VOID;
   s->eof_seen = FALSE;
   s->in_rune = FALSE;
-}
-
-/* '$tty_writer'(-W): the writer end of the terminal's pipe (made if
-   needed, see tty_reset()) */
-CBOOL__PROTO(prolog_tty_writer) {
-  tty_as_pipe();
-  CBOOL__LASTUNIFY(CFUN__EVAL(ptr_to_stream, tty_writer), X(0));
 }
 
 /* (the memory pipe whose reader end is X(0), or NULL after raising an
