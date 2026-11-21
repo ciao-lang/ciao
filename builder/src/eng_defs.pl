@@ -143,6 +143,13 @@ eng_opts(eng_def(_Bundle, _EngMainSpec, EngOpts), EngOpts).
 :- export(eng_bundle/2).
 eng_bundle(eng_def(Bundle, _EngMainSpec, _EngOpts), Bundle).
 
+:- export(eng_boot_main/2).
+% The boot program of Eng: <main>_boot.pl next to its main module
+% (e.g., engine/ciaoengine_boot.pl); the boot archive of the engine
+% (ciaoengine.boot, in its directory, shared by its configurations)
+% packs everything it reaches (see make_archive/2 in exemaker)
+eng_boot_main(Eng) := ~atom_concat(~eng_mainbase(Eng), '_boot.pl').
+
 %:- export(eng_set_boot/2).
 % (mark as boot engine -- affects build directory and EngCfg)
 eng_set_boot(eng_def(Bundle, EngMainSpec, EngOpts),

@@ -136,7 +136,8 @@ do_clean_bundle(Bundle) :-
 % (build)
 :- use_module(ciaobld(ciaoc_aux), [
     build_libs/3,
-    cmd_build/1
+    cmd_build/1,
+    build_eng_boot/1
 ]).
 :- use_module(library(objtraits/objtraits_rt), [obj_invoke/3, obj_defines/3]).
 :- use_module(library(aggregates), [findall/3]).
@@ -274,6 +275,9 @@ prim(cmd(Name, Opts), Bundle, uninstall_bin) :- !,
 prim(eng(EngMainSpec, EngOpts), Bundle, build_bin) :- !,
     Eng = eng_def(Bundle, EngMainSpec, EngOpts),
     eng_build(Eng),
+    % (its boot archive, see eng_boot_main/2; core's is made after
+    % ciaoc, see core.hooks.pl)
+    ( Bundle == core -> true ; build_eng_boot(Eng) ),
     % Activate
     eng_active_bld(Eng).
 prim(eng(EngMainSpec, EngOpts), Bundle, clean_bin) :- !,

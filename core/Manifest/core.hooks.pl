@@ -95,16 +95,14 @@ ciaoc {}.
 % link includes it instead of embedding them (see exemaker).  Made by
 % the ciaoc just built, every time (it packs the current .po, which the
 % link of ciaoc has just compiled); installed with the engine (see
-% install_aux).
+% install_aux).  (The engines of other bundles make theirs after their
+% build, see eng_boot_main/2.)
 
-:- use_module(ciaobld(ciaoc_aux), [invoke_ciaoc/1]).
+:- use_module(ciaobld(ciaoc_aux), [build_eng_boot/1]).
 
 boot_archive {}.
 boot_archive.build_bin :- % (overrides build)
-    Archive = ~eng_path(boot_archive, ~default_eng_def),
-    normal_message("creating ~w (boot archive)", [~path_basename(Archive)]),
-    invoke_ciaoc(['-x', '--archive', '-o', Archive,
-                  ~bundle_path(core, 'engine/ciaoengine_boot.pl')]).
+    build_eng_boot(~default_eng_def).
 
 % ---------------------------------------------------------------------------
 % Interactive toplevel (ciaosh) and ciao-script runtime (ciao-shell)

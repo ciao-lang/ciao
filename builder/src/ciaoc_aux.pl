@@ -31,7 +31,7 @@
     del_file_nofail/1,
     create_rel_link/2]).
 %
-:- use_module(library(pathnames), [path_concat/3, path_split/3, path_get_relative/3]).
+:- use_module(library(pathnames), [path_concat/3, path_split/3, path_get_relative/3, path_basename/2]).
 :- use_module(library(bundle/bundle_paths), [bundle_path/3, bundle_path/4]).
 %
 :- use_module(ciaobld(messages_aux),
@@ -99,6 +99,16 @@ running_boot :-
 :- export(invoke_ciaoc/1).
 invoke_ciaoc(Args) :-
     cpx_process_call(~ciaoc, Args, []).
+
+:- use_module(ciaobld(eng_defs), [eng_boot_main/2]).
+:- export(build_eng_boot/1).
+% Make the boot archive of Eng in its directory (shared by its
+% configurations): what its boot program reaches (see eng_boot_main/2),
+% packed by the ciaoc of this build, from the current .po
+build_eng_boot(Eng) :-
+    Archive = ~eng_path(boot_archive, Eng),
+    normal_message("creating ~w (boot archive)", [~path_basename(Archive)]),
+    invoke_ciaoc(['-x', '--archive', '-o', Archive, ~eng_boot_main(Eng)]).
 
 :- export(invoke_ciaosh_batch/1).
 % (fails if the batch does not exit with status 0)
