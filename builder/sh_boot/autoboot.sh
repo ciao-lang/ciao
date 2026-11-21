@@ -146,7 +146,14 @@ autoboot_build() { # builddir mainmod
     #
     mkdir -p "$builddir/bin"
     mkdir -p "$builddir/cache" # (for out-of-tree builds)
-    run_exec_boot "$mainengdir" "$boot_ciaoc" $boot__CIAOC_OPTS -s --no-header -x -o "$mainexec" "$2"
+    # (linked against the boot archive of the boot engine, which it
+    # shares, if the bootstrap has one; else it embeds the boot modules)
+    # TODO: temporary (see exec_engine_dir in exemaker)
+    if [ -f "`dirname "$boot_ciaoc"`"/ciaoengine.boot ]; then
+        run_exec_boot "$mainengdir" "$boot_ciaoc" $boot__CIAOC_OPTS -s --no-header -x --engine-dir "$mainengdir" -o "$mainexec" "$2"
+    else
+        run_exec_boot "$mainengdir" "$boot_ciaoc" $boot__CIAOC_OPTS -s --no-header -x -o "$mainexec" "$2"
+    fi
     #
     # NOTE: We assume that the builddir for 'ciaoc.sta' (which
     #   contains the engine) is the same than the builddir for this

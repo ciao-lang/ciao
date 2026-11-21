@@ -446,6 +446,13 @@ main(Args) :-
     "the executable, and loaded from there (default: lib).",
     continue, [Dir|Args], Args).
 %
+% TODO: temporary (see exec_engine_dir in exemaker)
+:- simple_option('--engine-dir',
+    set_prolog_flag(exec_engine_dir, Dir),
+    "<Dir> The directory of the engine the executable runs on, whose\n\t" ||
+    "boot archive it includes (default: the engine of this build).",
+    continue, [Dir|Args], Args).
+%
 :- simple_option('--lib',
     set_prolog_flag(exec_lib, Kind),
     "<Kind> Make a library (archive or shared) to embed in C programs\n\t" ||

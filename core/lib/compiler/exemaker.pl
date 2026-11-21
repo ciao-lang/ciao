@@ -81,6 +81,13 @@ define_flag(exec_target, atom, none).
 % links resolved), and loaded from there (see
 % nativelink__foreign)
 define_flag(foreign_libdir, atom, lib).
+% The directory of the engine that the executable runs on, whose boot
+% archive it includes or embeds ('' for the one of this build, see
+% get_engine_base_dir/1)
+% TODO: temporary, for the boot builder (it shares the boot engine,
+%   see autoboot.sh); it goes when the boot builder is linked as a car
+%   of its own
+define_flag(exec_engine_dir, atom, '').
 % A library instead of an executable (none, archive or shared; see
 % nativelink__foreign): its bytecode in a section, its foreign
 % code linked in, and the engine too for exec_prefix=engine (-S)
@@ -144,17 +151,17 @@ make_exec_prot(_, _) :-
 %! # Bytecode archives
 
 % ArchName: a bytecode archive of everything that Files (the boot
-% program of an engine) reach, as a static link, with no header, no
-% main and no initialization of its own: a version, then
-% '$archive'(Hash, Mods, OwnMods), then their .po.  Mods are the boot
-% modules (boot_base/1, but not Files), sorted, which every engine's
-% archive has and executables are linked against; OwnMods the others,
-% the engine's own (e.g., the runtime of the WebAssembly engine); each
-% is m(Bundle, Rel, Module, ItfHash) (its interface hash, see
-% itf_hash_now/2), and Hash is that of Mods only, so that an executable runs on any engine
-% whose boot modules have those interfaces.  The engine loads it when
-% an executable says so (include_archive() in eng_start.c).  Modules
-% with foreign code are not supported.
+% program of an engine, not packed itself) reach, as a static link,
+% with no header, no main and no initialization of its own: a version,
+% then '$archive'(Hash, Mods, OwnMods), then their .po.  Mods are the
+% boot modules (boot_base/1), sorted, which every engine's archive has
+% and executables are linked against; OwnMods the others, the
+% engine's own (e.g., the runtime of the WebAssembly engine); each is
+% m(Bundle, Rel, Module, ItfHash) (its interface hash, see
+% itf_hash_now/2), and Hash is that of Mods only, so that an executable
+% runs on any engine whose boot modules have those interfaces.  The
+% engine loads it when an executable says so (include_archive() in
+% eng_start.c).  Modules with foreign code are not supported.
 make_archive(Files, ArchName) :-
     catch(make_archive_prot(Files, ArchName), Error, handle_exc(Error)).
 
@@ -180,10 +187,11 @@ make_archive_(Files, ArchName) :-
     process_files_from(Files, po, any,
         treat_file, stopOnlib, skipOnlib, redo_po),
     \+ current_fact(module_error(_)),
-    findall(Base, processed(Base, po), Bases),
-    archive_mods(Bases, AllMods, PoFiles),
+    % (not the boot program itself: it only names what to pack)
     findall(B, (member(F, Files), base_name(F, B)), ProgBases),
-    split_boot_mods(Bases, AllMods, ProgBases, Mods0, OwnMods),
+    findall(Base, (processed(Base, po), \+ member(Base, ProgBases)), Bases),
+    archive_mods(Bases, AllMods, PoFiles),
+    split_boot_mods(Bases, AllMods, Mods0, OwnMods),
     sort(Mods0, Mods), % (the same list for every boot program)
     '$fast_write_hash'(Mods, Hash),
     load_term_po('$archive'(Hash, Mods, OwnMods), HeaderPo),
@@ -213,15 +221,13 @@ archive_mods([Base|Bases], [m(Bundle, Rel, Module, H)|Mods], [PoName|PoFiles]) :
     po_filename(Base, PoName),
     archive_mods(Bases, Mods, PoFiles).
 
-% (the entries of the boot modules, and of the others, in order; the
-% boot program itself, ProgBases, is not a boot module)
-split_boot_mods([], [], _, [], []).
-split_boot_mods([Base|Bases], [M|Ms], ProgBases, Mods, OwnMods) :-
-    ( boot_base(Base), \+ member(Base, ProgBases) ->
-        Mods = [M|Mods1], OwnMods = OwnMods1
+% (the entries of the boot modules, and of the others, in order)
+split_boot_mods([], [], [], []).
+split_boot_mods([Base|Bases], [M|Ms], Mods, OwnMods) :-
+    ( boot_base(Base) -> Mods = [M|Mods1], OwnMods = OwnMods1
     ; Mods = Mods1, OwnMods = [M|OwnMods1]
     ),
-    split_boot_mods(Bases, Ms, ProgBases, Mods1, OwnMods1).
+    split_boot_mods(Bases, Ms, Mods1, OwnMods1).
 
 % (a temporary .po with a version and the term T: the first .po of an
 % archive, or the mark of an executable that includes one)
@@ -269,7 +275,9 @@ use_boot_archive(ExecMode) :-
     ),
     !,
     boot_archive_name(Name),
-    get_engine_base_dir(EngDir),
+    ( current_prolog_flag(exec_engine_dir, EngDir), EngDir \== '' -> true
+    ; get_engine_base_dir(EngDir)
+    ),
     path_concat(EngDir, Name, Path),
     ( file_exists(Path) -> true
     ; message(error, ['no boot archive ', Path, ' (rebuild the engine)']),
