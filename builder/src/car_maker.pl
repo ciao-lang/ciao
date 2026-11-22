@@ -22,7 +22,8 @@
 %
 :- use_module(library(sh_process), [sh_process_call/3]).
 :- use_module(ciaobld(messages_aux), [normal_message/2]).
-:- use_module(ciaobld(ciaoc_aux), [invoke_boot_ciaoc/2]).
+:- use_module(ciaobld(ciaoc_aux),
+    [invoke_boot_ciaoc/2, clean_boot_mod/1]).
 :- use_module(ciaobld(eng_defs),
     [eng_bundle/2,
      eng_mainmod/2,
@@ -68,21 +69,16 @@ eng_add_static_objs(Eng0, Eng) :-
 :- export(eng_clean/1).
 % Clean the engine (including .pl sources)
 eng_clean(Eng) :-
+    % (its compiled engine module, so that its C is generated again,
+    % see eng_car/1)
+    Base = ~eng_mainbase(Eng),
+    clean_boot_mod(Base),
     % Clean the engine build area (none if the engine was never built,
-    % e.g., the wasm engines without emscripten), and its generated C
-    % (src/, include/: the car extension compiles the engine module
-    % again when they are missing, see nativelink__car)
-    EngDir = ~eng_path(engdir, Eng),
-    ( file_exists(EngDir) ->
-        build_car(Eng, clean, []),
-        remove_dir_nofail(~path_concat(EngDir, 'src')),
-        remove_dir_nofail(~path_concat(EngDir, 'include'))
+    % e.g., the wasm engines without emscripten)
+    ( file_exists(~eng_path(engdir, Eng)) ->
+        build_car(Eng, clean, [])
     ; true
     ).
-
-:- use_module(library(source_tree), [remove_dir/1]).
-remove_dir_nofail(Dir) :-
-    ( file_exists(Dir) -> remove_dir(Dir) ; true ).
 
 % The car of Eng in its directory (see nativelink__car): made by the
 % bootstrap compiler, as no ciaoc of this build exists yet for core's

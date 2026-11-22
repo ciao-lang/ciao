@@ -60,15 +60,42 @@ ciaosh_exec := ~cmd_path(core, plexe, 'ciaosh').
 invoke_boot_ciaoc(Args, Opts) :-
     cpx_process_call(~bootstrap_ciaoc, Args, [boot|Opts]).
 
+% (a program of the car of the boot engine, see autoboot.sh)
+bootstrap_builder := ~path_concat(~eng_path(engdir, ~boot_eng_def), 'ciao_builder.sta').
+
+:- export(invoke_boot_builder/2).
+% Run the bootstrap builder (with the environment of the bootstrap
+% compiler, e.g., to see the files it produced)
+invoke_boot_builder(Args, Opts) :-
+    cpx_process_call(~bootstrap_builder, Args, [boot|Opts]).
+
 :- use_module(engine(internals), [po_filename/2, itf_filename/2]).
+:- use_module(engine(system_info), [ciao_c_headers_dir/1]).
+:- use_module(ciaobld(config_common), [boot_eng_def/1]).
 :- use_module(ciaobld(eng_defs), [eng_path/3]).
 
 :- export(clean_mod_files/1).
 % Delete the compiled files of module Base, as this process locates
-% them
+% them (see also clean_boot_mod/1)
 clean_mod_files(Base) :-
     del_file_nofail(~po_filename(Base)),
     del_file_nofail(~itf_filename(Base)).
+
+:- export(clean_boot_mod/1).
+% Delete the compiled files of module Base, as the bootstrap compiler
+% locates them: here if this is the bootstrap builder, else in the
+% bootstrap builder
+clean_boot_mod(Base) :-
+    ( running_boot ->
+        clean_mod_files(Base)
+    ; invoke_boot_builder([clean_mod, Base], [])
+    ).
+
+% This process runs with the bootstrap engine (whose C headers select
+% build-boot/cache in internals:update_cache_dir/0)
+running_boot :-
+    ciao_c_headers_dir(HDir),
+    HDir == ~eng_path(hdir, ~boot_eng_def).
 
 :- export(invoke_ciaoc/1).
 invoke_ciaoc(Args) :-
