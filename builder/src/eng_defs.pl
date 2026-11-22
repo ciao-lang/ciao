@@ -102,7 +102,7 @@ src/*.c
 % Identifier for this build (platform + debug_level)
 eng_cfg(Eng) := EngCfg :-
     EngOpts = ~eng_opts(Eng),
-    ( member(boot, EngOpts) ->
+    ( ( member(boot, EngOpts) ; member(first, EngOpts) ) ->
         EngCfg = 'BOOT' % (special case, see 'boot_eng_cfg' in builder_boot.sh)
     ; ( member(cross(CrossOS, CrossArch), EngOpts) ->
           OS = CrossOS,
@@ -121,7 +121,7 @@ eng_cfg(Eng) := EngCfg :-
 % Suffix for debug_level
 eng_dbg(Eng) := EngDbg :-
     EngOpts = ~eng_opts(Eng),
-    ( member(boot, EngOpts) ->
+    ( ( member(boot, EngOpts) ; member(first, EngOpts) ) ->
         EngDbg = '' % (special case, see 'boot_eng_cfg' in builder_boot.sh)
     ; DebugLevel = ~debug_level,
       ( DebugLevel = 'nodebug' -> EngDbg = ''
@@ -212,7 +212,12 @@ base_eng_path(EngLoc, Eng) := Path :-
         Path0 = ~inst_builddir_path(eng)
     ; fail
     ),
-    Path = ~path_concat(Path0, EngMainMod).
+    % (the first engine of this build: <main>_boot, see autoboot.sh)
+    ( EngLoc = bld, member(first, ~eng_opts(Eng)) ->
+        Dir = ~atom_concat(EngMainMod, '_boot')
+    ; Dir = EngMainMod
+    ),
+    Path = ~path_concat(Path0, Dir).
 
 % ---------------------------------------------------------------------------
 
