@@ -15,7 +15,8 @@
 
 :- use_module(engine(messages_basic), [message/2]).
 :- use_module(library(read)).
-:- use_module(library(stream_utils), [string_to_file/2]).
+:- use_module(library(stream_utils), [string_to_file/2, file_to_string/2]).
+:- use_module(library(system), [file_exists/1]).
 :- use_module(library(lists)).
 :- use_module(library(llists), [flatten/2]).
 :- use_module(library(pathnames), [path_concat/3, path_split/3]).
@@ -164,7 +165,17 @@ code_to_file_(M, Code, File) :-
     emugen_code_dir(Eng, File, DestDir),
     mkpath(DestDir),
     File2 = ~path_concat(DestDir, File),
-    string_to_file(String, File2).
+    update_file(String, File2).
+
+% File gets the contents String, written only if they differ: a C file
+% that did not change keeps its time, so it is not compiled again
+update_file(String, File) :-
+    ( file_exists(File),
+      file_to_string(File, String0),
+      String0 == String ->
+        true
+    ; string_to_file(String, File)
+    ).
 
 % ---------------------------------------------------------------------------
 
