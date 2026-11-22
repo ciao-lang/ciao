@@ -147,6 +147,8 @@ autoboot_build() { # builddir mainmod
     # TODO: CIAOCCACHE may allow non-static exec here
     #
     mkdir -p "$builddir/cache" # (for out-of-tree builds)
+    # TODO: the bootstrap compiler's --car DIR --engine-car DIR; after
+    #   the next promote, --car -o DIR --engine DIR
     run_exec_boot "$mainengdir" "$boot_ciaoc" $boot__CIAOC_OPTS -x --car "$mainengdir" --engine-car "$mainengdir" "$2"
     #
     boot_normal_message "reusing $eng_name (engine for $mainname)"

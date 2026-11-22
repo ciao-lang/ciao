@@ -381,9 +381,8 @@ main(Args) :-
 :- default_action(run_ciaoc(Args), Args).
 
 :- data output_kind/1.
-:- data car_dir/1.
+:- data car_engine/1.
 :- data car_eng_cfg/1.
-:- data car_engine_car/1.
 :- data output_file/1.
 :- data read_stdin/0.
 
@@ -500,23 +499,21 @@ main(Args) :-
     continue, [M, P0|Args], Args).
 %
 :- simple_option('--car',
-    ( set_fact(output_kind(car)), set_fact(car_dir(Dir)) ),
-    "<Dir> Make the car Dir of the input engine module: the C generated\n\t" ||
-    "from it, the engine compiled (--eng-cfg) and its boot archive (its\n\t" ||
-    "configuration is in Dir, cfg/<Cfg>/meta_sh); with --engine-car, the\n\t" ||
-    "car of the input program instead.",
-    continue, [Dir|Args], Args).
+    set_fact(output_kind(car)),
+    "Make a car (-o, default <input>.car): of an engine module, or of\n\t" ||
+    "a program with the engine of an engine car (--engine).",
+    continue, Args, Args).
 %
-:- simple_option('--engine-car',
-    set_fact(car_engine_car(EngCar)),
-    "<EngCar> With --car, make the car of a program, with the engine\n\t" ||
-    "of the engine car EngCar (its generated C and boot archive).",
-    continue, [EngCar|Args], Args).
+:- simple_option('--engine',
+    set_fact(car_engine(Engine)),
+    "<Engine> With --car, the engine car of a program: an engine name\n\t" ||
+    "or a directory (default: the engine of this build).",
+    continue, [Engine|Args], Args).
 %
 :- simple_option('--eng-cfg',
     set_fact(car_eng_cfg(Cfg)),
-    "<Cfg> The engine configuration to compile in the car (default:\n\t" ||
-    "none, only the generated C and the boot archive).",
+    "<Cfg> With --car, compile the engine module for Cfg (default:\n\t" ||
+    "none, only its C and boot archive).",
     continue, [Cfg|Args], Args).
 %
 :- simple_option('--archive',
@@ -628,16 +625,63 @@ run_ciaoc(Args) :-
     ; output_kind(archive) ->
         make_archive(Args, OutputName)
     ; output_kind(car) ->
-        car_dir(Dir),
-        ( car_engine_car(EngCar) ->
-            Args = [File], What = program(File, EngCar)
-        ; ( car_eng_cfg(Cfg) -> true ; Cfg = '' ),
-          Args = [EngFile], What = engine(EngFile, Cfg)
-        ),
+        ( car_engine(Engine) -> true ; Engine = '' ),
+        ( car_eng_cfg(Cfg) -> true ; Cfg = '' ),
+        car_what(Args, OutputName, Engine, Cfg, Dir, What),
         make_car(Dir, What)
     ; % (default)
       make_exec(Args, OutputName)
     ).
+
+% Dir (default <File without .pl>.car): the car of File, an engine
+% module (it uses emugen): What = engine(File, Cfg); or a program:
+% What = program(File, EngCar), EngCar the engine car Engine ('' for the
+% engine of this build, a name of an engine of this build, or a
+% directory)
+car_what([File], Dir, Engine, Cfg, Dir, What) :- !,
+    ( nonvar(Dir) -> true
+    ; ( atom_concat(Base, '.pl', File) -> true ; Base = File ),
+      atom_concat(Base, '.car', Dir)
+    ),
+    ( engine_module(File) ->
+        ( Engine == '' -> true
+        ; message(error, ['--engine is for the car of a program, ', File, ' is an engine module']),
+          fail
+        ),
+        What = engine(File, Cfg)
+    ; ( Cfg == '' -> true
+      ; message(error, ['--eng-cfg is for the car of an engine module, ', File, ' is a program']),
+        fail
+      ),
+      engine_car(Engine, EngCar),
+      What = program(File, EngCar)
+    ).
+car_what(_, _, _, _, _, _) :-
+    message(error, ['--car takes one file (an engine module or a program)']),
+    fail.
+
+% File is an engine module: its module declaration uses emugen
+engine_module(File) :-
+    ( atom_concat(_, '.pl', File) -> F = File ; atom_concat(File, '.pl', F) ),
+    open(F, read, S),
+    ( catch(read(S, T), _, fail) -> true ; T = end_of_file ),
+    close(S),
+    T = (:- module(_, _, Pkgs)),
+    member(library(compiler/emugen), Pkgs).
+
+% (the directory of the engine car Engine: a name has no '/')
+engine_car('', Dir) :- !,
+    get_engine_base_dir(Dir).
+engine_car(Engine, Dir) :- atom_codes(Engine, Cs), member(0'/, Cs), !,
+    Dir = Engine.
+engine_car(Name, Dir) :-
+    get_engine_base_dir(Name, Dir).
+
+:- use_module(library(compiler/engine_path), [get_engine_base_dir/1, get_engine_base_dir/2]).
+:- use_module(library(read), [read/2]).
+:- use_module(engine(stream_basic), [open/3, close/1]).
+:- use_module(library(lists), [member/2]).
+:- use_module(engine(messages_basic), [message/2]).
 
 :- data batch_error/0.
 

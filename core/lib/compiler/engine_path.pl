@@ -43,6 +43,11 @@ get_engine_dir(EngCfg, EngDir) :-
 get_engine_base_dir(EngDir) :-
     base_eng_path(eng_def0('ciaoengine', _), EngDir). % TODO: customize 'ciaoengine' (as above)
 
+:- export(get_engine_base_dir/2).
+% (the same for the engine Name of this build)
+get_engine_base_dir(Name, EngDir) :-
+    base_eng_path(eng_def0(Name, _), EngDir).
+
 % (equivalent to eng_defs:eng_path/3)
 eng_path(D, Eng, EngPath) :-
     base_eng_path(Eng, EngDir),

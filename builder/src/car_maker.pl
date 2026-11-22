@@ -91,6 +91,8 @@ eng_car(Eng) :-
     ensure_bootbuilddir(~eng_bundle(Eng), 'cache'),
     % (-x: the libraries that its boot archive packs are compiled if
     % needed, e.g., those of the runtime of the WebAssembly engine)
+    % TODO: the bootstrap compiler's --car DIR; after the next promote,
+    %   --car -o DIR
     invoke_boot_ciaoc(['-x', '--car', ~eng_path(engdir, Eng),
                        '--eng-cfg', ~eng_cfg(Eng), In], [cwd(Dir)]).
 

@@ -245,8 +245,8 @@ promote_bootstrap_(Eng, Target, Backup) :-
     % (the bootstrap compiler has no exec header: it is always run as
     % `ciaoengine ARGS -C -b ciaoc.sta`, see autoboot.sh and
     % cpx_process_call/3)
-    invoke_ciaoc(['-x', '--car', Target,
-                  '--engine-car', ~eng_path(engdir, Eng),
+    invoke_ciaoc(['-x', '--car', '-o', Target,
+                  '--engine', ~eng_path(engdir, Eng),
                   ~bundle_path(core, 'cmds/ciaoc.pl')]).
 
 % (the files of a bootstrap car, relative to it)

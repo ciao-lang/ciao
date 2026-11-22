@@ -9,7 +9,7 @@
    (@tt{ciaoengine.boot}), and either the engine compiled for a
    configuration (@tt{objs/CFG/}: an engine car) or a program
    (@tt{PROG.sta}: a program car, e.g., the bootstrap compiler, built
-   wherever it is used).  @apl{ciaoc} @tt{--car DIR} makes one with this
+   wherever it is used).  @apl{ciaoc} @tt{--car} makes one with this
    module, loaded by @lib{exemaker} as a compilation module (it is not
    part of @apl{ciaoc}; it defines the hook @tt{car_make/2}).  The
    configuration of an engine car is written before
