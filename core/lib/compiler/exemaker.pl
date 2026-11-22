@@ -185,12 +185,13 @@ make_archive_(Files, ArchName) :-
     process_files_from(Files, po, any,
         treat_file, stopOnlib, skipOnlib, redo_po),
     \+ current_fact(module_error(_)),
-    % (not the boot program itself: it only names what to pack)
+    % (not the given modules themselves, e.g., an engine module: they
+    % name what to pack)
     findall(B, (member(F, Files), base_name(F, B)), ProgBases),
     findall(Base, (processed(Base, po), \+ member(Base, ProgBases)), Bases),
     archive_mods(Bases, AllMods, PoFiles),
     split_boot_mods(Bases, AllMods, Mods0, OwnMods),
-    sort(Mods0, Mods), % (the same list for every boot program)
+    sort(Mods0, Mods), % (the same list for every engine)
     '$fast_write_hash'(Mods, Hash),
     load_term_po('$archive'(Hash, Mods, OwnMods), HeaderPo),
     current_prolog_flag(exec_prefix, Prefix),

@@ -8,6 +8,9 @@
 
 % NOTE: See ciaoengine_doc.pl and internals manual for documentation
 
+% What this module uses (the boot modules) is the boot archive of the
+% engine (see nativelink__car)
+
 :- include(engine(ciaoengine_common)).
 :- engine_stubmain('eng_main.c').
 

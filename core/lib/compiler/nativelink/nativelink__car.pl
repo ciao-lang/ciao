@@ -34,7 +34,7 @@
 :- multifile car_make/2.
 % car_make(Dir, What): Dir is the car of What: engine(EngFile, Cfg), the
 % car of the engine module EngFile (its generated C, the engine compiled
-% for Cfg, none if '', and its boot archive, of <EngFile>_boot.pl), or
+% for Cfg, none if '', and its boot archive, of what EngFile uses), or
 % program(File, EngCar), the car of the program File with the engine of
 % the engine car EngCar (its generated C and boot archive)
 car_make(Dir, engine(EngFile, Cfg)) :-
@@ -42,9 +42,7 @@ car_make(Dir, engine(EngFile, Cfg)) :-
     ( Cfg == '' -> true
     ; build_engine(Dir, Cfg)
     ),
-    path_splitext(EngFile, EngBase, _),
-    make_archive([~atom_concat(EngBase, '_boot.pl')],
-                 ~path_concat(Dir, 'ciaoengine.boot')).
+    make_archive([EngFile], ~path_concat(Dir, 'ciaoengine.boot')).
 car_make(Dir, program(File, EngCar)) :-
     ( engine_c_present(EngCar) -> true
     ; message(error, ['not an engine car: ', EngCar]),
