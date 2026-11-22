@@ -663,12 +663,13 @@ check_po_embed :-
     ; true
     ).
 
-% An executable for this platform (not one with the engine of another,
-% -SS)
+% An executable for this platform, with the engine of this build (the
+% section embedding links with its library)
 standalone_foreign :-
     ( current_prolog_flag(exec_prefix, engine) ->
         current_prolog_flag(exec_target, Target),
-        get_platform(Target)
+        get_platform(Target),
+        current_prolog_flag(exec_engine_dir, '')
     ; true
     ).
 
@@ -854,13 +855,30 @@ exec_prefix(engine) :-
     current_prolog_flag(exec_target, EngCfg),
     % TODO: merge with eng(_,dostat) in builder_cmd.pl
     %   (collect foreign code here, build static engine filling 'eng_addobj')
-    ( get_engine_file(EngCfg, EngPath) ->
+    ( exec_engine_file(EngCfg, EngPath) ->
         verbose_message(['{Using ', EngPath, ' for executable}']),
         copy_stdout(EngPath)
+    ; current_prolog_flag(exec_engine_dir, EngDir), EngDir \== '' ->
+        message(error, ['Could not find engine for ', EngCfg, ' in ', EngDir]),
+        fail
     ; message(error, ['Could not find engine for ', EngCfg]),
       fail
     ).
 exec_prefix(none).
+
+% The engine executable for EngCfg: of this build, or in the car
+% exec_engine_dir (objs/<EngCfg>/ciaoengine, see build_car.sh)
+exec_engine_file(EngCfg, EngPath) :-
+    current_prolog_flag(exec_engine_dir, EngDir), EngDir \== '', !,
+    ( atom_concat('Win32', _, EngCfg) -> Base = 'ciaoengine.exe'
+    ; Base = 'ciaoengine'
+    ),
+    path_concat(EngDir, 'objs', D0),
+    path_concat(D0, EngCfg, D1),
+    path_concat(D1, Base, EngPath),
+    file_exists(EngPath).
+exec_engine_file(EngCfg, EngPath) :-
+    get_engine_file(EngCfg, EngPath).
 
 % (exec_prefix=engine) the trailer, after the bytecode, by which the engine
 % finds it in its own file: "CIAO-BYTECODE-AT:", the offset of the
@@ -868,7 +886,7 @@ exec_prefix(none).
 % bytes; see open_exec_bytecode() in eng_start.c)
 exec_trailer(engine) :- !,
     current_prolog_flag(exec_target, EngCfg),
-    get_engine_file(EngCfg, EngPath),
+    exec_engine_file(EngCfg, EngPath),
     file_property(EngPath, size(Size)),
     number_codes(Size, Ds),
     length(Ds, N),

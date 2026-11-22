@@ -269,7 +269,7 @@ startup time @cite{ciaoc-entcs}:
   that such execuatbles are @concept{platform-dependent} (as well as
   larger than those that simply use an external library).  This type
   of compilation is selected with the @tt{-S}
-  option. Cross-compilation is also possible with the @tt{-SS} option,
+  option. Cross-compilation is also possible with @tt{-S --eng-cfg},
   so you can specify the target OS and architecture.
   To be able to use the latter option, it is necessary to have
   installed a @tt{ciaoengine} for the target machine in the Ciao library
@@ -438,7 +438,8 @@ main(Args) :-
       get_platform(EngCfg),
       set_prolog_flag(exec_prefix, engine),
       set_prolog_flag(exec_target, EngCfg) ),
-    "Make standalone executable for the current OS and architecture, implies -s.",
+    "Make standalone executable (with --eng-cfg, for that engine\n\t" ||
+    "configuration; with --engine, with that engine), implies -s.",
     continue, Args, Args).
 %
 :- simple_option('--foreign-libdir',
@@ -474,17 +475,8 @@ main(Args) :-
     "  tail: appended to a copy of the engine executable; needs no C\n\t" ||
     "    toolchain; the foreign code stays in shared libraries (in\n\t" ||
     "    --foreign-libdir); cannot be signed on macOS\n\t" ||
-    "(-SS, for another platform: always tail)",
+    "(for another platform or engine: always tail)",
     continue, [Method|Args], Args).
-%
-% (See eng_defs:eng_cfg/2 for possible values)
-:- simple_option('-SS',
-    ( set_prolog_flag(executables, static),
-      set_prolog_flag(exec_prefix, engine),
-      set_prolog_flag(exec_target, EngCfg) ),
-    "<EngCfg> Make standalone executable for the EngCfg OS and architecture (and \n\t" ||
-    "optionally debugging level) (see ciao_sysconf for valid values for Target), implies -s.",
-    continue, [EngCfg|Args], Args).
 %
 :- simple_option('-ac',
     ( read_from_atom(P0, P),
@@ -506,14 +498,15 @@ main(Args) :-
 %
 :- simple_option('--engine',
     set_fact(car_engine(Engine)),
-    "<Engine> With --car, the engine car of a program: an engine name\n\t" ||
+    "<Engine> With --car or -S, the engine of a program: an engine name\n\t" ||
     "or a directory (default: the engine of this build).",
     continue, [Engine|Args], Args).
 %
 :- simple_option('--eng-cfg',
     set_fact(car_eng_cfg(Cfg)),
     "<Cfg> With --car, compile the engine module for Cfg (default:\n\t" ||
-    "none, only its C and boot archive).",
+    "none, only its C and boot archive); with -S, the configuration\n\t" ||
+    "of the engine (default: this platform's; see eng_defs:eng_cfg/2).",
     continue, [Cfg|Args], Args).
 %
 :- simple_option('--archive',
@@ -630,7 +623,25 @@ run_ciaoc(Args) :-
         car_what(Args, OutputName, Engine, Cfg, Dir, What),
         make_car(Dir, What)
     ; % (default)
+      exec_engine,
       make_exec(Args, OutputName)
+    ).
+
+% (-S) the engine of the executable, by --eng-cfg and --engine: one
+% compiled already (see exec_prefix/1 in exemaker)
+exec_engine :-
+    current_prolog_flag(exec_prefix, engine), !,
+    ( car_eng_cfg(Cfg) -> set_prolog_flag(exec_target, Cfg) ; true ),
+    ( car_engine(Engine) ->
+        engine_car(Engine, Dir),
+        set_prolog_flag(exec_engine_dir, Dir)
+    ; true
+    ).
+exec_engine :-
+    ( ( car_eng_cfg(_) ; car_engine(_) ) ->
+        message(error, ['--eng-cfg and --engine are for --car or -S']),
+        fail
+    ; true
     ).
 
 % Dir (default <File without .pl>.car): the car of File, an engine
