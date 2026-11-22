@@ -1,7 +1,7 @@
 :- module(exemaker,
         [make_exec/2,
          make_archive/2,
-         make_car/4,
+         make_car/2,
          dynamic_all/0],
         [assertions, define_flag, datafacts]).
 
@@ -713,27 +713,27 @@ ext_missing(Hook) :-
 % ---------------------------------------------------------------------------
 %! # Cars
 
-% Dir: the car of the engine module EngFile (its generated C, the engine
-% compiled for Cfg, if not '', and its boot archive), made by the native
-% link of cars (nativelink__car, loaded as a compilation module the first
-% time, as nativelink__foreign); Programs must be []
-make_car(Dir, EngFile, Cfg, Programs) :-
-    catch(make_car_(Dir, EngFile, Cfg, Programs), Error, handle_exc(Error)).
+% Dir: the car of What (engine(EngFile, Cfg) or program(File, EngCar),
+% see nativelink__car), made by the native link of cars (nativelink__car,
+% loaded as a compilation module the first time, as
+% nativelink__foreign)
+make_car(Dir, What) :-
+    catch(make_car_(Dir, What), Error, handle_exc(Error)).
 
-make_car_(Dir, EngFile, Cfg, Programs) :-
+make_car_(Dir, What) :-
     ( car_ext_loaded -> true
     ; load_compilation_module(library(compiler/nativelink/nativelink__car)),
       assertz_fact(car_ext_loaded)
     ),
-    ( car_make(Dir, EngFile, Cfg, Programs) -> true
+    ( car_make(Dir, What) -> true
     ; message(user, '{Car generation aborted}'),
       fail
     ).
 
 :- data car_ext_loaded/0.
 
-:- multifile car_make/4.
-% car_make(Dir, EngFile, Cfg, Programs): defined by nativelink__car
+:- multifile car_make/2.
+% car_make(Dir, What): defined by nativelink__car
 
 % The spec by which the executable finds the .so of Base when it runs: a
 % spec through library/1, engine/1 or a bundle alias (resolved in the Ciao

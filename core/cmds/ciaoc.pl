@@ -350,7 +350,7 @@ available when invoking @apl{ciaoc}:
 :- use_module(library(read_from_string), [read_from_atom/2]).
 :- use_module(library(compiler/global_module_options)).
 
-:- use_module(library(compiler/exemaker), [make_exec/2, make_archive/2, make_car/4, dynamic_all/0]).
+:- use_module(library(compiler/exemaker), [make_exec/2, make_archive/2, make_car/2, dynamic_all/0]).
 
 :- use_module(engine(runtime_control), [set_prolog_flag/2, current_prolog_flag/2]).
 
@@ -383,6 +383,7 @@ main(Args) :-
 :- data output_kind/1.
 :- data car_dir/1.
 :- data car_eng_cfg/1.
+:- data car_engine_car/1.
 :- data output_file/1.
 :- data read_stdin/0.
 
@@ -508,9 +509,16 @@ main(Args) :-
 :- simple_option('--car',
     ( set_fact(output_kind(car)), set_fact(car_dir(Dir)) ),
     "<Dir> Make the car Dir of the input engine module: the C generated\n\t" ||
-    "from it, the engine compiled (--eng-cfg) and its boot archive; its\n\t" ||
-    "configuration is in Dir (cfg/<Cfg>/meta_sh).",
+    "from it, the engine compiled (--eng-cfg) and its boot archive (its\n\t" ||
+    "configuration is in Dir, cfg/<Cfg>/meta_sh); with --engine-car, the\n\t" ||
+    "car of the input program instead.",
     continue, [Dir|Args], Args).
+%
+:- simple_option('--engine-car',
+    set_fact(car_engine_car(EngCar)),
+    "<EngCar> With --car, make the car of a program, with the engine\n\t" ||
+    "of the engine car EngCar (its generated C and boot archive).",
+    continue, [EngCar|Args], Args).
 %
 :- simple_option('--eng-cfg',
     set_fact(car_eng_cfg(Cfg)),
@@ -628,9 +636,12 @@ run_ciaoc(Args) :-
         make_archive(Args, OutputName)
     ; output_kind(car) ->
         car_dir(Dir),
-        ( car_eng_cfg(Cfg) -> true ; Cfg = '' ),
-        Args = [EngFile|Programs],
-        make_car(Dir, EngFile, Cfg, Programs)
+        ( car_engine_car(EngCar) ->
+            Args = [File], What = program(File, EngCar)
+        ; ( car_eng_cfg(Cfg) -> true ; Cfg = '' ),
+          Args = [EngFile], What = engine(EngFile, Cfg)
+        ),
+        make_car(Dir, What)
     ; % (default)
       make_exec(Args, OutputName)
     ).
