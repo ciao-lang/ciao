@@ -10,7 +10,7 @@
 # Usage: include this code in your script ('.' or 'source')
 #
 # Required input variables:
-#   $sh_src_dir: directory for other builder scripts
+#   $car_sh_dir: directory of build_car.sh
 #   $ciaoroot: environment variable pointing to the root of Ciao sources
 #
 #   $target_name: target name for cmd_message
@@ -44,7 +44,7 @@ boot_normal_message() {
 # ---------------------------------------------------------------------------
 
 build_car() { # [ARGS]
-    ENG_CFG="$eng_cfg" "$sh_src_dir"/build_car.sh "$@"
+    ENG_CFG="$eng_cfg" "$car_sh_dir"/build_car.sh "$@"
 }
 
 # Execute $engdir+$cpxexec for boot

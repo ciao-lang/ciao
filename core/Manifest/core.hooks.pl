@@ -178,7 +178,7 @@ list_to_lits2([X|Xs], X0, (X0, Lits)) :-
 :- use_module(ciaobld(ciaoc_aux), [cmd_build_copy/4]).
 :- use_module(library(bundle/bundle_paths), [bundle_path/3]).
 
-ciao_sysconf_sh := ~bundle_path(builder, 'sh_src/config-sysdep/ciao_sysconf').
+ciao_sysconf_sh := ~bundle_path(core, 'lib/compiler/nativelink/car/config-sysdep/ciao_sysconf').
 
 % TODO: strange target, only for installation, define in another way?
 ciao_sysconf {}.

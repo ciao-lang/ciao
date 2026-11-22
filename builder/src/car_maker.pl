@@ -192,7 +192,7 @@ eng_config_sysdep(Eng) :-
            [EngDir, EngCfg],
            [cwd(~bundle_path(core, '.'))]). % TODO: why? 'core' hardwired?
 
-config_sysdep_sh := ~bundle_path(builder, 'sh_src/config-sysdep/config-sysdep.sh').
+config_sysdep_sh := ~bundle_path(core, 'lib/compiler/nativelink/car/config-sysdep/config-sysdep.sh').
 
 % Create meta_sh for config-sysdep and engine build
 % TODO: At least $eng_name and $eng_h_alias should be created at the
@@ -376,10 +376,7 @@ build_car(Eng, Target, Env0) :-
 
 :- use_module(engine(internals), [ciao_root/1]).
 
-% TODO: could I use bundle_path(builder, 'sh_src/build_car.sh')? (it should be registered)
-build_car_sh := Path :-
-    ciao_root(CiaoRoot),
-    Path = ~path_concat(CiaoRoot, 'builder/sh_src/build_car.sh').
+build_car_sh := ~bundle_path(core, 'lib/compiler/nativelink/car/build_car.sh').
 
 % ---------------------------------------------------------------------------
 :- doc(section, "Detect OS and architecture").
@@ -414,7 +411,7 @@ arch64('ppc64', 'ppc64') :- !.
 arch64('ppc64le', 'ppc64le') :- !.
 arch64(_, empty). % force error % TODO: emit error instead?
 
-ciao_sysconf_sh := ~bundle_path(builder, 'sh_src/config-sysdep/ciao_sysconf').
+ciao_sysconf_sh := ~bundle_path(core, 'lib/compiler/nativelink/car/config-sysdep/ciao_sysconf').
 
 get_sysconf(Args, Val) :-
     sh_process_call(~ciao_sysconf_sh, Args,

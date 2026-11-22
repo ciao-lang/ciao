@@ -19,7 +19,7 @@ _base=$(e=$0;while test -L "$e";do d=$(dirname "$e");e=$(readlink "$e");\
 
 old_dir=`pwd`; cd "$_base/../.."; ciaoroot=`pwd`; cd "$old_dir"; old_dir=
 sh_boot_dir="$ciaoroot/builder/sh_boot"
-sh_src_dir="$ciaoroot/builder/sh_src"
+car_sh_dir="$ciaoroot/core/lib/compiler/nativelink/car"
 
 . "$sh_boot_dir/autoboot.sh"
 . "$sh_boot_dir/scan_bootstrap_opts.sh"

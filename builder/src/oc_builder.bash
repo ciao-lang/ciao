@@ -22,7 +22,7 @@ source "$builder_src"/config.bash
 source "$builder_src"/messages.bash
 source "$builder_src"/car.bash
 
-sh_src_dir="$ciaoroot/builder/sh_src"
+car_sh_dir="$ciaoroot/core/lib/compiler/nativelink/car"
 
 # ---------------------------------------------------------------------------
 # Global info
@@ -188,7 +188,7 @@ fast_build_comp() {
         i=`cat ${ok_step_file}`
 #       clean_cache
 #       car_delete ${compc}
-        if car_run ${comp[${i}]} ${compopts} --bootstrap ${compc} ${comp_module} && "$sh_src_dir"/build_car.sh build "${compc}".car; then
+        if car_run ${comp[${i}]} ${compopts} --bootstrap ${compc} ${comp_module} && "$car_sh_dir"/build_car.sh build "${compc}".car; then
             true
         else
             fail_message "Compilation failed"
@@ -369,7 +369,7 @@ car_run() {
         fail_message "Cannot find ${prg} executable"
         exit -1
     fi
-    "$sh_src_dir"/build_car.sh build "${prg}".car # TODO: do it when code is generated, but make sure that bootstrap does not contain 'arch', etc.
+    "$car_sh_dir"/build_car.sh build "${prg}".car # TODO: do it when code is generated, but make sure that bootstrap does not contain 'arch', etc.
     if [ x"${stats}" = x"yes" ]; then
         "${prg}".car/run "$@" && ( test -r "$cache_dir"/tmp/ciao__trace.txt && cat "$cache_dir"/tmp/ciao__trace.txt || true )
     else
@@ -388,7 +388,7 @@ car_debug() {
         exit -1
     fi
 
-    "$sh_src_dir"/build_car.sh build "${prg}".car --debug-level=debug # TODO: do it when code is generated, but make sure that bootstrap does not contain 'arch', etc.
+    "$car_sh_dir"/build_car.sh build "${prg}".car --debug-level=debug # TODO: do it when code is generated, but make sure that bootstrap does not contain 'arch', etc.
 
     echo "{Type 'run' to start the program}"
     if command -v gdb > /dev/null 2>&1; then
@@ -518,7 +518,7 @@ build_loader() {
     setup_install
     car_delete ${loader}${versuf}
     comp_testing --bootstrap ${loader}${versuf} ${loader_module}
-    "$sh_src_dir"/build_car.sh build "${loader}${versuf}".car
+    "$car_sh_dir"/build_car.sh build "${loader}${versuf}".car
 }
 
 build_cmd() { # bundle cmd
@@ -733,8 +733,8 @@ case $action in
     debug_comp)    shift; debug_comp "$@" ;;
     comp_ana)      shift; comp_ana "$@" ;;
     # Building .car native code
-    car_build)     shift; "$sh_src_dir"/build_car.sh build "$@" ;;
-    car_clean)     shift; "$sh_src_dir"/build_car.sh clean "$@" ;;
+    car_build)     shift; "$car_sh_dir"/build_car.sh build "$@" ;;
+    car_clean)     shift; "$car_sh_dir"/build_car.sh clean "$@" ;;
     # Calling the compiler with js_backend
     build_comp_js) shift; build_cmd "core_OCjs" comp_js ;;
     comp_js)       shift; comp_js "$@" ;;

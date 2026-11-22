@@ -20,8 +20,7 @@ set -e
 _base=$(e=$0;while test -L "$e";do d=$(dirname "$e");e=$(readlink "$e");\
         cd "$d";done;cd "$(dirname "$e")";pwd -P)
 
-old_dir=`pwd`; cd "$_base/../.."; ciaoroot=`pwd`; cd "$old_dir"; old_dir=
-sh_src_dir="$ciaoroot/builder/sh_src"
+old_dir=`pwd`; cd "$_base/../../../../.."; ciaoroot=`pwd`; cd "$old_dir"; old_dir=
 
 # ===========================================================================
 
@@ -477,10 +476,10 @@ car_config() { # (configure options)
     fi
 
     if [ x"$opt__OS" = x"" ]; then
-        opt__OS=`"$sh_src_dir"/config-sysdep/ciao_sysconf --os`
+        opt__OS=`"$_base"/config-sysdep/ciao_sysconf --os`
     fi
     if [ x"$opt__ARCH" = x"" ]; then
-        opt__ARCH=`"$sh_src_dir"/config-sysdep/ciao_sysconf --arch`
+        opt__ARCH=`"$_base"/config-sysdep/ciao_sysconf --arch`
         # Force 32-bit architecture
         if [ x"$opt__M32" = x"yes" ] ; then
             case $opt__ARCH in
@@ -546,7 +545,7 @@ EOF
 
     # Do sysdep configuration
     # (generate 'config_mk' and 'config_sh')
-    "$sh_src_dir"/config-sysdep/config-sysdep.sh "$cardir" "$eng_cfg"
+    "$_base"/config-sysdep/config-sysdep.sh "$cardir" "$eng_cfg"
 }
 
 # ---------------------------------------------------------------------------
