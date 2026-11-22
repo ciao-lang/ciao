@@ -84,10 +84,7 @@ define_flag(exec_target, atom, none).
 define_flag(foreign_libdir, atom, lib).
 % The directory of the engine that the executable runs on, whose boot
 % archive it includes or embeds ('' for the one of this build, see
-% get_engine_base_dir/1)
-% TODO: temporary, for the boot builder (it shares the boot engine,
-%   see autoboot.sh); it goes when the boot builder is linked as a car
-%   of its own
+% get_engine_base_dir/1; a program car, its own, see nativelink__car)
 define_flag(exec_engine_dir, atom, '').
 % A library instead of an executable (none, archive or shared; see
 % nativelink__foreign): its bytecode in a section, its foreign

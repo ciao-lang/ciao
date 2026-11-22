@@ -58,9 +58,10 @@ run_exec_boot() { # engdir cpxexec [ARGS] (and env)
 
 # ---------------------------------------------------------------------------
 
-# Location of (static) executable for 'mainmod' in 'builddir'
+# Location of the executable for 'mainmod' in 'builddir': a program of
+# the car of the engine (see get_mainengdir)
 get_mainexec() { # builddir mainmod
-    echo "$1/bin/`basename "$2"`.sta"
+    echo "`get_mainengdir "$1"`/`basename "$2"`.sta"
 }
 
 # Location of engdir for eng_name
@@ -138,27 +139,15 @@ autoboot_build() { # builddir mainmod
     fi
     boot_normal_message "compiling $mainname (command) [using `basename "$boot_ciaoc"`]"
     #
-    # Build a static executable using the bootstrap 'ciaoc'.
-    # It must be static to avoid bootstrapping problems (the compiler
-    # compiling its own libraries).
+    # A program of the car of the boot engine (static, with no exec
+    # header, against the boot archive of that car), made by the
+    # bootstrap 'ciaoc': static to avoid bootstrapping problems (the
+    # compiler compiling its own libraries).
     #
     # TODO: CIAOCCACHE may allow non-static exec here
     #
-    mkdir -p "$builddir/bin"
     mkdir -p "$builddir/cache" # (for out-of-tree builds)
-    # (linked against the boot archive of the boot engine, which it
-    # shares, if the bootstrap has one; else it embeds the boot modules)
-    # TODO: temporary (see exec_engine_dir in exemaker)
-    if [ -f "`dirname "$boot_ciaoc"`"/ciaoengine.boot ]; then
-        run_exec_boot "$mainengdir" "$boot_ciaoc" $boot__CIAOC_OPTS -s --no-header -x --engine-dir "$mainengdir" -o "$mainexec" "$2"
-    else
-        run_exec_boot "$mainengdir" "$boot_ciaoc" $boot__CIAOC_OPTS -s --no-header -x -o "$mainexec" "$2"
-    fi
-    #
-    # NOTE: We assume that the builddir for 'ciaoc.sta' (which
-    #   contains the engine) is the same than the builddir for this
-    #   executable (we share the engine). Sometimes we may need a
-    #   different engine.
+    run_exec_boot "$mainengdir" "$boot_ciaoc" $boot__CIAOC_OPTS -x --car "$mainengdir" --engine-car "$mainengdir" "$2"
     #
     boot_normal_message "reusing $eng_name (engine for $mainname)"
     #

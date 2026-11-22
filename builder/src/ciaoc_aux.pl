@@ -60,7 +60,8 @@ ciaosh_exec := ~cmd_path(core, plexe, 'ciaosh').
 invoke_boot_ciaoc(Args, Opts) :-
     cpx_process_call(~bootstrap_ciaoc, Args, [boot|Opts]).
 
-bootstrap_builder := ~bundle_path(core, bootbuilddir, 'bin/ciao_builder.sta').
+% (a program of the car of the boot engine, see autoboot.sh)
+bootstrap_builder := ~path_concat(~eng_path(engdir, ~boot_eng_def), 'ciao_builder.sta').
 
 :- export(invoke_boot_builder/2).
 % Run the bootstrap builder (with the environment of the bootstrap

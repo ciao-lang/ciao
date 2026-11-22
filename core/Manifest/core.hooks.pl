@@ -135,7 +135,7 @@ ciaocl.build_bin :- % (overrides build)
         % Access to boot builder
         % TODO: only used in local-install, global installation uses the builder exec (is it OK?)
         % TODO: (MinGW) is cmd.exe enough? (at least for bootstrap) consider PowerShell scripts for Windows?
-        'boot_bindir' = ~root_rel(~bundle_path(core, bootbuilddir, 'bin')),
+        'boot_engdir' = ~root_rel(~eng_path(engdir, BootEng)),
         'boot_ciaohdir' = ~root_rel(~eng_path(hdir, BootEng)),
         'boot_ciaoengine' = ~root_rel(~eng_path(exec, BootEng))
     ]),

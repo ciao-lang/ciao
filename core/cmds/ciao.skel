@@ -21,7 +21,7 @@ case $_base in
     */build/bin) boot_ciaoroot=${_base%/build/bin} ;;
     *) echo "ERROR: $0 is not in <ciaoroot>/build/bin (use a link to it)" >&2; exit 1 ;;
 esac
-boot_bindir="$boot_ciaoroot"/{{boot_bindir}}
+boot_engdir="$boot_ciaoroot"/{{boot_engdir}}
 boot_ciaohdir="$boot_ciaoroot"/{{boot_ciaohdir}}
 boot_ciaoengine="$boot_ciaoroot"/{{boot_ciaoengine}}
 
@@ -101,7 +101,7 @@ rlexec_builder() {
 	export CIAOROOT=$boot_ciaoroot
 	export CIAOHDIR=$boot_ciaohdir
 	export CIAOENGINE=$boot_ciaoengine
-	rlexec "$CIAOENGINE" "$@" -C -b "$boot_bindir/ciao_builder.sta"
+	rlexec "$CIAOENGINE" "$@" -C -b "$boot_engdir/ciao_builder.sta"
     fi
 }
 
