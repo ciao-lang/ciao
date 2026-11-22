@@ -323,30 +323,30 @@ gen_eng_version_c(VerBundle, Eng) :-
     version_c(VerBundle, TextC, []),
     mkpath_and_update(TextC, VerC).
 
+% (version.h, included by most of the engine, changes only with the
+% version; what changes with each commit is in version.c)
 version_h(Bundle) -->
+    { Version = ~bundle_version(Bundle) },
     "#ifndef _CIAO_VERSION_H\n",
     "#define _CIAO_VERSION_H\n",
-    "#define CIAO_VERSION_STRING \"Ciao \" ",
-    version_h_(Bundle),
-    "\n",
-    { Version = ~bundle_version(Bundle) },
+    "#define CIAO_VERSION_STRING \"Ciao ", atm(Version), "\"\n",
     { version_parse(Version, Major, Minor, Patch) },
     "#define CIAO_MAJOR_VERSION ", num(Major), "\n",
     "#define CIAO_MINOR_VERSION ", num(Minor), "\n",
     "#define CIAO_PATCH_NUMBER ", num(Patch), "\n",
     "#endif /* _CIAO_VERSION_H */\n".
 
-% TODO: Do not include commit info? Make version optional?
-version_h_(Bundle) -->
+% (the version shown by the engine, with the commit if known)
+version_string(Bundle) -->
     { CommitDate = ~bundle_commit_info(Bundle, date) },
     { CommitDesc = ~bundle_commit_info(Bundle, desc) },
     { \+ CommitDesc = 'Unknown' },
     !,
-    "\"", atm(CommitDesc), "\" \" (\" \"", atm(CommitDate), "\" \")\"".
-version_h_(Bundle) -->
+    "Ciao ", atm(CommitDesc), " (", atm(CommitDate), ")".
+version_string(Bundle) -->
     % No commit info
     { Version = ~bundle_version(Bundle) },
-    "\"", atm(Version), "\"".
+    "Ciao ", atm(Version).
 
 version_c(Bundle) -->
     { Version = ~bundle_version(Bundle) },
@@ -361,7 +361,8 @@ version_c(Bundle) -->
     "char *ciao_commit_branch = \"", atm(CommitBranch), "\";\n",
     "char *ciao_commit_id = \"", atm(CommitId), "\";\n",
     "char *ciao_commit_date = \"", atm(CommitDate), "\";\n",
-    "char *ciao_commit_desc = \"", atm(CommitDesc), "\";\n".
+    "char *ciao_commit_desc = \"", atm(CommitDesc), "\";\n",
+    "char *ciao_version_string = \"", version_string(Bundle), "\";\n".
 
 % ===========================================================================
 :- doc(section, "_Interface to build_car.sh").

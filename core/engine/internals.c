@@ -2558,9 +2558,10 @@ CVOID__PROTO(show_nodes, choice_t *cp_younger, choice_t *cp_older) {
 extern char *eng_architecture;
 extern char *eng_os;
 extern char *eng_debug_level;
+extern char *ciao_version_string; /* (with the commit, see version.c) */
 
 CBOOL__PROTO(prolog_print_emulator_version) {
-  CVOID__CALL(print_string, Output_Stream_Ptr, CIAO_VERSION_STRING);
+  CVOID__CALL(print_string, Output_Stream_Ptr, ciao_version_string);
   CVOID__CALL(print_string, Output_Stream_Ptr, " [");
   CVOID__CALL(print_string, Output_Stream_Ptr, eng_os);
   CVOID__CALL(print_string, Output_Stream_Ptr, eng_architecture);

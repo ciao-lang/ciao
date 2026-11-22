@@ -594,6 +594,7 @@ char *ciao_commit_branch = "unknown";
 char *ciao_commit_id = "unknown";
 char *ciao_commit_date = "unknown";
 char *ciao_commit_desc = "unknown";
+char *ciao_version_string = "Ciao $major.$minor.$patch";
 EOF
 }
 
