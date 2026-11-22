@@ -6,10 +6,11 @@
 :- doc(module, "A car is an engine with what it runs, in one directory:
    the C of the engine that @lib{emugen} generates from the engine
    module (@tt{src/}, @tt{include/}), its boot archive
-   (@tt{ciaoengine.boot}), and either the engine compiled for a
-   configuration (@tt{objs/CFG/}: an engine car) or a program
-   (@tt{PROG.sta}: a program car, e.g., the bootstrap compiler, built
-   wherever it is used).  @apl{ciaoc} @tt{--car} makes one with this
+   (@tt{ciaoengine.boot}), the engine compiled for a configuration
+   (@tt{objs/CFG/}), if asked, and a program (@tt{PROG.sta}), if it has
+   a @tt{main/0,1} (e.g., the bootstrap compiler, whose engine is built
+   wherever it is used).  The engine part is the car's own if a module
+   of the program defines an engine, else a copy of that of another car.  @apl{ciaoc} @tt{--car} makes one with this
    module, loaded by @lib{exemaker} as a compilation module (it is not
    part of @apl{ciaoc}; it defines the hook @tt{car_make/2}).  The
    configuration of an engine car is written before
@@ -27,23 +28,79 @@
 :- use_module(library(compiler), [make_po/1]).
 :- use_module(library(compiler/emugen/emugen_tr), [set_car_dir/1]).
 :- use_module(library(compiler/exemaker), [make_archive/2, make_exec/2]).
+:- use_module(library(compiler/c_itf),
+    [process_files_from/7, processed/2, get_file_itf/3, decl/2,
+     make_po_file/1, base_name/2, file_data/3, exports/5]).
+:- use_module(library(aggregates), [findall/3]).
 :- use_module(engine(runtime_control), [set_prolog_flag/2]).
 :- use_module(library(stream_utils), [file_to_string/2, string_to_file/2]).
 :- use_module(library(system_extra), [mkpath/1]).
 
 :- multifile car_make/2.
-% car_make(Dir, What): Dir is the car of What: engine(EngFile, Cfg), the
-% car of the engine module EngFile (its generated C, the engine compiled
-% for Cfg, none if '', and its boot archive, of what EngFile uses), or
-% program(File, EngCar), the car of the program File with the engine of
-% the engine car EngCar (its generated C and boot archive)
+% car_make(Dir, car(File, EngCar, Cfg)): Dir is the car of File.  Its
+% engine part is that of the engine a module of the closure of File
+% defines (the module whose .itf records engine_stubmain/1, see
+% emugen.pl): its generated C, the engine compiled for Cfg (none if '')
+% and its boot archive, of what that module uses; if none does, a copy
+% of that of the engine car EngCar (given(Dir) or default(Dir)).  The
+% program, if File has a main/0,1, is linked against that boot archive.
+car_make(Dir, car(File, EngCar, Cfg)) :-
+    % (before the closure is compiled: an engine module compiled there
+    % writes its C in the car)
+    set_car_dir(Dir),
+    closure_engines(File, EngFiles, HasMain),
+    ( EngFiles = [] ->
+        ( Cfg == '' -> true
+        ; message(error, ['--eng-cfg: ', File, ' defines no engine']),
+          fail
+        ),
+        ( EngCar = given(EngDir) -> true ; EngCar = default(EngDir) ),
+        copy_engine_part(EngDir, Dir)
+    ; EngFiles = [EngFile] ->
+        ( EngCar = default(_) -> true
+        ; message(error, ['--engine: ', File, ' defines its engine (', EngFile, ')']),
+          fail
+        ),
+        engine_part(Dir, EngFile, Cfg)
+    ; message(error, ['more than one engine defined in the closure of ', File, ': ', EngFiles]),
+      fail
+    ),
+    ( HasMain = yes -> link_program(Dir, File) ; true ).
+% TODO: the forms of the bootstrap compiler (its ciaoc); they go at the
+%   next promote
 car_make(Dir, engine(EngFile, Cfg)) :-
+    car_make(Dir, car(EngFile, default(_), Cfg)).
+car_make(Dir, program(File, EngCar)) :-
+    car_make(Dir, car(File, given(EngCar), '')).
+
+% EngFiles: the engine modules of the closure of File; HasMain: File
+% exports main/0 or main/1 (the .itf data of level 1, its declarations
+% and exports, are read on demand)
+closure_engines(File, EngFiles, HasMain) :-
+    process_files_from([File], po, any, make_po_file, car_none, car_none, car_none),
+    findall(F, ( processed(B, po),
+                 get_file_itf(1, B, any),
+                 decl(B, engine_stubmain(_)),
+                 file_data(B, F, _) ), EngFiles),
+    base_name(File, Base),
+    get_file_itf(1, Base, any),
+    ( ( exports(Base, main, 0, _, _) ; exports(Base, main, 1, _, _) ) ->
+        HasMain = yes
+    ; HasMain = no
+    ).
+
+car_none(_) :- fail.
+
+% The engine part of the car Dir, of its engine module EngFile
+engine_part(Dir, EngFile, Cfg) :-
     engine_c(Dir, EngFile),
     ( Cfg == '' -> true
     ; build_engine(Dir, Cfg)
     ),
     make_archive([EngFile], ~path_concat(Dir, 'ciaoengine.boot')).
-car_make(Dir, program(File, EngCar)) :-
+
+% The engine part of the car Dir, a copy of that of the engine car EngCar
+copy_engine_part(EngCar, Dir) :-
     ( engine_c_present(EngCar) -> true
     ; message(error, ['not an engine car: ', EngCar]),
       fail
@@ -52,9 +109,11 @@ car_make(Dir, program(File, EngCar)) :-
         copy_changed(~path_concat(EngCar, F), ~path_concat(Dir, F)),
         fail
     ; true
-    ),
-    % (a static link, with no exec header, against the boot archive of
-    % the car)
+    ).
+
+% The program File, linked static, with no exec header, against the
+% boot archive of the car Dir
+link_program(Dir, File) :-
     path_splitext(File, Base0, _),
     path_split(Base0, _, Name),
     set_prolog_flag(executables, static),
@@ -62,7 +121,7 @@ car_make(Dir, program(File, EngCar)) :-
     set_prolog_flag(exec_engine_dir, Dir),
     make_exec([File], ~path_concat(Dir, ~atom_concat(Name, '.sta'))).
 
-% (the part of an engine car in a program car: the generated C and the
+% (the engine part of a car that is copied: the generated C and the
 % boot archive)
 car_part(F) :- engine_c_file(F).
 car_part('ciaoengine.boot').

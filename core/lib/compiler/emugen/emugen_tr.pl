@@ -25,6 +25,9 @@
 :- export(emugen_sent/3).
 emugen_sent(0, _, M) :- !,
     clean_db(M).
+emugen_sent((:- engine_stubmain(F)), [(:- engine_stubmain(F))], M) :- !,
+    % (kept: the compiler records it in the .itf, see emugen.pl)
+    emugen_decl(engine_stubmain(F), M).
 emugen_sent((:- Decl), [], M) :- !,
     emugen_decl(Decl, M).
 emugen_sent((Head :- Body), [], M) :- nonvar(Head), !,

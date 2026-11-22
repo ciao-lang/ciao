@@ -492,19 +492,19 @@ main(Args) :-
 %
 :- simple_option('--car',
     set_fact(output_kind(car)),
-    "Make a car (-o, default <input>.car): of an engine module, or of\n\t" ||
-    "a program with the engine of an engine car (--engine).",
+    "Make a car (-o, default <input>.car): with the engine its modules\n\t" ||
+    "define, if one does, else with that of an engine car (--engine).",
     continue, Args, Args).
 %
 :- simple_option('--engine',
     set_fact(car_engine(Engine)),
-    "<Engine> With --car or -S, the engine of a program: an engine name\n\t" ||
-    "or a directory (default: the engine of this build).",
+    "<Engine> With --car or -S, the engine of a program that defines\n\t" ||
+    "none: an engine name or a directory (default: this build's).",
     continue, [Engine|Args], Args).
 %
 :- simple_option('--eng-cfg',
     set_fact(car_eng_cfg(Cfg)),
-    "<Cfg> With --car, compile the engine module for Cfg (default:\n\t" ||
+    "<Cfg> With --car, compile the engine it defines for Cfg (default:\n\t" ||
     "none, only its C and boot archive); with -S, the configuration\n\t" ||
     "of the engine (default: this platform's; see eng_defs:eng_cfg/2).",
     continue, [Cfg|Args], Args).
@@ -644,41 +644,23 @@ exec_engine :-
     ; true
     ).
 
-% Dir (default <File without .pl>.car): the car of File, an engine
-% module (it uses emugen): What = engine(File, Cfg); or a program:
-% What = program(File, EngCar), EngCar the engine car Engine ('' for the
-% engine of this build, a name of an engine of this build, or a
-% directory)
-car_what([File], Dir, Engine, Cfg, Dir, What) :- !,
-    ( nonvar(Dir) -> true
+% Dir (default <File without .pl>.car): the car of File, What =
+% car(File, EngCar, Cfg) (see nativelink__car), EngCar the engine car
+% Engine, given(Dir) (a name of an engine of this build, or a directory)
+% or default(Dir) (the engine of this build, for '')
+car_what([File], Dir0, Engine, Cfg, Dir, car(File, EngCar, Cfg)) :- !,
+    ( nonvar(Dir0) -> true
     ; ( atom_concat(Base, '.pl', File) -> true ; Base = File ),
-      atom_concat(Base, '.car', Dir)
+      atom_concat(Base, '.car', Dir0)
     ),
-    ( engine_module(File) ->
-        ( Engine == '' -> true
-        ; message(error, ['--engine is for the car of a program, ', File, ' is an engine module']),
-          fail
-        ),
-        What = engine(File, Cfg)
-    ; ( Cfg == '' -> true
-      ; message(error, ['--eng-cfg is for the car of an engine module, ', File, ' is a program']),
-        fail
-      ),
-      engine_car(Engine, EngCar),
-      What = program(File, EngCar)
-    ).
+    % (absolute: the compiler runs in the directory of each module it
+    % compiles, and emugen writes in the car then)
+    fixed_absolute_file_name(Dir0, '.', Dir),
+    engine_car(Engine, EngDir),
+    ( Engine == '' -> EngCar = default(EngDir) ; EngCar = given(EngDir) ).
 car_what(_, _, _, _, _, _) :-
-    message(error, ['--car takes one file (an engine module or a program)']),
+    message(error, ['--car takes one file']),
     fail.
-
-% File is an engine module: its module declaration uses emugen
-engine_module(File) :-
-    ( atom_concat(_, '.pl', File) -> F = File ; atom_concat(File, '.pl', F) ),
-    open(F, read, S),
-    ( catch(read(S, T), _, fail) -> true ; T = end_of_file ),
-    close(S),
-    T = (:- module(_, _, Pkgs)),
-    member(library(compiler/emugen), Pkgs).
 
 % (the directory of the engine car Engine: a name has no '/')
 engine_car('', Dir) :- !,
@@ -689,8 +671,6 @@ engine_car(Name, Dir) :-
     get_engine_base_dir(Name, Dir).
 
 :- use_module(library(compiler/engine_path), [get_engine_base_dir/1, get_engine_base_dir/2]).
-:- use_module(library(read), [read/2]).
-:- use_module(engine(stream_basic), [open/3, close/1]).
 :- use_module(library(lists), [member/2]).
 :- use_module(engine(messages_basic), [message/2]).
 
