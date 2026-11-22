@@ -350,7 +350,7 @@ available when invoking @apl{ciaoc}:
 :- use_module(library(read_from_string), [read_from_atom/2]).
 :- use_module(library(compiler/global_module_options)).
 
-:- use_module(library(compiler/exemaker), [make_exec/2, make_archive/2, dynamic_all/0]).
+:- use_module(library(compiler/exemaker), [make_exec/2, make_archive/2, make_car/4, dynamic_all/0]).
 
 :- use_module(engine(runtime_control), [set_prolog_flag/2, current_prolog_flag/2]).
 
@@ -381,6 +381,8 @@ main(Args) :-
 :- default_action(run_ciaoc(Args), Args).
 
 :- data output_kind/1.
+:- data car_dir/1.
+:- data car_eng_cfg/1.
 :- data output_file/1.
 :- data read_stdin/0.
 
@@ -503,6 +505,19 @@ main(Args) :-
     "<Module> <Packages> Use the given Packages (term) for compiling Module.",
     continue, [M, P0|Args], Args).
 %
+:- simple_option('--car',
+    ( set_fact(output_kind(car)), set_fact(car_dir(Dir)) ),
+    "<Dir> Make the car Dir of the input engine module: the C generated\n\t" ||
+    "from it, the engine compiled (--eng-cfg) and its boot archive; its\n\t" ||
+    "configuration is in Dir (cfg/<Cfg>/meta_sh).",
+    continue, [Dir|Args], Args).
+%
+:- simple_option('--eng-cfg',
+    set_fact(car_eng_cfg(Cfg)),
+    "<Cfg> The engine configuration to compile in the car (default:\n\t" ||
+    "none, only the generated C and the boot archive).",
+    continue, [Cfg|Args], Args).
+%
 :- simple_option('--archive',
     set_fact(output_kind(archive)),
     "Make a bytecode archive (-o) of the input modules and those they use,\n\t" ||
@@ -611,6 +626,11 @@ run_ciaoc(Args) :-
         make_wam(Args) % TODO: OutputName is ignored, show warning if nonvar?
     ; output_kind(archive) ->
         make_archive(Args, OutputName)
+    ; output_kind(car) ->
+        car_dir(Dir),
+        ( car_eng_cfg(Cfg) -> true ; Cfg = '' ),
+        Args = [EngFile|Programs],
+        make_car(Dir, EngFile, Cfg, Programs)
     ; % (default)
       make_exec(Args, OutputName)
     ).
