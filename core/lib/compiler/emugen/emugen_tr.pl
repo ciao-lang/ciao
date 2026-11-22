@@ -21,7 +21,6 @@
 :- use_module(library(llists), [flatten/2]).
 :- use_module(library(pathnames), [path_concat/3, path_split/3]).
 :- use_module(library(format_to_string), [format_to_string/3]).
-:- use_module(ciaobld(eng_defs), [emugen_code_dir/3]).
 
 :- export(emugen_sent/3).
 emugen_sent(0, _, M) :- !,
@@ -161,16 +160,17 @@ code_to_file_(M, Code, File) :-
     %
     code_to_cexp(Code, M, CExp),
     cexp_to_str(CExp, M, String, []),
-    % Emit files in the right builddir path
-    out_dir(Eng, File, DestDir),
-    mkpath(DestDir),
-    File2 = ~path_concat(DestDir, File),
-    update_file(String, File2).
+    ( out_dir(Eng, File, DestDir) ->
+        mkpath(DestDir),
+        File2 = ~path_concat(DestDir, File),
+        update_file(String, File2)
+    ; true % (not making a car: nothing to write)
+    ).
 
 :- export(set_car_dir/1).
 % The generated files go to the car Dir (see nativelink__car): its src/
-% and include/<h_alias>/; with none, to the build area of the engine
-% (see ciaobld(eng_defs))
+% and include/<h_alias>/; a compile of the engine module that does not
+% make a car writes none
 set_car_dir(Dir) :-
     retractall_fact(car_dir(_)),
     assertz_fact(car_dir(Dir)).
@@ -178,15 +178,13 @@ set_car_dir(Dir) :-
 :- data car_dir/1.
 
 out_dir(Eng, File, DestDir) :-
-    current_fact(car_dir(Dir)), !,
+    current_fact(car_dir(Dir)),
     ( atom_concat(_, '.h', File) ->
         Eng = eng_def(_, _, EngOpts),
         ( member(h_alias(HAlias), EngOpts) -> true ; HAlias = ciao ),
         DestDir = ~path_concat(~path_concat(Dir, 'include'), HAlias)
     ; DestDir = ~path_concat(Dir, 'src')
     ).
-out_dir(Eng, File, DestDir) :-
-    emugen_code_dir(Eng, File, DestDir).
 
 % File gets the contents String, written only if they differ: a C file
 % that did not change keeps its time, so it is not compiled again

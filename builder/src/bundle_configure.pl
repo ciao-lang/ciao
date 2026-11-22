@@ -202,12 +202,12 @@ bundle_has_config(Bundle) :-
 %
 %   - Bundle.bundlecfg: internal format (saved, no sysdep)
 %   - Bundle.bundlecfg_sh: version in sh format for config-sysdep.sh
-%     and car_maker:eng_config_sysdep/2
+%     (named in the meta_sh of an engine car, see car_maker:eng_build/1)
 %
 % (only for bundles listed in bundle_export_sh/1)
 %
-% See car_maker:eng_config_sysdep/2 for the sysdep configuration
-% output for engine and C code compilation.
+% See config-sysdep.sh (run by ciaoc --car, see nativelink__car) for the
+% sysdep configuration output for engine and C code compilation.
 
 :- use_module(library(bundle/bundle_flags),
     [restore_all_bundle_flags/0,
@@ -441,9 +441,9 @@ needs_save(Bundle) :- dirty_bundle(Bundle), !.
 needs_save(Bundle) :- \+ bundle_has_config(Bundle). 
 
 % ---------------------------------------------------------------------------
-% Auxiliary code for eng_config_sysdep/2
+% Auxiliary code for the sysdep configuration of engines
 
-% (for future calls to eng_config_sysdep/2)
+% (for the next engine builds, see car_maker:eng_build/1)
 save_modified_flags_sh(BundleSet) :-
     ( in_bundleset(BundleSet, Bundle),
       needs_save(Bundle), bundle_export_sh(Bundle) -> 
