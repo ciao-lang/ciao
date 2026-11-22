@@ -63,8 +63,30 @@
 #include <ciao/eng_start.h>
 #include <ciao/eng_registry.h>
 #endif
+#if defined(EMSCRIPTEN)
+#include <ciao/basiccontrol.h> /* CBOOL__EXECUTE */
+#include <ciao/internals.h> /* insert_definition */
+#endif
 
 /* --------------------------------------------------------------------------- */
+
+#if defined(EMSCRIPTEN)
+/* There are no processes in the WebAssembly engine: a process is a
+   child, a new engine in a worker of its host, made by its runtime
+   (see ciaowasm_rt.pl), so internals:'$exec'/9, system:wait/2 and
+   system:kill/2 end with a last call to its predicate Name/Arity, with
+   their arguments (made once and kept, see lastcall_code()) */
+static bcp_t process_rt_code(bcp_t *code, char *name, int arity) {
+  if (*code == NULL) {
+    *code = lastcall_code(insert_definition(predicates_location,
+                                            GET_ATOM(name), arity, TRUE));
+  }
+  return *code;
+}
+static bcp_t process_rt_exec = NULL;
+static bcp_t process_rt_wait = NULL;
+static bcp_t process_rt_kill = NULL;
+#endif
 
 /* TODO: move somewhere else */
 /* Return length of list, or -1 if not a list */
@@ -2206,6 +2228,9 @@ CBOOL__PROTO(prolog_wait) {
     BUILTIN_ERROR(ERR_type_error(integer), X(0), 1);
   }
 
+#if defined(EMSCRIPTEN)
+  CBOOL__EXECUTE(process_rt_code(&process_rt_wait, "ciaowasm_rt:$wait", 2));
+#endif
   waited_pid = c_waitpid(GetSmall(X(0)), &status);
   if (waited_pid == -1) { /* Not stopped nor terminated process */
     //perror("waitpid() in prolog_wait/2: ");
@@ -2270,6 +2295,9 @@ CBOOL__PROTO(prolog_kill) {
     BUILTIN_ERROR(ERR_type_error(integer), X(1), 2);
   }
 
+#if defined(EMSCRIPTEN)
+  CBOOL__EXECUTE(process_rt_code(&process_rt_kill, "ciaowasm_rt:$kill", 2));
+#endif
   /* sends the signal specified by X(1) to X(0) process (pid) */
   /* if there is any problem, raise a system error */
   if (kill(GetSmall(X(0)), GetSmall(X(1)))) {
@@ -2981,6 +3009,27 @@ CBOOL__PROTO(prolog_exec) {
       BUILTIN_ERROR(ERR_existence_error(source_sink), X(0), 1);
     }
   }
+#if defined(EMSCRIPTEN)
+  /* The command (absolute) and the directory (this one's if none) to
+     the runtime; a command that is not a file is its to find (e.g., one
+     of build/bin of the dist area, fetched by the host); an engine fork
+     goes on as natively (there is no fork()) */
+  if (!pr.eng_fork) {
+    char path[MAXPATHLEN];
+    if (command[0] == '/') {
+      snprintf(path, MAXPATHLEN, "%s", command);
+    } else {
+      snprintf(path, MAXPATHLEN, "%s/%s", (pr.cwd != NULL ? pr.cwd : cwd), command);
+    }
+    if (path_exec) free(command);
+    if (access(path, F_OK) == 0 && access(path, X_OK) != 0) {
+      BUILTIN_ERROR(ERR_permission_error(access, source_sink), X(0), 1);
+    }
+    X(0) = GET_ATOM(path);
+    if (pr.cwd == NULL) X(6) = GET_ATOM(cwd);
+    CBOOL__EXECUTE(process_rt_code(&process_rt_exec, "ciaowasm_rt:$exec", 9));
+  }
+#endif
   if (!pr.eng_fork && access(command, X_OK) != 0) { /* TODO: right error? */
     BUILTIN_ERROR(ERR_permission_error(access, source_sink), X(0), 1);
   }

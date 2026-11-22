@@ -529,7 +529,7 @@ case "$CIAOOS$CIAOARCH" in
 -s NODEJS_CATCH_EXIT=0 \
 -s NODEJS_CATCH_REJECTION=0 \
 -s EXPORTED_FUNCTIONS='[\
-  \"_free\",\"_setenv\"]' \
+  \"_free\",\"_setenv\",\"_unsetenv\"]' \
 -s EXPORTED_RUNTIME_METHODS='[\
   \"FS\",\
   \"NODEFS\",\
