@@ -165,7 +165,9 @@ build_boot_engine() { # cardir
 # the engine flags of the bootstrap, ciaoengine_config_bootstrap.pl;
 # configure writes those of the build later), compiled with the boot
 # options as the boot engine is (cfg BOOT); a car of its own, apart from
-# the configured engine (build/eng/$eng_name)
+# the configured engine (build/eng/$eng_name); and then ciaoc compiled
+# by the bootstrap 'ciaoc' (stage 1), a program of that car (as the
+# bootstrap car, ciaoc.sta against its boot archive)
 autoboot_build_first_eng() {
     local engdir="$ciaoroot/core/engine"
     local engcar="$ciaoroot/build/eng/${eng_name}_boot"
@@ -178,7 +180,11 @@ autoboot_build_first_eng() {
     #   --static-comp-modules --car -o DIR
     run_exec_boot "$mainengdir" "$boot_ciaoc" $boot__CIAOC_OPTS -x --car "$engcar" "$engdir/$eng_name.pl" || return 1
     build_car boot_init "$engcar"
-    build_boot_engine "$engcar"
+    build_boot_engine "$engcar" || return 1
+    boot_normal_message "compiling ciaoc (stage 1, for ${eng_name}_boot) [using `basename "$boot_ciaoc"`]"
+    # TODO: the bootstrap compiler's --car DIR --engine-car DIR; after
+    #   the next promote, --static-comp-modules --car -o DIR --engine DIR
+    run_exec_boot "$mainengdir" "$boot_ciaoc" $boot__CIAOC_OPTS -x --car "$engcar" --engine-car "$engcar" "$ciaoroot/core/cmds/ciaoc.pl"
 }
 
 # Do autobuild and execute the compiled 'mainmod'
