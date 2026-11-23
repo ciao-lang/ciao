@@ -65,8 +65,8 @@ run_exec_boot() { # engdir cpxexec [ARGS] (and env)
 # 'builddir'/tmpcomp (the temporary compilers of the boot), each stage
 # in a build directory of its own (stageN, with the car in eng/, where
 # its engine finds its boot archive, see eng_start.c).  The boot makes
-# stage 2, and copies the stage where the stages end to stage F (see
-# get_stageFdir).
+# stage 2, and copies the stage where the stages end to stage F, also
+# in 'builddir'/tmpcomp (see get_stageFdir).
 
 # Location of the executable for 'mainmod' in 'builddir': a program of
 # the car of stage F
@@ -79,12 +79,13 @@ get_tmpcompdir() { # builddir
     printf "$1/tmpcomp"
 }
 
-# Location of the build directory of stage N (N >= 2) in 'builddir'
+# Location of the build directory of stage N (N >= 2, or F) in
+# 'builddir'
 get_stagebuilddir() { # builddir N
     printf "`get_tmpcompdir "$1"`/stage$2"
 }
 
-# Location of the car of stage N (N >= 2) in 'builddir' (see
+# Location of the car of stage N (N >= 2, or F) in 'builddir' (see
 # autoboot_build_stages)
 get_stagedir() { # builddir N
     check_eng_name get_stagedir
@@ -98,10 +99,10 @@ get_stage2dir() { # builddir
 
 # Location of the car of stage F in 'builddir', the final stage: a copy
 # of the stage where the stages end (see autoboot_copy_stageF), the
-# engine that runs 'mainmod', and its ciaoc
+# engine that runs 'mainmod', and its ciaoc (its cache is that of its
+# own build directory, see stage_reset_cache)
 get_stageFdir() { # builddir
-    check_eng_name get_stageFdir
-    printf "$1/eng/${eng_name}_stageF"
+    get_stagedir "$1" F
 }
 
 # Location of the boot engine in 'bootbuilddir': the engine of the
@@ -238,7 +239,7 @@ autoboot_build_stages() { # bootengdir builddir
     autoboot_clean_stage "$builddir" 4 || return 1
     if build_car compare "`dirname "$boot_ciaoc"`" "`get_stage2dir "$builddir"`"; then
         boot_normal_message "stage 2 is equal to stage 1 (stage F: stage 2)"
-        autoboot_copy_stageF "`get_stage2dir "$builddir"`" "`get_stageFdir "$builddir"`"
+        autoboot_copy_stageF "$builddir" "`get_stage2dir "$builddir"`"
         return
     fi
     n=2
@@ -250,7 +251,7 @@ autoboot_build_stages() { # bootengdir builddir
         stage_car $next "$prev" "$prev/ciaoc.sta" "$cur" || return 1
         if build_car compare "$prev" "$cur"; then
             boot_normal_message "stage $next is equal to stage $n (stage F: stage $n)"
-            autoboot_copy_stageF "$prev" "`get_stageFdir "$builddir"`"
+            autoboot_copy_stageF "$builddir" "$prev"
             return
         fi
         if [ $n -eq 3 ]; then
@@ -324,27 +325,32 @@ stage_eng_car() { # compengdir compciaoc engcar
     return $st
 }
 
-# Stage F 'fcar': a copy of the car 'stagecar' of the stage where the
-# stages end, replaced only when that car differs from it (the
-# programs of stage F, e.g., the boot builder, are not part of the
-# stage: they are left, and compiled again by its ciaoc)
-autoboot_copy_stageF() { # stagecar fcar
+# Stage F in 'builddir': a copy of the car 'stagecar' of the stage
+# where the stages end, replaced only when that car differs from it
+# (the programs of stage F, e.g., the boot builder, are not part of the
+# stage: they are left, and compiled again by its ciaoc); a new stage F
+# has an empty cache (a new compiler)
+autoboot_copy_stageF() { # builddir stagecar
     if [ x"$1" = x"" ] || [ x"$2" = x"" ]; then
         echo "INTERNAL ERROR: missing argument in autoboot_copy_stageF" 1>&2
         exit 1
     fi
-    if [ -d "$2" ]; then
-        if diff -rq "$1" "$2" 2>&1 | grep -v "^Only in $2: [^/]*\.sta\$" | grep . > /dev/null; then
-            build_car delete "$2" || return 1
+    local fcar=`get_stageFdir "$1"`
+    if [ -d "$fcar" ]; then
+        if diff -rq "$2" "$fcar" 2>&1 | grep -v "^Only in $fcar: [^/]*\.sta\$" | grep . > /dev/null; then
+            build_car delete "$fcar" || return 1
         else
+            mkdir -p "`get_stagebuilddir "$1" F`/cache"
             return 0 # (the same stage)
         fi
     fi
-    build_car copy "$1" "$2"
+    mkdir -p "`get_stagebuilddir "$1" F`/eng"
+    build_car copy "$2" "$fcar" || return 1
+    stage_reset_cache "$1" F
 }
 
-# Remove stage N (N >= 2) in 'builddir': its car, its cache, and then
-# its directories (they must be empty)
+# Remove stage N (N >= 2, or F) in 'builddir': its car, its cache, and
+# then its directories (they must be empty)
 autoboot_clean_stage() { # builddir N
     local d=`get_stagebuilddir "$1" "$2"`
     [ -d "$d" ] || return 0
@@ -375,7 +381,6 @@ autoboot_clean_stages() { # builddir
         done
         rmdir "$tmpcomp" || return 1
     fi
-    build_car delete "`get_stageFdir "$1"`"
 }
 
 # Do autobuild and execute the compiled 'mainmod'

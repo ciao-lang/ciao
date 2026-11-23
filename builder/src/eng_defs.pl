@@ -202,18 +202,17 @@ eng_path_(D, EngLoc, Eng) := Path :-
 base_eng_path(EngLoc, Eng) := Path :-
     EngMainMod = ~eng_mainmod(Eng),
     Bundle = ~eng_bundle(Eng),
-    ( EngLoc = bld ->
+    % (the engine of stage F, in a build directory of its own, see
+    % get_stageFdir in autoboot.sh)
+    ( EngLoc = bld, member(stageF, ~eng_opts(Eng)) ->
+        Path0 = ~bundle_path(Bundle, builddir, 'tmpcomp/stageF/eng')
+    ; EngLoc = bld ->
         Path0 = ~bundle_path(Bundle, builddir, eng)
     ; EngLoc = inst ->
         Path0 = ~inst_builddir_path(eng)
     ; fail
     ),
-    % (the engine of stage F: <main>_stageF, see autoboot.sh)
-    ( EngLoc = bld, member(stageF, ~eng_opts(Eng)) ->
-        Dir = ~atom_concat(EngMainMod, '_stageF')
-    ; Dir = EngMainMod
-    ),
-    Path = ~path_concat(Path0, Dir).
+    Path = ~path_concat(Path0, EngMainMod).
 
 % ---------------------------------------------------------------------------
 
