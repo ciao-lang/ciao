@@ -54,7 +54,8 @@ bugs_mail="ciao-bugs@cliplab.org"
 
 no_bootstrap_error() { # ARGS
     cat <<EOF
-ERROR: Bootstrap is missing!
+ERROR: Bootstrap is missing (stage F, in build/tmpcomp/stageF): run
+./ciao-boot.sh boot-build
 
 Please use 'help' (or 'help-all') for usage information.
 EOF

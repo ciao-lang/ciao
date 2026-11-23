@@ -60,8 +60,12 @@ ciaosh_exec := ~cmd_path(core, plexe, 'ciaosh').
 ]).
 
 :- export(invoke_stageF_ciaoc/2).
-% Run ciaoc of stage F, on its engine
+% Run ciaoc of stage F, on its engine (made by the boot: when it is
+% missing, e.g., build/tmpcomp was removed, the build stops)
 invoke_stageF_ciaoc(Args, Opts) :-
+    ( file_exists(~stageF_ciaoc) -> true
+    ; throw(error_msg("stage F is missing (~w): run ./ciao-boot.sh boot-build", [~stageF_ciaoc]))
+    ),
     cpx_process_call(~stageF_ciaoc, Args, [stageF|Opts]).
 
 :- export(ciaobase_by_stageF/0).
