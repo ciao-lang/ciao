@@ -44,11 +44,11 @@ default_eng_def(Eng) :-
 boot_eng_def(Eng) :-
     Eng = eng_def(core, 'engine/ciaoengine', [boot]).
 
-% The first engine of this build (made at boot, where the boot builder
-% runs, see autoboot.sh)
-:- export(first_eng_def/1).
-first_eng_def(Eng) :-
-    Eng = eng_def(core, 'engine/ciaoengine', [first]).
+% The engine of stage 1 (made at boot, where its ciaoc and the boot
+% builder run, see autoboot.sh)
+:- export(stage1_eng_def/1).
+stage1_eng_def(Eng) :-
+    Eng = eng_def(core, 'engine/ciaoengine', [stage1]).
 
 % ===========================================================================
 % TODO: Move to ciaoc_aux?

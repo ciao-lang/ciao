@@ -29,7 +29,7 @@
 #   autoboot_autobuild
 #   autoboot_build
 #   autoboot_exec
-#   autoboot_clean_main_eng
+#   autoboot_clean_stage1
 # ---------------------------------------------------------------------------
 
 boot_cmd_message() {
@@ -60,16 +60,16 @@ run_exec_boot() { # engdir cpxexec [ARGS] (and env)
 # ---------------------------------------------------------------------------
 
 # Location of the executable for 'mainmod' in 'builddir': a program of
-# the car of its engine (see get_mainengdir)
+# the car of stage 1 (see get_stage1dir)
 get_mainexec() { # builddir mainmod
-    echo "`get_mainengdir "$1"`/`basename "$2"`.sta"
+    echo "`get_stage1dir "$1"`/`basename "$2"`.sta"
 }
 
-# Location of the car of the engine that runs 'mainmod' in 'builddir':
-# the first engine of the build (see autoboot_build_main_eng)
-get_mainengdir() { # builddir
-    check_eng_name get_mainengdir
-    printf "$1/eng/${eng_name}_boot"
+# Location of the car of stage 1 in 'builddir': the engine that runs
+# 'mainmod', and its ciaoc (see autoboot_build_stage1)
+get_stage1dir() { # builddir
+    check_eng_name get_stage1dir
+    printf "$1/eng/${eng_name}_stage1"
 }
 
 # Location of the boot engine in 'bootbuilddir': the engine of the
@@ -100,7 +100,7 @@ autoboot_autobuild() { # bootbuilddir builddir mainmod (requires: $autobuild)
 
     if [ ! x"$autobuild" = x"rebuild" ] && \
        [ -f "$mainexec" ] && \
-       build_car exists_exec "`get_mainengdir "$2"`" && \
+       build_car exists_exec "`get_stage1dir "$2"`" && \
        build_car exists_exec "`get_bootengdir "$1"`"; then
         return # Bootstrap is ready
     fi
@@ -120,8 +120,8 @@ autoboot_autobuild() { # bootbuilddir builddir mainmod (requires: $autobuild)
     fi
 }
 
-# Build 'mainmod': the boot engine in 'bootbuilddir', then the engine
-# of 'mainmod' in 'builddir', and 'mainmod'
+# Build 'mainmod': the boot engine in 'bootbuilddir', then stage 1 in
+# 'builddir', and 'mainmod'
 autoboot_build() { # bootbuilddir builddir mainmod
     local bootbuilddir="$1"
     local builddir="$2"
@@ -133,16 +133,15 @@ autoboot_build() { # bootbuilddir builddir mainmod
     build_boot_engine "$bootengdir" || return 1
     mkdir -p "$bootbuilddir/cache" # (for out-of-tree builds)
     #
-    autoboot_build_main_eng "$bootengdir" "$builddir" || return 1
+    autoboot_build_stage1 "$bootengdir" "$builddir" || return 1
     #
-    # mainmod, a program of the car of its engine (static, with no exec
-    # header, against the boot archive of that car), made by its ciaoc
-    # (stage 1): static, so that it does not depend on the libraries
-    # that it compiles; only the bootstrap 'ciaoc' runs on the boot
-    # engine
-    local mainengdir=`get_mainengdir "$builddir"`
+    # mainmod, a program of the car of stage 1 (static, with no exec
+    # header, against the boot archive of that car), made by its ciaoc:
+    # static, so that it does not depend on the libraries that it
+    # compiles; only the bootstrap 'ciaoc' runs on the boot engine
+    local stage1dir=`get_stage1dir "$builddir"`
     boot_normal_message "compiling $mainname (command) [using ciaoc (stage 1)]"
-    run_exec_boot "$mainengdir" "$mainengdir/ciaoc.sta" $boot__CIAOC_OPTS -x --car -o "$mainengdir" --engine "$mainengdir" "$3" || return 1
+    run_exec_boot "$stage1dir" "$stage1dir/ciaoc.sta" $boot__CIAOC_OPTS -x --car -o "$stage1dir" --engine "$stage1dir" "$3" || return 1
     #
     boot_dmc_message "built [boot]"
 }
@@ -165,22 +164,21 @@ build_boot_engine() { # cardir
               --extra-ldflags="$boot__EXTRA_LDFLAGS"
 }
 
-# The engine of 'mainmod' in 'builddir' (see get_mainengdir), the first
-# engine of the build: the car of the engine module of the sources,
-# made by the bootstrap 'ciaoc' on the boot engine (its C and boot
-# archive, with the engine flags of the bootstrap,
-# ciaoengine_config_bootstrap.pl; configure writes those of the build
-# later), compiled with the boot options as the boot engine is (cfg
-# BOOT); a car of its own, apart from the configured engine
+# Stage 1 in 'builddir' (see get_stage1dir): the car of the engine
+# module of the sources, made by the bootstrap 'ciaoc' on the boot
+# engine (its C and boot archive, with the engine flags of the
+# bootstrap, ciaoengine_config_bootstrap.pl; configure writes those of
+# the build later), compiled with the boot options as the boot engine
+# is (cfg BOOT), a car of its own, apart from the configured engine
 # ($builddir/eng/$eng_name); and then ciaoc compiled by the bootstrap
-# 'ciaoc' (stage 1), a program of that car (as the bootstrap car,
-# ciaoc.sta against its boot archive)
-autoboot_build_main_eng() { # bootengdir builddir
+# 'ciaoc', a program of that car (as the bootstrap car, ciaoc.sta
+# against its boot archive)
+autoboot_build_stage1() { # bootengdir builddir
     local bootengdir="$1"
     local builddir="$2"
     local engdir="$ciaoroot/core/engine"
-    local engcar=`get_mainengdir "$builddir"`
-    boot_normal_message "compiling ${eng_name}_boot (first engine of this build) [using `basename "$boot_ciaoc"`]"
+    local engcar=`get_stage1dir "$builddir"`
+    boot_normal_message "compiling $eng_name (engine of stage 1) [using `basename "$boot_ciaoc"`]"
     if ! cmp -s "$engdir/ciaoengine_config_bootstrap.pl" "$engdir/ciaoengine_config_auto.pl"; then
         cp "$engdir/ciaoengine_config_bootstrap.pl" "$engdir/ciaoengine_config_auto.pl"
     fi
@@ -188,18 +186,18 @@ autoboot_build_main_eng() { # bootengdir builddir
     run_exec_boot "$bootengdir" "$boot_ciaoc" $boot__CIAOC_OPTS -x --car -o "$engcar" "$engdir/$eng_name.pl" || return 1
     build_car boot_init "$engcar"
     build_boot_engine "$engcar" || return 1
-    boot_normal_message "compiling ciaoc (stage 1, for ${eng_name}_boot) [using `basename "$boot_ciaoc"`]"
+    boot_normal_message "compiling ciaoc (stage 1) [using `basename "$boot_ciaoc"`]"
     run_exec_boot "$bootengdir" "$boot_ciaoc" $boot__CIAOC_OPTS -x --car -o "$engcar" --engine "$engcar" "$ciaoroot/core/cmds/ciaoc.pl"
 }
 
-# Remove the car of the engine of 'mainmod' in 'builddir' (made by the
-# boot, see autoboot_build_main_eng)
-autoboot_clean_main_eng() { # builddir
+# Remove the car of stage 1 in 'builddir' (made by the boot, see
+# autoboot_build_stage1)
+autoboot_clean_stage1() { # builddir
     if [ x"$1" = x"" ]; then
-        echo "INTERNAL ERROR: missing argument in autoboot_clean_main_eng" 1>&2
+        echo "INTERNAL ERROR: missing argument in autoboot_clean_stage1" 1>&2
         exit 1
     fi
-    local engcar=`get_mainengdir "$1"`
+    local engcar=`get_stage1dir "$1"`
     if [ -d "$engcar" ]; then rm -rf "$engcar"; fi
 }
 
@@ -211,6 +209,6 @@ autoboot_exec() { # bootbuilddir builddir mainmod [ARGS]
     local mainexec=`get_mainexec "$builddir" "$mainmod"`
     shift 3
     autoboot_autobuild "$bootbuilddir" "$builddir" "$mainmod"
-    run_exec_boot "`get_mainengdir "$builddir"`" "$mainexec" "$@"
+    run_exec_boot "`get_stage1dir "$builddir"`" "$mainexec" "$@"
 }
 

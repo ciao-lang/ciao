@@ -40,8 +40,8 @@ eng_name="ciaoengine" # TODO: allow a different one for bootstrap?
 
 # Builddir where ciao_builder is compiled
 boot_builddir="$ciaoroot/build-boot"
-# Builddir of the tree (where the boot builder and its engine are, see
-# get_mainengdir in autoboot.sh)
+# Builddir of the tree (where stage 1 and the boot builder are, see
+# get_stage1dir in autoboot.sh)
 builddir="$ciaoroot/build" # TODO: hardwired here -- duplicated on the Prolog side
 # The ciao_builder command-line module
 builder_mod="$ciaoroot/builder/cmds/ciao_builder"
@@ -171,8 +171,8 @@ cmd_boot_rebuild() {
 cmd_boot_clean() {
     normal_message "Cleaning the bootstrap"
     clean_builddir "$boot_builddir"
-    # (and the engine of the boot builder, with it, see get_mainengdir)
-    eng_name=$eng_name autoboot_clean_main_eng "$builddir"
+    # (and stage 1, with the boot builder, see get_stage1dir)
+    eng_name=$eng_name autoboot_clean_stage1 "$builddir"
 }
 
 # Emergency clean
