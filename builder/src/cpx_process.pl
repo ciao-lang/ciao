@@ -15,20 +15,20 @@
 
 :- export(cpx_process_option/1).
 :- regtype cpx_process_option/1.
-cpx_process_option(stage1). % Use the engine of stage 1
+cpx_process_option(stage2). % Use the engine of stage 2
 cpx_process_option(X) :- process_option(X).
 
 :- export(cpx_process_call/3).
 :- pred cpx_process_call(Cmd, Args, Opts) :
     ( atm(Cmd), list(process_arg, Args), list(cpx_process_option, Opts) )
    # "Execute a Ciao binary @var{Cmd} in a child process. It setups
-      the environment to use the current local engine. If @tt{stage1} is
-      added to @var{Opts} then it uses the engine of stage 1 (made at
+      the environment to use the current local engine. If @tt{stage2} is
+      added to @var{Opts} then it uses the engine of stage 2 (made at
       boot, see autoboot.sh).".
 
 cpx_process_call(Cmd, Args, Opts) :-
-    ( select(stage1, Opts, Opts1) ->
-        Env = ~stage1ciao_env
+    ( select(stage2, Opts, Opts1) ->
+        Env = ~stage2ciao_env
     ; Opts1 = Opts,
       Env = ~localciao_env
     ),
@@ -86,13 +86,13 @@ env_without([Name=Value|Env], Env0, Env2) :-
     env_without(Env, Env0, Env3).
 
 % ---------------------------------------------------------------------------
-% Default environments for selecting the local or stage 1 engines
+% Default environments for selecting the local or stage 2 engines
 
 :- use_module(ciaobld(eng_defs), [eng_path/3]).
-:- use_module(ciaobld(config_common), [default_eng_def/1, stage1_eng_def/1]).
+:- use_module(ciaobld(config_common), [default_eng_def/1, stage2_eng_def/1]).
 
-stage1ciao_env := Env :-
-    Eng = ~stage1_eng_def,
+stage2ciao_env := Env :-
+    Eng = ~stage2_eng_def,
     % TODO: (un)define CIAOPATH? 
     Env = ['CIAOALIASPATH' = '',
            'CIAOROOT' = ~ciao_root,
