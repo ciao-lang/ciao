@@ -66,13 +66,6 @@ car_make(Dir, car(File, EngCar, Cfg)) :-
       fail
     ),
     ( HasMain = yes -> link_program(Dir, File) ; true ).
-% TODO: the forms of the bootstrap compiler (its ciaoc); they go at the
-%   next promote
-car_make(Dir, engine(EngFile, Cfg)) :-
-    car_make(Dir, car(EngFile, default(_), Cfg)).
-car_make(Dir, program(File, EngCar)) :-
-    car_make(Dir, car(File, given(EngCar), '')).
-
 % EngFiles: the engine modules of the closure of File; HasMain: File
 % exports main/0 or main/1 (the .itf data of level 1, its declarations
 % and exports, are read on demand)
