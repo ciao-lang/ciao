@@ -53,16 +53,42 @@ ciaosh_exec := ~cmd_path(core, plexe, 'ciaosh').
 
 :- use_module(ciaobld(config_common), [cmd_path/4, libcmd_path/4, stageF_eng_def/1]).
 :- use_module(ciaobld(cpx_process), [cpx_process_call/3]).
+:- use_module(engine(system_info), [ciao_c_headers_dir/1]).
 
 :- use_module(ciaobld(bundle_configure), [
     set_prolog_flags_from_bundle_flags/1
 ]).
 
 :- export(invoke_stageF_ciaoc/2).
-% Run ciaoc of stage F, on its engine (for what no ciaoc of this
-% build exists yet: the engine, and ciaoc)
+% Run ciaoc of stage F, on its engine
 invoke_stageF_ciaoc(Args, Opts) :-
     cpx_process_call(~stageF_ciaoc, Args, [stageF|Opts]).
+
+:- export(ciaobase_by_stageF/0).
+% The ciaoc that makes core.ciaobase (the engine, ciaoc, the shell) is
+% that of stage F: in the boot builder (it runs with the headers of
+% stage F, see autoboot.sh), or when build/bin/ciaoc does not exist yet;
+% otherwise build/bin/ciaoc
+ciaobase_by_stageF :-
+    ( ciao_c_headers_dir(~eng_path(hdir, ~stageF_eng_def)) -> true
+    ; \+ file_exists(~ciaoc)
+    ).
+
+:- export(invoke_ciaobase_ciaoc/2).
+% Run the ciaoc that makes core.ciaobase (see ciaobase_by_stageF/0);
+% build/bin/ciaoc is dynamic: when it cannot be assembled (exit status
+% 70, a module that it loads changed since it was compiled), the build
+% stops (that ciaoc is remade by stage F after the boot checks it)
+invoke_ciaobase_ciaoc(Args, Opts) :-
+    ( ciaobase_by_stageF ->
+        invoke_stageF_ciaoc(Args, Opts)
+    ; cpx_process_call(~ciaoc, Args, [status(St)|Opts]),
+      ( St = 0 -> true
+      ; St = 70 ->
+          throw(error_msg("~w cannot run (exit 70: a module it loads changed since it was compiled): run ./ciao-boot.sh boot-rebuild && ./ciao-boot.sh build --bin core.ciaobase", [~ciaoc]))
+      ; throw(error_msg("~w failed (exit ~w)", [~ciaoc, St]))
+      )
+    ).
 
 :- use_module(engine(internals), [po_filename/2, itf_filename/2]).
 :- use_module(ciaobld(eng_defs), [eng_path/3]).
@@ -117,7 +143,8 @@ batch_queries([Q|Qs], [batch_query(Q, Q)|Qs2]) :-
 % @var{Opts} indicate the compilation options. The options indicate
 % the compiler iteration that is used:
 %
-%  - 'stageF_ciaoc': ciaoc of stage F (see invoke_stageF_ciaoc/2)
+%  - 'ciaobase_ciaoc': the ciaoc that makes core.ciaobase (see
+%    invoke_ciaobase_ciaoc/2)
 %  - 'final_ciaoc': (default)
 %      final ciaoc compiler (fixpoint when self-compiling)
 %  - 'libexec': command not run directly by humans
@@ -145,8 +172,9 @@ b_make_exec(Bundle, InFile, OutFile, Opts) :-
         % build/libexec, go to build/lib; not for the bootstrap ciaoc,
         % which has no such option)
         cpx_process_call(~ciaoc, ['--foreign-libdir', '../lib'|Args], [cwd(Dir)])
-    ; member(stageF_ciaoc, Opts) ->
-        invoke_stageF_ciaoc(Args, [cwd(Dir)])
+    ; member(ciaobase_ciaoc, Opts) ->
+        ensure_builddir(Bundle, 'cache'),
+        invoke_ciaobase_ciaoc(Args, [cwd(Dir)])
     ; throw(bad_opts_in_b_make_exec(Opts))
     ).
 
@@ -360,10 +388,13 @@ cmd_build(cmd_def(Bundle, In, Output, Props)) :-
     ( member(libexec, Opts) -> What = libexec ; What = command ),
     ( member(shscript, Props) ->
         true % TODO: invoke custom build predicate
-    ; member(stageF_ciaoc, Props) ->
+    ; member(ciaobase_ciaoc, Props) ->
         % TODO: it should use 'build' configuration
-        normal_message("compiling ~w (~w) [using ciaoc (stage F)]", [Output, What]),
-        b_make_exec(Bundle, In, Output, [stageF_ciaoc|Opts])
+        ( ciaobase_by_stageF ->
+            normal_message("compiling ~w (~w) [using ciaoc (stage F)]", [Output, What])
+        ; normal_message("compiling ~w (~w)", [Output, What])
+        ),
+        b_make_exec(Bundle, In, Output, [ciaobase_ciaoc|Opts])
     ; % member(final_ciaoc, Props) ->
       % use final_ciaoc (default)
       % TODO: it should use 'build' configuration

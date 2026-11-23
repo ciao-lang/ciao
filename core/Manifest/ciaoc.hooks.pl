@@ -51,4 +51,4 @@ flag(rtchecks_namefmt) {
 % ---------------------------------------------------------------------------
 % The command
 
-ciaoc.cmd('ciaoc', [main='cmds/ciaoc', stageF_ciaoc, static]).
+ciaoc.cmd('ciaoc', [main='cmds/ciaoc', ciaobase_ciaoc]).

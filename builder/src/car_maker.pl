@@ -22,7 +22,7 @@
 %
 :- use_module(library(sh_process), [sh_process_call/3]).
 :- use_module(ciaobld(messages_aux), [normal_message/2]).
-:- use_module(ciaobld(ciaoc_aux), [invoke_stageF_ciaoc/2]).
+:- use_module(ciaobld(ciaoc_aux), [invoke_ciaobase_ciaoc/2]).
 :- use_module(ciaobld(eng_defs),
     [eng_bundle/2,
      eng_mainmod/2,
@@ -84,14 +84,14 @@ eng_clean(Eng) :-
 remove_dir_nofail(Dir) :-
     ( file_exists(Dir) -> remove_dir(Dir) ; true ).
 
-% The car of Eng in its directory (see nativelink__car): made by ciaoc
-% of stage F, as no ciaoc of this build exists yet for core's engine
+% The car of Eng in its directory (see nativelink__car): made by the
+% ciaoc that makes core.ciaobase (see invoke_ciaobase_ciaoc/2)
 eng_car(Eng) :-
     In = ~atom_concat(~eng_mainbase(Eng), '.pl'),
     path_split(In, Dir, _),
     % (-x: the libraries that its boot archive packs are compiled if
     % needed, e.g., those of the runtime of the WebAssembly engine)
-    invoke_stageF_ciaoc(['-x', '--car', '-o', ~eng_path(engdir, Eng),
+    invoke_ciaobase_ciaoc(['-x', '--car', '-o', ~eng_path(engdir, Eng),
                          '--eng-cfg', ~eng_cfg(Eng), In], [cwd(Dir)]).
 
 :- use_module(engine(stream_basic), [absolute_file_name/2]).
