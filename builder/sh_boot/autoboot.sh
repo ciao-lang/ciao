@@ -62,9 +62,11 @@ run_exec_boot() { # engdir cpxexec [ARGS] (and env)
 # Stages: stage 1 is the seed, the bootstrap 'ciaoc' on the boot engine
 # (in 'bootbuilddir'); stage N+1 is what ciaoc of stage N makes from
 # the sources (the car of the engine module and its ciaoc), in
-# 'builddir'/tmpcomp (the temporary compilers of the boot).  The boot
-# makes stage 2, and copies the stage where the stages end to stage F
-# (see get_stageFdir).
+# 'builddir'/tmpcomp (the temporary compilers of the boot), each stage
+# in a build directory of its own (stageN, with the car in eng/, where
+# its engine finds its boot archive, see eng_start.c).  The boot makes
+# stage 2, and copies the stage where the stages end to stage F (see
+# get_stageFdir).
 
 # Location of the executable for 'mainmod' in 'builddir': a program of
 # the car of stage F
@@ -80,7 +82,8 @@ get_tmpcompdir() { # builddir
 # Location of the car of stage 2 in 'builddir' (see
 # autoboot_build_stage2)
 get_stage2dir() { # builddir
-    printf "`get_tmpcompdir "$1"`/stage2"
+    check_eng_name get_stage2dir
+    printf "`get_tmpcompdir "$1"`/stage2/eng/$eng_name"
 }
 
 # Location of the car of stage F in 'builddir', the final stage: a copy
@@ -264,9 +267,12 @@ autoboot_clean_stages() { # builddir
     local d
     if [ -d "$tmpcomp" ]; then
         for d in "$tmpcomp"/stage*; do
-            [ ! -d "$d" ] || build_car delete "$d" || return 1
+            [ -d "$d" ] || continue
+            build_car delete "$d/eng/$eng_name" || return 1
+            # (fails if something else is left there)
+            rmdir "$d/eng" "$d" || return 1
         done
-        rmdir "$tmpcomp" # (fails if something else is left there)
+        rmdir "$tmpcomp" || return 1
     fi
     build_car delete "`get_stageFdir "$1"`"
 }
