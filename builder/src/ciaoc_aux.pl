@@ -46,19 +46,23 @@
 :- doc(section, "Interface to Compilers").
 
 ciaoc := ~cmd_path(core, plexe, 'ciaoc').
-bootstrap_ciaoc := ~bundle_path(core, 'bootstrap/ciaoc.car/ciaoc.sta'). % TODO: simplify, just copy like in optim_comp .car
+% (ciaoc of stage 1: compiled at boot by the bootstrap compiler, a
+% program of the car of stage 1, see autoboot.sh)
+stage1_ciaoc := ~path_concat(~eng_path(engdir, ~stage1_eng_def), 'ciaoc.sta').
 ciaosh_exec := ~cmd_path(core, plexe, 'ciaosh').
 
-:- use_module(ciaobld(config_common), [cmd_path/4, libcmd_path/4]).
+:- use_module(ciaobld(config_common), [cmd_path/4, libcmd_path/4, stage1_eng_def/1]).
 :- use_module(ciaobld(cpx_process), [cpx_process_call/3]).
 
 :- use_module(ciaobld(bundle_configure), [
     set_prolog_flags_from_bundle_flags/1
 ]).
 
-:- export(invoke_boot_ciaoc/2).
-invoke_boot_ciaoc(Args, Opts) :-
-    cpx_process_call(~bootstrap_ciaoc, Args, [boot|Opts]).
+:- export(invoke_stage1_ciaoc/2).
+% Run ciaoc of stage 1, on its engine (for what no ciaoc of this
+% build exists yet: the engine, and ciaoc)
+invoke_stage1_ciaoc(Args, Opts) :-
+    cpx_process_call(~stage1_ciaoc, Args, [stage1|Opts]).
 
 :- use_module(engine(internals), [po_filename/2, itf_filename/2]).
 :- use_module(ciaobld(eng_defs), [eng_path/3]).
@@ -113,7 +117,7 @@ batch_queries([Q|Qs], [batch_query(Q, Q)|Qs2]) :-
 % @var{Opts} indicate the compilation options. The options indicate
 % the compiler iteration that is used:
 %
-%  - 'bootstrap_ciaoc': initial bootstrap ciaoc
+%  - 'stage1_ciaoc': ciaoc of stage 1 (see invoke_stage1_ciaoc/2)
 %  - 'final_ciaoc': (default)
 %      final ciaoc compiler (fixpoint when self-compiling)
 %  - 'libexec': command not run directly by humans
@@ -129,7 +133,7 @@ b_make_exec(Bundle, InFile, OutFile, Opts) :-
     ( member(libexec, Opts) ->
         ensure_builddir(Bundle, 'libexec'),
         FileBuild = ~libcmd_path(Bundle, plexe, OutFile)
-    ; ensure_builddir(Bundle, 'bin'), % TODO: for 'bootstrap_ciaoc' it assumes that we want the output in build/ and not build-boot/!
+    ; ensure_builddir(Bundle, 'bin'),
       FileBuild = ~cmd_path(Bundle, plexe, OutFile)
     ),
     path_split(InFile, Dir, Base),
@@ -141,8 +145,8 @@ b_make_exec(Bundle, InFile, OutFile, Opts) :-
         % build/libexec, go to build/lib; not for the bootstrap ciaoc,
         % which has no such option)
         cpx_process_call(~ciaoc, ['--foreign-libdir', '../lib'|Args], [cwd(Dir)])
-    ; member(bootstrap_ciaoc, Opts) ->
-        cpx_process_call(~bootstrap_ciaoc, Args, [boot, cwd(Dir)])
+    ; member(stage1_ciaoc, Opts) ->
+        invoke_stage1_ciaoc(Args, [cwd(Dir)])
     ; throw(bad_opts_in_b_make_exec(Opts))
     ).
 
@@ -356,11 +360,10 @@ cmd_build(cmd_def(Bundle, In, Output, Props)) :-
     ( member(libexec, Opts) -> What = libexec ; What = command ),
     ( member(shscript, Props) ->
         true % TODO: invoke custom build predicate
-    ; member(bootstrap_ciaoc, Props) ->
-        % use bootstrap ciaoc
+    ; member(stage1_ciaoc, Props) ->
         % TODO: it should use 'build' configuration
-        normal_message("compiling ~w (~w) [using bootstrap compiler]", [Output, What]),
-        b_make_exec(Bundle, In, Output, [bootstrap_ciaoc|Opts])
+        normal_message("compiling ~w (~w) [using ciaoc (stage 1)]", [Output, What]),
+        b_make_exec(Bundle, In, Output, [stage1_ciaoc|Opts])
     ; % member(final_ciaoc, Props) ->
       % use final_ciaoc (default)
       % TODO: it should use 'build' configuration

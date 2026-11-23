@@ -22,7 +22,7 @@
 %
 :- use_module(library(sh_process), [sh_process_call/3]).
 :- use_module(ciaobld(messages_aux), [normal_message/2]).
-:- use_module(ciaobld(ciaoc_aux), [invoke_boot_ciaoc/2]).
+:- use_module(ciaobld(ciaoc_aux), [invoke_stage1_ciaoc/2]).
 :- use_module(ciaobld(eng_defs),
     [eng_bundle/2,
      eng_mainmod/2,
@@ -84,19 +84,15 @@ eng_clean(Eng) :-
 remove_dir_nofail(Dir) :-
     ( file_exists(Dir) -> remove_dir(Dir) ; true ).
 
-% The car of Eng in its directory (see nativelink__car): made by the
-% bootstrap compiler, as no ciaoc of this build exists yet for core's
-% engine
-:- use_module(ciaobld(builder_aux), [ensure_bootbuilddir/2]).
+% The car of Eng in its directory (see nativelink__car): made by ciaoc
+% of stage 1, as no ciaoc of this build exists yet for core's engine
 eng_car(Eng) :-
     In = ~atom_concat(~eng_mainbase(Eng), '.pl'),
     path_split(In, Dir, _),
-    % (the bootstrap compiler writes in the bundle workspace's build-boot/)
-    ensure_bootbuilddir(~eng_bundle(Eng), 'cache'),
     % (-x: the libraries that its boot archive packs are compiled if
     % needed, e.g., those of the runtime of the WebAssembly engine)
-    invoke_boot_ciaoc(['-x', '--car', '-o', ~eng_path(engdir, Eng),
-                       '--eng-cfg', ~eng_cfg(Eng), In], [cwd(Dir)]).
+    invoke_stage1_ciaoc(['-x', '--car', '-o', ~eng_path(engdir, Eng),
+                         '--eng-cfg', ~eng_cfg(Eng), In], [cwd(Dir)]).
 
 :- use_module(engine(stream_basic), [absolute_file_name/2]).
 :- use_module(engine(internals), [a_filename/2]). % ('.a' static lib)
