@@ -120,23 +120,7 @@ autoboot_build() { # builddir mainmod
     mainengdir=`get_mainengdir "$builddir"`
     boot_normal_message "compiling $eng_name (engine for `basename $boot_ciaoc`)"
     build_car clone_boot "`dirname "$boot_ciaoc"`" "$mainengdir"
-    build_car prebuild_boot_version_info "$mainengdir"
-    build_car clean_config "$mainengdir" # force reconfigure
-    if build_car build "$mainengdir" \
-              --optim-level="$boot__OPTIM_LEVEL" \
-              --debug-level="$boot__DEBUG_LEVEL" \
-              --os="$boot__OS" \
-              --arch="$boot__ARCH" \
-              --m32="$boot__M32" \
-              --m64="$boot__M64" \
-              --custom-cc="$boot__CUSTOM_CC" \
-              --custom-ld="$boot__CUSTOM_LD" \
-              --extra-cflags="$boot__EXTRA_CFLAGS" \
-              --extra-ldflags="$boot__EXTRA_LDFLAGS"; then
-        true
-    else
-        return 1
-    fi
+    build_boot_engine "$mainengdir" || return 1
     boot_normal_message "compiling $mainname (command) [using `basename "$boot_ciaoc"`]"
     #
     # A program of the car of the boot engine (static, with no exec
@@ -151,7 +135,46 @@ autoboot_build() { # builddir mainmod
     #
     boot_normal_message "reusing $eng_name (engine for $mainname)"
     #
+    autoboot_build_first_eng || return 1
+    #
     boot_dmc_message "built [boot]"
+}
+
+# Compile the car of an engine with the boot options (its C and boot
+# archive are already there)
+build_boot_engine() { # cardir
+    build_car prebuild_boot_version_info "$1"
+    build_car clean_config "$1" # force reconfigure
+    build_car build "$1" \
+              --optim-level="$boot__OPTIM_LEVEL" \
+              --debug-level="$boot__DEBUG_LEVEL" \
+              --os="$boot__OS" \
+              --arch="$boot__ARCH" \
+              --m32="$boot__M32" \
+              --m64="$boot__M64" \
+              --custom-cc="$boot__CUSTOM_CC" \
+              --custom-ld="$boot__CUSTOM_LD" \
+              --extra-cflags="$boot__EXTRA_CFLAGS" \
+              --extra-ldflags="$boot__EXTRA_LDFLAGS"
+}
+
+# The first engine of this build: the car of the engine module of the
+# sources, made by the bootstrap 'ciaoc' (its C and boot archive, with
+# the engine flags of the bootstrap, ciaoengine_config_bootstrap.pl;
+# configure writes those of the build later), compiled with the boot
+# options as the boot engine is (cfg BOOT); a car of its own, apart from
+# the configured engine (build/eng/$eng_name)
+autoboot_build_first_eng() {
+    local engdir="$ciaoroot/core/engine"
+    local engcar="$ciaoroot/build/eng/${eng_name}_boot"
+    boot_normal_message "compiling ${eng_name}_boot (first engine of this build) [using `basename "$boot_ciaoc"`]"
+    if ! cmp -s "$engdir/ciaoengine_config_bootstrap.pl" "$engdir/ciaoengine_config_auto.pl"; then
+        cp "$engdir/ciaoengine_config_bootstrap.pl" "$engdir/ciaoengine_config_auto.pl"
+    fi
+    mkdir -p "$ciaoroot/build/cache" # (for out-of-tree builds)
+    run_exec_boot "$mainengdir" "$boot_ciaoc" $boot__CIAOC_OPTS -x --car -o "$engcar" "$engdir/$eng_name.pl" || return 1
+    build_car boot_init "$engcar"
+    build_boot_engine "$engcar"
 }
 
 # Do autobuild and execute the compiled 'mainmod'

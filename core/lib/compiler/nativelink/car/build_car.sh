@@ -109,8 +109,14 @@ car_clone_boot() { # booteng_cdir cardir
     # bootstrap compiler includes it (see include_archive() in
     # eng_start.c)
     copyhere "$cardir" "$booteng_cdir"/ciaoengine.boot
+    car_boot_init "$2"
+}
 
-    # TODO: do it here?
+# The init file of a boot engine (no static modules, see
+# car_maker:eng_create_init/1)
+car_boot_init() { # cardir
+    set_car_vars "$1"
+    mkdir -p "$bld_cdir"
     update_file "$bld_cdir/eng_static_mod.c" <<EOF
 EOF
 }
@@ -898,6 +904,7 @@ EOF
 
 case "$1" in
     clone_boot) shift; car_clone_boot "$@" ;;
+    boot_init) shift; car_boot_init "$@" ;;
     prebuild_boot_version_info) shift; car_prebuild_boot_version_info "$@" ;;
     build) shift; car_config "$@"; car_build "$1" ;;
     clean) shift; car_clean "$@" ;;
