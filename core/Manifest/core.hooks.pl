@@ -86,7 +86,7 @@ ciaoc {}.
 
 shell {}.
 shell.cmd('ciaosh', [main='cmds/ciaosh']).
-shell.cmd('ciao-shell', [main='cmds/ciao-shell', static]).
+shell.cmd('ciao-shell', [main='cmds/ciao-shell']).
 
 % ---------------------------------------------------------------------------
 % The 'ciao' super-command
