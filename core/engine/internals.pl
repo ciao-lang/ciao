@@ -1216,12 +1216,17 @@ reload_wksps :-
 update_cache_dir :- c_get_env('CIAOCCACHE', '0'), !, % TODO: disabled; build/engine option instead?
     true.
 update_cache_dir :- % cachedir relative to the workspace
-    ( % Detect if we are using build/ or build-boot/
+    ( % The cache of the build directory of the engine, whose headers
+      % are in <builddir>/eng/<eng>/include under the root (build-boot/
+      % for the bootstrap compiler, build/tmpcomp/stageN/ for a stage of
+      % the boot, build/ otherwise)
       ciao_root(Root),
       ciao_c_headers_dir(HDir),
-      atom_concat(Root, RelHDir, HDir),
-      atom_concat('/build-boot/', _, RelHDir) ->
-        RelCacheDir = 'build-boot/cache'
+      atom_concat(Root, RelHDir0, HDir),
+      atom_concat('/', RelHDir, RelHDir0),
+      atom_concat(RelEngDir, '/include', RelHDir),
+      eng_builddir(RelEngDir, RelBuildDir) ->
+        path_concat(RelBuildDir, 'cache', RelCacheDir)
     ; RelCacheDir = 'build/cache'
     ),
     retractall_fact(use_cache_dir(_,_)),
@@ -1247,6 +1252,18 @@ update_cache_dir :- % cachedir relative to the workspace
         fail
     ; true
     ).
+
+% RelEngDir is <builddir>/eng/<eng> (no '/' in <eng>)
+eng_builddir(RelEngDir, RelBuildDir) :-
+    atom_concat(RelBuildDir, Rest, RelEngDir),
+    atom_concat('/eng/', Eng, Rest),
+    Eng \== '',
+    atom_codes(Eng, Cs),
+    \+ has_slash(Cs),
+    !.
+
+has_slash([0'/|_]) :- !.
+has_slash([_|Cs]) :- has_slash(Cs).
 :- endif.
 
 %! ## Source (and compiled) file resolution
