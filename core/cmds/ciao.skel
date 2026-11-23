@@ -16,14 +16,10 @@ _base=$(e=$0;while test -L "$e";do d=$(dirname "$e");e=$(readlink "$e");\
 use_rlwrap=yes # TODO: Turn into an option
 
 # The Ciao root (this script is in <root>/build/bin)
-# ({{Var}} filled from .hooks.pl; the boot_* paths relative to the root)
 case $_base in
     */build/bin) boot_ciaoroot=${_base%/build/bin} ;;
     *) echo "ERROR: $0 is not in <ciaoroot>/build/bin (use a link to it)" >&2; exit 1 ;;
 esac
-boot_engdir="$boot_ciaoroot"/{{boot_engdir}}
-boot_ciaohdir="$boot_ciaoroot"/{{boot_ciaohdir}}
-boot_ciaoengine="$boot_ciaoroot"/{{boot_ciaoengine}}
 
 ciao_builder_bin="$_base"/ciao_builder
 ciao_publish_bin="$_base"/ciao_publish
@@ -74,15 +70,24 @@ rlrun() {
     fi
 }
 
+# The engine that the builder runs on, as its header finds it (see
+# core/lib/compiler/header; the builder is in <root>/build/bin)
+builder_engine() {
+    x=eng/ciaoengine/objs/ciaoengine${CIAOOS:+${CIAOARCH:+.$CIAOOS$CIAOARCH}}${CIAODBG:+-$CIAODBG}
+    echo "${CIAOENGINE:-${CIAOROOT:-$boot_ciaoroot}/build/$x}"
+}
+
 # The builder exits with status 70 when it cannot be assembled from its
 # parts (see internals:exit_unassembled/0), e.g., a library that it
 # loads when it starts changed since it was compiled, or the boot
 # archive is missing or another one: then what its link needs (the
 # engine with its boot archive, and ciaoc, which links it) and the
 # builder are rebuilt with the boot builder, and it is run again
-# (once), which updates whatever else is stale
+# (once), which updates whatever else is stale.  When the builder or
+# its engine is missing (e.g., after ciao clean core), it stops with
+# the command that makes them.
 rlexec_builder() {
-    if [ -x "$ciao_builder_bin" ]; then
+    if [ -x "$ciao_builder_bin" ] && [ -x "$(builder_engine)" ]; then
 	rlrun "$ciao_builder_bin" "$@"
 	st=$?
 	if [ $st -eq 70 ]; then
@@ -96,12 +101,8 @@ rlexec_builder() {
 	fi
 	exit $st
     else
-	# if [ -x "$boot_ciaoengine" ]; then
-	unset CIAOALIASPATH
-	export CIAOROOT=$boot_ciaoroot
-	export CIAOHDIR=$boot_ciaohdir
-	export CIAOENGINE=$boot_ciaoengine
-	rlexec "$CIAOENGINE" "$@" -C -b "$boot_engdir/ciao_builder.sta"
+	echo "ERROR: $ciao_builder_bin or its engine is missing: run $boot_ciaoroot/ciao-boot.sh build --bin core.engine core.ciaoc builder" >&2
+	exit 1
     fi
 }
 
