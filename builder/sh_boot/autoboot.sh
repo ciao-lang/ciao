@@ -29,7 +29,7 @@
 #   autoboot_autobuild
 #   autoboot_build
 #   autoboot_exec
-#   autoboot_clean_stage2
+#   autoboot_clean_stages
 # ---------------------------------------------------------------------------
 
 boot_cmd_message() {
@@ -61,20 +61,34 @@ run_exec_boot() { # engdir cpxexec [ARGS] (and env)
 
 # Stages: stage 1 is the seed, the bootstrap 'ciaoc' on the boot engine
 # (in 'bootbuilddir'); stage N+1 is what ciaoc of stage N makes from
-# the sources (the car of the engine module and its ciaoc).  The boot
-# makes stage 2.
+# the sources (the car of the engine module and its ciaoc), in
+# 'builddir'/tmpcomp (the temporary compilers of the boot).  The boot
+# makes stage 2, and copies the stage where the stages end to stage F
+# (see get_stageFdir).
 
 # Location of the executable for 'mainmod' in 'builddir': a program of
-# the car of stage 2 (see get_stage2dir)
+# the car of stage F
 get_mainexec() { # builddir mainmod
-    echo "`get_stage2dir "$1"`/`basename "$2"`.sta"
+    echo "`get_stageFdir "$1"`/`basename "$2"`.sta"
 }
 
-# Location of the car of stage 2 in 'builddir': the engine that runs
-# 'mainmod', and its ciaoc (see autoboot_build_stage2)
+# Location of the temporary compilers of the boot in 'builddir'
+get_tmpcompdir() { # builddir
+    printf "$1/tmpcomp"
+}
+
+# Location of the car of stage 2 in 'builddir' (see
+# autoboot_build_stage2)
 get_stage2dir() { # builddir
-    check_eng_name get_stage2dir
-    printf "$1/eng/${eng_name}_stage2"
+    printf "`get_tmpcompdir "$1"`/stage2"
+}
+
+# Location of the car of stage F in 'builddir', the final stage: a copy
+# of the stage where the stages end (see autoboot_copy_stageF), the
+# engine that runs 'mainmod', and its ciaoc
+get_stageFdir() { # builddir
+    check_eng_name get_stageFdir
+    printf "$1/eng/${eng_name}_stageF"
 }
 
 # Location of the boot engine in 'bootbuilddir': the engine of the
@@ -105,7 +119,7 @@ autoboot_autobuild() { # bootbuilddir builddir mainmod (requires: $autobuild)
 
     if [ ! x"$autobuild" = x"rebuild" ] && \
        [ -f "$mainexec" ] && \
-       build_car exists_exec "`get_stage2dir "$2"`" && \
+       build_car exists_exec "`get_stageFdir "$2"`" && \
        build_car exists_exec "`get_bootengdir "$1"`"; then
         return # Bootstrap is ready
     fi
@@ -125,8 +139,8 @@ autoboot_autobuild() { # bootbuilddir builddir mainmod (requires: $autobuild)
     fi
 }
 
-# Build 'mainmod': the boot engine in 'bootbuilddir', then stage 2 in
-# 'builddir', and 'mainmod'
+# Build 'mainmod': the boot engine in 'bootbuilddir', then stage 2 and
+# stage F in 'builddir', and 'mainmod'
 autoboot_build() { # bootbuilddir builddir mainmod
     local bootbuilddir="$1"
     local builddir="$2"
@@ -139,14 +153,15 @@ autoboot_build() { # bootbuilddir builddir mainmod
     mkdir -p "$bootbuilddir/cache" # (for out-of-tree builds)
     #
     autoboot_build_stage2 "$bootengdir" "$builddir" || return 1
+    local stageFdir=`get_stageFdir "$builddir"`
+    autoboot_copy_stageF "`get_stage2dir "$builddir"`" "$stageFdir" || return 1
     #
-    # mainmod, a program of the car of stage 2 (static, with no exec
+    # mainmod, a program of the car of stage F (static, with no exec
     # header, against the boot archive of that car), made by its ciaoc:
     # static, so that it does not depend on the libraries that it
     # compiles; only the bootstrap 'ciaoc' runs on the boot engine
-    local stage2dir=`get_stage2dir "$builddir"`
-    boot_normal_message "compiling $mainname (command) [using ciaoc (stage 2)]"
-    run_exec_boot "$stage2dir" "$stage2dir/ciaoc.sta" $boot__CIAOC_OPTS -x --car -o "$stage2dir" --engine "$stage2dir" "$3" || return 1
+    boot_normal_message "compiling $mainname (command) [using ciaoc (stage F)]"
+    run_exec_boot "$stageFdir" "$stageFdir/ciaoc.sta" $boot__CIAOC_OPTS -x --car -o "$stageFdir" --engine "$stageFdir" "$3" || return 1
     #
     boot_dmc_message "built [boot]"
 }
@@ -219,15 +234,41 @@ stage2_eng_car() { # bootengdir engcar
     return $st
 }
 
-# Remove the car of stage 2 in 'builddir' (made by the boot, see
-# autoboot_build_stage2)
-autoboot_clean_stage2() { # builddir
-    if [ x"$1" = x"" ]; then
-        echo "INTERNAL ERROR: missing argument in autoboot_clean_stage2" 1>&2
+# Stage F 'fcar': a copy of the car 'stagecar' of the stage where the
+# stages end, replaced only when that car differs from it (the
+# programs of stage F, e.g., the boot builder, are not part of the
+# stage: they are left, and compiled again by its ciaoc)
+autoboot_copy_stageF() { # stagecar fcar
+    if [ x"$1" = x"" ] || [ x"$2" = x"" ]; then
+        echo "INTERNAL ERROR: missing argument in autoboot_copy_stageF" 1>&2
         exit 1
     fi
-    local engcar=`get_stage2dir "$1"`
-    if [ -d "$engcar" ]; then rm -rf "$engcar"; fi
+    if [ -d "$2" ]; then
+        if diff -rq "$1" "$2" 2>&1 | grep -v "^Only in $2: [^/]*\.sta\$" | grep . > /dev/null; then
+            build_car delete "$2" || return 1
+        else
+            return 0 # (the same stage)
+        fi
+    fi
+    build_car copy "$1" "$2"
+}
+
+# Remove the cars of the stages and stage F in 'builddir' (made by the
+# boot, see autoboot_build)
+autoboot_clean_stages() { # builddir
+    if [ x"$1" = x"" ]; then
+        echo "INTERNAL ERROR: missing argument in autoboot_clean_stages" 1>&2
+        exit 1
+    fi
+    local tmpcomp=`get_tmpcompdir "$1"`
+    local d
+    if [ -d "$tmpcomp" ]; then
+        for d in "$tmpcomp"/stage*; do
+            [ ! -d "$d" ] || build_car delete "$d" || return 1
+        done
+        rmdir "$tmpcomp" # (fails if something else is left there)
+    fi
+    build_car delete "`get_stageFdir "$1"`"
 }
 
 # Do autobuild and execute the compiled 'mainmod'
@@ -238,6 +279,6 @@ autoboot_exec() { # bootbuilddir builddir mainmod [ARGS]
     local mainexec=`get_mainexec "$builddir" "$mainmod"`
     shift 3
     autoboot_autobuild "$bootbuilddir" "$builddir" "$mainmod"
-    run_exec_boot "`get_stage2dir "$builddir"`" "$mainexec" "$@"
+    run_exec_boot "`get_stageFdir "$builddir"`" "$mainexec" "$@"
 }
 

@@ -39,11 +39,12 @@ docformat := pdf|manl|info|html. % | ps.
 default_eng_def(Eng) :-
     Eng = eng_def(core, 'engine/ciaoengine', []).
 
-% The engine of stage 2 (made at boot, where its ciaoc and the boot
-% builder run, see autoboot.sh)
-:- export(stage2_eng_def/1).
-stage2_eng_def(Eng) :-
-    Eng = eng_def(core, 'engine/ciaoengine', [stage2]).
+% The engine of stage F, the final stage of the boot (a copy of the
+% stage where the stages end, where its ciaoc and the boot builder
+% run, see autoboot.sh)
+:- export(stageF_eng_def/1).
+stageF_eng_def(Eng) :-
+    Eng = eng_def(core, 'engine/ciaoengine', [stageF]).
 
 % ===========================================================================
 % TODO: Move to ciaoc_aux?

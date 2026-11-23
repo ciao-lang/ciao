@@ -852,6 +852,39 @@ car_clean_config() { # cardir
     rm -f "$bld_cfgdir/config_sh"
 }
 
+# Remove the car of an engine 'cardir' (nothing if it does not exist);
+# refuses a directory that is not one (with no src/eng_info_sh, which
+# emugen writes in every engine car)
+car_delete() { # cardir
+    if [ x"$1" = x"" ]; then
+        echo "INTERNAL ERROR: missing cardir in car_delete" >&2
+        exit 1
+    fi
+    [ -e "$1" ] || return 0
+    if [ ! -f "$1/src/eng_info_sh" ]; then
+        cat >&2 <<EOF
+ERROR: not removed, $1 does not look like the car of an engine
+(no src/eng_info_sh)
+EOF
+        exit 1
+    fi
+    rm -rf "$1"
+}
+
+# Copy the car of an engine 'src' to 'dst' (which must not exist)
+car_copy() { # src dst
+    if [ ! -f "$1/src/eng_info_sh" ]; then
+        echo "ERROR: $1 does not look like the car of an engine (no src/eng_info_sh)" >&2
+        exit 1
+    fi
+    if [ -e "$2" ]; then
+        echo "ERROR: cannot copy a car over $2 (it exists)" >&2
+        exit 1
+    fi
+    mkdir -p "`dirname "$2"`"
+    cp -Rp "$1" "$2"
+}
+
 #     if [ -x "$cardir" -a '(' ! -x "$cardir/cfg" ')' ]; then
 #         for i in "$cardir/*"; do
 #             cat >&2 <<EOF
@@ -909,6 +942,8 @@ case "$1" in
     build) shift; car_config "$@"; car_build "$1" ;;
     clean) shift; car_clean "$@" ;;
     clean_config) shift; car_clean_config "$@" ;;
+    delete) shift; car_delete "$@" ;;
+    copy) shift; car_copy "$@" ;;
     exists_exec) shift; car_exists_exec "$@" ;;
     run_exec_boot) shift; car_run_exec_boot "$@" ;;
     *)

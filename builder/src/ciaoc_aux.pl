@@ -46,23 +46,23 @@
 :- doc(section, "Interface to Compilers").
 
 ciaoc := ~cmd_path(core, plexe, 'ciaoc').
-% (ciaoc of stage 2: compiled at boot by the bootstrap compiler, a
-% program of the car of stage 2, see autoboot.sh)
-stage2_ciaoc := ~path_concat(~eng_path(engdir, ~stage2_eng_def), 'ciaoc.sta').
+% (ciaoc of stage F, the final stage of the boot, a program of its car,
+% see autoboot.sh)
+stageF_ciaoc := ~path_concat(~eng_path(engdir, ~stageF_eng_def), 'ciaoc.sta').
 ciaosh_exec := ~cmd_path(core, plexe, 'ciaosh').
 
-:- use_module(ciaobld(config_common), [cmd_path/4, libcmd_path/4, stage2_eng_def/1]).
+:- use_module(ciaobld(config_common), [cmd_path/4, libcmd_path/4, stageF_eng_def/1]).
 :- use_module(ciaobld(cpx_process), [cpx_process_call/3]).
 
 :- use_module(ciaobld(bundle_configure), [
     set_prolog_flags_from_bundle_flags/1
 ]).
 
-:- export(invoke_stage2_ciaoc/2).
-% Run ciaoc of stage 2, on its engine (for what no ciaoc of this
+:- export(invoke_stageF_ciaoc/2).
+% Run ciaoc of stage F, on its engine (for what no ciaoc of this
 % build exists yet: the engine, and ciaoc)
-invoke_stage2_ciaoc(Args, Opts) :-
-    cpx_process_call(~stage2_ciaoc, Args, [stage2|Opts]).
+invoke_stageF_ciaoc(Args, Opts) :-
+    cpx_process_call(~stageF_ciaoc, Args, [stageF|Opts]).
 
 :- use_module(engine(internals), [po_filename/2, itf_filename/2]).
 :- use_module(ciaobld(eng_defs), [eng_path/3]).
@@ -117,7 +117,7 @@ batch_queries([Q|Qs], [batch_query(Q, Q)|Qs2]) :-
 % @var{Opts} indicate the compilation options. The options indicate
 % the compiler iteration that is used:
 %
-%  - 'stage2_ciaoc': ciaoc of stage 2 (see invoke_stage2_ciaoc/2)
+%  - 'stageF_ciaoc': ciaoc of stage F (see invoke_stageF_ciaoc/2)
 %  - 'final_ciaoc': (default)
 %      final ciaoc compiler (fixpoint when self-compiling)
 %  - 'libexec': command not run directly by humans
@@ -145,8 +145,8 @@ b_make_exec(Bundle, InFile, OutFile, Opts) :-
         % build/libexec, go to build/lib; not for the bootstrap ciaoc,
         % which has no such option)
         cpx_process_call(~ciaoc, ['--foreign-libdir', '../lib'|Args], [cwd(Dir)])
-    ; member(stage2_ciaoc, Opts) ->
-        invoke_stage2_ciaoc(Args, [cwd(Dir)])
+    ; member(stageF_ciaoc, Opts) ->
+        invoke_stageF_ciaoc(Args, [cwd(Dir)])
     ; throw(bad_opts_in_b_make_exec(Opts))
     ).
 
@@ -360,10 +360,10 @@ cmd_build(cmd_def(Bundle, In, Output, Props)) :-
     ( member(libexec, Opts) -> What = libexec ; What = command ),
     ( member(shscript, Props) ->
         true % TODO: invoke custom build predicate
-    ; member(stage2_ciaoc, Props) ->
+    ; member(stageF_ciaoc, Props) ->
         % TODO: it should use 'build' configuration
-        normal_message("compiling ~w (~w) [using ciaoc (stage 2)]", [Output, What]),
-        b_make_exec(Bundle, In, Output, [stage2_ciaoc|Opts])
+        normal_message("compiling ~w (~w) [using ciaoc (stage F)]", [Output, What]),
+        b_make_exec(Bundle, In, Output, [stageF_ciaoc|Opts])
     ; % member(final_ciaoc, Props) ->
       % use final_ciaoc (default)
       % TODO: it should use 'build' configuration
