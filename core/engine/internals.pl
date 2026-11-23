@@ -1503,7 +1503,13 @@ ldlibs(X) :- '$ldlibs'(X).
 has_so(X) :- '$has_so'(X).
 
 lib_file(bundle(Bundle, Rel), File) :- !,
-    '$bundle_srcdir'(Bundle, Dir),
+    ( '$bundle_srcdir'(Bundle, Dir) -> true
+    ; Bundle == core, ciao_root(Root), Root \== '' ->
+        % (core before the bundles are registered: at the Ciao root, as
+        % exemaker's bundle_rel/3 names it then)
+        path_concat(Root, 'core', Dir)
+    ; fail
+    ),
     path_concat(Dir, Rel, File).
 lib_file(File, File).
 

@@ -159,11 +159,11 @@ code_to_file(M, Item, File) :-
     ).
 
 code_to_file_(M, Code, File) :-
-    this_eng_def(M, Eng),
+    get_eng_opts(M, EngOpts),
     %
     code_to_cexp(Code, M, CExp),
     cexp_to_str(CExp, M, String, []),
-    ( out_dir(Eng, File, DestDir) ->
+    ( out_dir(EngOpts, File, DestDir) ->
         mkpath(DestDir),
         File2 = ~path_concat(DestDir, File),
         update_file(String, File2)
@@ -180,10 +180,10 @@ set_car_dir(Dir) :-
 
 :- data car_dir/1.
 
-out_dir(Eng, File, DestDir) :-
+% (EngOpts: the engine options of the module, see engine_opts/1)
+out_dir(EngOpts, File, DestDir) :-
     current_fact(car_dir(Dir)),
     ( atom_concat(_, '.h', File) ->
-        Eng = eng_def(_, _, EngOpts),
         ( member(h_alias(HAlias), EngOpts) -> true ; HAlias = ciao ),
         DestDir = ~path_concat(~path_concat(Dir, 'include'), HAlias)
     ; DestDir = ~path_concat(Dir, 'src')
@@ -198,19 +198,6 @@ update_file(String, File) :-
         true
     ; string_to_file(String, File)
     ).
-
-% ---------------------------------------------------------------------------
-
-:- use_module(library(bundle/bundle_paths), [reverse_bundle_path/3]).
-:- use_module(library(compiler/c_itf), [defines_module/2]).
-
-% Engine definition for M
-this_eng_def(M, Eng) :-
-    get_eng_opts(M, EngOpts),
-    ( defines_module(Base, M) -> true ; false ),
-    reverse_bundle_path(Base, Bundle, Rel),
-    EngMainSpec = Rel,
-    Eng = eng_def(Bundle, EngMainSpec, EngOpts).
 
 % ---------------------------------------------------------------------------
 

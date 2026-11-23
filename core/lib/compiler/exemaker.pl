@@ -592,14 +592,23 @@ dyn_load(Base, Module, Lds, Lds_) :-
 
 % File is Rel in the source directory of a registered Bundle (the
 % innermost one), as internals:'$load_lib'/4 finds it wherever the
-% bundle is
+% bundle is; before the bundles are registered (e.g., the boot of a
+% fresh tree), a file under core at the Ciao root is of bundle core (as
+% internals:lib_file/2 finds it then, and as setup_paths/0 places the
+% library and engine aliases)
 bundle_rel(File, Bundle, Rel) :-
     findall(N-(B-R), ( '$bundle_srcdir'(B, Dir),
                        atom_concat(Dir, '/', DirS),
                        atom_concat(DirS, R, File),
                        atom_length(Dir, N) ), Ms),
-    Ms = [_|_],
-    max_match(Ms, _-(Bundle-Rel)).
+    ( Ms = [_|_] ->
+        max_match(Ms, _-(Bundle-Rel))
+    ; \+ '$bundle_srcdir'(core, _),
+      ciao_root(Root),
+      atom_concat(Root, '/core/', CoreDir),
+      atom_concat(CoreDir, Rel, File),
+      Bundle = core
+    ).
 
 max_match([M], M) :- !.
 max_match([N-X|Ms], Max) :-
