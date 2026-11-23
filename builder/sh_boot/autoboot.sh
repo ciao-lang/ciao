@@ -167,27 +167,51 @@ build_boot_engine() { # cardir
 # Stage 1 in 'builddir' (see get_stage1dir): the car of the engine
 # module of the sources, made by the bootstrap 'ciaoc' on the boot
 # engine (its C and boot archive, with the engine flags of the
-# bootstrap, ciaoengine_config_bootstrap.pl; configure writes those of
-# the build later), compiled with the boot options as the boot engine
-# is (cfg BOOT), a car of its own, apart from the configured engine
+# bootstrap, ciaoengine_config_bootstrap.pl, see stage1_eng_car),
+# compiled with the boot options as the boot engine is (cfg BOOT), a
+# car of its own, apart from the configured engine
 # ($builddir/eng/$eng_name); and then ciaoc compiled by the bootstrap
 # 'ciaoc', a program of that car (as the bootstrap car, ciaoc.sta
 # against its boot archive)
 autoboot_build_stage1() { # bootengdir builddir
     local bootengdir="$1"
     local builddir="$2"
-    local engdir="$ciaoroot/core/engine"
     local engcar=`get_stage1dir "$builddir"`
     boot_normal_message "compiling $eng_name (engine of stage 1) [using `basename "$boot_ciaoc"`]"
-    if ! cmp -s "$engdir/ciaoengine_config_bootstrap.pl" "$engdir/ciaoengine_config_auto.pl"; then
-        cp "$engdir/ciaoengine_config_bootstrap.pl" "$engdir/ciaoengine_config_auto.pl"
-    fi
     mkdir -p "$builddir/cache" # (for out-of-tree builds)
-    run_exec_boot "$bootengdir" "$boot_ciaoc" $boot__CIAOC_OPTS -x --car -o "$engcar" "$engdir/$eng_name.pl" || return 1
+    stage1_eng_car "$bootengdir" "$engcar" || return 1
     build_car boot_init "$engcar"
     build_boot_engine "$engcar" || return 1
     boot_normal_message "compiling ciaoc (stage 1) [using `basename "$boot_ciaoc"`]"
     run_exec_boot "$bootengdir" "$boot_ciaoc" $boot__CIAOC_OPTS -x --car -o "$engcar" --engine "$engcar" "$ciaoroot/core/cmds/ciaoc.pl"
+}
+
+# The C and boot archive of the engine of stage 1 in its car 'engcar',
+# made by the bootstrap 'ciaoc': the engine module is compiled with the
+# engine flags of the bootstrap (ciaoengine_config_bootstrap.pl, those
+# of its C) in ciaoengine_config_auto.pl, which is then left as it was
+# (with its time; none if there was none), as configure wrote it for
+# the build (the bootstrap 'ciaoc' compiles into its own cache, so
+# nothing of the build is compiled with the bootstrap flags)
+stage1_eng_car() { # bootengdir engcar
+    local engdir="$ciaoroot/core/engine"
+    local auto="$engdir/ciaoengine_config_auto.pl"
+    local ref="$engdir/ciaoengine_config_bootstrap.pl"
+    local saved=""
+    local st=0
+    if [ -f "$auto" ]; then
+        saved=`mktemp "${TMPDIR:-/tmp}/ciao_config_auto.XXXXXX"` || return 1
+        cp -p "$auto" "$saved"
+    fi
+    if ! cmp -s "$ref" "$auto"; then cp "$ref" "$auto"; fi
+    run_exec_boot "$1" "$boot_ciaoc" $boot__CIAOC_OPTS -x --car -o "$2" "$engdir/$eng_name.pl" || st=1
+    if [ x"$saved" = x"" ]; then
+        rm -f "$auto"
+    else
+        if ! cmp -s "$saved" "$auto"; then cp -p "$saved" "$auto"; fi
+        rm -f "$saved"
+    fi
+    return $st
 }
 
 # Remove the car of stage 1 in 'builddir' (made by the boot, see
