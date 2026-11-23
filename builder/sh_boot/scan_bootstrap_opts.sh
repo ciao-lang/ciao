@@ -1,8 +1,8 @@
 # ---------------------------------------------------------------------------
 # Extract bootstrap options (before a working Prolog engine is
 # compiled). This includes parameters such as the C compiler, linker,
-# compile and link options, and options for ciaoc.sta for compilation
-# of boot ciao_builder.
+# compile and link options, and options for ciaoc in the
+# compilations of the boot (stage 1 and the boot builder).
 #
 # Author: Jose F. Morales (based on previous code)
 # ---------------------------------------------------------------------------

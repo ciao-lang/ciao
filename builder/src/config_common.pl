@@ -39,11 +39,6 @@ docformat := pdf|manl|info|html. % | ps.
 default_eng_def(Eng) :-
     Eng = eng_def(core, 'engine/ciaoengine', []).
 
-% Boot engine
-:- export(boot_eng_def/1).
-boot_eng_def(Eng) :-
-    Eng = eng_def(core, 'engine/ciaoengine', [boot]).
-
 % The engine of stage 1 (made at boot, where its ciaoc and the boot
 % builder run, see autoboot.sh)
 :- export(stage1_eng_def/1).

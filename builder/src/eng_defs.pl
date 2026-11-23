@@ -25,8 +25,8 @@ specification @tt{eng_def(Bundle, F, Opts)} has these options:
    engine for each platform and debug level can use them
 @item @tt{h_alias(Alias)}: subdirectory for headers (i.e., name
    used to include header for this engine @tt{#include <ciao/...>})
-@item @tt{boot}: the boot engine (internal, see @tt{boot_eng_def/1}
-   in @lib{config_common})
+@item @tt{stage1}: the engine of stage 1 (internal, see
+   @tt{stage1_eng_def/1} in @lib{config_common})
 @item @tt{add_stat_libs}, @tt{static_mods(Specs)}: link statically
    against C system libraries and the foreign code of the modules
    @tt{Specs} (experimental, see @lib{car_maker})
@@ -102,7 +102,7 @@ src/*.c
 % Identifier for this build (platform + debug_level)
 eng_cfg(Eng) := EngCfg :-
     EngOpts = ~eng_opts(Eng),
-    ( ( member(boot, EngOpts) ; member(stage1, EngOpts) ) ->
+    ( member(stage1, EngOpts) ->
         EngCfg = 'BOOT' % (special case, see 'boot_eng_cfg' in builder_boot.sh)
     ; ( member(cross(CrossOS, CrossArch), EngOpts) ->
           OS = CrossOS,
@@ -121,7 +121,7 @@ eng_cfg(Eng) := EngCfg :-
 % Suffix for debug_level
 eng_dbg(Eng) := EngDbg :-
     EngOpts = ~eng_opts(Eng),
-    ( ( member(boot, EngOpts) ; member(stage1, EngOpts) ) ->
+    ( member(stage1, EngOpts) ->
         EngDbg = '' % (special case, see 'boot_eng_cfg' in builder_boot.sh)
     ; DebugLevel = ~debug_level,
       ( DebugLevel = 'nodebug' -> EngDbg = ''
@@ -203,11 +203,7 @@ base_eng_path(EngLoc, Eng) := Path :-
     EngMainMod = ~eng_mainmod(Eng),
     Bundle = ~eng_bundle(Eng),
     ( EngLoc = bld ->
-        EngOpts = ~eng_opts(Eng),
-        ( member(boot, EngOpts) ->
-            Path0 = ~bundle_path(Bundle, bootbuilddir, eng)
-        ; Path0 = ~bundle_path(Bundle, builddir, eng)
-        )
+        Path0 = ~bundle_path(Bundle, builddir, eng)
     ; EngLoc = inst ->
         Path0 = ~inst_builddir_path(eng)
     ; fail
