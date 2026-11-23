@@ -79,11 +79,21 @@ get_tmpcompdir() { # builddir
     printf "$1/tmpcomp"
 }
 
-# Location of the car of stage 2 in 'builddir' (see
-# autoboot_build_stage2)
+# Location of the build directory of stage N (N >= 2) in 'builddir'
+get_stagebuilddir() { # builddir N
+    printf "`get_tmpcompdir "$1"`/stage$2"
+}
+
+# Location of the car of stage N (N >= 2) in 'builddir' (see
+# autoboot_build_stages)
+get_stagedir() { # builddir N
+    check_eng_name get_stagedir
+    printf "`get_stagebuilddir "$1" "$2"`/eng/$eng_name"
+}
+
+# Location of the car of stage 2 in 'builddir'
 get_stage2dir() { # builddir
-    check_eng_name get_stage2dir
-    printf "`get_tmpcompdir "$1"`/stage2/eng/$eng_name"
+    get_stagedir "$1" 2
 }
 
 # Location of the car of stage F in 'builddir', the final stage: a copy
@@ -142,8 +152,8 @@ autoboot_autobuild() { # bootbuilddir builddir mainmod (requires: $autobuild)
     fi
 }
 
-# Build 'mainmod': the boot engine in 'bootbuilddir', then stage 2 and
-# stage F in 'builddir', and 'mainmod'
+# Build 'mainmod': the boot engine in 'bootbuilddir', then the stages
+# and stage F in 'builddir', and 'mainmod'
 autoboot_build() { # bootbuilddir builddir mainmod
     local bootbuilddir="$1"
     local builddir="$2"
@@ -155,9 +165,8 @@ autoboot_build() { # bootbuilddir builddir mainmod
     build_boot_engine "$bootengdir" || return 1
     mkdir -p "$bootbuilddir/cache" # (for out-of-tree builds)
     #
-    autoboot_build_stage2 "$bootengdir" "$builddir" || return 1
+    autoboot_build_stages "$bootengdir" "$builddir" || return 1
     local stageFdir=`get_stageFdir "$builddir"`
-    autoboot_copy_stageF "`get_stage2dir "$builddir"`" "$stageFdir" || return 1
     #
     # mainmod, a program of the car of stage F (static, with no exec
     # header, against the boot archive of that car), made by its ciaoc:
@@ -190,7 +199,7 @@ build_boot_engine() { # cardir
 # Stage 2 in 'builddir' (see get_stage2dir): the car of the engine
 # module of the sources, made by the bootstrap 'ciaoc' on the boot
 # engine (its C and boot archive, with the engine flags of the
-# bootstrap, ciaoengine_config_bootstrap.pl, see stage2_eng_car),
+# bootstrap, ciaoengine_config_bootstrap.pl, see stage_eng_car),
 # compiled with the boot options as the boot engine is (cfg BOOT), a
 # car of its own, apart from the configured engine
 # ($builddir/eng/$eng_name); and then ciaoc compiled by the bootstrap
@@ -200,23 +209,101 @@ autoboot_build_stage2() { # bootengdir builddir
     local bootengdir="$1"
     local builddir="$2"
     local engcar=`get_stage2dir "$builddir"`
-    boot_normal_message "compiling $eng_name (stage 2) [using ciaoc (stage 1)]"
     mkdir -p "$builddir/cache" # (for out-of-tree builds)
-    stage2_eng_car "$bootengdir" "$engcar" || return 1
-    build_car boot_init "$engcar"
-    build_boot_engine "$engcar" || return 1
-    boot_normal_message "compiling ciaoc (stage 2) [using ciaoc (stage 1)]"
-    run_exec_boot "$bootengdir" "$boot_ciaoc" $boot__CIAOC_OPTS -x --car -o "$engcar" --engine "$engcar" "$ciaoroot/core/cmds/ciaoc.pl"
+    stage_car 2 "$bootengdir" "$boot_ciaoc" "$engcar" || return 1
+    stage_native "$engcar"
 }
 
-# The C and boot archive of the engine of stage 2 in its car 'engcar',
-# made by the bootstrap 'ciaoc': the engine module is compiled with the
-# engine flags of the bootstrap (ciaoengine_config_bootstrap.pl, those
-# of its C) in ciaoengine_config_auto.pl, which is then left as it was
-# (with its time; none if there was none), as configure wrote it for
-# the build (the bootstrap 'ciaoc' compiles into its own cache, so
-# nothing of the build is compiled with the bootstrap flags)
-stage2_eng_car() { # bootengdir engcar
+# The stages in 'builddir', each compiled by the ciaoc of the stage
+# before with a fresh cache (that of its build directory, see
+# internals:update_cache_dir/0), until the cars of two consecutive
+# stages are equal (see car_compare in build_car.sh), at most 3 steps:
+# step 1 compares stage 2 with stage 1 (the seed's car; equal when
+# nothing changed since it was promoted), step 2 stage 3 with stage 2
+# (equal when the compiler emits the same code as the seed), step 3
+# stage 4 with stage 3 (it must be equal: else the compiler does not
+# reach a fixpoint and the boot fails); the earlier stage of the equal
+# pair is copied to stage F (only it is built natively, besides stage
+# 2)
+autoboot_build_stages() { # bootengdir builddir
+    local bootengdir="$1"
+    local builddir="$2"
+    local prev
+    local cur
+    local n
+    local next
+    autoboot_build_stage2 "$bootengdir" "$builddir" || return 1
+    # (the stages after 2 are made again from nothing)
+    autoboot_clean_stage "$builddir" 3 || return 1
+    autoboot_clean_stage "$builddir" 4 || return 1
+    if build_car compare "`dirname "$boot_ciaoc"`" "`get_stage2dir "$builddir"`"; then
+        boot_normal_message "stage 2 is equal to stage 1 (stage F: stage 2)"
+        autoboot_copy_stageF "`get_stage2dir "$builddir"`" "`get_stageFdir "$builddir"`"
+        return
+    fi
+    n=2
+    while [ $n -le 3 ]; do
+        next=`expr $n + 1`
+        prev=`get_stagedir "$builddir" $n`
+        cur=`get_stagedir "$builddir" $next`
+        stage_reset_cache "$builddir" $n || return 1
+        stage_car $next "$prev" "$prev/ciaoc.sta" "$cur" || return 1
+        if build_car compare "$prev" "$cur"; then
+            boot_normal_message "stage $next is equal to stage $n (stage F: stage $n)"
+            autoboot_copy_stageF "$prev" "`get_stageFdir "$builddir"`"
+            return
+        fi
+        if [ $n -eq 3 ]; then
+            cat >&2 <<EOF
+ERROR: the compiler does not reach a fixpoint: stage 4 differs from
+stage 3 (see diff -r of their cars in `get_tmpcompdir "$builddir"`)
+EOF
+            return 1
+        fi
+        stage_native "$cur" || return 1
+        n=$next
+    done
+}
+
+# The car 'engcar' of stage N (the engine module and ciaoc, without the
+# native build), made by the ciaoc 'compciaoc' of the stage before, on
+# its engine 'compengdir'
+stage_car() { # N compengdir compciaoc engcar
+    local prevn=`expr $1 - 1`
+    boot_normal_message "compiling $eng_name (stage $1) [using ciaoc (stage $prevn)]"
+    stage_eng_car "$2" "$3" "$4" || return 1
+    boot_normal_message "compiling ciaoc (stage $1) [using ciaoc (stage $prevn)]"
+    run_exec_boot "$2" "$3" $boot__CIAOC_OPTS -x --car -o "$4" --engine "$4" "$ciaoroot/core/cmds/ciaoc.pl"
+}
+
+# The native build of the car of a stage 'engcar' (cfg BOOT)
+stage_native() { # engcar
+    build_car boot_init "$1"
+    build_boot_engine "$1"
+}
+
+# Make empty the cache of stage N in 'builddir' (the files that its
+# ciaoc compiled), creating it if needed; it fails if something else is
+# there
+stage_reset_cache() { # builddir N
+    local c="`get_stagebuilddir "$1" "$2"`/cache"
+    if [ -d "$c" ]; then
+        rm -f "$c"/*.po "$c"/*.itf
+        rmdir "$c" || return 1
+    fi
+    mkdir -p "$c"
+}
+
+# The C and boot archive of the engine of a stage in its car 'engcar',
+# made by the ciaoc 'compciaoc' of the stage before (on its engine
+# 'compengdir'): the engine module is compiled with the engine flags of
+# the bootstrap (ciaoengine_config_bootstrap.pl, those of its C) in
+# ciaoengine_config_auto.pl, which is then left as it was (with its
+# time; none if there was none), as configure wrote it for the build
+# (the ciaoc of a stage compiles into the cache of its own build
+# directory, so nothing of the build is compiled with the bootstrap
+# flags)
+stage_eng_car() { # compengdir compciaoc engcar
     local engdir="$ciaoroot/core/engine"
     local auto="$engdir/ciaoengine_config_auto.pl"
     local ref="$engdir/ciaoengine_config_bootstrap.pl"
@@ -227,7 +314,7 @@ stage2_eng_car() { # bootengdir engcar
         cp -p "$auto" "$saved"
     fi
     if ! cmp -s "$ref" "$auto"; then cp "$ref" "$auto"; fi
-    run_exec_boot "$1" "$boot_ciaoc" $boot__CIAOC_OPTS -x --car -o "$2" "$engdir/$eng_name.pl" || st=1
+    run_exec_boot "$1" "$2" $boot__CIAOC_OPTS -x --car -o "$3" "$engdir/$eng_name.pl" || st=1
     if [ x"$saved" = x"" ]; then
         rm -f "$auto"
     else
@@ -256,6 +343,20 @@ autoboot_copy_stageF() { # stagecar fcar
     build_car copy "$1" "$2"
 }
 
+# Remove stage N (N >= 2) in 'builddir': its car, its cache, and then
+# its directories (they must be empty)
+autoboot_clean_stage() { # builddir N
+    local d=`get_stagebuilddir "$1" "$2"`
+    [ -d "$d" ] || return 0
+    build_car delete "$d/eng/$eng_name" || return 1
+    if [ -d "$d/cache" ]; then
+        rm -f "$d/cache"/*.po "$d/cache"/*.itf
+        rmdir "$d/cache" || return 1
+    fi
+    if [ -d "$d/eng" ]; then rmdir "$d/eng" || return 1; fi
+    rmdir "$d"
+}
+
 # Remove the cars of the stages and stage F in 'builddir' (made by the
 # boot, see autoboot_build)
 autoboot_clean_stages() { # builddir
@@ -265,12 +366,12 @@ autoboot_clean_stages() { # builddir
     fi
     local tmpcomp=`get_tmpcompdir "$1"`
     local d
+    local n
     if [ -d "$tmpcomp" ]; then
         for d in "$tmpcomp"/stage*; do
             [ -d "$d" ] || continue
-            build_car delete "$d/eng/$eng_name" || return 1
-            # (fails if something else is left there)
-            rmdir "$d/eng" "$d" || return 1
+            n=`basename "$d" | sed 's/^stage//'`
+            autoboot_clean_stage "$1" "$n" || return 1
         done
         rmdir "$tmpcomp" || return 1
     fi

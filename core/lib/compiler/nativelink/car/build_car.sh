@@ -871,6 +871,21 @@ EOF
     rm -rf "$1"
 }
 
+# Compare the cars of two engines (succeeds if equal): what ciaoc --car
+# writes (the C and headers of the engine, its boot archive, its
+# programs), not what the native build adds (objs/, cfg/,
+# no_src_links, src/eng_static_mod.c, src/version.c,
+# include/ciao/version.h, include/ciao/configure.<cfg>.h)
+car_compare() { # car1 car2
+    if [ ! -f "$1/src/eng_info_sh" ] || [ ! -f "$2/src/eng_info_sh" ]; then
+        echo "ERROR: car_compare: $1 or $2 does not look like the car of an engine (no src/eng_info_sh)" >&2
+        exit 1
+    fi
+    diff -rq -x objs -x cfg -x no_src_links \
+         -x eng_static_mod.c -x version.c -x version.h -x 'configure.*.h' \
+         "$1" "$2" > /dev/null 2>&1
+}
+
 # Copy the car of an engine 'src' to 'dst' (which must not exist)
 car_copy() { # src dst
     if [ ! -f "$1/src/eng_info_sh" ]; then
@@ -944,6 +959,7 @@ case "$1" in
     clean_config) shift; car_clean_config "$@" ;;
     delete) shift; car_delete "$@" ;;
     copy) shift; car_copy "$@" ;;
+    compare) shift; car_compare "$@" ;;
     exists_exec) shift; car_exists_exec "$@" ;;
     run_exec_boot) shift; car_run_exec_boot "$@" ;;
     *)
