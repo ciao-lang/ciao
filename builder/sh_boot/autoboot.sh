@@ -99,8 +99,11 @@ get_stage2dir() { # builddir
 
 # Location of the car of stage F in 'builddir', the final stage: a copy
 # of the stage where the stages end (see autoboot_copy_stageF), the
-# engine that runs 'mainmod', and its ciaoc (its cache is that of its
-# own build directory, see stage_reset_cache)
+# engine that runs 'mainmod', and its ciaoc (its cache, that of its own
+# build directory, holds what the boot and the boot builder compile
+# with it, see stage_reset_cache; the builder runs that ciaoc with the
+# headers of the configured engine, so it compiles into the cache of
+# the build, see cpx_process.pl)
 get_stageFdir() { # builddir
     get_stagedir "$1" F
 }

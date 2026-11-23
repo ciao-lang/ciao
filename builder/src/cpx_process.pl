@@ -24,7 +24,11 @@ cpx_process_option(X) :- process_option(X).
    # "Execute a Ciao binary @var{Cmd} in a child process. It setups
       the environment to use the current local engine. If @tt{stageF} is
       added to @var{Opts} then it uses the engine of stage F (made at
-      boot, see autoboot.sh).".
+      boot, see autoboot.sh), with the headers of the local engine: so
+      what it compiles goes to the cache of the build (the cache of the
+      build directory of those headers, see
+      @pred{internals:update_cache_dir/0}), and its foreign code is
+      compiled for the local engine, which runs it.".
 
 cpx_process_call(Cmd, Args, Opts) :-
     ( select(stageF, Opts, Opts1) ->
@@ -92,12 +96,11 @@ env_without([Name=Value|Env], Env0, Env2) :-
 :- use_module(ciaobld(config_common), [default_eng_def/1, stageF_eng_def/1]).
 
 stageFciao_env := Env :-
-    Eng = ~stageF_eng_def,
     % TODO: (un)define CIAOPATH? 
     Env = ['CIAOALIASPATH' = '',
            'CIAOROOT' = ~ciao_root,
-           'CIAOHDIR' = ~eng_path(hdir, Eng),
-           'CIAOENGINE' = ~eng_path(exec, Eng)].
+           'CIAOHDIR' = ~eng_path(hdir, ~default_eng_def),
+           'CIAOENGINE' = ~eng_path(exec, ~stageF_eng_def)].
 
 localciao_env := Env :-
     Eng = ~default_eng_def,
