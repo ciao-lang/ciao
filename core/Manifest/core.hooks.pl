@@ -108,7 +108,7 @@ flag(install_prolog_name) {
 }.
 
 :- use_module(ciaobld(eng_defs), [eng_path/3]).
-:- use_module(ciaobld(config_common), [boot_eng_def/1]).
+:- use_module(ciaobld(config_common), [first_eng_def/1]).
 :- use_module(ciaobld(ciaoc_aux), [cmd_build_link/4]).
 :- use_module(library(bundle/bundle_flags), [get_bundle_flag/2]).
 :- use_module(library(bundle/bundle_paths), [bundle_path/3, bundle_path/4]).
@@ -128,16 +128,17 @@ ciaocl.cmd_raw(shscript, 'ciao', Opts) :- % TODO: only for installation
     ; Opts = []
     ).
 ciaocl.build_bin :- % (overrides build)
-    BootEng = ~boot_eng_def,
     wr_template(as_cmd(core, shscript), ~bundle_path(core, 'cmds'), 'ciao', [
         'ExtraCommands' = ~ciao_extra_commands, % (for toplevel)
         %
         % Access to boot builder
         % TODO: only used in local-install, global installation uses the builder exec (is it OK?)
         % TODO: (MinGW) is cmd.exe enough? (at least for bootstrap) consider PowerShell scripts for Windows?
-        'boot_engdir' = ~root_rel(~eng_path(engdir, BootEng)),
-        'boot_ciaohdir' = ~root_rel(~eng_path(hdir, BootEng)),
-        'boot_ciaoengine' = ~root_rel(~eng_path(exec, BootEng))
+        % (the car of the first engine of this build, where the boot
+        % builder is, see autoboot.sh)
+        'boot_engdir' = ~root_rel(~eng_path(engdir, ~first_eng_def)),
+        'boot_ciaohdir' = ~root_rel(~eng_path(hdir, ~first_eng_def)),
+        'boot_ciaoengine' = ~root_rel(~eng_path(exec, ~first_eng_def))
     ]),
     ( install_prolog_name(yes) ->
         cmd_build_link(core, shscript, 'ciao', 'prolog')

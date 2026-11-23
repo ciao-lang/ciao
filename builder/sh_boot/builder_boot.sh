@@ -40,6 +40,9 @@ eng_name="ciaoengine" # TODO: allow a different one for bootstrap?
 
 # Builddir where ciao_builder is compiled
 boot_builddir="$ciaoroot/build-boot"
+# Builddir of the tree (where the boot builder and its engine are, see
+# get_mainengdir in autoboot.sh)
+builddir="$ciaoroot/build" # TODO: hardwired here -- duplicated on the Prolog side
 # The ciao_builder command-line module
 builder_mod="$ciaoroot/builder/cmds/ciao_builder"
 
@@ -159,15 +162,17 @@ EOF
 # Direct manipulation of the bootstrap (for developers)
 cmd_boot_build() {
     eng_name=$eng_name eng_cfg=`boot_eng_cfg` \
-        autoboot_autobuild "$boot_builddir" "$builder_mod"
+        autoboot_autobuild "$boot_builddir" "$builddir" "$builder_mod"
 }
 cmd_boot_rebuild() {
     eng_name=$eng_name eng_cfg=`boot_eng_cfg` \
-        autoboot_autobuild "$boot_builddir" "$builder_mod"
+        autoboot_autobuild "$boot_builddir" "$builddir" "$builder_mod"
 }
 cmd_boot_clean() {
     normal_message "Cleaning the bootstrap"
     clean_builddir "$boot_builddir"
+    # (and the engine of the boot builder, with it, see get_mainengdir)
+    eng_name=$eng_name autoboot_clean_main_eng "$builddir"
 }
 
 # Emergency clean
@@ -187,8 +192,6 @@ EOF
     # Cleaning the bootstrap
     clean_builddir "$boot_builddir"
 
-    local rel_builddir="build" # TODO: hardwired here -- duplicated on the Prolog side
-    local builddir="$ciaoroot/$rel_builddir"
     # Cleaning the system builddir (includes bundlereg/, cache/, etc.)
     clean_builddir "$builddir"
     # Try to clean leftovers (mostly .po and .itf) of any previous
@@ -318,12 +321,12 @@ case "$cmd" in
     *)
         st=0
         eng_name=$eng_name eng_cfg=`boot_eng_cfg` \
-            autoboot_exec "$boot_builddir" "$builder_mod" "$cmd" "$@" || st=$?
+            autoboot_exec "$boot_builddir" "$builddir" "$builder_mod" "$cmd" "$@" || st=$?
         if [ $st -eq 70 ]; then
             echo "Note: the bootstrap ciao_builder was compiled against other libraries, rebuilding it" 1>&2
             "$ciaoroot"/ciao-boot.sh boot-rebuild
             eng_name=$eng_name eng_cfg=`boot_eng_cfg` \
-                autoboot_exec "$boot_builddir" "$builder_mod" "$cmd" "$@"
+                autoboot_exec "$boot_builddir" "$builddir" "$builder_mod" "$cmd" "$@"
         else
             exit $st
         fi
