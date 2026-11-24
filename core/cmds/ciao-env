@@ -143,6 +143,11 @@ gen_env() { # tgtshell
     env_"$1" PATH "$PATH"
     env_"$1" MANPATH "$MANPATH"
     env_"$1" INFOPATH "$INFOPATH"
+    # A CIAOROOT already defined (e.g., by another tree) would make the
+    # executables of this one run with that root and its engine
+    if [ x"${CIAOROOT:-}" != x"" ]; then
+        env_"$1" CIAOROOT "$ciaoroot"
+    fi
     epilogue_"$1"
 }
 
