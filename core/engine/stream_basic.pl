@@ -201,7 +201,12 @@ io_mode(append).
    table from the stream).  It replaces any previous feeder of
    @var{In}.").
 :- meta_predicate set_pipe_feeder(?, spec).
+:- if(defined(optim_comp)).
+:- use_module(engine(hiord_rt), ['$term_to_meta'/2]).
+term_to_meta(X, M) :- '$term_to_meta'(X, M).
+:- else.
 :- use_module(engine(internals), [term_to_meta/2]).
+:- endif.
 set_pipe_feeder(In, Spec) :-
     ( term_to_meta(Name/2, Spec) -> '$pipe_feeder_set'(In, Name)
     ; throw(error(domain_error(predicate_spec_of_arity_2, Spec), set_pipe_feeder/2-2))

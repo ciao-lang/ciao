@@ -482,6 +482,7 @@ static CFUN__PROTO(tty_before_read, bool_t, stream_node_t *s,
    of the wait).  Nothing is lost: at most runes that skipping
    builtins discard anyway, and readrune_mb() gives back the bytes of
    a rune not complete yet. */
+#if !defined(OPTIM_COMP)
 static bcp_t pipe_wait_code = NULL; /* stream_basic:'$pipe_wait'/1 */
 #define CheckWait(R, Def, S) do { \
   if ((R) == RUNE_PIPE_WAIT) { \
@@ -493,6 +494,41 @@ static bcp_t pipe_wait_code = NULL; /* stream_basic:'$pipe_wait'/1 */
                         CFUN__EVAL(ptr_to_stream_noalias, (S))); \
   } \
 } while (0)
+#else
+/* In optim-comp the builtins that may wait are CINSNP (see CWAIT__PROTO):
+   one returns the next instruction, so the wait is '$pipe_wait'/1
+   entered with S, after a frame that calls Def again with
+   X(0)..X(n-1) (SETUP_PENDING_CALL) */
+static definition_t *pipe_wait_def = NULL; /* stream_basic:'$pipe_wait'/1 */
+#define CheckWait(R, Def, S) do { \
+  if ((R) == RUNE_PIPE_WAIT) { \
+    if (pipe_wait_def == NULL) \
+      pipe_wait_def = query_predicate("stream_basic:$pipe_wait", 1); \
+    SETUP_PENDING_CALL((Def)); \
+    X(0) = CFUN__EVAL(ptr_to_stream_noalias, (S)); \
+    return DEF_INSNP(pipe_wait_def); \
+  } \
+} while (0)
+#endif
+
+/* The builtins that may wait (see CheckWait): CBOOL predicates in the
+   engine, CINSNP in optim-comp */
+#if defined(OPTIM_COMP)
+#define CWAIT__PROTO(Name) CINSNP__PROTO(Name)
+#define CWAIT__PROCEED CINSNP__PROCEED
+#define CWAIT__UNIFY(X, Y) do { \
+  if (!CBOOL__SUCCEED(cunify, (X), (Y))) CINSNP__FAIL; \
+} while (0)
+#define CWAIT__LASTUNIFY(X, Y) do { \
+  CWAIT__UNIFY((X), (Y)); \
+  CINSNP__PROCEED; \
+} while (0)
+#else
+#define CWAIT__PROTO(Name) CBOOL__PROTO(Name)
+#define CWAIT__PROCEED CBOOL__PROCEED
+#define CWAIT__UNIFY(X, Y) CBOOL__UNIFY((X), (Y))
+#define CWAIT__LASTUNIFY(X, Y) CBOOL__LASTUNIFY((X), (Y))
+#endif
 
 /* Returns RUNE_PAST_EOF when attempting to read past end of file)
 
@@ -619,7 +655,7 @@ void print_syserror(char *s) {
 
 /* ------------------------------------------------------------------------- */
 
-CBOOL__PROTO(get) {
+CWAIT__PROTO(get) {
   ERR__FUNCTOR("io_basic:get_code", 1);
   c_rune_t r;
 
@@ -629,12 +665,12 @@ CBOOL__PROTO(get) {
     BUILTIN_ERROR(ERR_permission_error(access, past_end_of_stream),atom_nil,0);
   }
 
-  CBOOL__LASTUNIFY(X(0),MakeSmall(r));
+  CWAIT__LASTUNIFY(X(0),MakeSmall(r));
 }
 
 /*----------------------------------------------------------------*/
 
-CBOOL__PROTO(get2) {
+CWAIT__PROTO(get2) {
   ERR__FUNCTOR("io_basic:get_code", 2);
   c_rune_t r;
   int errcode;
@@ -651,12 +687,12 @@ CBOOL__PROTO(get2) {
     BUILTIN_ERROR(ERR_permission_error(access, past_end_of_stream),X(0),1);
   }
 
-  CBOOL__LASTUNIFY(X(1),MakeSmall(r));
+  CWAIT__LASTUNIFY(X(1),MakeSmall(r));
 }
 
 /*----------------------------------------------------------------*/
 
-CBOOL__PROTO(get1) {
+CWAIT__PROTO(get1) {
   ERR__FUNCTOR("io_basic:get1_code", 1);
   c_rune_t r;
   
@@ -666,12 +702,12 @@ CBOOL__PROTO(get1) {
     BUILTIN_ERROR(ERR_permission_error(access, past_end_of_stream),atom_nil,0);
   }
 
-  CBOOL__LASTUNIFY(X(0),MakeSmall(r));
+  CWAIT__LASTUNIFY(X(0),MakeSmall(r));
 }
 
 /*----------------------------------------------------------------*/
 
-CBOOL__PROTO(get12) {
+CWAIT__PROTO(get12) {
   ERR__FUNCTOR("io_basic:get1_code", 2);
   c_rune_t r;
   int errcode;
@@ -688,12 +724,12 @@ CBOOL__PROTO(get12) {
     BUILTIN_ERROR(ERR_permission_error(access, past_end_of_stream),X(0),1);
   }
 
-  CBOOL__LASTUNIFY(X(1),MakeSmall(r));
+  CWAIT__LASTUNIFY(X(1),MakeSmall(r));
 }
 
 /*----------------------------------------------------------------*/
 
-CBOOL__PROTO(peek) {
+CWAIT__PROTO(peek) {
   ERR__FUNCTOR("io_basic:peek_code", 1);
   c_rune_t r;
 
@@ -703,12 +739,12 @@ CBOOL__PROTO(peek) {
     BUILTIN_ERROR(ERR_permission_error(access, past_end_of_stream),atom_nil,0);
   }
 
-  CBOOL__LASTUNIFY(X(0),MakeSmall(r));
+  CWAIT__LASTUNIFY(X(0),MakeSmall(r));
 }
 
 /*----------------------------------------------------------------*/
 
-CBOOL__PROTO(peek2) {
+CWAIT__PROTO(peek2) {
   ERR__FUNCTOR("io_basic:peek_code", 2);
   c_rune_t r;
   int errcode;
@@ -725,7 +761,7 @@ CBOOL__PROTO(peek2) {
     BUILTIN_ERROR(ERR_permission_error(access, past_end_of_stream),X(0),1);
   }
 
-  CBOOL__LASTUNIFY(X(1),MakeSmall(r));
+  CWAIT__LASTUNIFY(X(1),MakeSmall(r));
 }
 
 /* ------------------------------------------------------------------------- */
@@ -809,7 +845,7 @@ static CFUN__PROTO(readrune_mb, c_rune_t,
   return r;
 }
 
-CBOOL__PROTO(getct) {
+CWAIT__PROTO(getct) {
   ERR__FUNCTOR("io_basic:getct", 2);
   c_rune_t r;
   int typ;
@@ -818,11 +854,11 @@ CBOOL__PROTO(getct) {
   if (r == RUNE_PAST_EOF) {
     BUILTIN_ERROR(ERR_permission_error(access, past_end_of_stream),atom_nil,0);
   }
-  CBOOL__UNIFY(X(0),MakeSmall(r));
-  CBOOL__LASTUNIFY(X(1),MakeSmall(typ));
+  CWAIT__UNIFY(X(0),MakeSmall(r));
+  CWAIT__LASTUNIFY(X(1),MakeSmall(typ));
 }
 
-CBOOL__PROTO(getct1) {
+CWAIT__PROTO(getct1) {
   ERR__FUNCTOR("io_basic:getct1", 2);
   c_rune_t r;
   int typ;
@@ -831,8 +867,8 @@ CBOOL__PROTO(getct1) {
   if (r == RUNE_PAST_EOF) {
     BUILTIN_ERROR(ERR_permission_error(access, past_end_of_stream),atom_nil,0);
   }
-  CBOOL__UNIFY(X(0),MakeSmall(r));
-  CBOOL__LASTUNIFY(X(1),MakeSmall(typ));
+  CWAIT__UNIFY(X(0),MakeSmall(r));
+  CWAIT__LASTUNIFY(X(1),MakeSmall(typ));
 }
 
 /* ------------------------------------------------------------------------- */
@@ -928,7 +964,7 @@ CBOOL__PROTO(tab2) {
 
 /*----------------------------------------------------------------*/
 
-CBOOL__PROTO(skip) {
+CWAIT__PROTO(skip) {
   ERR__FUNCTOR("io_basic:skip_code", 1);
   c_rune_t r, r1;
 
@@ -943,12 +979,12 @@ CBOOL__PROTO(skip) {
     }
   }
 
-  CBOOL__PROCEED;
+  CWAIT__PROCEED;
 }
 
 /*----------------------------------------------------------------*/
 
-CBOOL__PROTO(skip2) {
+CWAIT__PROTO(skip2) {
   ERR__FUNCTOR("io_basic:skip_code", 2);
   c_rune_t r, r1;
   int errcode;
@@ -970,12 +1006,12 @@ CBOOL__PROTO(skip2) {
     }
   }
 
-  CBOOL__PROCEED;
+  CWAIT__PROCEED;
 }
 
 /*----------------------------------------------------------------*/
 
-CBOOL__PROTO(skip_line) {
+CWAIT__PROTO(skip_line) {
   ERR__FUNCTOR("io_basic:skip_line", 0);
   int r;
 
@@ -990,12 +1026,12 @@ CBOOL__PROTO(skip_line) {
     (void)CFUN__EVAL(readrune,Input_Stream_Ptr,DELRET,address_skip_line);
   }
 
-  CBOOL__PROCEED;
+  CWAIT__PROCEED;
 }
 
 /*----------------------------------------------------------------*/
 
-CBOOL__PROTO(skip_line1) {
+CWAIT__PROTO(skip_line1) {
   ERR__FUNCTOR("io_basic:skip_line", 1);
   int errcode;
   c_rune_t r;
@@ -1017,12 +1053,12 @@ CBOOL__PROTO(skip_line1) {
     (void)CFUN__EVAL(readrune,s,DELRET,address_skip_line1);
   }
 
-  CBOOL__PROCEED;
+  CWAIT__PROCEED;
 }
 
 /* ------------------------------------------------------------------------- */
 
-CBOOL__PROTO(get_byte1) {
+CWAIT__PROTO(get_byte1) {
   ERR__FUNCTOR("io_basic:get_byte", 1);
   int i;
 
@@ -1032,12 +1068,12 @@ CBOOL__PROTO(get_byte1) {
     BUILTIN_ERROR(ERR_permission_error(access, past_end_of_stream),atom_nil,0);
   }
 
-  CBOOL__LASTUNIFY(X(0),MakeSmall(i));
+  CWAIT__LASTUNIFY(X(0),MakeSmall(i));
 }
 
 /* ------------------------------------------------------------------------- */
 
-CBOOL__PROTO(get_byte2) {
+CWAIT__PROTO(get_byte2) {
   ERR__FUNCTOR("io_basic:get_byte", 2);
   int i, errcode;
   stream_node_t *s;
@@ -1053,12 +1089,12 @@ CBOOL__PROTO(get_byte2) {
     BUILTIN_ERROR(ERR_permission_error(access, past_end_of_stream),X(0),1);
   }
 
-  CBOOL__LASTUNIFY(X(1),MakeSmall(i));
+  CWAIT__LASTUNIFY(X(1),MakeSmall(i));
 }
 
 /* ------------------------------------------------------------------------- */
 
-CBOOL__PROTO(peek_byte1) {
+CWAIT__PROTO(peek_byte1) {
   ERR__FUNCTOR("io_basic:peek_byte", 1);
   int i;
 
@@ -1068,12 +1104,12 @@ CBOOL__PROTO(peek_byte1) {
     BUILTIN_ERROR(ERR_permission_error(access, past_end_of_stream),atom_nil,0);
   }
 
-  CBOOL__LASTUNIFY(X(0),MakeSmall(i));
+  CWAIT__LASTUNIFY(X(0),MakeSmall(i));
 }
 
 /* ------------------------------------------------------------------------- */
 
-CBOOL__PROTO(peek_byte2) {
+CWAIT__PROTO(peek_byte2) {
   ERR__FUNCTOR("io_basic:peek_byte", 2);
   int i, errcode;
   stream_node_t *s;
@@ -1089,8 +1125,9 @@ CBOOL__PROTO(peek_byte2) {
     BUILTIN_ERROR(ERR_permission_error(access, past_end_of_stream),X(0),1);
   }
 
-  CBOOL__LASTUNIFY(X(1),MakeSmall(i));
+  CWAIT__LASTUNIFY(X(1),MakeSmall(i));
 }
+
 
 /* ------------------------------------------------------------------------- */
 

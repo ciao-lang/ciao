@@ -38,7 +38,7 @@
    stream, unifies @var{Code} with the integer -1.").
 :- trust pred get_code(+stream, ?int) + (iso, native).
 :- if(defined(optim_comp)).
-:- '$props'(get_code/2, [impnat=cbool(get2)]).
+:- '$props'(get_code/2, [impnat=cinsnp(get2)]).
 :- else.
 :- impl_defined(get_code/2).
 :- endif.
@@ -48,7 +48,7 @@
    get_code(S,Code)}.").
 :- trust pred get_code(?int) + (iso, native).
 :- if(defined(optim_comp)).
-:- '$props'(get_code/1, [impnat=cbool(get)]).
+:- '$props'(get_code/1, [impnat=cinsnp(get)]).
 :- else.
 :- impl_defined(get_code/1).
 :- endif.
@@ -60,7 +60,7 @@
    the integer -1.").
 :- trust pred get1_code(+stream, ?int) + native.
 :- if(defined(optim_comp)).
-:- '$props'(get1_code/2, [impnat=cbool(get12)]).
+:- '$props'(get1_code/2, [impnat=cinsnp(get12)]).
 :- else.
 :- impl_defined(get1_code/2).
 :- endif.
@@ -70,7 +70,7 @@
    get1_code(S,Code)}.").
 :- trust pred get1_code(?int) + native.
 :- if(defined(optim_comp)).
-:- '$props'(get1_code/1, [impnat=cbool(get1)]).
+:- '$props'(get1_code/1, [impnat=cinsnp(get1)]).
 :- else.
 :- impl_defined(get1_code/1).
 :- endif.
@@ -82,7 +82,7 @@
    the integer -1.").
 :- trust pred peek_code(+stream, ?int) + iso.
 :- if(defined(optim_comp)).
-:- '$props'(peek_code/2, [impnat=cbool(peek2)]).
+:- '$props'(peek_code/2, [impnat=cinsnp(peek2)]).
 :- else.
 :- impl_defined(peek_code/2).
 :- endif.
@@ -92,7 +92,7 @@
    peek_code(S,Code)}.").
 :- trust pred peek_code(?int) + iso.
 :- if(defined(optim_comp)).
-:- '$props'(peek_code/1, [impnat=cbool(peek)]).
+:- '$props'(peek_code/1, [impnat=cinsnp(peek)]).
 :- else.
 :- impl_defined(peek_code/1).
 :- endif.
@@ -102,7 +102,7 @@
    code @var{Code} from @var{Stream}.").
 :- trust pred skip_code(+stream, +int).
 :- if(defined(optim_comp)).
-:- '$props'(skip_code/2, [impnat=cbool(skip2)]).
+:- '$props'(skip_code/2, [impnat=cinsnp(skip2)]).
 :- else.
 :- impl_defined(skip_code/2).
 :- endif.
@@ -112,7 +112,7 @@
    skip_code(S,Code)}.").
 :- trust pred skip_code(+int).
 :- if(defined(optim_comp)).
-:- '$props'(skip_code/1, [impnat=cbool(skip)]).
+:- '$props'(skip_code/1, [impnat=cinsnp(skip)]).
 :- else.
 :- impl_defined(skip_code/1).
 :- endif.
@@ -124,7 +124,7 @@
    operating systems.").
 :- trust pred skip_line(+stream).
 :- if(defined(optim_comp)).
-:- '$props'(skip_line/1, [impnat=cbool(skip_line1)]).
+:- '$props'(skip_line/1, [impnat=cinsnp(skip_line1)]).
 :- else.
 :- impl_defined(skip_line/1).
 :- endif.
@@ -133,7 +133,7 @@
 :- doc(skip_line, "Behaves like @tt{current_input(S), skip_line(S)}.").
 :- trust pred skip_line.
 :- if(defined(optim_comp)).
-:- '$props'(skip_line/0, [impnat=cbool(skip_line)]).
+:- '$props'(skip_line/0, [impnat=cinsnp(skip_line)]).
 :- else.
 :- impl_defined(skip_line/0).
 :- endif.
@@ -297,7 +297,7 @@ is_ascii([C|Cs]) :- integer(C), C>=0, C<0x80, is_ascii(Cs).
    @end{verbatim}").
 :- trust pred getct(?int, ?int).
 :- if(defined(optim_comp)).
-:- '$props'(getct/2, [impnat=cbool(getct)]).
+:- '$props'(getct/2, [impnat=cinsnp(getct)]).
 :- else.
 :- impl_defined(getct/2).
 :- endif.
@@ -313,7 +313,7 @@ is_ascii([C|Cs]) :- integer(C), C>=0, C<0x80, is_ascii(Cs).
    @end{verbatim}").
 :- trust pred getct1(?int, ?int).
 :- if(defined(optim_comp)).
-:- '$props'(getct1/2, [impnat=cbool(getct1)]).
+:- '$props'(getct1/2, [impnat=cinsnp(getct1)]).
 :- else.
 :- impl_defined(getct1/2).
 :- endif.
@@ -328,7 +328,7 @@ is_ascii([C|Cs]) :- integer(C), C>=0, C<0x80, is_ascii(Cs).
 :- trust pred get_byte(+stream, ?int) + (iso, native).
 %:- trust pred get_byte(+stream, ?in_byte) + (iso, native).
 :- if(defined(optim_comp)).
-:- '$props'(get_byte/2, [impnat=cbool(get_byte2)]).
+:- '$props'(get_byte/2, [impnat=cinsnp(get_byte2)]).
 :- else.
 :- impl_defined(get_byte/2).
 :- endif.
@@ -339,7 +339,7 @@ is_ascii([C|Cs]) :- integer(C), C>=0, C<0x80, is_ascii(Cs).
 :- trust pred get_byte(?int) + (iso, native).
 %:- trust pred get_byte(?in_byte) + (iso, native).
 :- if(defined(optim_comp)).
-:- '$props'(get_byte/1, [impnat=cbool(get_byte1)]).
+:- '$props'(get_byte/1, [impnat=cinsnp(get_byte1)]).
 :- else.
 :- impl_defined(get_byte/1).
 :- endif.
@@ -350,7 +350,7 @@ is_ascii([C|Cs]) :- integer(C), C>=0, C<0x80, is_ascii(Cs).
    stream, unifies @var{Byte} with the integer -1.").
 :- trust pred peek_byte(+stream, ?int) + iso.
 :- if(defined(optim_comp)).
-:- '$props'(peek_byte/2, [impnat=cbool(peek_byte2)]).
+:- '$props'(peek_byte/2, [impnat=cinsnp(peek_byte2)]).
 :- else.
 :- impl_defined(peek_byte/2).
 :- endif.
@@ -360,7 +360,7 @@ is_ascii([C|Cs]) :- integer(C), C>=0, C<0x80, is_ascii(Cs).
    peek_byte(S,Byte)}.").
 :- trust pred peek_byte(?int) + iso.
 :- if(defined(optim_comp)).
-:- '$props'(peek_byte/1, [impnat=cbool(peek_byte1)]).
+:- '$props'(peek_byte/1, [impnat=cinsnp(peek_byte1)]).
 :- else.
 :- impl_defined(peek_byte/1).
 :- endif.
