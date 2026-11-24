@@ -203,19 +203,18 @@ build_boot_engine() { # cardir
 # Stage 2 in 'builddir' (see get_stage2dir): the car of the engine
 # module of the sources, made by the bootstrap 'ciaoc' on the boot
 # engine (its C and boot archive, with the engine flags of the
-# bootstrap, ciaoengine_config_bootstrap.pl, see stage_eng_car),
-# compiled with the boot options as the boot engine is (cfg BOOT), a
-# car of its own, apart from the configured engine
+# bootstrap, ciaoengine_config_bootstrap.pl, see stage_eng_car), a car
+# of its own, apart from the configured engine
 # ($builddir/eng/$eng_name); and then ciaoc compiled by the bootstrap
 # 'ciaoc', a program of that car (as the bootstrap car, ciaoc.sta
-# against its boot archive)
+# against its boot archive); not compiled natively here (only when it
+# differs from stage 1, see autoboot_build_stages)
 autoboot_build_stage2() { # bootengdir builddir
     local bootengdir="$1"
     local builddir="$2"
     local engcar=`get_stage2dir "$builddir"`
     mkdir -p "$builddir/cache" # (for out-of-tree builds)
-    stage_car 2 "$bootengdir" "$boot_ciaoc" "$engcar" || return 1
-    stage_native "$engcar"
+    stage_car 2 "$bootengdir" "$boot_ciaoc" "$engcar"
 }
 
 # The stages in 'builddir', each compiled by the ciaoc of the stage
@@ -228,8 +227,11 @@ autoboot_build_stage2() { # bootengdir builddir
 # (equal when the compiler emits the same code as the seed), step 3
 # stage 4 with stage 3 (it must be equal: else the compiler does not
 # reach a fixpoint and the boot fails); the earlier stage of the equal
-# pair is copied to stage F (only it is built natively, besides stage
-# 2)
+# pair is copied to stage F; a stage is compiled natively (with the
+# boot options, cfg BOOT) only when it runs: at step 1, stage F is stage
+# 1, the boot engine (the seed's C, already compiled) with the
+# bootstrap 'ciaoc'; stage 2 is compiled natively only when it differs
+# from stage 1
 autoboot_build_stages() { # bootengdir builddir
     local bootengdir="$1"
     local builddir="$2"
@@ -239,10 +241,11 @@ autoboot_build_stages() { # bootengdir builddir
     local next
     autoboot_build_stage2 "$bootengdir" "$builddir" || return 1
     if build_car compare "`dirname "$boot_ciaoc"`" "`get_stage2dir "$builddir"`"; then
-        boot_normal_message "stage 2 is equal to stage 1 (stage F: stage 2)"
-        autoboot_copy_stageF "$builddir" "`get_stage2dir "$builddir"`"
+        boot_normal_message "stage 2 is equal to stage 1 (stage F: stage 1)"
+        autoboot_copy_stageF "$builddir" "$bootengdir" "$boot_ciaoc"
         return
     fi
+    stage_native "`get_stage2dir "$builddir"`" || return 1
     n=2
     while [ $n -le 3 ]; do
         next=`expr $n + 1`
@@ -356,24 +359,29 @@ stage_eng_car() { # compengdir compciaoc engcar
 }
 
 # Stage F in 'builddir': a copy of the car 'stagecar' of the stage
-# where the stages end, replaced only when that car differs from it
-# (the programs of stage F, e.g., the boot builder, are not part of the
+# where the stages end, with its ciaoc 'ciaoc' (by default the one in
+# that car; for stage 1, the bootstrap 'ciaoc', which is not in its car),
+# replaced only when that car or that ciaoc differs from it (the
+# programs of stage F, e.g., the boot builder, are not part of the
 # stage: they are left, and compiled again by its ciaoc); its cache is
 # kept while its ciaoc is the same (see stage_update_cache)
-autoboot_copy_stageF() { # builddir stagecar
+autoboot_copy_stageF() { # builddir stagecar [ciaoc]
     if [ x"$1" = x"" ] || [ x"$2" = x"" ]; then
         echo "INTERNAL ERROR: missing argument in autoboot_copy_stageF" 1>&2
         exit 1
     fi
     local fcar=`get_stageFdir "$1"`
+    local ciaoc="${3:-$2/ciaoc.sta}"
     if [ -d "$fcar" ]; then
-        if diff -rq "$2" "$fcar" 2>&1 | grep -v "^Only in $fcar: [^/]*\.sta\$" | grep . > /dev/null; then
+        if diff -rq "$2" "$fcar" 2>&1 | grep -v "^Only in $fcar: [^/]*\.sta\$" | grep . > /dev/null || \
+           ! cmp -s "$ciaoc" "$fcar/ciaoc.sta"; then
             build_car delete "$fcar" || return 1
         fi
     fi
     if [ ! -d "$fcar" ]; then
         mkdir -p "`get_stagebuilddir "$1" F`/eng"
         build_car copy "$2" "$fcar" || return 1
+        if [ ! -f "$fcar/ciaoc.sta" ]; then cp "$ciaoc" "$fcar/ciaoc.sta" || return 1; fi
     fi
     stage_update_cache "$1" F "$fcar" "$fcar/ciaoc.sta"
 }
