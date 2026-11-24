@@ -245,6 +245,16 @@ idx_compile_term(min(A), _, ([fd_term:min(A,B)], B), [if(A,min)]).
 idx_compile_term(max(A), _, ([fd_term:max(A,B)], B), [if(A,max)]).
 %
 idx_compile_term(c(A),   _,  ([fd_range:bound_const(A,B)], B), []).
+%
+% Bounds of the products and the quotients of the values of A and B
+idx_compile_term(mulmin(A,B), _, ([fd_term:mul_min(A,B,R)], R), Install) :-
+    bounds_install(A, B, Install).
+idx_compile_term(mulmax(A,B), _, ([fd_term:mul_max(A,B,R)], R), Install) :-
+    bounds_install(A, B, Install).
+idx_compile_term(divmin(A,B), _, ([fd_term:div_min(A,B,R)], R), Install) :-
+    bounds_install(A, B, Install).
+idx_compile_term(divmax(A,B), _, ([fd_term:div_max(A,B,R)], R), Install) :-
+    bounds_install(A, B, Install).
 % Here we profit from the fact that the val chain will only be called
 % when A is a singleton.
 idx_compile_term(val(A), _, ([fd_term:integerize(A,B)], B), [if(A,val)]).
@@ -282,6 +292,10 @@ idx_compile_term(A / B, MayFail, (Code, Res), Install) :-
         MayFail = execption ->
         append(ABCode, [(fd_range:bound_div(ARes, BRes, Res) -> true, throw(evaluation_error(zero_divisor), -1))], Code)
     ).
+:- pred bounds_install(A, B, Install) # "@var{Install} reexecutes an
+   indexical when a bound of @var{A} or @var{B} changes.".
+bounds_install(A, B, [if(A,min), if(A,max), if(B,min), if(B,max)]).
+
 %% Compile time range execution.
 
 %% Dead code ?

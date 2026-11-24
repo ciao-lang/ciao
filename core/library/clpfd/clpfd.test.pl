@@ -10,6 +10,7 @@
 
 :- use_module(library(aggregates), [findall/3]).
 :- use_module(library(sort), [sort/2]).
+:- use_module(library(between), [between/3]).
 :- use_module(library(clpfd/fd_term), [dom_term/2]).
 
 % ---------------------------------------------------------------------------
@@ -319,3 +320,94 @@ float_gt_err(E) :- err(_ #> 1.0, E).
                                         'clpfd_rt:#='/2-2))
    # "A variable bound to an unsupported expression raises.".
 bound_expr_err(E) :- G = 7//2, err(_ #= G, E).
+
+% ---------------------------------------------------------------------------
+% Multiplication
+
+:- test mul_neg(X) => (X = -4) # "Multiplication by a negative constant.".
+mul_neg(X) :- Y in 1..3, X #= -2*Y, Y = 2.
+
+:- test mul_neg_dom(D) => (D = -6 .. -2)
+   # "Domain of a product by a negative constant.".
+mul_neg_dom(D) :- Y in 1..3, X #= -2*Y, dom(X, D).
+
+:- test mul_neg_back(D) => (D = 2..3)
+   # "Domain of a factor, from a product by a negative constant.".
+mul_neg_back(D) :- X in -6 .. -3, X #= -2*Y, dom(Y, D).
+
+:- test mul_mixed(D) => (D = -15..15)
+   # "Product of factors of different signs.".
+mul_mixed(D) :- Y in 1..5, Z in -3..3, X #= Y*Z, dom(X, D).
+
+:- test mul_mixed_val(X) => (X = -15)
+   # "Product of factors of different signs, bound.".
+mul_mixed_val(X) :- Y in 1..5, Z in -3..3, X #= Y*Z, Y = 5, Z = -3.
+
+:- test mul_square(X) => (X = 9) # "Square of an unbounded variable.".
+mul_square(X) :- X #= Y*Y, Y = 3.
+
+:- test mul_square_dom(D) => (D = inf..sup)
+   # "Square of an unbounded variable, unbound.".
+mul_square_dom(D) :- X #= Y*Y, dom(X, D).
+
+:- test mul_square_rt(X) => (X = 9)
+   # "Square of an unbounded variable, run time.".
+mul_square_rt(X) :- G = (X #= Y*Y), call(G), Y = 3.
+
+:- test mul_bounded(X) => (X = 9) # "Square of a bounded variable.".
+mul_bounded(X) :- X in 1..100, Y in 1..10, X #= Y*Y, Y = 3.
+
+:- test mul_zero(X) => (X = 0) # "Product by zero.".
+mul_zero(X) :- X #= _*Z, Z = 0.
+
+:- test mul_inexact + fails # "An odd product of 2.".
+mul_inexact :- X #= 2*_, X = 7.
+
+:- test mul_div(D) => (D = 2..3) # "Domain of a factor of a constant.".
+mul_div(D) :- Z in 2..3, 6 #= Y*Z, dom(Y, D).
+
+:- test mul_div_neg(D) => (D = -3 .. -2)
+   # "Domain of a factor of a constant, by a negative factor.".
+mul_div_neg(D) :- Z in -3 .. -2, 6 #= Y*Z, dom(Y, D).
+
+:- test mul_div_inf(D) => (D = 1..sup)
+   # "Domain of a factor of an unbounded product.".
+mul_div_inf(D) :- X in 1..sup, Z in 2..3, X #= Y*Z, dom(Y, D).
+
+:- test mul_solutions(L) => (L = [[-2,-1],[-1,-2],[1,2],[2,1]])
+   # "Labeling a product.".
+mul_solutions(L) :-
+    X in -3..3, Y in -3..3, X*Y #= 2, findall([X,Y], label([X,Y]), L).
+
+:- test mul_all(B, S) : (B = b(-6,6,-3,3,-3,3)) => (S = same)
+   # "X #= Y*Z on a box around 0 has the solutions of X is Y*Z.".
+:- test mul_all(B, S) : (B = b(-10,10,-4,2,-1,5)) => (S = same)
+   # "X #= Y*Z on a box of mixed signs has the solutions of X is Y*Z.".
+:- test mul_all(B, S) : (B = b(-30,30,-6,-1,-6,-1)) => (S = same)
+   # "X #= Y*Z on negative factors has the solutions of X is Y*Z.".
+:- test mul_all(B, S) : (B = b(-7,-1,-4,4,1,3)) => (S = same)
+   # "X #= Y*Z on a negative product has the solutions of X is Y*Z.".
+mul_all(b(L1,H1,L2,H2,L3,H3), S) :-
+    findall([X,Y,Z],
+            (X in L1..H1, Y in L2..H2, Z in L3..H3, X #= Y*Z, label([X,Y,Z])),
+            S0),
+    sort(S0, S1),
+    findall([X,Y,Z],
+            (between(L2,H2,Y), between(L3,H3,Z), X is Y*Z,
+             X >= L1, X =< H1),
+            T0),
+    sort(T0, T1),
+    ( S1 == T1 -> S = same ; S = differ(S1, T1) ).
+
+:- test mul_const_all(C, S) : (C = -3) => (S = same)
+   # "X #= C*Y with a negative C has the solutions of X is C*Y.".
+:- test mul_const_all(C, S) : (C = 0) => (S = same)
+   # "X #= C*Y with C = 0 has the solutions of X is C*Y.".
+:- test mul_const_all(C, S) : (C = 5) => (S = same)
+   # "X #= C*Y with a positive C has the solutions of X is C*Y.".
+mul_const_all(C, S) :-
+    findall([X,Y], (X in -10..10, Y in -4..4, X #= C*Y, label([X,Y])), S0),
+    sort(S0, S1),
+    findall([X,Y], (between(-4,4,Y), X is C*Y, X >= -10, X =< 10), T0),
+    sort(T0, T1),
+    ( S1 == T1 -> S = same ; S = differ(S1, T1) ).

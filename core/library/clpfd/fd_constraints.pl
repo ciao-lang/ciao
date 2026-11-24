@@ -102,14 +102,13 @@ x_in_y(X, Y) +:
 
 %% Cannot do pointwise ranges :/
 'a=b*t'(X,Y,C) +:
-    X in min(Y)*c(C)..max(Y)*c(C),
-    Y in min(X)/c(C)..max(X)/c(C).
+    X in mulmin(Y,C)..mulmax(Y,C),
+    Y in divmin(X,C)..divmax(X,C).
 
-%% Cannot do pointwise ranges :/
 'a=b*c'(X,Y,Z) +:
-    X in min(Y)*min(Z)..max(Y)*max(Z),
-    Y in min(X)/max(Z)..max(X)/min(Z),
-    Z in min(X)/max(Y)..max(X)/min(Y).
+    X in mulmin(Y,Z)..mulmax(Y,Z),
+    Y in divmin(X,Z)..divmax(X,Z),
+    Z in divmin(X,Y)..divmax(X,Y).
 
 %       X in dom(Y)*c(C),
 %% Umm this could be 

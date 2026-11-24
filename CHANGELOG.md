@@ -65,6 +65,13 @@ Libraries:
    unary minus, and a variable bound to an expression when the
    constraint is called, in compiled code as at run time (e.g.,
    `A = X+Y, A #> Z`)
+ - FIXED: `clpfd`: multiplication failed with negative factors (e.g.,
+   `X #= -2*Y, Y = 2`, or `X #= Y*Z` with `Z` in `-3..3`), and raised
+   `type_error(evaluable, inf/0)` with unbounded ones (`X #= Y*Y,
+   Y = 3`); the bounds of products and quotients are computed with
+   interval arithmetic, which also prunes more with constant factors
+   (the crypta benchmark of `core/tests/test_clpfd` runs in less than
+   half the time)
 
 Toplevel:
 

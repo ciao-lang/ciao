@@ -51,6 +51,11 @@
         add_propag/3,
         propag_count/2,
 
+        mul_min/3,
+        mul_max/3,
+        div_min/3,
+        div_max/3,
+
         next_in_dom/3,
         enum/2
     ],
@@ -328,6 +333,124 @@ tell_range_and_wakeups(X, VarRange, NewRange) :-
     ;
         execute(max, Chains)
     ).
+
+%% Bounds of products and quotients, for the indexical terms mulmin/2,
+%% mulmax/2, divmin/2 and divmax/2.
+
+:- pred mul_min(+fd_term_t, +fd_term_t, -fd_range_bound_t) # "Smallest
+   product of a value of the first term and one of the second.".
+mul_min(A, B, Min) :-
+    corner_products(A, B, Ps),
+    bounds_min(Ps, Min).
+
+:- pred mul_max(+fd_term_t, +fd_term_t, -fd_range_bound_t) # "Greatest
+   product of a value of the first term and one of the second.".
+mul_max(A, B, Max) :-
+    corner_products(A, B, Ps),
+    bounds_max(Ps, Max).
+
+:- pred corner_products(+A, +B, -Ps) # "@var{Ps} are the products of the
+   bounds of @var{A} and of @var{B}.".
+corner_products(A, B, [P1, P2, P3, P4]) :-
+    bounds(A, A1, A2),
+    bounds(B, B1, B2),
+    fd_range:bound_mul(A1, B1, P1),
+    fd_range:bound_mul(A1, B2, P2),
+    fd_range:bound_mul(A2, B1, P3),
+    fd_range:bound_mul(A2, B2, P4).
+
+:- pred div_min(+fd_term_t, +fd_term_t, -fd_range_bound_t) # "Lower bound
+   of the integers @var{Q} such that @var{Q} times a value of the second
+   term is a value of the first; @tt{inf} if the second term can be
+   0.".
+div_min(A, B, Min) :-
+    bounds(B, B1, B2),
+    ( has_zero(B1, B2) ->
+        Min = inf
+    ; bounds(A, A1, A2),
+      div_ceil(A1, B1, Q1), div_ceil(A1, B2, Q2),
+      div_ceil(A2, B1, Q3), div_ceil(A2, B2, Q4),
+      bounds_min([Q1, Q2, Q3, Q4], Min)
+    ).
+
+:- pred div_max(+fd_term_t, +fd_term_t, -fd_range_bound_t) # "Upper bound
+   of the integers @var{Q} such that @var{Q} times a value of the second
+   term is a value of the first; @tt{sup} if the second term can be
+   0.".
+div_max(A, B, Max) :-
+    bounds(B, B1, B2),
+    ( has_zero(B1, B2) ->
+        Max = sup
+    ; bounds(A, A1, A2),
+      div_floor(A1, B1, Q1), div_floor(A1, B2, Q2),
+      div_floor(A2, B1, Q3), div_floor(A2, B2, Q4),
+      bounds_max([Q1, Q2, Q3, Q4], Max)
+    ).
+
+:- pred has_zero(+Min, +Max) # "0 is between the bounds @var{Min} and
+   @var{Max}.".
+has_zero(Min, Max) :-
+    ( Min == inf -> true ; Min =< 0 ),
+    ( Max == sup -> true ; Max >= 0 ).
+
+:- pred div_ceil(+N, +D, -Q) # "@var{Q} is a lower bound of @var{N}/@var{D}
+   rounded up, for bounds @var{N} and @var{D} with @var{D} not 0:
+   exact if both are integers, @tt{inf} if both are infinite.".
+div_ceil(N, D, Q) :- int(N), int(D), !,
+    M is -N,
+    Q is -((M - M mod D) // D).
+div_ceil(N, D, Q) :-
+    div_inf(N, D, inf, Q).
+
+:- pred div_floor(+N, +D, -Q) # "@var{Q} is an upper bound of
+   @var{N}/@var{D} rounded down, for bounds @var{N} and @var{D} with
+   @var{D} not 0: exact if both are integers, @tt{sup} if both are
+   infinite.".
+div_floor(N, D, Q) :- int(N), int(D), !,
+    Q is (N - N mod D) // D.
+div_floor(N, D, Q) :-
+    div_inf(N, D, sup, Q).
+
+:- pred div_inf(+N, +D, +Undef, -Q) # "@var{Q} is the quotient of the
+   bounds @var{N} and @var{D}, one of them infinite, or @var{Undef} if
+   both are.".
+div_inf(N, _, _, Q) :- int(N), !,
+    Q = 0.
+div_inf(N, D, _, Q) :- int(D), !,
+    ( N == sup, D > 0 -> Q = sup
+    ; N == inf, D < 0 -> Q = sup
+    ; Q = inf
+    ).
+div_inf(_, _, Undef, Undef).
+
+:- pred bounds_min(+Bs, -Min) # "@var{Min} is the smallest of the bounds
+   @var{Bs}.".
+bounds_min([B|Bs], Min) :- bounds_min_(Bs, B, Min).
+
+bounds_min_([], Min, Min).
+bounds_min_([B|Bs], Min0, Min) :-
+    ( bound_lt(B, Min0) -> bounds_min_(Bs, B, Min)
+    ; bounds_min_(Bs, Min0, Min)
+    ).
+
+:- pred bounds_max(+Bs, -Max) # "@var{Max} is the greatest of the bounds
+   @var{Bs}.".
+bounds_max([B|Bs], Max) :- bounds_max_(Bs, B, Max).
+
+bounds_max_([], Max, Max).
+bounds_max_([B|Bs], Max0, Max) :-
+    ( bound_lt(Max0, B) -> bounds_max_(Bs, B, Max)
+    ; bounds_max_(Bs, Max0, Max)
+    ).
+
+:- pred bound_lt(+B1, +B2) # "The bound @var{B1} is smaller than
+   @var{B2}, with @tt{inf} below and @tt{sup} above every integer.".
+bound_lt(B1, B2) :- B1 == B2, !, fail.
+bound_lt(inf, _) :- !.
+bound_lt(_, sup) :- !.
+bound_lt(sup, _) :- !, fail.
+bound_lt(_, inf) :- !, fail.
+bound_lt(B1, B2) :- B1 < B2.
 
 :- pred propag_count(+fd_term_t, -int) # "Number of propagators
    attached to a FD term (0 for an integer).".

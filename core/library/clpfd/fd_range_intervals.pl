@@ -237,6 +237,8 @@ bound_sub(P1, P2, Res) :- !,
 %% Fix for maximum values
 bound_mul(inf, sup, inf) :- !.
 bound_mul(sup, inf, inf) :- !.
+bound_mul(inf, inf, sup) :- !.
+bound_mul(sup, sup, sup) :- !.
 bound_mul(inf, 0, 0) :- !.
 bound_mul(sup, 0, 0) :- !.
 bound_mul(0, inf, 0) :- !.
@@ -272,34 +274,19 @@ bound_mul(B, sup, Res) :- !,
 bound_mul(B1, B2, Res) :- !,
     Res is B1 * B2.
 
+%% Fails when the quotient is undefined (a zero or an infinite divisor
+%% of an infinite bound).
 bound_div(_, 0, _) :- !,
     fail.
 bound_div(inf, B, Res) :- !,
-    (
-        int(B) ->
-        (
-            B < 0 ->
-            Res = sup
-        ;
-            Res = inf
-        )
-    ;
-        Res = 0
-    ).
+    int(B),
+    ( B < 0 -> Res = sup ; Res = inf ).
 bound_div(sup, B, Res) :- !,
-    (
-        int(B) ->
-        (
-            B < 0 ->
-            Res = inf
-        ;
-            Res = sup
-        )
-    ;
-        Res = 0
-    ).
-bound_div(B1, B2, Res) :- !,
+    int(B),
+    ( B < 0 -> Res = inf ; Res = sup ).
+bound_div(B1, B2, Res) :- int(B2), !,
     Res is B1 // B2.
+bound_div(_, _, 0).
 
 %% Pointwise operations.
 
