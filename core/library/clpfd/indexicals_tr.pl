@@ -224,6 +224,15 @@ idx_compile_range(R-T, (Code, Res), Install) :-
     append(RCode, TCode, MCode),
     append(MCode, [fd_range:range_sub(RRes, TRes, Res)], Code).
 %
+% An empty part fails the indexical, as an empty range does: use only
+% with parts that are empty at the same time.
+idx_compile_range(R1 \/ R2, (Code, Res), Install) :-
+    idx_compile_range(R1, (Code1, Res1), Install1),
+    idx_compile_range(R2, (Code2, Res2), Install2),
+    append(Install1, Install2, Install),
+    append(Code1, Code2, Code12),
+    append(Code12, [fd_range:union(Res1, Res2, Res)], Code).
+%
 idx_compile_range(R*T, (Code, Res), Install) :-
     idx_compile_range(R, (RCode, RRes), Install1),
     idx_compile_term(T, exception, (TCode, TRes), Install2),
@@ -254,6 +263,13 @@ idx_compile_term(mulmax(A,B), _, ([fd_term:mul_max(A,B,R)], R), Install) :-
 idx_compile_term(divmin(A,B), _, ([fd_term:div_min(A,B,R)], R), Install) :-
     bounds_install(A, B, Install).
 idx_compile_term(divmax(A,B), _, ([fd_term:div_max(A,B,R)], R), Install) :-
+    bounds_install(A, B, Install).
+%
+% A bound F of a function of A (and B), computed by fd_arith:F/2 (/3)
+idx_compile_term(fn(F,A), _, ([fd_arith:G], R), [if(A,min), if(A,max)]) :-
+    G =.. [F, A, R].
+idx_compile_term(fn(F,A,B), _, ([fd_arith:G], R), Install) :-
+    G =.. [F, A, B, R],
     bounds_install(A, B, Install).
 % Here we profit from the fact that the val chain will only be called
 % when A is a singleton.

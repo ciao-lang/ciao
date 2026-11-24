@@ -31,6 +31,8 @@
 
 :- include(.(clpfd_ops)).
 
+:- use_module(library(clpfd/fd_functions), [fd_function/3]).
+
 %% Fixme, define allowable syntax.
 % clpfd_expr(Var).
 
@@ -231,3 +233,17 @@ compile_fd_expr(X*Y, Ctx, (CodeB, fd_term:new(Res), fd_constraints:'a=b*t'(Res, 
 compile_fd_expr(B*C, Ctx, (CodeB, CodeC, fd_term:new(Res), fd_constraints:'a=b*c'(Res, VarB, VarC)), Res) :- !,
     compile_fd_expr(B, Ctx, CodeB, VarB),
     compile_fd_expr(C, Ctx, CodeC, VarC).
+
+%% Other functions
+compile_fd_expr(E, Ctx, (Codes, fd_term:new(Res), fd_constraints:G), Res) :-
+    fd_function(E, C, Args), !,
+    compile_fd_args(Args, Ctx, Codes, Rs),
+    G =.. [C, Res|Rs].
+
+:- pred compile_fd_args(+Es, +Ctx, -Code, -Rs) # "@var{Code} constrains
+   each of @var{Rs} to the value of the corresponding expression of
+   @var{Es}.".
+compile_fd_args([], _, true, []).
+compile_fd_args([E|Es], Ctx, (Code, Codes), [R|Rs]) :-
+    compile_fd_expr(E, Ctx, Code, R),
+    compile_fd_args(Es, Ctx, Codes, Rs).

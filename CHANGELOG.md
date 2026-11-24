@@ -60,7 +60,7 @@ Libraries:
    instantiation error); an unknown option raises
    `domain_error(labeling_option, O)` (was `label_option`)
  - CHANGED: `clpfd`: a term that is not an FD expression raises
-   `type_error(evaluable, F/N)` (e.g., `X #= 7//2`), and a float
+   `type_error(evaluable, F/N)` (e.g., `X #= 7/2`), and a float
    `type_error(integer, F)`, instead of failing; FD expressions accept
    unary minus, and a variable bound to an expression when the
    constraint is called, in compiled code as at run time (e.g.,
@@ -76,6 +76,11 @@ Libraries:
    `fd_max/2`, with `fd_inf/2` and `fd_sup/2` as synonyms, as proposed in
    PIP 0113 (P9); domains, also in attribute goals, nest their unions
    to the left (`1..3\\/5\\/7..9`)
+ - NEW: `clpfd`: FD expressions accept `//`, `div/2`, `mod`, `rem`,
+   `min/2`, `max/2`, `abs/1` and `^`, as proposed in PIP 0113 (P7);
+   `abs/1` and even powers prune their argument to two intervals
+   (`abs(X) #= 3` gives `X in -3\\/3`), and `//` and `div/2` by a constant
+   their dividend; a divisor of 0 makes the constraint fail
 
 Toplevel:
 

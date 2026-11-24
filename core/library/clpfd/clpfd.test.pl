@@ -267,13 +267,13 @@ diseq_sub(L) :-
 :- test diseq_prod(L) => (L = [1,3]) # "Disequality with a product.".
 diseq_prod(L) :- X in 1..3, X #\= 2*Y, Y = 1, findall(X, label([X]), L).
 
-:- test expr_err(E) => (E = error(type_error(evaluable, (//)/2),
+:- test expr_err(E) => (E = error(type_error(evaluable, (/)/2),
                                   'clpfd_rt:#='/2-2))
    # "An unsupported functor raises.".
-expr_err(E) :- err(_ #= 7//2, E).
+expr_err(E) :- err(_ #= 7/2, E).
 
-:- test expr_err_rt(G, E) : (G = (_ #= 7//2))
-   => (E = error(type_error(evaluable, (//)/2), 'clpfd_rt:#='/2-2))
+:- test expr_err_rt(G, E) : (G = (_ #= 7/2))
+   => (E = error(type_error(evaluable, (/)/2), 'clpfd_rt:#='/2-2))
    # "An unsupported functor raises, run time.".
 :- test expr_err_rt(G, E) : (G = (_ #= xor(7,2)))
    => (E = error(type_error(evaluable, xor/2), 'clpfd_rt:#='/2-2))
@@ -307,10 +307,10 @@ float_lt_err(E) :- err((X in 1..3, 1.0 #< X), E).
    # "Arguments of #>/2 are reported in their own positions.".
 float_gt_err(E) :- err(_ #> 1.0, E).
 
-:- test bound_expr_err(E) => (E = error(type_error(evaluable, (//)/2),
+:- test bound_expr_err(E) => (E = error(type_error(evaluable, (/)/2),
                                         'clpfd_rt:#='/2-2))
    # "A variable bound to an unsupported expression raises.".
-bound_expr_err(E) :- G = 7//2, err(_ #= G, E).
+bound_expr_err(E) :- G = 7/2, err(_ #= G, E).
 
 % ---------------------------------------------------------------------------
 % Multiplication
@@ -446,3 +446,123 @@ fd_var_fresh :- fd_var(_).
                                   'clpfd_rt:fd_dom'/2-1))
    # "Reflection on a non-integer raises.".
 refl_err(E) :- err(fd_dom(a, _), E).
+
+% ---------------------------------------------------------------------------
+% Other functions
+
+:- test fun_val(G, X) : (G = (X #= 7 // 2)) => (X = 3)
+   # "// truncates.".
+:- test fun_val(G, X) : (G = (X #= -7 // 2)) => (X = -3)
+   # "// truncates negative quotients.".
+:- test fun_val(G, X) : (G = (X #= div(-7, 2))) => (X = -4)
+   # "div/2 is floored.".
+:- test fun_val(G, X) : (G = (X #= -7 mod 2)) => (X = 1)
+   # "mod has the sign of the divisor.".
+:- test fun_val(G, X) : (G = (X #= -7 rem 2)) => (X = -1)
+   # "rem has the sign of the dividend.".
+:- test fun_val(G, X) : (G = (X #= abs(-3) + min(2, 5) - max(1, 0)))
+   => (X = 4) # "abs/1, min/2 and max/2.".
+:- test fun_val(G, X) : (G = (X #= 2^10)) => (X = 1024)
+   # "Exponentiation.".
+:- test fun_val(G, X) : (G = (X #= 2^100))
+   => (X = 1267650600228229401496703205376)
+   # "Exponentiation with bignums.".
+:- test fun_val(G, X) : (G = (X #= 0^0)) => (X = 1) # "0^0 is 1.".
+:- test fun_val(G, X) : (G = (X #= (-1)^(-3))) => (X = -1)
+   # "A negative exponent of -1.".
+fun_val(G, _X) :- call(G).
+
+:- test fun_fails(G) : (G = (_ #= 7 // 0)) + fails # "// by 0 fails.".
+:- test fun_fails(G) : (G = (_ #= 7 mod 0)) + fails # "mod by 0 fails.".
+:- test fun_fails(G) : (G = (_ #= 2^(-1))) + fails
+   # "2^(-1) is not an integer.".
+:- test fun_fails(G) : (G = (_^2 #= 10)) + fails
+   # "10 is not a square.".
+fun_fails(G) :- call(G).
+
+:- test fun_compiled(X) => (X = 2) # "A compiled mod.".
+fun_compiled(X) :- Y in 10..20, X #= Y mod 5, Y = 17.
+
+:- test fun_dom(G, D) : (G = (abs(X) #= 3, fd_dom(X, D)))
+   => (D = -3\/3) # "The base of abs/1 has a hole.".
+:- test fun_dom(G, D) : (G = (X^2 #= 9, fd_dom(X, D)))
+   => (D = -3\/3) # "The base of an even power has a hole.".
+:- test fun_dom(G, D) : (G = (Z in -30..70, X^3 #= Z, fd_dom(X, D)))
+   => (D = -3..4) # "The base of an odd power.".
+:- test fun_dom(G, D) : (G = (Q in 0..10, 3 #= Q // 2, fd_dom(Q, D)))
+   => (D = 6..7) # "The dividend of // by a constant.".
+:- test fun_dom(G, D) : (G = (3 #= div(Q, -2), fd_dom(Q, D)))
+   => (D = -7 .. -6) # "The dividend of div/2 by a negative constant.".
+:- test fun_dom(G, D) : (G = (min(A, _) #= 3, fd_dom(A, D)))
+   => (D = 3..sup) # "The arguments of min/2.".
+:- test fun_dom(G, D) : (G = (max(A, _) #= 3, fd_dom(A, D)))
+   => (D = inf..3) # "The arguments of max/2.".
+:- test fun_dom(G, D) : (G = (Z in 0..100, R #= Z mod 7, fd_dom(R, D)))
+   => (D = 0..6) # "The values of mod.".
+:- test fun_dom(G, D) : (G = (Y in -3..3, _ #= _ // Y, fd_dom(Y, D)))
+   => (D = (-3 .. -1)\/(1..3)) # "A divisor is not 0.".
+:- test fun_dom(G, D) : (G = (E in 0..3, V #= 2^E, fd_dom(V, D)))
+   => (D = 1..8) # "A power with a variable exponent.".
+fun_dom(G, _D) :- call(G).
+
+:- test fun_all(F, B, S) : (F = (//), B = b(-7,7,-3,3,-8,8)) => (S = same)
+   # "// on a box around 0 has the solutions of is/2.".
+:- test fun_all(F, B, S) : (F = div, B = b(-9,-1,-4,4,-10,10)) => (S = same)
+   # "div/2 on a box has the solutions of is/2.".
+:- test fun_all(F, B, S) : (F = mod, B = b(-7,7,-3,3,-8,8)) => (S = same)
+   # "mod on a box has the solutions of is/2.".
+:- test fun_all(F, B, S) : (F = rem, B = b(-5,5,-5,-1,-6,6)) => (S = same)
+   # "rem on a box has the solutions of is/2.".
+:- test fun_all(F, B, S) : (F = min, B = b(-7,7,-3,3,-8,8)) => (S = same)
+   # "min/2 on a box has the solutions of is/2.".
+:- test fun_all(F, B, S) : (F = max, B = b(-9,-1,-4,4,-10,10)) => (S = same)
+   # "max/2 on a box has the solutions of is/2.".
+:- test fun_all(F, B, S) : (F = (^), B = b(-3,3,-2,3,-30,30)) => (S = same)
+   # "^ on a box with negative exponents has the solutions of is/2.".
+:- test fun_all(F, B, S) : (F = (^), B = b(-2,5,0,3,-10,130)) => (S = same)
+   # "^ on a box has the solutions of is/2.".
+fun_all(F, b(L1,H1,L2,H2,L3,H3), S) :-
+    findall([X,Y,Z],
+            (X in L1..H1, Y in L2..H2, Z in L3..H3,
+             fun_post(F, X, Y, Z), label([X,Y,Z])),
+            S0),
+    sort(S0, S1),
+    findall([X,Y,Z],
+            (between(L1,H1,X), between(L2,H2,Y), fun_eval(F, X, Y, Z),
+             Z >= L3, Z =< H3),
+            T0),
+    sort(T0, T1),
+    ( S1 == T1 -> S = same ; S = differ(S1, T1) ).
+
+:- pred fun_post(F, X, Y, Z) # "Posts @tt{@var{Z} #= @var{F}(@var{X},
+   @var{Y})}.".
+fun_post(//, X, Y, Z) :- Z #= X // Y.
+fun_post(div, X, Y, Z) :- Z #= div(X, Y).
+fun_post(mod, X, Y, Z) :- Z #= X mod Y.
+fun_post(rem, X, Y, Z) :- Z #= X rem Y.
+fun_post(min, X, Y, Z) :- Z #= min(X, Y).
+fun_post(max, X, Y, Z) :- Z #= max(X, Y).
+fun_post(^, X, Y, Z) :- Z #= X ^ Y.
+
+:- pred fun_eval(F, X, Y, Z) # "@var{Z} is @var{F}(@var{X}, @var{Y}) for
+   integers; fails where it is not an integer.".
+fun_eval(//, X, Y, Z) :- Y =\= 0, Z is X // Y.
+fun_eval(div, X, Y, Z) :- Y =\= 0, Z is (X - X mod Y) // Y.
+fun_eval(mod, X, Y, Z) :- Y =\= 0, Z is X mod Y.
+fun_eval(rem, X, Y, Z) :- Y =\= 0, Z is X rem Y.
+fun_eval(min, X, Y, Z) :- Z is min(X, Y).
+fun_eval(max, X, Y, Z) :- Z is max(X, Y).
+fun_eval(^, X, Y, Z) :-
+    ( Y >= 0 -> Z is X^Y
+    ; X =:= 1 -> Z = 1
+    ; X =:= -1 -> ( Y mod 2 =:= 0 -> Z = 1 ; Z = -1 )
+    ).
+
+:- test abs_all(B, S) : (B = a(-6,6,2,4)) => (S = same)
+   # "abs/1 on a box has the solutions of is/2.".
+abs_all(a(L1,H1,L2,H2), S) :-
+    findall([X,Z], (X in L1..H1, Z in L2..H2, Z #= abs(X), label([X,Z])), S0),
+    sort(S0, S1),
+    findall([X,Z], (between(L1,H1,X), Z is abs(X), Z >= L2, Z =< H2), T0),
+    sort(T0, T1),
+    ( S1 == T1 -> S = same ; S = differ(S1, T1) ).

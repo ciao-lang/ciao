@@ -49,11 +49,20 @@
      'a<>b-c'/3,
      'a<>b+t'/3,
      'a<>b-t'/3, 
+     'a=b//c'/3,
+     'a=div(b,c)'/3,
+     'a=b mod c'/3,
+     'a=b rem c'/3,
+     'a=min(b,c)'/3,
+     'a=max(b,c)'/3,
+     'a=abs(b)'/2,
+     'a=b^c'/3,
      fd_all_different/1
     ],
     [assertions, regtypes]).
 
 :- use_package(library(clpfd/indexicals)).
+:- use_module(library(clpfd/fd_arith)).
 
 :- doc(title,   "Basic indexicals for the Finite Domain library").
 
@@ -109,6 +118,68 @@ x_in_y(X, Y) +:
     X in mulmin(Y,Z)..mulmax(Y,Z),
     Y in divmin(X,Z)..divmax(X,Z),
     Z in divmin(X,Y)..divmax(X,Y).
+
+% Functions of FD expressions, with the bounds of fd_arith. A divisor
+% is not 0.
+
+'a=b//c'(Z, X, Y) :- 'a<>t'(Y, 0), 'a=b//c_'(Z, X, Y).
+
+'a=b//c_'(Z, X, Y) +:
+    Z in fn(tdiv_lo, X, Y)..fn(tdiv_hi, X, Y),
+    X in fn(tdiv_inv_lo, Z, Y)..fn(tdiv_inv_hi, Z, Y).
+
+'a=div(b,c)'(Z, X, Y) :- 'a<>t'(Y, 0), 'a=div(b,c)_'(Z, X, Y).
+
+'a=div(b,c)_'(Z, X, Y) +:
+    Z in fn(fdiv_lo, X, Y)..fn(fdiv_hi, X, Y),
+    X in fn(fdiv_inv_lo, Z, Y)..fn(fdiv_inv_hi, Z, Y).
+
+'a=b mod c'(Z, X, Y) :- 'a<>t'(Y, 0), 'a=b mod c_'(Z, X, Y).
+
+'a=b mod c_'(Z, X, Y) +:
+    Z in fn(mod_lo, X, Y)..fn(mod_hi, X, Y).
+
+'a=b rem c'(Z, X, Y) :- 'a<>t'(Y, 0), 'a=b rem c_'(Z, X, Y).
+
+'a=b rem c_'(Z, X, Y) +:
+    Z in fn(rem_lo, X, Y)..fn(rem_hi, X, Y).
+
+'a=min(b,c)'(Z, X, Y) +:
+    Z in fn(min_lo, X, Y)..fn(min_hi, X, Y),
+    X in min(Z)..c(sup),
+    Y in min(Z)..c(sup).
+
+'a=max(b,c)'(Z, X, Y) +:
+    Z in fn(max_lo, X, Y)..fn(max_hi, X, Y),
+    X in c(inf)..max(Z),
+    Y in c(inf)..max(Z).
+
+'a=abs(b)'(Z, X) +:
+    Z in fn(abs_lo, X)..fn(abs_hi, X),
+    X in ((c(0)-max(Z))..(c(0)-min(Z))) \/ (min(Z)..max(Z)).
+
+% With a constant exponent the base is also pruned, by the roots of Z.
+'a=b^c'(Z, X, N) :- integer(N), !, 'a=b^t'(Z, X, N).
+'a=b^c'(Z, X, Y) :- 'a=b^c_'(Z, X, Y).
+
+'a=b^t'(Z, _, 0) :- !, 'a=t'(Z, 1).
+'a=b^t'(Z, X, 1) :- !, 'a=b'(Z, X).
+'a=b^t'(Z, X, N) :- N < 0, !,
+    'a<>t'(X, 0), x_in_range(X, -1, 1), 'a=b^c_'(Z, X, N).
+'a=b^t'(Z, X, N) :- N mod 2 =:= 0, !, 'a=b^even'(Z, X, N).
+'a=b^t'(Z, X, N) :- 'a=b^odd'(Z, X, N).
+
+'a=b^c_'(Z, X, Y) +:
+    Z in fn(pow_lo, X, Y)..fn(pow_hi, X, Y).
+
+'a=b^even'(Z, X, N) +:
+    Z in fn(pow_lo, X, N)..fn(pow_hi, X, N),
+    X in ((c(0)-fn(root_hi, Z, N))..(c(0)-fn(root_lo, Z, N)))
+         \/ (fn(root_lo, Z, N)..fn(root_hi, Z, N)).
+
+'a=b^odd'(Z, X, N) +:
+    Z in fn(pow_lo, X, N)..fn(pow_hi, X, N),
+    X in fn(sroot_lo, Z, N)..fn(sroot_hi, Z, N).
 
 %       X in dom(Y)*c(C),
 %% Umm this could be 

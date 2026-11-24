@@ -55,6 +55,7 @@ Meta-constraints of this module behave as described in package
 :- use_module(library(clpfd/fd_term), [new/1, add_propag/3, in/2, dom_term/2,
     size/2, min/2, max/2]).
 :- use_module(library(clpfd/fd_constraints)).
+:- use_module(library(clpfd/fd_functions), [fd_function/3]).
 
 % TODO: Rename to clpfd_var_t
 :- export(fdvar/1).
@@ -107,11 +108,32 @@ fd_expr(- Exp) :-
     fd_expr(Exp).
 fd_expr(Exp1 * Exp2) :-
     fd_expr(Exp1), fd_expr(Exp2).
+fd_expr(Exp1 // Exp2) :-
+    fd_expr(Exp1), fd_expr(Exp2).
+fd_expr(div(Exp1, Exp2)) :-
+    fd_expr(Exp1), fd_expr(Exp2).
+fd_expr(Exp1 mod Exp2) :-
+    fd_expr(Exp1), fd_expr(Exp2).
+fd_expr(Exp1 rem Exp2) :-
+    fd_expr(Exp1), fd_expr(Exp2).
+fd_expr(min(Exp1, Exp2)) :-
+    fd_expr(Exp1), fd_expr(Exp2).
+fd_expr(max(Exp1, Exp2)) :-
+    fd_expr(Exp1), fd_expr(Exp2).
+fd_expr(abs(Exp)) :-
+    fd_expr(Exp).
+fd_expr(Exp1 ^ Exp2) :-
+    fd_expr(Exp1), fd_expr(Exp2).
 
 :- doc(fd_expr/1,"A term denoting an arithmetic expression over FD
  variables: @includedef{fd_expr/1} FD expressions are used by
- meta-constraints. A float in an FD expression raises
- @tt{type_error(integer, Float)}, and any other term
+ meta-constraints. @tt{//} is the integer division that truncates
+ towards zero and @tt{div/2} the one that rounds down; @tt{rem} and
+ @tt{mod} are their remainders, with the sign of the dividend and of
+ the divisor respectively. A constraint with a divisor 0 fails. In
+ @tt{X^Y}, a negative @var{Y} gives an integer only for @var{X} 1 or
+ -1; otherwise the constraint fails. A float in an FD expression raises
+ @tt{type_error(integer, Float)}, and any other term (e.g., @tt{X/Y})
  @tt{type_error(evaluable, Name/Arity)}." ).
 
 
@@ -235,12 +257,35 @@ linearize_fd(A*B, Ctx, C) :- !,
     linearize_fd(B, Ctx, Bl),
     fd_term:new(C),
     fd_constraints:'a=b*c'(C, Al, Bl).
+linearize_fd(E, Ctx, C) :-
+    fd_function(E, F, Args), !,
+    linearize_args(Args, Ctx, Xs),
+    fd_term:new(C),
+    post_function(F, C, Xs).
 linearize_fd(F, Ctx, _) :-
     float(F), !,
     clpfd_error(type_error(integer, F), Ctx).
 linearize_fd(E, Ctx, _) :-
     functor(E, N, A),
     clpfd_error(type_error(evaluable, N/A), Ctx).
+
+:- pred linearize_args(?Es, +Ctx, -Xs) # "@var{Xs} are FD terms
+   constrained to the values of the FD expressions @var{Es}.".
+linearize_args([], _, []).
+linearize_args([E|Es], Ctx, [X|Xs]) :-
+    linearize_fd(E, Ctx, X),
+    linearize_args(Es, Ctx, Xs).
+
+:- pred post_function(+F, +C, +Xs) # "Posts the constraint @var{F} of
+   @pred{fd_functions:fd_function/3} between @var{C} and @var{Xs}.".
+post_function('a=b//c', C, [A, B]) :- fd_constraints:'a=b//c'(C, A, B).
+post_function('a=div(b,c)', C, [A, B]) :- fd_constraints:'a=div(b,c)'(C, A, B).
+post_function('a=b mod c', C, [A, B]) :- fd_constraints:'a=b mod c'(C, A, B).
+post_function('a=b rem c', C, [A, B]) :- fd_constraints:'a=b rem c'(C, A, B).
+post_function('a=min(b,c)', C, [A, B]) :- fd_constraints:'a=min(b,c)'(C, A, B).
+post_function('a=max(b,c)', C, [A, B]) :- fd_constraints:'a=max(b,c)'(C, A, B).
+post_function('a=abs(b)', C, [A]) :- fd_constraints:'a=abs(b)'(C, A).
+post_function('a=b^c', C, [A, B]) :- fd_constraints:'a=b^c'(C, A, B).
 
 :- pred int_operand(+A, +B, -E, -T) # "One of @var{A} and @var{B} is the
    integer @var{T} (@var{B} if both are) and @var{E} is the other.".

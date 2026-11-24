@@ -55,6 +55,8 @@
         mul_max/3,
         div_min/3,
         div_max/3,
+        bounds_min/2,
+        bounds_max/2,
 
         next_in_dom/3,
         enum/2
