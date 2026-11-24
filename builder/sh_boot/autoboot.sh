@@ -242,7 +242,7 @@ autoboot_build_stages() { # bootengdir builddir
     autoboot_build_stage2 "$bootengdir" "$builddir" || return 1
     if build_car compare "`dirname "$boot_ciaoc"`" "`get_stage2dir "$builddir"`"; then
         boot_normal_message "stage 2 is equal to stage 1 (stage F: stage 1)"
-        autoboot_copy_stageF "$builddir" "$bootengdir" "$boot_ciaoc"
+        autoboot_copy_stageF "$builddir" 1 "$bootengdir" "$boot_ciaoc"
         return
     fi
     stage_native "`get_stage2dir "$builddir"`" || return 1
@@ -255,7 +255,7 @@ autoboot_build_stages() { # bootengdir builddir
         stage_car $next "$prev" "$prev/ciaoc.sta" "$cur" || return 1
         if build_car compare "$prev" "$cur"; then
             boot_normal_message "stage $next is equal to stage $n (stage F: stage $n)"
-            autoboot_copy_stageF "$builddir" "$prev"
+            autoboot_copy_stageF "$builddir" $n "$prev"
             return
         fi
         if [ $n -eq 3 ]; then
@@ -366,26 +366,40 @@ stage_eng_car() { # compengdir compciaoc engcar
 # replaced only when that car or that ciaoc differs from it (the
 # programs of stage F, e.g., the boot builder, are not part of the
 # stage: they are left, and compiled again by its ciaoc); its cache is
-# kept while its ciaoc is the same (see stage_update_cache)
-autoboot_copy_stageF() { # builddir stagecar [ciaoc]
-    if [ x"$1" = x"" ] || [ x"$2" = x"" ]; then
+# kept while its ciaoc is the same (see stage_update_cache), and when
+# made empty it starts as a copy of the cache of that stage N (the same
+# ciaoc and engine: the same stamp)
+autoboot_copy_stageF() { # builddir N stagecar [ciaoc]
+    if [ x"$1" = x"" ] || [ x"$2" = x"" ] || [ x"$3" = x"" ]; then
         echo "INTERNAL ERROR: missing argument in autoboot_copy_stageF" 1>&2
         exit 1
     fi
     local fcar=`get_stageFdir "$1"`
-    local ciaoc="${3:-$2/ciaoc.sta}"
+    local ciaoc="${4:-$3/ciaoc.sta}"
     if [ -d "$fcar" ]; then
-        if diff -rq "$2" "$fcar" 2>&1 | grep -v "^Only in $fcar: [^/]*\.sta\$" | grep . > /dev/null || \
+        if diff -rq "$3" "$fcar" 2>&1 | grep -v "^Only in $fcar: [^/]*\.sta\$" | grep . > /dev/null || \
            ! cmp -s "$ciaoc" "$fcar/ciaoc.sta"; then
             build_car delete "$fcar" || return 1
         fi
     fi
     if [ ! -d "$fcar" ]; then
         mkdir -p "`get_stagebuilddir "$1" F`/eng"
-        build_car copy "$2" "$fcar" || return 1
+        build_car copy "$3" "$fcar" || return 1
         if [ ! -f "$fcar/ciaoc.sta" ]; then cp "$ciaoc" "$fcar/ciaoc.sta" || return 1; fi
     fi
-    stage_update_cache "$1" F "$fcar" "$fcar/ciaoc.sta"
+    stage_update_cache "$1" F "$fcar" "$fcar/ciaoc.sta" || return 1
+    stage_seed_cache "$1" "$2" F
+}
+
+# The cache of stage M in 'builddir', when empty, filled with a copy (with
+# times) of the cache of stage N if their stamps are the same
+stage_seed_cache() { # builddir N M
+    local from=`get_stagebuilddir "$1" "$2"`
+    local to=`get_stagebuilddir "$1" "$3"`
+    [ -f "$from/cache.stamp" ] && cmp -s "$from/cache.stamp" "$to/cache.stamp" || return 0
+    [ x"`ls -A "$to/cache"`" = x"" ] || return 0
+    [ x"`ls -A "$from/cache"`" = x"" ] && return 0
+    cp -p "$from/cache"/* "$to/cache/"
 }
 
 # Remove stage N (N >= 1, or F) in 'builddir': its car, its cache, and
