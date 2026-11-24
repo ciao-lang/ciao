@@ -293,6 +293,10 @@ Libraries:
    raised existence errors (`.=./2`, etc.); a constraint called as a
    goal (also through `call/1`) is now translated when it is called,
    as by `clpq_meta/1`
+ - FIXED: `clpfd`: a constraint called as a goal (through `call/1`, or
+   in clauses executed by the search rule packages) failed when its
+   expressions had a subtraction or the product of an integer and an
+   unknown (e.g., `call(X #= Y - 1)`, `call(2 * X #= 6)`)
  - NEW (experimental): `library(objtraits)`, traits for objects given
    by a datum, with nested objects and maps of elements; the bundle
    hooks are written with it; it aims at replacing `library(traits)`

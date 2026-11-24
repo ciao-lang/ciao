@@ -162,34 +162,49 @@ A #>= B :-
     fd_constraints:'a=<b'(Bl,Al).
 
 
-%% Just a var.
+:- pred linearize_fd(+A, -X) # "@var{X} is an FD variable or integer
+   constrained to the value of FD expression @var{A}. Follows the cases of
+   @pred{clpfd_tr:compile_fd_expr/3}.".
 linearize_fd(A, X) :-
-    var(A),!,
+    var(A), !,
     wrapper(A, X).
-
 linearize_fd(A, A) :-
-    integer(A),
-    !.
-
+    integer(A), !.
 linearize_fd(A+B, C) :-
+    int_operand(A, B, E, T), !,
+    linearize_fd(E, El),
+    fd_term:new(C),
+    fd_constraints:'a+t=c'(El, T, C).
+linearize_fd(A+B, C) :- !,
     linearize_fd(A, Al),
     linearize_fd(B, Bl),
     fd_term:new(C),
-    fd_constraints:'a+b=c'(Al,Bl,C),
-    !.
-
-linearize_fd(A-B, C) :-
+    fd_constraints:'a+b=c'(Al, Bl, C).
+linearize_fd(A-T, C) :-
+    integer(T), !,
+    linearize_fd(A, Al),
+    fd_term:new(C),
+    fd_constraints:'a-t=c'(Al, T, C).
+linearize_fd(A-B, C) :- !,
     linearize_fd(A, Al),
     linearize_fd(B, Bl),
-    'a-b=c'(Al,Bl,C),
-    !.
-
+    fd_term:new(C),
+    fd_constraints:'a-b=c'(Al, Bl, C).
 linearize_fd(A*B, C) :-
+    int_operand(A, B, E, T), !,
+    linearize_fd(E, El),
+    fd_term:new(C),
+    fd_constraints:'a=b*t'(C, El, T).
+linearize_fd(A*B, C) :- !,
     linearize_fd(A, Al),
     linearize_fd(B, Bl),
     fd_term:new(C),
-    fd_constraints:'a=b*c'(C, Al,Bl),
-    !.
+    fd_constraints:'a=b*c'(C, Al, Bl).
+
+:- pred int_operand(+A, +B, -E, -T) # "One of @var{A} and @var{B} is the
+   integer @var{T} (@var{B} if both are) and @var{E} is the other.".
+int_operand(A, B, A, B) :- integer(B), !.
+int_operand(A, B, B, A) :- integer(A).
 
 
 %% High level CP implementation.
