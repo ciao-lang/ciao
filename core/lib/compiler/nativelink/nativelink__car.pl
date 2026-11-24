@@ -1,4 +1,4 @@
-:- module(nativelink__car, [], [assertions, fsyntax]).
+:- module(nativelink__car, [], [assertions, fsyntax, datafacts]).
 
 :- doc(title, "Native link: cars").
 :- doc(author, "The Ciao Development Team").
@@ -15,21 +15,20 @@
    part of @apl{ciaoc}; it defines the hook @tt{car_make/2}).  The
    configuration of an engine car is written before
    (@tt{cfg/CFG/meta_sh}, the version files and the init file, by the
-   builder).  The native build is done by the scripts of @tt{car/}
-   (@tt{build_car.sh}, @tt{config-sysdep/}).").
+   builder).  The native build (@tt{--eng-cfg}) is done by
+   @lib{nativelink__engine}, loaded only then, so that the ciaocs of
+   the boot, which have this module linked in, need nothing more.").
 
 :- use_module(library(lists), [member/2]).
 :- use_module(library(pathnames), [path_concat/3, path_splitext/3, path_split/3]).
 :- use_module(library(system), [file_exists/1, delete_file/1]).
-:- use_module(library(process), [process_call/3]).
-:- use_module(library(bundle/bundle_paths), [bundle_path/3]).
 :- use_module(engine(internals), [po_filename/2, itf_filename/2]).
 :- use_module(engine(messages_basic), [message/2]).
 :- use_module(library(compiler), [make_po/1]).
 :- use_module(library(compiler/emugen/emugen_tr), [set_car_dir/1]).
 :- use_module(library(compiler/exemaker), [make_archive/2, make_exec/2]).
 :- use_module(library(compiler/c_itf),
-    [process_files_from/7, processed/2, get_file_itf/3, decl/2,
+    [load_compilation_module/1, process_files_from/7, processed/2, get_file_itf/3, decl/2,
      make_po_file/1, base_name/2, file_data/3, exports/5]).
 :- use_module(library(aggregates), [findall/3]).
 :- use_module(engine(runtime_control), [set_prolog_flag/2]).
@@ -158,15 +157,16 @@ engine_c_present(Dir) :-
 delete_if_exists(F) :-
     ( file_exists(F) -> delete_file(F) ; true ).
 
-% The engine of the car Dir compiled for Cfg: the platform configuration
-% (config-sysdep.sh, from its meta_sh), then the native build
-% (build_car.sh)
+% The engine of the car Dir compiled for Cfg, by nativelink__engine
+% (loaded the first time)
 build_engine(Dir, Cfg) :-
-    process_call(~car_script('config-sysdep/config-sysdep.sh'), [Dir, Cfg],
-                 [cwd(~bundle_path(core, '.')), status(St1)]),
-    St1 == 0,
-    process_call(~car_script('build_car.sh'), [build, Dir],
-                 [env(['ENG_CFG' = Cfg]), status(St2)]),
-    St2 == 0.
+    ( engine_ext_loaded -> true
+    ; load_compilation_module(library(compiler/nativelink/nativelink__engine)),
+      assertz_fact(engine_ext_loaded)
+    ),
+    car_build_engine(Dir, Cfg).
 
-car_script(Rel) := ~path_concat(~bundle_path(core, 'lib/compiler/nativelink/car'), Rel).
+:- data engine_ext_loaded/0.
+
+:- multifile car_build_engine/2.
+% car_build_engine(Dir, Cfg): defined by nativelink__engine

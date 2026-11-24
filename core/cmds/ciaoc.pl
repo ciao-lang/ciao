@@ -361,6 +361,9 @@ available when invoking @apl{ciaoc}:
 
 :- use_module(library(ctrlcclean), [ctrlcclean/0]).
 
+% The compilation modules linked in ciaoc
+:- include(library(compiler/basic_compilation_modules)).
+
 main(Args) :-
     intercept((get_alias_path, parse_args(Args)),
         compilation_error,
@@ -489,6 +492,12 @@ main(Args) :-
       glbmod_add_package(M, P) ),
     "<Module> <Packages> Use the given Packages (term) for compiling Module.",
     continue, [M, P0|Args], Args).
+%
+:- simple_option('--static-comp-modules',
+    set_prolog_flag(compilation_modules, static),
+    "Refuse compilation modules that are not linked in ciaoc\n\t" ||
+    "(the ciaocs of the boot load nothing from the sources).",
+    continue, Args, Args).
 %
 :- simple_option('--car',
     set_fact(output_kind(car)),

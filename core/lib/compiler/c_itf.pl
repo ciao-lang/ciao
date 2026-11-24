@@ -110,17 +110,15 @@ compiler_name(c_itf).
 itf_version(V) :- poversion(version(V)).
 
 % ---------------------------------------------------------------------------
-% (Register static compilation modules that are part of bootstrap ciaoc)
-
-%:- use_module(library(compiler/basic_compilation_modules)).
-:- include(library(compiler/basic_compilation_modules)).
-
-% ---------------------------------------------------------------------------
 :- doc(section, "Compiler flags and settings").
 
 define_flag(verbose_compilation,    [on,  off], off).
 define_flag(itf_format,             [f,   r],   f). % f=fast{read,write}, r=prolog terms.
 define_flag(read_assertions,        [yes, no],  yes).
+% Compilation modules that are not in the executable are loaded (load),
+% or refused (static: the ciaocs of the boot, whose compilation modules
+% are all linked in, see ciaoc --static-comp-modules)
+define_flag(compilation_modules,    [load, static], load).
 
 % runtime checks related flags:
 define_flag(runtime_checks,          [yes, no],                no).
@@ -3466,6 +3464,10 @@ include_dyn_imports(M, IM, _) :-
 
 :- data load_action/4.
 
+load_compile(Base) :-
+    current_prolog_flag(compilation_modules, static), !,
+    ( defines_module(Base, Module) -> true ; Module = Base ),
+    throw(error(permission_error(load, compilation_module, Module), use_module/1)).
 load_compile(Base) :- % JFMC
     load_so(Base),
     fail.
