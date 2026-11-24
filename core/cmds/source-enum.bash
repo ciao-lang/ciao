@@ -1,7 +1,6 @@
 # (common file for grep-source.bash charset-source.bash)
 
 rel_builddir=build
-boot_rel_builddir=build-boot
 
 function find_source() { # [paths]
     # one line per file
@@ -27,7 +26,6 @@ function find_source__() { # PATH
          -name '.git' -prune -o \
          -name 'NOSEARCH' -prune -o \
          -name '3rd-npm' -prune -o \
-         -path "$1"'/'"$boot_rel_builddir" -prune -o \
          -path "$1"'/'"$rel_builddir" -prune -o \
          -path "$1"'/regr-db' -prune -o \
          -path "$1"'/core/bootstrap/backup' -prune -o \

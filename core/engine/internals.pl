@@ -1217,9 +1217,9 @@ update_cache_dir :- c_get_env('CIAOCCACHE', '0'), !, % TODO: disabled; build/eng
     true.
 update_cache_dir :- % cachedir relative to the workspace
     ( % The cache of the build directory of the engine, whose headers
-      % are in <builddir>/eng/<eng>/include under the root (build-boot/
-      % for the bootstrap compiler, build/tmpcomp/stageN/ for a stage of
-      % the boot, build/ otherwise)
+      % are in <builddir>/eng/<eng>/include under the root
+      % (build/tmpcomp/stageN/ for a stage of the boot, stage 1 for the
+      % bootstrap compiler, build/ otherwise)
       ciao_root(Root),
       ciao_c_headers_dir(HDir),
       atom_concat(Root, RelHDir0, HDir),

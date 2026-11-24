@@ -99,7 +99,7 @@ bootstrap @apl{ciao_builder}, which drives the rest of the build and
 installation process.
 
 This step is transparent to the user and separated in a different
-build directory (@tt{build-boot/}). However, there are options to
+build directory (@tt{build/tmpcomp/}). However, there are options to
 force the recompilation and cleaning of that part (see
 @tt{ciao-boot.sh} help for more information).
 
@@ -274,7 +274,7 @@ in @tt{build/doc/manl}; cleaning manuals needs
 flags, those given to @tt{configure}, and its @tt{--disable}, unless it
 requires a disabled bundle).  With no targets,
 @tt{distclean} removes everything that configuring and building
-created, @tt{build/} and the bootstrap build area @tt{build-boot/},
+created, @tt{build/} (with the bootstrap build area @tt{build/tmpcomp/}),
 leaving the sources (with the bootstrap compiler in
 @tt{core/bootstrap}).
 

@@ -649,7 +649,8 @@ can be skipped.
   configuration (@tt{B.bundlecfg}) and the configuration flags given
   by the user (@tt{B.bundlecfg_input})
 @item{@tt{build/doc}} the manuals
-@item{@tt{build-boot}} the bootstrap build (only at the root)
+@item{@tt{build/tmpcomp}} the bootstrap build: the stages of the boot
+  (@tt{stage1} for the bootstrap compiler) and @tt{stageF} (only at the root)
 @end{description}
 ").
 

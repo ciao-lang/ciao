@@ -38,11 +38,12 @@ boot_ciaoc="$ciaoroot/core/bootstrap/ciaoc.car/ciaoc.sta"
 # Default engine
 eng_name="ciaoengine" # TODO: allow a different one for bootstrap?
 
-# Builddir where ciao_builder is compiled
-boot_builddir="$ciaoroot/build-boot"
 # Builddir of the tree (where the stages, stage F and the boot builder
 # are, see get_stageFdir in autoboot.sh)
 builddir="$ciaoroot/build" # TODO: hardwired here -- duplicated on the Prolog side
+# Builddir of stage 1 (the boot engine and the cache of the bootstrap
+# ciaoc, see get_stagebuilddir in autoboot.sh)
+boot_builddir="$builddir/tmpcomp/stage1"
 # The ciao_builder command-line module
 builder_mod="$ciaoroot/builder/cmds/ciao_builder"
 
@@ -171,8 +172,7 @@ cmd_boot_rebuild() {
 }
 cmd_boot_clean() {
     normal_message "Cleaning the bootstrap"
-    clean_builddir "$boot_builddir"
-    # (and the stages and stage F, with the boot builder, see
+    # (the stages, stage 1 and stage F with the boot builder, see
     # get_stageFdir)
     eng_name=$eng_name autoboot_clean_stages "$builddir"
 }
@@ -191,10 +191,8 @@ states. If build still does not work, BACKUP all important untracked
 files and use 'git clean -d -x ...'.
 
 EOF
-    # Cleaning the bootstrap
-    clean_builddir "$boot_builddir"
-
-    # Cleaning the system builddir (includes bundlereg/, cache/, etc.)
+    # Cleaning the system builddir (includes bundlereg/, cache/, the
+    # stages of the boot in tmpcomp/, etc.)
     clean_builddir "$builddir"
     # Try to clean leftovers (mostly .po and .itf) of any previous
     # compilation in the whole source tree.

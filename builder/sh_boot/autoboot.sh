@@ -79,7 +79,7 @@ get_tmpcompdir() { # builddir
     printf "$1/tmpcomp"
 }
 
-# Location of the build directory of stage N (N >= 2, or F) in
+# Location of the build directory of stage N (N >= 1, or F) in
 # 'builddir'
 get_stagebuilddir() { # builddir N
     printf "`get_tmpcompdir "$1"`/stage$2"
@@ -352,7 +352,7 @@ autoboot_copy_stageF() { # builddir stagecar
     stage_reset_cache "$1" F
 }
 
-# Remove stage N (N >= 2, or F) in 'builddir': its car, its cache, and
+# Remove stage N (N >= 1, or F) in 'builddir': its car, its cache, and
 # then its directories (they must be empty)
 autoboot_clean_stage() { # builddir N
     local d=`get_stagebuilddir "$1" "$2"`
@@ -366,8 +366,8 @@ autoboot_clean_stage() { # builddir N
     rmdir "$d"
 }
 
-# Remove the cars of the stages and stage F in 'builddir' (made by the
-# boot, see autoboot_build)
+# Remove the cars of the stages (stage 1 too) and stage F in 'builddir'
+# (made by the boot, see autoboot_build)
 autoboot_clean_stages() { # builddir
     if [ x"$1" = x"" ]; then
         echo "INTERNAL ERROR: missing argument in autoboot_clean_stages" 1>&2

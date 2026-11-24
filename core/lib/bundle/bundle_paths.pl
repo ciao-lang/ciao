@@ -60,7 +60,7 @@ loc_path(Loc, Bundle) := ~path_concat(~bundle_workspace(Bundle), ~relbuild(Loc))
 
 % relative directory names for builddir (see sh scripts too)
 relbuild(builddir, 'build'). % normal build
-relbuild(bootbuilddir, 'build-boot'). % bootstrap build
+relbuild(bootbuilddir, 'build/tmpcomp/stage1'). % stage 1 of the boot (bootstrap ciaoc)
 
 :- export(bundle_workspace/2).
 % Obtain the workspace path @var{Path} for the bundle @var{Bundle}

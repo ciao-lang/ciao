@@ -79,7 +79,7 @@
 
 :- doc(bug, "When CIAOCCACHE is enabled (out-of-tree builds),
    @tt{precomp} does not include binaries from the @tt{build/cache}
-   and @tt{build-boot/cache} directory. This is currently handled
+   and @tt{build/tmpcomp/stage1/cache} directory. This is currently handled
    separately from the builder.").
 
 :- doc(bug, "(documentation) Add more examples").

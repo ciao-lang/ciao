@@ -1,5 +1,4 @@
 build/**
-build-boot/**
 core/bootstrap/backup/**
 core/cmds/cxref/**
 third-party/**

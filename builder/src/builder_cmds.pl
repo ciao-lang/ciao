@@ -1118,7 +1118,7 @@ check_known_bundles(Bs) :-
 
 % Like 'clean' but also removes configuration settings; for the whole
 % system, everything that configuring and building created: build/ and
-% the bootstrap build area, build-boot/ (the bootstrap compiler in the
+% the bootstrap build area in it, build/tmpcomp/ (the bootstrap compiler in the
 % sources, core/bootstrap, stays)
 'cmd.needs_config'(distclean).
 'cmd.do.decl'(distclean).

@@ -31,7 +31,6 @@
 *_LINUXx86_64.dylib
 *_LINUXx86_64_glue.c
 *_LINUXx86_64_glue.o
-/build-boot/
 /build/
 /third-party/
 /core/bootstrap_oc/backup/

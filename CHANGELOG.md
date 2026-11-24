@@ -4,10 +4,11 @@
 
 Upgrading: build from a clean state once.  From a tree built before
 1.26, use `./ciao-boot.sh emergency-clean` (a shell script that removes
-`build/` and `build-boot/`; `distclean` would run the builder of the old
-tree), then configure and build again, e.g., `./ciao-boot.sh
-local-install`, giving your configure options again (the configuration
-is removed too); later, `./ciao-boot.sh distclean` does the same.
+`build/`; `distclean` would run the builder of the old tree) and remove
+`build-boot/`, no longer used, by hand, then configure and build again,
+e.g., `./ciao-boot.sh local-install`, giving your configure options
+again (the configuration is removed too); later, `./ciao-boot.sh
+distclean` does the same.
 The formats of `.itf` and `.po` files, the bundle registry and the
 bundle hooks changed; later changes of the compiled formats compile
 every module again by themselves (see "one version" below).
@@ -640,10 +641,10 @@ Builder and installation:
    instead of those of the copies, and stopped at a dangling symbolic
    link
  - CHANGED: `distclean` with no targets removes everything that
-   configuring and building created: `build/` and the bootstrap build
-   area `build-boot/` (the bootstrap compiler in `core/bootstrap`
-   stays), as the standard `distclean`; `realclean`, which did that
-   after a `distclean`, is gone.  `distclean B` removes the
+   configuring and building created: `build/`, with the bootstrap build
+   area in it (the bootstrap compiler in `core/bootstrap` stays), as the
+   standard `distclean`; `realclean`, which did that after a
+   `distclean`, is gone.  `distclean B` removes the
    configuration of the bundle `B` (also the flags given to configure,
    and its `--disable`, unless it requires a disabled bundle); before,
    it removed none (only that of core, for the whole system)
@@ -703,6 +704,9 @@ Builder and installation:
  - CHANGED: the compiled files of the bundles in `bndls/` no longer have
    names starting with `bndls.`
  - CHANGED: the bootstrap compiler has no exec header
+ - CHANGED: the bootstrap build is in `build/tmpcomp/` (the bootstrap
+   compiler and its engine in `stage1/`); `build-boot/` is no longer
+   used and can be removed
  - IMPROVED: executables and the engine no longer depend on the
    absolute path where Ciao was built: an executable finds the engine
    next to it (also through symlinks), or else next to the `ciao`
