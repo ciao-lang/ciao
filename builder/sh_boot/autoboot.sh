@@ -101,7 +101,7 @@ get_stage2dir() { # builddir
 # of the stage where the stages end (see autoboot_copy_stageF), the
 # engine that runs 'mainmod', and its ciaoc (its cache, that of its own
 # build directory, holds what the boot and the boot builder compile
-# with it, see stage_reset_cache; the builder runs that ciaoc with the
+# with it, see stage_update_cache; the builder runs that ciaoc with the
 # headers of the configured engine, so it compiles into the cache of
 # the build, see cpx_process.pl)
 get_stageFdir() { # builddir
@@ -167,7 +167,7 @@ autoboot_build() { # bootbuilddir builddir mainmod
     boot_normal_message "compiling $eng_name (stage 1)"
     build_car clone_boot "`dirname "$boot_ciaoc"`" "$bootengdir"
     build_boot_engine "$bootengdir" || return 1
-    mkdir -p "$bootbuilddir/cache" # (for out-of-tree builds)
+    stage_update_cache "$builddir" 1 "$bootengdir" "$boot_ciaoc" || return 1
     #
     autoboot_build_stages "$bootengdir" "$builddir" || return 1
     local stageFdir=`get_stageFdir "$builddir"`
@@ -219,10 +219,11 @@ autoboot_build_stage2() { # bootengdir builddir
 }
 
 # The stages in 'builddir', each compiled by the ciaoc of the stage
-# before with a fresh cache (that of its build directory, see
-# internals:update_cache_dir/0), until the cars of two consecutive
-# stages are equal (see car_compare in build_car.sh), at most 3 steps:
-# step 1 compares stage 2 with stage 1 (the seed's car; equal when
+# before into the cache of that stage's build directory (see
+# internals:update_cache_dir/0), kept while that ciaoc is the same (see
+# stage_update_cache), until the cars of two consecutive stages are
+# equal (see car_compare in build_car.sh), at most 3 steps: step 1
+# compares stage 2 with stage 1 (the seed's car; equal when
 # nothing changed since it was promoted), step 2 stage 3 with stage 2
 # (equal when the compiler emits the same code as the seed), step 3
 # stage 4 with stage 3 (it must be equal: else the compiler does not
@@ -237,9 +238,6 @@ autoboot_build_stages() { # bootengdir builddir
     local n
     local next
     autoboot_build_stage2 "$bootengdir" "$builddir" || return 1
-    # (the stages after 2 are made again from nothing)
-    autoboot_clean_stage "$builddir" 3 || return 1
-    autoboot_clean_stage "$builddir" 4 || return 1
     if build_car compare "`dirname "$boot_ciaoc"`" "`get_stage2dir "$builddir"`"; then
         boot_normal_message "stage 2 is equal to stage 1 (stage F: stage 2)"
         autoboot_copy_stageF "$builddir" "`get_stage2dir "$builddir"`"
@@ -250,7 +248,7 @@ autoboot_build_stages() { # bootengdir builddir
         next=`expr $n + 1`
         prev=`get_stagedir "$builddir" $n`
         cur=`get_stagedir "$builddir" $next`
-        stage_reset_cache "$builddir" $n || return 1
+        stage_update_cache "$builddir" $n "$prev" "$prev/ciaoc.sta" || return 1
         stage_car $next "$prev" "$prev/ciaoc.sta" "$cur" || return 1
         if build_car compare "$prev" "$cur"; then
             boot_normal_message "stage $next is equal to stage $n (stage F: stage $n)"
@@ -284,6 +282,35 @@ stage_car() { # N compengdir compciaoc engcar
 stage_native() { # engcar
     build_car boot_init "$1"
     build_boot_engine "$1"
+}
+
+# The cache of stage N in 'builddir', into which the ciaoc 'ciaoc' on
+# the engine car 'engcar' compiles: kept when its stamp is that of this
+# ciaoc (the same compiler, engine included, see stage_stamp), else made
+# empty, and the stamp written
+stage_update_cache() { # builddir N engcar ciaoc
+    local d=`get_stagebuilddir "$1" "$2"`
+    local stamp
+    stamp=`stage_stamp "$3" "$4"` || return 1
+    if [ -d "$d/cache" ] && [ -f "$d/cache.stamp" ] && \
+       [ x"`cat "$d/cache.stamp"`" = x"$stamp" ]; then
+        return 0
+    fi
+    rm -f "$d/cache.stamp"
+    stage_reset_cache "$1" "$2" || return 1
+    printf "%s\n" "$stamp" > "$d/cache.stamp"
+}
+
+# The stamp of the ciaoc 'ciaoc' on the engine car 'engcar': checksums
+# of 'ciaoc' and of the files of the car that car_compare compares (see
+# build_car.sh), except the programs in the car (.sta)
+stage_stamp() { # engcar ciaoc
+    [ -f "$2" ] || return 1
+    ( cd "$1" && find . \( -name objs -o -name cfg -o -name no_src_links \) -prune -o \
+          -type f ! -name eng_static_mod.c ! -name version.c ! -name version.h \
+          ! -name 'configure.*.h' ! -name '*.sta' -print | \
+          LC_ALL=C sort | xargs cksum ) | cksum || return 1
+    cksum < "$2"
 }
 
 # Make empty the cache of stage N in 'builddir' (the files that its
@@ -331,8 +358,8 @@ stage_eng_car() { # compengdir compciaoc engcar
 # Stage F in 'builddir': a copy of the car 'stagecar' of the stage
 # where the stages end, replaced only when that car differs from it
 # (the programs of stage F, e.g., the boot builder, are not part of the
-# stage: they are left, and compiled again by its ciaoc); a new stage F
-# has an empty cache (a new compiler)
+# stage: they are left, and compiled again by its ciaoc); its cache is
+# kept while its ciaoc is the same (see stage_update_cache)
 autoboot_copy_stageF() { # builddir stagecar
     if [ x"$1" = x"" ] || [ x"$2" = x"" ]; then
         echo "INTERNAL ERROR: missing argument in autoboot_copy_stageF" 1>&2
@@ -342,14 +369,13 @@ autoboot_copy_stageF() { # builddir stagecar
     if [ -d "$fcar" ]; then
         if diff -rq "$2" "$fcar" 2>&1 | grep -v "^Only in $fcar: [^/]*\.sta\$" | grep . > /dev/null; then
             build_car delete "$fcar" || return 1
-        else
-            mkdir -p "`get_stagebuilddir "$1" F`/cache"
-            return 0 # (the same stage)
         fi
     fi
-    mkdir -p "`get_stagebuilddir "$1" F`/eng"
-    build_car copy "$2" "$fcar" || return 1
-    stage_reset_cache "$1" F
+    if [ ! -d "$fcar" ]; then
+        mkdir -p "`get_stagebuilddir "$1" F`/eng"
+        build_car copy "$2" "$fcar" || return 1
+    fi
+    stage_update_cache "$1" F "$fcar" "$fcar/ciaoc.sta"
 }
 
 # Remove stage N (N >= 1, or F) in 'builddir': its car, its cache, and
@@ -362,6 +388,7 @@ autoboot_clean_stage() { # builddir N
         rm -f "$d/cache"/*.po "$d/cache"/*.itf
         rmdir "$d/cache" || return 1
     fi
+    rm -f "$d/cache.stamp"
     if [ -d "$d/eng" ]; then rmdir "$d/eng" || return 1; fi
     rmdir "$d"
 }
