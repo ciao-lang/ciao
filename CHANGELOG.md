@@ -295,6 +295,10 @@ Libraries:
 Toplevel:
 
  - FIXED: `ciao` uses `rlwrap` only when stdin and stdout are terminals
+ - FIXED: once `clpq` or `clpr` had been loaded, the answers of `clpfd`
+   (also in answers with variables of both) showed the attributes of
+   the variables (`_G attributed range(10,[(4,10)])`) instead of their
+   domains (`X in 4..10`); also in `dump_constraints/3`
 
 Builder and installation:
 

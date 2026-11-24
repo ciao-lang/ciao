@@ -37,8 +37,80 @@ insert([]) --> [].
 
 :- multifile dump_constraints/3. % Hook in the toplevel
 
-dump_constraints(Term, Copy, Constraints):- 
-    clpqr_dump_constraints(Term, Copy, Constraints).
+:- use_module(library(attrdump), [copy_extract_attr_nc/3, reinstall_attributes/1]).
+:- use_module(library(lists), [append/3]).
+:- use_module(library(sort), [keysort/2]).
+:- use_module(library(terms_vars), [term_variables/2]).
+
+% clpqr_dump_constraints/3 gives the attributes of other solvers
+% (e.g., those of CLP(FD), which uses library(attr)) as raw
+% attach_attribute/2 goals on the copy. We put them back on the copy
+% and give them instead as the goals of those solvers (their
+% attribute_goals//1), as the toplevel does when CLP(Q/R) is not
+% loaded (see answer_constraints/3 in library(toplevel/prettysols)).
+% Term is acyclic (clpqr_dump_constraints/3 needs it).
+dump_constraints(Term, Copy, Constraints):-
+    clpqr_dump_constraints(Term, Copy0, Cs0),
+    split_foreign_attributes(Cs0, Foreign, Own),
+    ( Foreign = [] ->
+        Copy = Copy0,
+        Constraints = Cs0
+    ; reinstall_attributes(Foreign),
+      copy_extract_attr_nc(Copy0-Own, Copy-Own1, Cs1),
+      copy_var_pairs(Term, Copy, Pairs, []),
+      order_goals(Cs1, Pairs, Cs2),
+      append(Own1, Cs2, Constraints)
+    ).
+
+split_foreign_attributes([], [], []).
+split_foreign_attributes([C|Cs], Foreign, Own) :-
+    ( C = attach_attribute(_, _) ->
+        Foreign = [C|Foreign1], Own = Own1
+    ; Foreign = Foreign1, Own = [C|Own1]
+    ),
+    split_foreign_attributes(Cs, Foreign1, Own1).
+
+% Pairs CV-TV of the variables CV of Copy (a copy of Term) and the
+% variables TV of Term at the same place.
+copy_var_pairs(T, C, Ps, Ps0) :- var(T), !,
+    ( var(C) -> Ps = [C-T|Ps0] ; Ps = Ps0 ).
+copy_var_pairs(T, C, Ps, Ps0) :-
+    nonvar(C), \+ atomic(T),
+    functor(T, N, A), functor(C, N, A), !,
+    copy_var_pairs_args(A, T, C, Ps, Ps0).
+copy_var_pairs(_, _, Ps, Ps).
+
+copy_var_pairs_args(0, _, _, Ps, Ps) :- !.
+copy_var_pairs_args(I, T, C, Ps, Ps0) :-
+    arg(I, T, TI),
+    arg(I, C, CI),
+    copy_var_pairs(TI, CI, Ps, Ps1),
+    I1 is I-1,
+    copy_var_pairs_args(I1, T, C, Ps1, Ps0).
+
+% The goals Gs (on Copy) in the order in which the toplevel gives them
+% when CLP(Q/R) is not loaded: by the age of the variable of Term for
+% the first variable of each goal (keysort/2 is stable, and goals
+% without such a variable go last).
+order_goals(Gs, Pairs, Sorted) :-
+    goal_keys(Gs, Pairs, KGs),
+    keysort(KGs, SKGs),
+    strip_keys(SKGs, Sorted).
+
+goal_keys([], _, []).
+goal_keys([G|Gs], Pairs, [K-G|KGs]) :-
+    ( term_variables(G, [V|_]), copy_var(Pairs, V, TV) ->
+        K = TV
+    ; K = '$last'
+    ),
+    goal_keys(Gs, Pairs, KGs).
+
+copy_var([CV-TV|Ps], V, T) :-
+    ( CV == V -> T = TV ; copy_var(Ps, V, T) ).
+
+strip_keys([], []).
+strip_keys([_-G|KGs], [G|Gs]) :-
+    strip_keys(KGs, Gs).
 
 :- endif. % if(defined(clpqr__use_multi_attributes)).
 
