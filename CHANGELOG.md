@@ -299,6 +299,9 @@ Toplevel:
    (also in answers with variables of both) showed the attributes of
    the variables (`_G attributed range(10,[(4,10)])`) instead of their
    domains (`X in 4..10`); also in `dump_constraints/3`
+ - IMPROVED: the constraints of answers are written with spaces around
+   their operator (`X .=. 3.0`, `X .>. 3`; before, `X.=.3.0`), as
+   bindings are (`X = 3`)
 
 Builder and installation:
 

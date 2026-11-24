@@ -265,7 +265,8 @@ free_name_var(X, Dict, N0, N2) :-
 
 :- use_module(library(stream_utils), [write_string/1]).
 :- use_module(library(write), [write/1, write_term/2]).
-:- use_module(engine(io_basic), [display/1, nl/0]).
+:- use_module(library(operators), [current_infixop/4]).
+:- use_module(engine(io_basic), [display/1, displayq/1, nl/0]).
 :- use_module(engine(stream_basic), [current_output/1, set_output/1]).
 
 :- export(display_solution/1).
@@ -294,5 +295,33 @@ display_constraint(attach_attribute(X, A)) :- !,
     display(' attributed '),
     write_term(A, [quoted(true), portrayed(true), numbervars(true)]).
 display_constraint(G) :-
+    nonvar(G),
+    \+ \+ portray(G), !. % as write_term/2 does
+display_constraint(G) :-
+    spaced_infix_goal(G, Op, L, LPrio, R, RPrio), !,
+    write_term(L, [quoted(true), portrayed(true), numbervars(true),
+                   priority(LPrio)]),
+    display(' '),
+    displayq(Op),
+    display(' '),
+    write_term(R, [quoted(true), portrayed(true), numbervars(true),
+                   priority(RPrio)]).
+display_constraint(G) :-
     write_term(G, [quoted(true), portrayed(true), numbervars(true)]).
+
+:- multifile portray/1.
+
+% G is L Op R, with Op an infix operator of priority 700 or more (a
+% relation, e.g., .=., .>., #=, in), which we write with spaces around
+% it, as Name = Value in bindings (write_term/2 does not put spaces
+% around symbolic operators: X.=.3.0). LPrio and RPrio are the
+% priorities of its arguments.
+spaced_infix_goal(G, Op, L, LPrio, R, RPrio) :-
+    nonvar(G),
+    functor(G, Op, 2),
+    Op \== ',', Op \== '|',
+    current_infixop(Op, LPrio, Prio, RPrio),
+    Prio >= 700,
+    arg(1, G, L),
+    arg(2, G, R).
 
