@@ -983,23 +983,17 @@ match_def(precomp_builddir_yield(Level), filename) :=
 :- use_module(engine(internals), [ciao_root/1]).
 
 % TODO: Specify bundle!
-% TODO: bootbuilddir should not be needed (in theory)
 precomp_builddir_yield_(src) := ~bundle_path(core, builddir, 'doc'). % src level produces doc/
-precomp_builddir_yield_(src) := ~bundle_path(core, bootbuilddir, 'doc'). % src level produces doc/
 precomp_builddir_yield_(noa) := ~bundle_path(core, builddir, 'eng'). % noa level produces eng/
-precomp_builddir_yield_(noa) := ~bundle_path(core, bootbuilddir, 'eng'). % noa level produces eng/
 precomp_builddir_yield_(noa) := ~bundle_path(core, builddir, 'bin'). % noa level produces bin/
-precomp_builddir_yield_(noa) := ~bundle_path(core, bootbuilddir, 'bin'). % noa level produces bin/
 precomp_builddir_yield_(noa) := ~bundle_path(core, builddir, 'libexec'). % noa level produces libexec/
-precomp_builddir_yield_(noa) := ~bundle_path(core, bootbuilddir, 'libexec'). % noa level produces libexec/
 precomp_builddir_yield_(noa) := ~bundle_path(core, builddir, 'bundlereg'). % noa level produces bundlereg/
-precomp_builddir_yield_(noa) := ~bundle_path(core, bootbuilddir, 'bundlereg'). % noa level produces bundlereg/
 precomp_builddir_yield_(noa) := ~bundle_path(core, builddir, 'cache'). % noa level produces cache/
-precomp_builddir_yield_(noa) := ~bundle_path(core, bootbuilddir, 'cache'). % noa level produces cache/
 % TODO: add a level to include third-party source?
 % (see foreign_install.pl)
 precomp_builddir_yield_(bin) := ~path_concat(~ciao_root, 'third-party'). % bin level produces third-party/
-% precomp_builddir_yield_(full) := _ :- fail. % full level produces nothing (more)
+% (the temporary compilers of the boot: left out at every level)
+precomp_builddir_yield_(full) := ~bundle_path(core, builddir, 'tmpcomp').
 
 % ---------------------------------------------------------------------------
 
