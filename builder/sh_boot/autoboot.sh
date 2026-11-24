@@ -332,8 +332,10 @@ stage_reset_cache() { # builddir N
 # made by the ciaoc 'compciaoc' of the stage before (on its engine
 # 'compengdir'): the engine module is compiled with the engine flags of
 # the bootstrap (ciaoengine_config_bootstrap.pl, those of its C) in
-# ciaoengine_config_auto.pl, which is then left as it was (with its
-# time; none if there was none), as configure wrote it for the build
+# ciaoengine_config_auto.pl, copied with its time (so the engine module
+# is compiled again in a stage's cache only when that file changes),
+# and then left as it was (with its time; none if there was none), as
+# configure wrote it for the build
 # (the ciaoc of a stage compiles into the cache of its own build
 # directory, so nothing of the build is compiled with the bootstrap
 # flags)
@@ -347,7 +349,7 @@ stage_eng_car() { # compengdir compciaoc engcar
         saved=`mktemp "${TMPDIR:-/tmp}/ciao_config_auto.XXXXXX"` || return 1
         cp -p "$auto" "$saved"
     fi
-    if ! cmp -s "$ref" "$auto"; then cp "$ref" "$auto"; fi
+    if ! cmp -s "$ref" "$auto"; then cp -p "$ref" "$auto"; fi
     run_exec_boot "$1" "$2" $boot__CIAOC_OPTS -x --car -o "$3" "$engdir/$eng_name.pl" || st=1
     if [ x"$saved" = x"" ]; then
         rm -f "$auto"
