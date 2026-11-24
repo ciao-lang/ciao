@@ -21,8 +21,7 @@
 
 :- use_module(engine(stream_basic)).
 :- use_module(library(system),
-    [working_directory/2,
-     file_exists/1,
+    [file_exists/1,
      file_property/2,
      chmod/2, fmode/2,
      copy_file/2, copy_file/3,
@@ -399,145 +398,13 @@ chmod_if_needed(File, Mode) :-
     ; chmod(File, Mode)
     ).
 
-:- export(mkpath/1).
-:- pred mkpath(Path): sourcename
-   # "Creates the directories necessary to access the given @var{Path}
-     (which can be absolute or relative).".
-mkpath(Dir) :-
-    mkpath_mode(Dir, 0o777).
+:- export(perms_dir_mode/2).
+:- pred perms_dir_mode(+Perms, -Mode) : perms_term(Perms) => int(Mode)
+   # "@var{Mode} is the mode of a directory with permissions @var{Perms}
+     (@tt{X} as @tt{x}), e.g., for @pred{mkpath/2}.".
 
-:- export(mkpath/2).
-:- pred mkpath(Path, Perms): sourcename * term
-   # "Like @pred{mkpath}, but sets permissions of new directories as
-      @var{Perms}.".
-
-mkpath(Path, Perms) :-
-    perms_to_mode(0o111, Perms, Mode),
-    mkpath_mode(Path, Mode).
-
-:- export(mkpath/3).
-:- pred mkpath(Path, Perms, Owner): sourcename * term * term
-   # "Like @pred{mkpath}, but sets permissions and owner of new
-     directories to @var{Perms} and @var{Owner}.".
-
-mkpath(Path, Perms, Owner) :-
-    perms_to_mode(0o111, Perms, Mode),
-    mkpath_mode(Path, Mode, Owner).
-
-% TODO: reimplement (use library(pathnames))
-:- export(mkpath_mode/3).
-% We should take care of correct instantiation modes, types, etc. here.
-% We are however delegating it to make_directory/2 and absolute_file_name/7
-% (called below).
-mkpath_mode(Path, Mode, Owner) :-
-%       absolute_file_name(Path, '', '', '.', AbsolutePath, _, _),
-%       atom_codes(AbsolutePath, AbsPathCodes),
-    atom_codes(Path, PathCodes),
-    ( % If relative, transform it into absolute
-      ( PathCodes = "/"||_ ; drive_selector(PathCodes-_, _) ) ->
-        AbsPathCodes = PathCodes
-    ; working_directory(CurrentDir, CurrentDir),
-      atom_codes(CurrentDir, CurrentDirCodes),
-      append(CurrentDirCodes, "/"||PathCodes, AbsPathCodes)
-    ),
-    make_abs_dir0(AbsPathCodes, '', Mode, Owner).
-
-% Making the intermediate directories: instead of cd'ing to
-% directories (which is something which can break and modify the
-% program state), we construct incrementally the intermediate
-% directories.  The idea here is to traverse the absolute path and
-% construct partial paths, which are appended to an atom which
-% represents the (initially empty) path.  Depending on the
-% implementation of atom_concat/3 (and of the atoms), this can be done
-% quite fast if the first argument does not need to be completely
-% traversed.
-
-% End of path
-make_abs_dir0("", _, _Mode, _Owner):- !.
-% The recursive case: perform a step in the recursion and construct the
-% intermediate directory.
-make_abs_dir0(Path, IncPath, Mode, Owner):-
-    decompose0(Path, RestPath, Component-[]),
-    make_abs_dir2(RestPath, Component, IncPath, Mode, Owner).
-
-make_abs_dir2(RestPath, Component, IncPath, Mode, Owner):-
-    % Transform into atom and add to partial path
-    atom_codes(PartComp, Component),
-    atom_concat(IncPath, PartComp, NewPath),
-    ( file_exists(NewPath) ->
-        true
-    ; make_directory(NewPath, Mode),
-      ( var(Owner) ->
-          true
-      ; set_file_owner(NewPath, Owner)
-      )
-    ),
-    make_abs_dir(RestPath, NewPath, Mode, Owner).
-
-make_abs_dir("", _, _Mode, _Owner):- !.
-% The recursive case: perform a step in the recursion and construct the
-% intermediate directory.
-make_abs_dir(Path, IncPath, Mode, Owner):-
-    decompose(Path, RestPath, Component-[]),
-    make_abs_dir2(RestPath, Component, IncPath, Mode, Owner).
-
-% decompose("//"||PathWOSlash, RestPath, Queue):- !, 
-%         decompose("/"||PathWOSlash, RestPath, Queue).
-decompose0(PathWOSlash, RestPath, Queue-TailQ):-
-    using_windows, drive_selector(PathWOSlash-PathWOSlash0, Queue-Queue0), 
-    !,
-    decompose_aux(PathWOSlash0, RestPath, Queue0-TailQ).
-decompose0("/"||PathWOSlash, RestPath, "/"||Queue-TailQ):-
-    decompose_aux(PathWOSlash, RestPath, Queue-TailQ).
-
-decompose("/"||PathWOSlash, RestPath, "/"||Queue-TailQ):-
-    decompose_aux(PathWOSlash, RestPath, Queue-TailQ).
-
-decompose_aux("", "", Q-Q).
-decompose_aux("/"||P, "/"||P, Q-Q):- !.
-decompose_aux([P|Ps], RestP, [P|RestQ]-TailQ):- 
-    decompose_aux(Ps, RestP, RestQ-TailQ).
-
-% A windows drive letter
-drive_selector([D, 0':, 0'/|Path]-Path, [D, 0':, 0'/|Ds]-Ds) :-
-    ( D >= 0'a, D =< 0'z -> true
-    ; D >= 0'A, D =< 0'Z -> true
-    ).
-
-%% mkpath_mode(Path, Mode) :-
-%%      working_directory(CurrentDir, CurrentDir),
-%%      mkpath_mode_aux(Path, Mode),
-%%      working_directory(_, CurrentDir).
-%% 
-%% mkpath_mode_aux(Path, Mode) :-
-%%      atom_concat(Head, Tail, Path),
-%%      atom_concat('/', SubTail, Tail), !,
-%%      (Head = '' ->
-%%       working_directory(CurrentDir, '/')
-%%      ;
-%%       ((file_exists(Head), file_property(Head, type(directory)))
-%%        ;
-%%         make_directory(Head, Mode) 
-%%       ),
-%%       working_directory(CurrentDir, Head)),
-%%      mkpath_mode_aux(SubTail, Mode).
-%% mkpath_mode_aux(Dir, Mode) :-
-%%      make_directory(Dir, Mode).
-%%       
-
-:- export(mkpath_mode/2).
-:- pred mkpath_mode(+sourcename,+int)
-   # "Equivalent to @tt{mkpath_mode(Path,Mode,_)}.".
-      
-mkpath_mode(Path, Mode) :-
-    mkpath_mode(Path, Mode, _).
-
-:- export(mkpath_mode/1).
-:- pred mkpath_mode(+sourcename)
-   # "Equivalent to @tt{mkpath_mode(Path,0o777,_)}.".
-      
-mkpath_mode(Path) :-
-    mkpath_mode(Path, 0o777, _).
+perms_dir_mode(Perms, Mode) :-
+    perms_to_mode(0o111, Perms, Mode).
 
 % ---------------------------------------------------------------------------
 
@@ -598,9 +465,8 @@ mode_symb_bin(rwx , 2'111).
 % Create and remove a temporary directory
 
 :- use_module(library(pathnames), [path_split/3, path_concat/3]).
-%:- use_module(library(system_extra), [mkpath/1]).
 :- use_module(library(system),
-    [mktemp_in_tmp/2, delete_file/1, touch/1, file_exists/1]).
+    [mktemp_in_tmp/2, delete_file/1, touch/1, file_exists/1, mkpath/1]).
 :- use_module(library(source_tree), [remove_dir/1]).
 
 :- export(mktempdir_in_tmp/2).

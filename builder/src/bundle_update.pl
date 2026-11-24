@@ -31,7 +31,7 @@
 :- use_module(library(process), [process_call/3]).
 :- use_module(library(system), [file_exists/1, directory_files/2,
     mktemp_in_tmp/2]).
-:- use_module(library(system_extra), [mkpath/1]).
+:- use_module(library(system), [mkpath/1]).
 :- use_module(library(source_tree), [remove_dir/1]).
 :- use_module(library(stream_utils), [file_to_string/2, string_to_file/2]).
 :- use_module(engine(internals), [top_ciao_path/1, ciao_root/1,

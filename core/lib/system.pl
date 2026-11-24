@@ -723,6 +723,33 @@ make_directory(D) :-
     make_directory(D,0o777).
 
 % ---------------------------------------------------------------------------
+:- export(mkpath/2).
+:- doc(mkpath(Path, Mode), "Creates the directory @var{Path} (absolute
+   or relative) and each of its missing ancestors, each with
+   @var{Mode} (see @pred{make_directory/2}).  It succeeds if @var{Path}
+   exists.").
+:- pred mkpath(+atm, +int).
+
+mkpath(Path, Mode) :-
+    ( Path == '' -> true
+    ; file_exists(Path) -> true
+    ; path_split(Path, Dir, Base),
+      ( Dir == Path -> true % a root
+      ; mkpath(Dir, Mode),
+        ( Base == '' -> true % (a trailing slash)
+        ; make_directory(Path, Mode)
+        )
+      )
+    ).
+
+:- export(mkpath/1).
+:- doc(mkpath(Path), "Equivalent to @tt{mkpath(Path,0o777)}.").
+:- pred mkpath(+atm).
+
+mkpath(Path) :-
+    mkpath(Path, 0o777).
+
+% ---------------------------------------------------------------------------
 :- export(system_error_report/1).
 :- pred system_error_report(Report) : var(Report) => atm(Report)
 # "Report is the error message from the last system call, like

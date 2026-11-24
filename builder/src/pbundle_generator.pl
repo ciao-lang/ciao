@@ -19,7 +19,7 @@
 :- use_module(library(system), [file_exists/1]).
 :- use_module(library(pathnames),
     [path_concat/3, path_get_relative/3, path_splitext/3]).
-:- use_module(library(system_extra), [mkpath/1]).
+:- use_module(library(system), [mkpath/1]).
 :- use_module(library(source_tree), [current_file_find/3]).
 :- use_module(engine(internals), ['$bundle_id'/1, '$bundle_prop'/2]).
 :- use_module(library(bundle/bundle_info), [

@@ -26,7 +26,7 @@ Copyright @copyright{} 2008--2012 R@'{e}my Heammerl@'{e}/The Ciao Development Te
 :- use_module(library(md5sum)).
 :- use_module(library(process), [process_call/3, process_pipe/2]).
 :- use_module(library(system)).
-:- use_module(library(system_extra), [mkpath/2]).
+:- use_module(library(system_extra), [perms_dir_mode/2]).
 :- use_module(library(stream_utils)).
 :- use_module(library(stream_utils), [open_output/2, close_output/1]).
 :- use_module(library(pathnames), [path_concat/3]).
@@ -148,7 +148,7 @@ gen_pbundle__pkg(Target) :-
     OutDir = ~pbundle_output_dir(Target),
     TmpDir = ~make_temp_dir,
     DestDir = ~path_concat(TmpDir, 'root'),
-    mkpath(DestDir, ~perms), % TODO: owner?
+    mkpath(DestDir, ~perms_dir_mode(~perms)), % TODO: owner?
     install_to_destdir(DestDir),
     generate_uninstaller(DestDir, UninstallerPath),
     package_pkg(Target, DestDir, TmpDir, OutDir, 'Ciao', % TODO: get from Target
@@ -183,7 +183,7 @@ package_pkg(Target, DestPath, TmpDir, PPath, Name, Version, PName) :-
     ScriptsDir = ~path_concat(TmpDir, 'Scripts'),
     PName = ~atom_concat(~path_concat(PPath, ~dist_versioned_pkgname(Target)), '.pkg'),
     %
-    mkpath(ResourcesPath, ~perms), % TODO: owner?
+    mkpath(ResourcesPath, ~perms_dir_mode(~perms)), % TODO: owner?
     write_welcome_html(ResourcesPath, Name, Version),
     write_conclusion_html(ResourcesPath),
 %   copy_file('GPL', ~path_concat(ResourcesPath, 'Licence'), [overwrite]),

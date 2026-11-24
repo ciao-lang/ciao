@@ -150,7 +150,7 @@ generate_code__(M) :-
 get_eng_opts(M, EngOpts) :-
     ( engine_opts(EngOpts, M) -> true ; EngOpts = [] ).
 
-:- use_module(library(system_extra), [mkpath/1]).
+:- use_module(library(system), [mkpath/1]).
 
 code_to_file(M, Item, File) :-
     ( code_to_file_(M, Item, File) -> true

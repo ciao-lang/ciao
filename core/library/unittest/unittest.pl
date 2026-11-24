@@ -769,7 +769,7 @@ regr_action(Modules, Actions) :-
 % ---------------------------------------------------------------------------
 %! # Run processed tests using the unittest runner
 
-:- use_module(library(system_extra), [mkpath/1]).
+:- use_module(library(system), [mkpath/1]).
 :- use_module(library(unittest/unittest_runner), [unittest_runner/2]).
 
 % requires: test_db and get_code_and_related_assertions

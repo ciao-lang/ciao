@@ -21,7 +21,8 @@
 :- use_module(library(bundle/bundle_paths), [bundle_path/3, bundle_path/4]).
 :- use_module(library(messages), [warning_message/2]).
 :- use_module(library(source_tree), [copy_file_tree/4, remove_glob/2]).
-:- use_module(library(system_extra), [mkpath/2, create_rel_link/2]).
+:- use_module(library(system_extra), [create_rel_link/2, perms_dir_mode/2]).
+:- use_module(library(system), [mkpath/2]).
 :- use_module(library(system_extra), [ignore_nosuccess/1, warn_on_nosuccess/1]).
 :- use_module(library(system), [delete_directory/1, file_exists/1, directory_files/2]).
 :- use_module(library(lists), [member/2, append/3]).
@@ -393,7 +394,7 @@ inst_cachedir(CacheDir) :-
 :- export(instdir_install/1).
 % Creates a directory in the installation area
 instdir_install(dir(Dir)) :-
-    ( mkpath(Dir, ~perms) -> % TODO: owner?
+    ( mkpath(Dir, ~perms_dir_mode(~perms)) -> % TODO: owner?
         true
     ; throw(error_msg("Could not create ~w", [Dir]))
     ).
@@ -441,7 +442,7 @@ instdir_install(lib_link(Bundle, Path, ActRel)) :-
     From = ~inst_bundle_path(Bundle, Path),
     To = ~active_lib_path(ActRel),
     path_split(To, ToDir, _),
-    mkpath(ToDir, ~perms),
+    mkpath(ToDir, ~perms_dir_mode(~perms)),
     ignore_nosuccess(create_rel_link(From, To)).
 %
 instdir_install(libcmd_copy(Kind, Bundle, File)) :-
@@ -649,7 +650,7 @@ install_doc(Bundle, ManualBase, DocFormat) :-
         % Copy
         Target = ~inst_manual_path(Bundle, ManualBase, DocFormat),
         path_split(Target, TargetDir, _),
-        mkpath(TargetDir, ~perms),
+        mkpath(TargetDir, ~perms_dir_mode(~perms)),
         copy_file_or_dir(From, TargetDir), % Assumes that filename is the same!
         install_doc_images(DocFormat, From, Target),
         % (the activation links are made by activate_inst/0)
@@ -716,7 +717,7 @@ register_doc(info, Target) :- !,
 register_doc(manl, Target) :- !,
     % Link it as man expects (so that the directory can be in MANPATH)
     Link = ~man_page_link(Target),
-    mkpath(~path_dirname(Link), ~perms),
+    mkpath(~path_dirname(Link), ~perms_dir_mode(~perms)),
     ignore_nosuccess(create_rel_link(Target, Link)).
 register_doc(_, _).
 
@@ -824,7 +825,7 @@ link_entries(FromDir, ToDir, Ext) :-
           atom_concat(_, Ext, F),
             From = ~path_concat(FromDir, F),
             To = ~path_concat(ToDir, ~active_doc_entry(Ext, F)),
-            mkpath(~path_dirname(To), ~perms),
+            mkpath(~path_dirname(To), ~perms_dir_mode(~perms)),
             ignore_nosuccess(create_rel_link(From, To)),
             ( Ext = '.info' ->
                 link_doc_images(info, From, To),

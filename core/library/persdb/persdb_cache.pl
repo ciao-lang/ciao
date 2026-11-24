@@ -10,7 +10,6 @@
 :- use_module(library(terms_io), [term_write/1]).
 :- use_module(library(lists)).
 :- use_module(library(system)).
-:- use_module(library(system_extra), [mkpath/1]).
 :- use_module(library(file_locks)).
 :- use_module(library(persdb/persdb_rt), [create/2]).
 

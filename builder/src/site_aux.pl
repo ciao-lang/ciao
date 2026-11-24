@@ -12,7 +12,7 @@
 :- use_module(library(bundle/bundle_paths), [bundle_path/4]).
 :- use_module(library(pathnames), [path_is_absolute/1]).
 :- use_module(library(pathnames), [path_concat/3, path_split/3]).
-:- use_module(library(system_extra), [mkpath/1]).
+:- use_module(library(system), [mkpath/1]).
 :- use_module(library(glob), [glob/3]).
 :- use_module(library(lists), [member/2]).
 

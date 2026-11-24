@@ -509,9 +509,9 @@ copy_file_tree(Filter, SrcDir, DestDir, Perms, Owner) :-
 
 :- use_module(library(system),
     [copy_file/2, copy_file/3]).
+:- use_module(library(system), [mkpath/1, mkpath/2]).
 :- use_module(library(system_extra),
-    [mkpath/1, mkpath/2, mkpath/3,
-     set_file_perms/2, set_file_owner/2]).
+    [perms_dir_mode/2, set_file_perms/2, set_file_owner/2]).
 
 % Install files and directories
 action_hook(copy(DestDir, Perms, Owner), Event, Env) :-
@@ -532,9 +532,10 @@ action_hook(copy(DestDir, Perms, Owner), Event, Env) :-
 copy_mkpath(TargetDir, Perms, Owner) :-
     ( var(Perms), var(Owner) ->
         mkpath(TargetDir)
-    ; var(Owner) ->
-        mkpath(TargetDir, Perms)
-    ; mkpath(TargetDir, Perms, Owner)
+    ; mkpath(TargetDir, ~perms_dir_mode(Perms)),
+      ( var(Owner) -> true
+      ; set_file_owner(TargetDir, Owner)
+      )
     ).
 
 % copy_file with given file (optional) attributes

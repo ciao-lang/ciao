@@ -14,7 +14,8 @@
 
 :- use_module(library(lists), [member/2, append/3]).
 :- use_module(library(pathnames), [path_concat/3, path_split/3]).
-:- use_module(library(system_extra), [mkpath/1, del_file_nofail/1]).
+:- use_module(library(system_extra), [del_file_nofail/1]).
+:- use_module(library(system), [mkpath/1]).
 :- use_module(library(system), [directory_files/2, file_exists/1, delete_file/1]).
 :- use_module(library(aggregates), [findall/3]).
 :- use_module(library(port_reify)).

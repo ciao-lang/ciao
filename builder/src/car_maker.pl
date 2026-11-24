@@ -388,7 +388,7 @@ get_sysconf(Args, Val) :-
 % ---------------------------------------------------------------------------
 
 :- use_module(library(pathnames), [path_dirname/2]).
-:- use_module(library(system_extra), [mkpath/1]).
+:- use_module(library(system), [mkpath/1]).
 :- use_module(ciaobld(builder_aux), [update_file_from_string/3]).
 
 % Make sure that the path to F exists and write Text to F, preserving

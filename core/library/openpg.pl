@@ -164,8 +164,7 @@ hex_digit(E, C) :-
 % TODO: implement a better way; use FileSystem API?
 
 :- use_module(library(pathnames)).
-:- use_module(library(system),[copy_file/3]).
-:- use_module(library(system_extra),[mkpath/1]).
+:- use_module(library(system),[copy_file/3, mkpath/1]).
 
 :- use_module(ciaobld(config_common), [site_root_dir/1]).
 

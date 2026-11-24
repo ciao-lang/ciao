@@ -25,8 +25,8 @@
 :- use_module(library(lists), [member/2, append/3]).
 :- use_module(library(aggregates), [findall/3]).
 %
+:- use_module(library(system), [mkpath/1]).
 :- use_module(library(system_extra), [
-    mkpath/1,
     ignore_nosuccess/1,
     del_file_nofail/1,
     create_rel_link/2]).

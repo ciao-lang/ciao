@@ -89,7 +89,8 @@ invoke_ant(Dir, Args) :-
 :- doc(section, "Build area (builddir)").
 
 :- use_module(library(source_tree), [remove_dir/1]).
-:- use_module(library(system_extra), [mkpath/1, del_file_nofail/1]).
+:- use_module(library(system_extra), [del_file_nofail/1]).
+:- use_module(library(system), [mkpath/1]).
 
 :- export(ensure_builddir/2).
 % Prepare a build (sub)directory (Rel can be '.' or a relative path)

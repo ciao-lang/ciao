@@ -41,8 +41,7 @@
 :- use_module(library(lists), [member/2, contains1/2]).
 :- use_module(engine(system_info), [get_os/1]).
 :- use_module(library(sort), [sort/2]).
-:- use_module(library(system), [copy_file/3]).
-:- use_module(library(system_extra), [mkpath/1]).
+:- use_module(library(system), [copy_file/3, mkpath/1]).
 :- use_module(library(pathnames), [path_split/3, path_concat/3, path_basename/2]).
 :- use_module(engine(internals), [so_filename/2]).
 :- use_module(engine(messages_basic), [message/2]).

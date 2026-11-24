@@ -70,8 +70,7 @@
 :- use_module(library(write), [portray_clause/2]).
 :- use_module(library(http_get), [http_get/2]).
 :- use_module(library(system), [mktemp_in_tmp/2]).
-:- use_module(library(system), [delete_directory/1, file_exists/1]).
-:- use_module(library(system_extra), [mkpath/1]).
+:- use_module(library(system), [delete_directory/1, file_exists/1, mkpath/1]).
 :- use_module(library(source_tree), [remove_dir/1]).
 
 :- use_module(library(bundle/bundle_info), [

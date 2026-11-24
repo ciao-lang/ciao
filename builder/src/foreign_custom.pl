@@ -14,7 +14,7 @@
 :- use_module(library(lists), [append/3]).
 :- use_module(ciaobld(messages_aux), [normal_message/2]).
 :- use_module(library(pathnames), [path_concat/3]).
-:- use_module(library(system_extra), [mkpath/1]).
+:- use_module(library(system), [mkpath/1]).
 :- use_module(library(system), [file_exists/1, working_directory/2, cd/1]).
 :- use_module(library(process), [process_call/3]).
 :- use_module(library(port_reify)).

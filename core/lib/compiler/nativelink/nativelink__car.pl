@@ -34,7 +34,7 @@
 :- use_module(library(aggregates), [findall/3]).
 :- use_module(engine(runtime_control), [set_prolog_flag/2]).
 :- use_module(library(stream_utils), [file_to_string/2, string_to_file/2]).
-:- use_module(library(system_extra), [mkpath/1]).
+:- use_module(library(system), [mkpath/1]).
 
 :- multifile car_make/2.
 % car_make(Dir, car(File, EngCar, Cfg)): Dir is the car of File.  Its

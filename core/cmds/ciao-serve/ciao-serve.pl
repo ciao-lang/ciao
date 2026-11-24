@@ -11,7 +11,7 @@
 :- use_module(library(system), [cd/1]).
 :- use_module(library(format), [format/3]).
 
-:- use_module(library(system_extra), [mkpath/1]).
+:- use_module(library(system), [mkpath/1]).
 
 :- use_module(library(service/service_loader), [service_stop_all/0]).
 :- use_module(library(service/service_registry), [reload_service_registry/0]).
@@ -63,7 +63,7 @@ serve(Args) :-
     dist_set_reg_protocol(filebased), % TODO: customize? needed for actmod_http
     serve_at_port(Port).
 
-:- use_module(library(system_extra), [mkpath/1]).
+:- use_module(library(system), [mkpath/1]).
 
 serve_at_port(Port) :-
     format(user_error, "=> starting HTTP server~n", []),
