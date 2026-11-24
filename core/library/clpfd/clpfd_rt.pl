@@ -97,18 +97,21 @@ fd_bound_expr(B) :- arithexpression(B).
 :- regtype fd_expr(Expr) # "@var{Expr} is an FD expression.".
 
 fd_expr(Var):- var(Var).
-fd_expr(I * Exp) :- int(I), fd_expr(Exp).
-fd_expr(Exp * I) :- int(I), fd_expr(Exp).
+fd_expr(I) :- int(I).
 fd_expr(Exp1 + Exp2) :- 
     fd_expr(Exp1), fd_expr(Exp2).
 fd_expr(Exp1 - Exp2) :- 
     fd_expr(Exp1), fd_expr(Exp2).
 fd_expr(- Exp) :- 
     fd_expr(Exp).
+fd_expr(Exp1 * Exp2) :-
+    fd_expr(Exp1), fd_expr(Exp2).
 
 :- doc(fd_expr/1,"A term denoting an arithmetic expression over FD
  variables: @includedef{fd_expr/1} FD expressions are used by
- meta-constraints." ).
+ meta-constraints. A float in an FD expression raises
+ @tt{type_error(integer, Float)}, and any other term
+ @tt{type_error(evaluable, Name/Arity)}." ).
 
 
 %% Basic predicates.
@@ -119,8 +122,8 @@ fd_expr(- Exp) :-
    @var{A} to be equal to the interpretation of @var{B}.".
 
 A #= B :-
-    linearize_fd(A, Al),
-    linearize_fd(B, Bl),
+    linearize_fd(A, 'clpfd_rt:#='/2-1, Al),
+    linearize_fd(B, 'clpfd_rt:#='/2-2, Bl),
     'a=b'(Al,Bl).
 
 :- export('#\\='/2).  
@@ -129,8 +132,8 @@ A #= B :-
    @var{A} to be different from the interpretation of  @var{B}".
 
 A #\= B :-
-    linearize_fd(A, Al),
-    linearize_fd(B, Bl),
+    linearize_fd(A, 'clpfd_rt:#\\='/2-1, Al),
+    linearize_fd(B, 'clpfd_rt:#\\='/2-2, Bl),
     'a<>b'(Al,Bl).
 
 :- export('#<'/2). 
@@ -140,8 +143,8 @@ A #\= B :-
 smaller than the interpretation of @var{B}.".
 
 A #< B :-
-    linearize_fd(A, Al),
-    linearize_fd(B, Bl),
+    linearize_fd(A, 'clpfd_rt:#<'/2-1, Al),
+    linearize_fd(B, 'clpfd_rt:#<'/2-2, Bl),
     'a<b'(Al,Bl).
 
 :- export('#=<'/2). 
@@ -150,8 +153,8 @@ A #< B :-
 smaller or equal to @var{B}.".
 
 A #=< B :-
-    linearize_fd(A, Al),
-    linearize_fd(B, Bl),
+    linearize_fd(A, 'clpfd_rt:#=<'/2-1, Al),
+    linearize_fd(B, 'clpfd_rt:#=<'/2-2, Bl),
     fd_constraints:'a=<b'(Al,Bl).
 
 :- export('#>'/2). 
@@ -160,8 +163,8 @@ A #=< B :-
    @var{A} to be greater than the interpretation of @var{B}.".
 
 A #> B :-
-    linearize_fd(A, Al),
-    linearize_fd(B, Bl),
+    linearize_fd(A, 'clpfd_rt:#>'/2-1, Al),
+    linearize_fd(B, 'clpfd_rt:#>'/2-2, Bl),
     'a<b'(Bl,Al).
 
 :- export('#>='/2). 
@@ -170,49 +173,73 @@ A #> B :-
    @var{A} to be greater or equal than the interpretation of @var{B}.".
 
 A #>= B :-
-    linearize_fd(A, Al),
-    linearize_fd(B, Bl),
+    linearize_fd(A, 'clpfd_rt:#>='/2-1, Al),
+    linearize_fd(B, 'clpfd_rt:#>='/2-2, Bl),
     fd_constraints:'a=<b'(Bl,Al).
 
 
-:- pred linearize_fd(+A, -X) # "@var{X} is an FD variable or integer
-   constrained to the value of FD expression @var{A}. Follows the cases of
-   @pred{clpfd_tr:compile_fd_expr/3}.".
-linearize_fd(A, X) :-
+:- export(linearize_fd/3).
+:- pred linearize_fd(?E, +Ctx, -X) # "@var{X} is an FD term constrained
+   to the value of the FD expression @var{E}; errors have context
+   @var{Ctx}. Follows the cases of @pred{clpfd_tr:compile_fd_expr/4}.".
+linearize_fd(A, Ctx, X) :-
     var(A), !,
-    wrapper(A, X).
-linearize_fd(A, A) :-
-    integer(A), !.
-linearize_fd(A+B, C) :-
+    wrapper_ctx(A, Ctx, X).
+linearize_fd(A, _, X) :-
+    integer(A), !,
+    X = A.
+linearize_fd(A+B, _, C) :-
+    integer(A), integer(B), !,
+    C is A+B.
+linearize_fd(A+B, Ctx, C) :-
     int_operand(A, B, E, T), !,
-    linearize_fd(E, El),
+    linearize_fd(E, Ctx, El),
     fd_term:new(C),
     fd_constraints:'a+t=c'(El, T, C).
-linearize_fd(A+B, C) :- !,
-    linearize_fd(A, Al),
-    linearize_fd(B, Bl),
+linearize_fd(A+B, Ctx, C) :- !,
+    linearize_fd(A, Ctx, Al),
+    linearize_fd(B, Ctx, Bl),
     fd_term:new(C),
     fd_constraints:'a+b=c'(Al, Bl, C).
-linearize_fd(A-T, C) :-
+linearize_fd(A-B, _, C) :-
+    integer(A), integer(B), !,
+    C is A-B.
+linearize_fd(A-T, Ctx, C) :-
     integer(T), !,
-    linearize_fd(A, Al),
+    linearize_fd(A, Ctx, Al),
     fd_term:new(C),
     fd_constraints:'a-t=c'(Al, T, C).
-linearize_fd(A-B, C) :- !,
-    linearize_fd(A, Al),
-    linearize_fd(B, Bl),
+linearize_fd(A-B, Ctx, C) :- !,
+    linearize_fd(A, Ctx, Al),
+    linearize_fd(B, Ctx, Bl),
     fd_term:new(C),
     fd_constraints:'a-b=c'(Al, Bl, C).
-linearize_fd(A*B, C) :-
+linearize_fd(-A, _, C) :-
+    integer(A), !,
+    C is -A.
+linearize_fd(-A, Ctx, C) :- !,
+    linearize_fd(A, Ctx, Al),
+    fd_term:new(C),
+    fd_constraints:'a-b=c'(0, Al, C).
+linearize_fd(A*B, _, C) :-
+    integer(A), integer(B), !,
+    C is A*B.
+linearize_fd(A*B, Ctx, C) :-
     int_operand(A, B, E, T), !,
-    linearize_fd(E, El),
+    linearize_fd(E, Ctx, El),
     fd_term:new(C),
     fd_constraints:'a=b*t'(C, El, T).
-linearize_fd(A*B, C) :- !,
-    linearize_fd(A, Al),
-    linearize_fd(B, Bl),
+linearize_fd(A*B, Ctx, C) :- !,
+    linearize_fd(A, Ctx, Al),
+    linearize_fd(B, Ctx, Bl),
     fd_term:new(C),
     fd_constraints:'a=b*c'(C, Al, Bl).
+linearize_fd(F, Ctx, _) :-
+    float(F), !,
+    clpfd_error(type_error(integer, F), Ctx).
+linearize_fd(E, Ctx, _) :-
+    functor(E, N, A),
+    clpfd_error(type_error(evaluable, N/A), Ctx).
 
 :- pred int_operand(+A, +B, -E, -T) # "One of @var{A} and @var{B} is the
    integer @var{T} (@var{B} if both are) and @var{E} is the other.".

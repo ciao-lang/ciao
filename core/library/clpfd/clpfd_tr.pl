@@ -70,36 +70,58 @@
 %% am not sure how much optimization we can expect from that.
 %%
 %% So, from a high-level point of view, what I would like to write
-%% here is, instead of "number(T)" is "will_be_number_at_runtime(T)",
-%% for which "number(T)" is a safe approximation.
+%% here is, instead of "integer(T)" is "will_be_integer_at_runtime(T)",
+%% for which "integer(T)" is a safe approximation.
+
+:- pred trans_fd(+Goal, -Code) # "@var{Code} posts the FD constraint
+   @var{Goal}. Fails if @var{Goal} is not a constraint or contains a term
+   that is not an FD expression, which leaves it to the run-time
+   version.".
+trans_fd(Goal, Code) :-
+    fd_relation(Goal, Rel, A, B),
+    atom_concat('clpfd_rt:', Rel, QRel),
+    trans_fd_(Rel, A, QRel/2-1, B, QRel/2-2, Code).
+
+:- pred fd_relation(+Goal, -Rel, -A, -B) # "@var{Goal} is the FD
+   constraint @var{Rel} between @var{A} and @var{B}.".
+fd_relation(A #= B, '#=', A, B).
+fd_relation(A #\= B, '#\\=', A, B).
+fd_relation(A #< B, '#<', A, B).
+fd_relation(A #=< B, '#=<', A, B).
+fd_relation(A #> B, '#>', A, B).
+fd_relation(A #>= B, '#>=', A, B).
+
+:- pred trans_fd_(+Rel, +A, +CtxA, +B, +CtxB, -Code) # "@var{Code} posts
+   @var{A} @var{Rel} @var{B}; errors in @var{A} and @var{B} have
+   context @var{CtxA} and @var{CtxB}.".
 
 %% Less than, one of them is a constant
-trans_fd(T #< B, (CodeB, fd_constraints:'t<b'(T, ResB))) :-
-    number(T), !,
-    compile_fd_expr(B, CodeB, ResB).
-trans_fd(A #< T, (CodeA, fd_constraints:'a<t'(ResA, T))) :-
-    number(T), !,
-    compile_fd_expr(A, CodeA, ResA).
+trans_fd_('#<', T, _, B, CB, (CodeB, fd_constraints:'t<b'(T, ResB))) :-
+    integer(T), !,
+    compile_fd_expr(B, CB, CodeB, ResB).
+trans_fd_('#<', A, CA, T, _, (CodeA, fd_constraints:'a<t'(ResA, T))) :-
+    integer(T), !,
+    compile_fd_expr(A, CA, CodeA, ResA).
 %% General case
-trans_fd(A #< B, (CodeA, CodeB, fd_constraints:'a<b'(ResA, ResB))) :-
-    compile_fd_expr(A, CodeA, ResA),
-    compile_fd_expr(B, CodeB, ResB).
+trans_fd_('#<', A, CA, B, CB, (CodeA, CodeB, fd_constraints:'a<b'(ResA, ResB))) :-
+    compile_fd_expr(A, CA, CodeA, ResA),
+    compile_fd_expr(B, CB, CodeB, ResB).
 
 %% Greater than in terms of less than
-trans_fd(A #> B, R):- trans_fd(B #< A, R).
+trans_fd_('#>', A, CA, B, CB, R):- trans_fd_('#<', B, CB, A, CA, R).
 
 %% Less or equal: similar to the case above
-trans_fd(A #=< T, (CodeA, fd_constraints:'a=<t'(ResA,T))) :-
-    number(T), !,
-    compile_fd_expr(A, CodeA, ResA).
-trans_fd(T #=< B, (CodeB, fd_constraints:'t=<b'(T,ResB))) :-
-    number(T), !,
-    compile_fd_expr(B, CodeB, ResB).
-trans_fd(A #=< B, (CodeA, CodeB, fd_constraints:'a=<b'(ResA,ResB))) :-
-    compile_fd_expr(A, CodeA, ResA),
-    compile_fd_expr(B, CodeB, ResB).
+trans_fd_('#=<', A, CA, T, _, (CodeA, fd_constraints:'a=<t'(ResA,T))) :-
+    integer(T), !,
+    compile_fd_expr(A, CA, CodeA, ResA).
+trans_fd_('#=<', T, _, B, CB, (CodeB, fd_constraints:'t=<b'(T,ResB))) :-
+    integer(T), !,
+    compile_fd_expr(B, CB, CodeB, ResB).
+trans_fd_('#=<', A, CA, B, CB, (CodeA, CodeB, fd_constraints:'a=<b'(ResA,ResB))) :-
+    compile_fd_expr(A, CA, CodeA, ResA),
+    compile_fd_expr(B, CB, CodeB, ResB).
 
-trans_fd(A #>= B, R) :- trans_fd(B #=< A, R).
+trans_fd_('#>=', A, CA, B, CB, R) :- trans_fd_('#=<', B, CB, A, CA, R).
 
 %% Equality.  If one side of the equality is a variable, use the
 %% translation of expressions for non-variable side and force the
@@ -108,59 +130,61 @@ trans_fd(A #>= B, R) :- trans_fd(B #=< A, R).
 %trans_fd(X #= Y, Code) :-
 %        isolate_var(X, Y, ABT, C), !,
 %       compile_fd_expr(ABT, Code, C).
-trans_fd(A #= B, (CodeA, CodeB, fd_constraints:'a=b'(ResA,ResB))) :-
-    compile_fd_expr(A, CodeA, ResA),
-    compile_fd_expr(B, CodeB, ResB).
+trans_fd_('#=', A, CA, B, CB, (CodeA, CodeB, fd_constraints:'a=b'(ResA,ResB))) :-
+    compile_fd_expr(A, CA, CodeA, ResA),
+    compile_fd_expr(B, CB, CodeB, ResB).
 
 %% Disequality.  Several specialized disequality indexicals are
 %% defined in the indexicals library.  I am not sure they are useful
 %% in general, but I am translating them anyway.
 
-trans_fd(A #\= B, Code) :-
-    nonvar(B), !,
-    (
-        number(B) ->
-        compile_fd_expr(A, CodeA, ResA),
-        Code = (CodeA, fd_constraints:'a<>t'(ResA, B))
-    ;
-        B = (X + Y) ->
-        (
-            detect_number(X, Y, C, T) ->   % Take care of B + T and T + B
-            compile_fd_expr(A, CodeA, ResA),
-            compile_fd_expr(C, CodeC, ResC),
-            Code = (CodeA, CodeC, fd_constraints:'a<>b+t'(ResA,ResC,T))
-        ;
-            compile_fd_expr(A, CodeA, ResA),
-            compile_fd_expr(X, CodeX, ResX),
-            compile_fd_expr(Y, CodeY, ResY),
-            Code = (CodeA, CodeX, CodeY, fd_constraints:'a<>b+c'(ResA,ResX,ResY))
-        )
-    ;
-        B = (X - Y) ->
-        (
-            detect_number(X, Y, C, T), number(Y) -> % Take care of B - T % TODO: remove number(Y), add missing 'a+b<>t' for T - B
-            compile_fd_expr(A, CodeA, ResA),
-            compile_fd_expr(C, CodeC, ResC), 
-            Code = (CodeA, CodeC, 'a<>b-t'(ResA,ResC,T))
-        ;
-            compile_fd_expr(A, CodeA, ResA),
-            compile_fd_expr(X, CodeX, ResX),
-            compile_fd_expr(Y, CodeY, ResY),
-            Code = (CodeA, CodeX, CodeY, fd_constraints:'a<>b-c'(ResA,ResX,ResY))
-        )
-    ).
-trans_fd(A #\= B, Res) :-
-    nonvar(A), !, trans_fd(B #\= A, Res).
-    
+trans_fd_('#\\=', A, CA, B, CB, Code) :-
+    nonvar(B),
+    diseq_special(A, CA, B, CB, Code0), !,
+    Code = Code0.
+trans_fd_('#\\=', A, CA, B, CB, Code) :-
+    nonvar(A),
+    diseq_special(B, CB, A, CA, Code0), !,
+    Code = Code0.
 % General disequality
-trans_fd(A #\= B, (CodeA, CodeB, fd_constraints:'a<>b'(ResA,ResB))) :-!,
-    compile_fd_expr(A, CodeA, ResA),
-    compile_fd_expr(B, CodeB, ResB).
+trans_fd_('#\\=', A, CA, B, CB, (CodeA, CodeB, fd_constraints:'a<>b'(ResA,ResB))) :-
+    compile_fd_expr(A, CA, CodeA, ResA),
+    compile_fd_expr(B, CB, CodeB, ResB).
 
-%% Utility predicates: identify numbers and variables in order to
+:- pred diseq_special(+A, +CA, +B, +CB, -Code) # "@var{Code} posts
+   @var{A} @tt{#\\=} @var{B} with a specialized indexical, if @var{B} is
+   an integer, a sum or a difference.".
+diseq_special(A, CA, T, _, (CodeA, fd_constraints:'a<>t'(ResA, T))) :-
+    integer(T), !,
+    compile_fd_expr(A, CA, CodeA, ResA).
+diseq_special(A, CA, X + Y, CB, Code) :-
+    detect_integer(X, Y, C, T), !,   % Take care of B + T and T + B
+    compile_fd_expr(A, CA, CodeA, ResA),
+    compile_fd_expr(C, CB, CodeC, ResC),
+    Code = (CodeA, CodeC, fd_constraints:'a<>b+t'(ResA,ResC,T)).
+diseq_special(A, CA, X + Y, CB, Code) :- !,
+    compile_fd_expr(A, CA, CodeA, ResA),
+    compile_fd_expr(X, CB, CodeX, ResX),
+    compile_fd_expr(Y, CB, CodeY, ResY),
+    Code = (CodeA, CodeX, CodeY, fd_constraints:'a<>b+c'(ResA,ResX,ResY)).
+diseq_special(A, CA, X - T, CB, Code) :-
+    integer(T), !, % Take care of B - T % TODO: add missing 'a+b<>t' for T - B
+    compile_fd_expr(A, CA, CodeA, ResA),
+    compile_fd_expr(X, CB, CodeX, ResX),
+    Code = (CodeA, CodeX, fd_constraints:'a<>b-t'(ResA,ResX,T)).
+diseq_special(A, CA, X - Y, CB, Code) :-
+    compile_fd_expr(A, CA, CodeA, ResA),
+    compile_fd_expr(X, CB, CodeX, ResX),
+    compile_fd_expr(Y, CB, CodeY, ResY),
+    Code = (CodeA, CodeX, CodeY, fd_constraints:'a<>b-c'(ResA,ResX,ResY)).
+
+%% Utility predicates: identify integers and variables in order to
 %% select the most appropriate indexical.
-detect_number(A, B, A, B):- number(B), !.
-detect_number(A, B, B, A):- number(A), !.
+:- pred detect_integer(+A, +B, -E, -T) # "One of @var{A} and @var{B} is
+   the integer @var{T} (@var{B} if both are) and @var{E} is the
+   other.".
+detect_integer(A, B, A, B):- integer(B), !.
+detect_integer(A, B, B, A):- integer(A), !.
 
 % isolate_var(A, B, A, B):- var(B), !.
 % isolate_var(A, B, B, A):- var(A), !.
@@ -169,34 +193,41 @@ detect_number(A, B, B, A):- number(A), !.
 %% Compilation of expressions: return the code and the variable which
 %% will hold the result.
 
-%% Just a variable
-compile_fd_expr(A, clpfd_rt:wrapper(A, X), X) :- var(A), !.
+:- pred compile_fd_expr(+E, +Ctx, -Code, -Res) # "@var{Code} constrains
+   @var{Res} to the value of the FD expression @var{E}; errors have
+   context @var{Ctx}. Fails if @var{E} contains a term that is not an FD
+   expression.".
+
+%% A variable, which may be bound to an expression at run time
+compile_fd_expr(A, Ctx, clpfd_rt:linearize_fd(A, Ctx, X), X) :- var(A), !.
 
 %% Just an integer.
-compile_fd_expr(A, true, A) :- integer(A),      !.
+compile_fd_expr(A, _, true, A) :- integer(A),      !.
 
 %% Addition with a constant or with a general expression.
-compile_fd_expr(X+Y, (CodeA, fd_term:new(ResC), fd_constraints:'a+t=c'(ResA, T, ResC)), ResC) :-
-    detect_number(X, Y, A, T), !,
-    compile_fd_expr(A, CodeA, ResA).
-compile_fd_expr(A+B, (CodeA, CodeB, fd_term:new(Res), fd_constraints:'a+b=c'(ResA, ResB, Res)), Res) :- !,
-    compile_fd_expr(A, CodeA, ResA),
-    compile_fd_expr(B, CodeB, ResB).
+compile_fd_expr(X+Y, Ctx, (CodeA, fd_term:new(ResC), fd_constraints:'a+t=c'(ResA, T, ResC)), ResC) :-
+    detect_integer(X, Y, A, T), !,
+    compile_fd_expr(A, Ctx, CodeA, ResA).
+compile_fd_expr(A+B, Ctx, (CodeA, CodeB, fd_term:new(Res), fd_constraints:'a+b=c'(ResA, ResB, Res)), Res) :- !,
+    compile_fd_expr(A, Ctx, CodeA, ResA),
+    compile_fd_expr(B, Ctx, CodeB, ResB).
 
 %% Subtraction: constant and general expression
-compile_fd_expr(X-Y, (CodeA, fd_term:new(Res), fd_constraints:'a-t=c'(ResA, T, Res)), Res) :-
-    detect_number(X, Y, A, T), number(Y), !, % TODO: remove number(Y), add missing 'a+c=t' for T-C
-    compile_fd_expr(A, CodeA, ResA).
-compile_fd_expr(A-B, (CodeA, CodeB, fd_term:new(Res), fd_constraints:'a-b=c'(ResA, ResB, Res)), Res) :- !,
-    compile_fd_expr(A, CodeA, ResA),
-    compile_fd_expr(B, CodeB, ResB).
+compile_fd_expr(A-T, Ctx, (CodeA, fd_term:new(Res), fd_constraints:'a-t=c'(ResA, T, Res)), Res) :-
+    integer(T), !, % TODO: add missing 'a+c=t' for T-C
+    compile_fd_expr(A, Ctx, CodeA, ResA).
+compile_fd_expr(A-B, Ctx, (CodeA, CodeB, fd_term:new(Res), fd_constraints:'a-b=c'(ResA, ResB, Res)), Res) :- !,
+    compile_fd_expr(A, Ctx, CodeA, ResA),
+    compile_fd_expr(B, Ctx, CodeB, ResB).
+
+%% Negation
+compile_fd_expr(-A, Ctx, (CodeA, fd_term:new(Res), fd_constraints:'a-b=c'(0, ResA, Res)), Res) :- !,
+    compile_fd_expr(A, Ctx, CodeA, ResA).
 
 %% Multiplication by a number and general case
-compile_fd_expr(X*Y, (CodeB, fd_term:new(Res), fd_constraints:'a=b*t'(Res, VarB, T)), Res) :- 
-    detect_number(X, Y, B, T), !,
-    compile_fd_expr(B, CodeB, VarB).
-compile_fd_expr(B*C, (CodeB, CodeC, fd_term:new(Res), fd_constraints:'a=b*c'(Res, VarB, VarC)), Res) :- !,
-    compile_fd_expr(B, CodeB, VarB),
-    compile_fd_expr(C, CodeC, VarC).
-
-
+compile_fd_expr(X*Y, Ctx, (CodeB, fd_term:new(Res), fd_constraints:'a=b*t'(Res, VarB, T)), Res) :-
+    detect_integer(X, Y, B, T), !,
+    compile_fd_expr(B, Ctx, CodeB, VarB).
+compile_fd_expr(B*C, Ctx, (CodeB, CodeC, fd_term:new(Res), fd_constraints:'a=b*c'(Res, VarB, VarC)), Res) :- !,
+    compile_fd_expr(B, Ctx, CodeB, VarB),
+    compile_fd_expr(C, Ctx, CodeC, VarC).

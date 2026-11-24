@@ -59,6 +59,12 @@ Libraries:
    labeling a variable with an infinite domain looped (it now raises an
    instantiation error); an unknown option raises
    `domain_error(labeling_option, O)` (was `label_option`)
+ - CHANGED: `clpfd`: a term that is not an FD expression raises
+   `type_error(evaluable, F/N)` (e.g., `X #= 7//2`), and a float
+   `type_error(integer, F)`, instead of failing; FD expressions accept
+   unary minus, and a variable bound to an expression when the
+   constraint is called, in compiled code as at run time (e.g.,
+   `A = X+Y, A #> Z`)
 
 Toplevel:
 

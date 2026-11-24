@@ -64,29 +64,52 @@ greater or equal). These meta-constraints are
 defined over arithmetic expressions with FD variables (see regular type
 @pred{fd_expr/1} in module @lib{clpfd_rt}.).  Such constraints are
 \"meta\" in the sense that their arguments are interpreted at
-compile-time and all variables occurring free in the arguments will be
-implicitly constrained to take integer values only. In particular, note
-that variables constrained in such a way would not be unifiable with 
-complex FD expressions. For instance, the call:
+compile-time when possible, and otherwise when the constraint is
+called, and all variables occurring free in the arguments when it is
+called are implicitly constrained to take integer values only. Hence a
+variable bound to an FD expression before the call stands for that
+expression: the call
 
-@begin{verbatim}X + Y #> Z.@end{verbatim} 
+@begin{verbatim}A = X + Y, A #> Z.@end{verbatim}
 
-is not equivalent to the call:
+is equivalent to @tt{X + Y #> Z}, while a variable constrained in this
+way cannot be unified with an FD expression later: the call
 
-@begin{verbatim}A = X + Y, A #> Z.@end{verbatim} 
+@begin{verbatim}A #> Z, A = X + Y.@end{verbatim}
 
-While the first call succeeds, the second one will throw an exception
-to indicate that @var{A} cannot be unified with the non-integer term
-@tt{X + Y}. It is possible to view meta-constraints as a convenient way to
-define an infinite number of FD constraints. For instance
-@tt{A #> Z} and @tt{X + Y #> Z} can be considered respectively as 
-binary and ternary constraints over FD variables. 
+raises @tt{type_error(integer, X + Y)}. It is possible to view
+meta-constraints as a convenient way to define an infinite number of FD
+constraints. For instance @tt{A #> Z} and @tt{X + Y #> Z} can be
+considered respectively as binary and ternary constraints over FD
+variables.
 
-It is possible to delay interpretation of meta-constraints at call time
-by explicitly prefixing the call with @lib{clpfd_rt}. For instance, the
-following call will not throw any exception:
+It is possible to delay the interpretation of a meta-constraint to call
+time by explicitly prefixing it with @lib{clpfd_rt}, as in
+@tt{clpfd_rt:(A #> Z)}.
 
-@begin{verbatim}A = X + Y, clfd_rt:(A #> Z).@end{verbatim} 
+@section{Errors}
+
+A construct that the solver does not support raises an error, rather
+than failing:
+
+@begin{itemize}
+
+@item a float in an FD expression raises
+@tt{type_error(integer, Float)}, and any other term that is not an FD
+expression @tt{type_error(evaluable, Name/Arity)};
+
+@item a term that is not a range expression (see
+@pred{fd_range_expr/1}) raises @tt{domain_error(clpfd_domain, Domain)}
+in @pred{in/2};
+
+@item unifying an FD variable with a term that is not an integer raises
+@tt{type_error(integer, Term)};
+
+@item an unknown labeling option raises
+@tt{domain_error(labeling_option, Option)}, and labeling a variable
+whose domain is infinite raises an instantiation error.
+
+@end{itemize}
 
 @section{Example}
 

@@ -218,3 +218,104 @@ label_atom(E) :- err(label([a]), E).
                                             'clpfd_rt:indomain'/1-1))
    # "indomain/1 on a variable with an infinite domain.".
 indomain_unbounded(E) :- err(indomain(_), E).
+
+% ---------------------------------------------------------------------------
+% Expressions
+
+:- test bound_before(L)
+   => (L = [[1,1,1],[1,2,1],[1,2,2],[2,1,1],[2,1,2],[2,2,1],[2,2,2]])
+   # "A variable bound to an expression before the call stands for it.".
+bound_before(L) :-
+    Vs = [X,Y,Z], domain(Vs, 1, 2),
+    A = X + Y, A #> Z,
+    findall(Vs, label(Vs), L).
+
+:- test bound_after(E) => (E = error(type_error(integer, 1 + 2),
+                                     'clpfd_rt:attr_unify_hook'/2-2))
+   # "A constrained variable cannot be bound to an expression.".
+bound_after(E) :- err((A #> 0, A = 1 + 2), E).
+
+:- test expr(X) => (X = 11) # "Integer arithmetic.".
+expr(X) :- X #= 3+4*2.
+
+:- test expr_rt(X) => (X = 11) # "Integer arithmetic, run time.".
+expr_rt(X) :- G = (X #= 3+4*2), call(G).
+
+:- test minus(X) => (X = -2) # "Unary minus.".
+minus(X) :- Y in 1..3, X #= -Y, Y = 2.
+
+:- test minus_rt(X) => (X = -2) # "Unary minus, run time.".
+minus_rt(X) :- Y in 1..3, G = (X #= -Y), call(G), Y = 2.
+
+:- test sub_rt(X) => (X = 2) # "Subtraction of a constant, run time.".
+sub_rt(X) :- G = (X #= Y-1), call(G), Y = 3.
+
+:- test sub_from_const(X) => (X = 7)
+   # "A variable subtracted from a constant.".
+sub_from_const(X) :- Y in 1..3, X #= 10-Y, Y = 3.
+
+:- test bound_expr(X) => (X = 7)
+   # "A variable bound to an expression at run time.".
+bound_expr(X) :- E = 3+4, X #= E.
+
+:- test bound_expr_rt(X) => (X = 7)
+   # "A variable bound to an expression, run time.".
+bound_expr_rt(X) :- E = 3+4, G = (X #= E), call(G).
+
+:- test diseq(L) => (L = [[1,1],[2,0],[3,0],[3,1]])
+   # "Disequality with a sum.".
+diseq(L) :-
+    X in 1..3, Y in 0..1, X #\= Y+1, findall([X,Y], label([X,Y]), L).
+
+:- test diseq_sub(L) => (L = [[1,3],[2,2],[3,2],[3,3]])
+   # "Disequality with a difference.".
+diseq_sub(L) :-
+    X in 1..3, Y in 2..3, X #\= Y-1, findall([X,Y], label([X,Y]), L).
+
+:- test diseq_prod(L) => (L = [1,3]) # "Disequality with a product.".
+diseq_prod(L) :- X in 1..3, X #\= 2*Y, Y = 1, findall(X, label([X]), L).
+
+:- test expr_err(E) => (E = error(type_error(evaluable, (//)/2),
+                                  'clpfd_rt:#='/2-2))
+   # "An unsupported functor raises.".
+expr_err(E) :- err(_ #= 7//2, E).
+
+:- test expr_err_rt(G, E) : (G = (_ #= 7//2))
+   => (E = error(type_error(evaluable, (//)/2), 'clpfd_rt:#='/2-2))
+   # "An unsupported functor raises, run time.".
+:- test expr_err_rt(G, E) : (G = (_ #= xor(7,2)))
+   => (E = error(type_error(evaluable, xor/2), 'clpfd_rt:#='/2-2))
+   # "xor/2 is not an FD expression.".
+:- test expr_err_rt(G, E) : (G = (_ #= foo))
+   => (E = error(type_error(evaluable, foo/0), 'clpfd_rt:#='/2-2))
+   # "An atom is not an FD expression.".
+:- test expr_err_rt(G, E) : (G = (_ #= 1.0))
+   => (E = error(type_error(integer, 1.0), 'clpfd_rt:#='/2-2))
+   # "A float is not an FD expression.".
+:- test expr_err_rt(G, E) : (G = (1.0 #< _))
+   => (E = error(type_error(integer, 1.0), 'clpfd_rt:#<'/2-1))
+   # "A float as a constant operand.".
+:- test expr_err_rt(G, E) : (G = (_ #>= f(1)))
+   => (E = error(type_error(evaluable, f/1), 'clpfd_rt:#>='/2-2))
+   # "The context names the constraint and argument.".
+expr_err_rt(G, E) :- err(G, E).
+
+:- test float_err(E) => (E = error(type_error(integer, 1.0),
+                                   'clpfd_rt:#='/2-2))
+   # "A float in a sum raises.".
+float_err(E) :- err((_ #= Y + 1.0, Y = 1), E).
+
+:- test float_lt_err(E) => (E = error(type_error(integer, 1.0),
+                                      'clpfd_rt:#<'/2-1))
+   # "A float as a constant operand raises.".
+float_lt_err(E) :- err((X in 1..3, 1.0 #< X), E).
+
+:- test float_gt_err(E) => (E = error(type_error(integer, 1.0),
+                                      'clpfd_rt:#>'/2-2))
+   # "Arguments of #>/2 are reported in their own positions.".
+float_gt_err(E) :- err(_ #> 1.0, E).
+
+:- test bound_expr_err(E) => (E = error(type_error(evaluable, (//)/2),
+                                        'clpfd_rt:#='/2-2))
+   # "A variable bound to an unsupported expression raises.".
+bound_expr_err(E) :- G = 7//2, err(_ #= G, E).
