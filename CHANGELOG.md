@@ -72,6 +72,10 @@ Libraries:
    interval arithmetic, which also prunes more with constant factors
    (the crypta benchmark of `core/tests/test_clpfd` runs in less than
    half the time)
+ - NEW: `clpfd`: `fd_var/1`, `fd_dom/2`, `fd_size/2`, `fd_min/2` and
+   `fd_max/2`, with `fd_inf/2` and `fd_sup/2` as synonyms, as proposed in
+   PIP 0113 (P9); domains, also in attribute goals, nest their unions
+   to the left (`1..3\\/5\\/7..9`)
 
 Toplevel:
 

@@ -52,7 +52,8 @@ Meta-constraints of this module behave as described in package
 :- include(library(clpfd/clpfd_ops)).
 
 :- use_module(library(clpfd/fd_utils), [clpfd_error/2]).
-:- use_module(library(clpfd/fd_term), [new/1, add_propag/3, in/2, dom_term/2]).
+:- use_module(library(clpfd/fd_term), [new/1, add_propag/3, in/2, dom_term/2,
+    size/2, min/2, max/2]).
 :- use_module(library(clpfd/fd_constraints)).
 
 % TODO: Rename to clpfd_var_t
@@ -425,3 +426,80 @@ attr_unify_hook(IdxVar, Other):-
 %attribute_goals(_) --> !, { fail }.
 attribute_goals(Var) -->
     [in(Var,~(fd_term:dom_term(~get_attr_local(Var))))].
+
+%% Reflection.
+
+:- export(fd_var/1).
+:- pred fd_var(X) # "@var{X} is an FD variable: a variable that occurs
+   in an FD constraint or has a domain.".
+fd_var(X) :-
+    var(X),
+    get_attr_local(X, _).
+
+:- export(fd_dom/2).
+:- pred fd_dom(X, Dom) : fdvar(X) => fd_range_expr(Dom) # "@var{Dom} is
+   the current domain of @var{X}, as a range expression
+   (@pred{fd_range_expr/1}) with the unions nested to the left:
+   @tt{N..N} for an integer @var{N}, and @tt{inf..sup} for a variable
+   that is not an FD variable.".
+fd_dom(X, Dom) :-
+    ( reflect_term(X, 'clpfd_rt:fd_dom'/2-1, T) ->
+        fd_term:dom_term(T, Dom0),
+        ( integer(Dom0) -> Dom = Dom0..Dom0 ; Dom = Dom0 )
+    ; Dom = inf..sup
+    ).
+
+:- export(fd_size/2).
+:- pred fd_size(X, Size) : fdvar(X) # "@var{Size} is the number of values
+   in the current domain of @var{X}, or @tt{sup} if it is infinite.".
+fd_size(X, Size) :-
+    ( reflect_term(X, 'clpfd_rt:fd_size'/2-1, T) ->
+        ( fd_term:size(T, Size0) -> Size = Size0 ; Size = sup )
+    ; Size = sup
+    ).
+
+:- export(fd_min/2).
+:- pred fd_min(X, Min) : fdvar(X) # "@var{Min} is the smallest value in
+   the current domain of @var{X}, or @tt{inf} if there is none.".
+fd_min(X, Min) :-
+    ( reflect_term(X, 'clpfd_rt:fd_min'/2-1, T) ->
+        fd_term:min(T, Min)
+    ; Min = inf
+    ).
+
+:- export(fd_max/2).
+:- pred fd_max(X, Max) : fdvar(X) # "@var{Max} is the greatest value in
+   the current domain of @var{X}, or @tt{sup} if there is none.".
+fd_max(X, Max) :-
+    ( reflect_term(X, 'clpfd_rt:fd_max'/2-1, T) ->
+        fd_term:max(T, Max)
+    ; Max = sup
+    ).
+
+:- export(fd_inf/2).
+:- pred fd_inf(X, Min) : fdvar(X) # "Same as @pred{fd_min/2}.".
+fd_inf(X, Min) :-
+    ( reflect_term(X, 'clpfd_rt:fd_inf'/2-1, T) ->
+        fd_term:min(T, Min)
+    ; Min = inf
+    ).
+
+:- export(fd_sup/2).
+:- pred fd_sup(X, Max) : fdvar(X) # "Same as @pred{fd_max/2}.".
+fd_sup(X, Max) :-
+    ( reflect_term(X, 'clpfd_rt:fd_sup'/2-1, T) ->
+        fd_term:max(T, Max)
+    ; Max = sup
+    ).
+
+:- pred reflect_term(?X, +Ctx, -T) # "@var{T} is the FD term of the
+   integer or FD variable @var{X}. Fails if @var{X} is a variable that is
+   not an FD variable; errors have context @var{Ctx}.".
+reflect_term(X, _, T) :-
+    var(X), !,
+    get_attr_local(X, T).
+reflect_term(X, _, T) :-
+    integer(X), !,
+    T = X.
+reflect_term(X, Ctx, _) :-
+    clpfd_error(type_error(integer, X), Ctx).

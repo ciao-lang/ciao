@@ -11,7 +11,6 @@
 :- use_module(library(aggregates), [findall/3]).
 :- use_module(library(sort), [sort/2]).
 :- use_module(library(between), [between/3]).
-:- use_module(library(clpfd/fd_term), [dom_term/2]).
 
 % ---------------------------------------------------------------------------
 % Helpers
@@ -22,14 +21,6 @@
 :- meta_predicate err(goal, ?).
 err(G, E) :-
     catch((call(G), E = none), error(F, C), E = error(F, C)).
-
-:- pred dom(X, D)
-   # "@var{D} is the domain of the FD variable or integer @var{X}, as a
-   range expression.".
-dom(X, D) :-
-    ( integer(X) -> D = X
-    ; clpfd_rt:wrapper(X, T), fd_term:dom_term(T, D)
-    ).
 
 % ---------------------------------------------------------------------------
 % Unification
@@ -48,43 +39,43 @@ unify_float(E) :- err((X in 1..3, X = 1.0), E).
 % Domains
 
 :- test in_inf(D) => (D = inf..3) # "Domain with an inf bound.".
-in_inf(D) :- X in inf..3, dom(X, D).
+in_inf(D) :- X in inf..3, fd_dom(X, D).
 
 :- test in_inf_sup(D) => (D = inf..sup) # "Domain inf..sup.".
-in_inf_sup(D) :- X in inf..sup, dom(X, D).
+in_inf_sup(D) :- X in inf..sup, fd_dom(X, D).
 
 :- test in_expr(D) => (D = 0..2)
    # "Ground arithmetic in a bound is evaluated.".
-in_expr(D) :- X in 0..3-1, dom(X, D).
+in_expr(D) :- X in 0..3-1, fd_dom(X, D).
 
 :- test in_expr_var(D) => (D = 0..3)
    # "A bound computed from a bound variable.".
-in_expr_var(D) :- N = 4, X in 0..N-1, dom(X, D).
+in_expr_var(D) :- N = 4, X in 0..N-1, fd_dom(X, D).
 
 :- test in_union(D) => (D = (1..3)\/(7..9)) # "Union of two intervals.".
-in_union(D) :- X in (1..3)\/(7..9), dom(X, D).
+in_union(D) :- X in (1..3)\/(7..9), fd_dom(X, D).
 
 :- test in_union_inf(D) => (D = (inf..3)\/(7..sup))
    # "Union of two unbounded intervals.".
-in_union_inf(D) :- X in (inf..3)\/(7..sup), dom(X, D).
+in_union_inf(D) :- X in (inf..3)\/(7..sup), fd_dom(X, D).
 
 :- test in_union_overlap(D) => (D = inf..5)
    # "Union of two overlapping unbounded intervals.".
-in_union_overlap(D) :- X in (inf..3)\/(inf..5), dom(X, D).
+in_union_overlap(D) :- X in (inf..3)\/(inf..5), fd_dom(X, D).
 
 :- test in_union_adjacent(D) => (D = 1..5)
    # "Union of two adjacent intervals.".
-in_union_adjacent(D) :- X in (1..3)\/(4..5), dom(X, D).
+in_union_adjacent(D) :- X in (1..3)\/(4..5), fd_dom(X, D).
 
 :- test in_union_empty(D) => (D = 5..6)
    # "An empty interval in a union adds nothing.".
-in_union_empty(D) :- X in (3..1)\/(5..6), dom(X, D).
+in_union_empty(D) :- X in (3..1)\/(5..6), fd_dom(X, D).
 
 :- test in_empty + fails # "An empty domain fails.".
 in_empty :- _ in 3..1.
 
 :- test in_narrow(D) => (D = 1..3) # "Propagation on an unbounded domain.".
-in_narrow(D) :- X in inf..3, X #> 0, dom(X, D).
+in_narrow(D) :- X in inf..3, X #> 0, fd_dom(X, D).
 
 :- test in_label(L) => (L = [1,2,3])
    # "Labeling after narrowing an unbounded domain.".
@@ -125,7 +116,7 @@ in_var(E) :- err(_ in _, E).
 in_atom(E) :- err(a in 1..3, E).
 
 :- test domain_inf(D) => (D = inf..3) # "domain/3 with an inf bound.".
-domain_inf(D) :- domain([X], inf, 3), dom(X, D).
+domain_inf(D) :- domain([X], inf, 3), fd_dom(X, D).
 
 :- test domain_err(E) => (E = error(type_error(integer, foo),
                                     'clpfd_rt:domain'/3-3))
@@ -329,15 +320,15 @@ mul_neg(X) :- Y in 1..3, X #= -2*Y, Y = 2.
 
 :- test mul_neg_dom(D) => (D = -6 .. -2)
    # "Domain of a product by a negative constant.".
-mul_neg_dom(D) :- Y in 1..3, X #= -2*Y, dom(X, D).
+mul_neg_dom(D) :- Y in 1..3, X #= -2*Y, fd_dom(X, D).
 
 :- test mul_neg_back(D) => (D = 2..3)
    # "Domain of a factor, from a product by a negative constant.".
-mul_neg_back(D) :- X in -6 .. -3, X #= -2*Y, dom(Y, D).
+mul_neg_back(D) :- X in -6 .. -3, X #= -2*Y, fd_dom(Y, D).
 
 :- test mul_mixed(D) => (D = -15..15)
    # "Product of factors of different signs.".
-mul_mixed(D) :- Y in 1..5, Z in -3..3, X #= Y*Z, dom(X, D).
+mul_mixed(D) :- Y in 1..5, Z in -3..3, X #= Y*Z, fd_dom(X, D).
 
 :- test mul_mixed_val(X) => (X = -15)
    # "Product of factors of different signs, bound.".
@@ -348,7 +339,7 @@ mul_square(X) :- X #= Y*Y, Y = 3.
 
 :- test mul_square_dom(D) => (D = inf..sup)
    # "Square of an unbounded variable, unbound.".
-mul_square_dom(D) :- X #= Y*Y, dom(X, D).
+mul_square_dom(D) :- X #= Y*Y, fd_dom(X, D).
 
 :- test mul_square_rt(X) => (X = 9)
    # "Square of an unbounded variable, run time.".
@@ -364,15 +355,15 @@ mul_zero(X) :- X #= _*Z, Z = 0.
 mul_inexact :- X #= 2*_, X = 7.
 
 :- test mul_div(D) => (D = 2..3) # "Domain of a factor of a constant.".
-mul_div(D) :- Z in 2..3, 6 #= Y*Z, dom(Y, D).
+mul_div(D) :- Z in 2..3, 6 #= Y*Z, fd_dom(Y, D).
 
 :- test mul_div_neg(D) => (D = -3 .. -2)
    # "Domain of a factor of a constant, by a negative factor.".
-mul_div_neg(D) :- Z in -3 .. -2, 6 #= Y*Z, dom(Y, D).
+mul_div_neg(D) :- Z in -3 .. -2, 6 #= Y*Z, fd_dom(Y, D).
 
 :- test mul_div_inf(D) => (D = 1..sup)
    # "Domain of a factor of an unbounded product.".
-mul_div_inf(D) :- X in 1..sup, Z in 2..3, X #= Y*Z, dom(Y, D).
+mul_div_inf(D) :- X in 1..sup, Z in 2..3, X #= Y*Z, fd_dom(Y, D).
 
 :- test mul_solutions(L) => (L = [[-2,-1],[-1,-2],[1,2],[2,1]])
    # "Labeling a product.".
@@ -411,3 +402,47 @@ mul_const_all(C, S) :-
     findall([X,Y], (between(-4,4,Y), X is C*Y, X >= -10, X =< 10), T0),
     sort(T0, T1),
     ( S1 == T1 -> S = same ; S = differ(S1, T1) ).
+
+% ---------------------------------------------------------------------------
+% Reflection
+
+:- test refl_hole(R) => (R = [1\/3, 2]) # "Domain and size with a hole.".
+refl_hole([D, S]) :- X in 1..3, X #\= 2, fd_dom(X, D), fd_size(X, S).
+
+:- test refl_bounds(R) => (R = [inf, 3, inf, 3])
+   # "Bounds of an unbounded domain, with both spellings.".
+refl_bounds([M1, U1, M2, U2]) :-
+    X in inf..3, fd_min(X, M1), fd_max(X, U1), fd_inf(X, M2), fd_sup(X, U2).
+
+:- test refl_unions(D) => (D = (1..3)\/5\/(7..9))
+   # "Unions are nested to the left.".
+refl_unions(D) :- X in ((1..3)\/5)\/(7..9), fd_dom(X, D).
+
+:- test refl_size_unbounded(S) => (S = sup) # "Size of an infinite domain.".
+refl_size_unbounded(S) :- X in 0..sup, fd_size(X, S).
+
+:- test refl_int(R) => (R = [3..3, 1, 3, 3]) # "Reflection on an integer.".
+refl_int([D, S, M, U]) :-
+    fd_dom(3, D), fd_size(3, S), fd_min(3, M), fd_max(3, U).
+
+:- test refl_fresh(R) => (R = [inf..sup, sup, inf, sup])
+   # "Reflection on a fresh variable, which stays fresh.".
+refl_fresh([D, S, M, U]) :-
+    fd_dom(X, D), fd_size(X, S), fd_min(X, M), fd_max(X, U), \+ fd_var(X).
+
+:- test fd_var_dom # "A variable with a domain is an FD variable.".
+fd_var_dom :- X in 1..3, fd_var(X).
+
+:- test fd_var_constraint # "A variable in a constraint is an FD variable.".
+fd_var_constraint :- X #> Y, fd_var(X), fd_var(Y).
+
+:- test fd_var_int + fails # "An integer is not an FD variable.".
+fd_var_int :- fd_var(3).
+
+:- test fd_var_fresh + fails # "A fresh variable is not an FD variable.".
+fd_var_fresh :- fd_var(_).
+
+:- test refl_err(E) => (E = error(type_error(integer, a),
+                                  'clpfd_rt:fd_dom'/2-1))
+   # "Reflection on a non-integer raises.".
+refl_err(E) :- err(fd_dom(a, _), E).

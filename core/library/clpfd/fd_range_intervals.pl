@@ -562,24 +562,22 @@ in_interval(N, [(_, Max)|R]) :-
     bound_geq(N, Max),
     in_interval(N, R).
 
-% TODO: This is semiformal and semi pretty-print, finish.
+:- pred get_domain_term(+fd_range_t, -term) # "The range as a range
+   expression, with the unions nested to the left.".
 get_domain_term(Int, Int):- integer(Int), !.
-get_domain_term(range(_, Intervals), Domain) :-
-    get_domain_term_form_list(Intervals, Domain).
+get_domain_term(range(_, [I|Is]), Domain) :-
+    interval_term(I, D0),
+    get_domain_term_(Is, D0, Domain).
 
+:- pred get_domain_term_(+Is, +D0, -Domain) # "@var{Domain} is the union
+   of @var{D0} and the intervals @var{Is}.".
+get_domain_term_([], D, D).
+get_domain_term_([I|Is], D0, D) :-
+    interval_term(I, T),
+    get_domain_term_(Is, '\\/'(D0, T), D).
 
-get_domain_term_form_list([(Min, Max)|T], Dom):-
-    (
-        Min = Max ->
-        Dom1 = Min
-    ;
-        Dom1 = '..'(Min, Max)
-    ),
-    (
-        T = []  ->
-        Dom = Dom1
-    ;
-        Dom = '\\/'(Dom1, Dom2), 
-        get_domain_term_form_list(T, Dom2)
-    ).
+:- pred interval_term(+I, -T) # "@var{T} is the interval @var{I} as a
+   range expression.".
+interval_term((Min, Min), Min) :- !.
+interval_term((Min, Max), '..'(Min, Max)).
 

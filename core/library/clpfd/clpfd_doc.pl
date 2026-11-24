@@ -51,7 +51,10 @@ variable remaining free in the query. This domain should not be
 understood as values permitted for the corresponding variable, but
 only as values not excluded by the incomplete propagation mechanism of
 the solver. Note that the answer output by the top-level is by itself
-incomplete as the remaining constraints are not shown. 
+incomplete as the remaining constraints are not shown. The domain of a
+variable can also be obtained with @pred{fd_dom/2}, its size with
+@pred{fd_size/2}, and its bounds with @pred{fd_min/2} and
+@pred{fd_max/2} (or @pred{fd_inf/2} and @pred{fd_sup/2}).
 
 
 @section{Meta-Constraints}
