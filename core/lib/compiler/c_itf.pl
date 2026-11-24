@@ -3464,10 +3464,12 @@ include_dyn_imports(M, IM, _) :-
 
 :- data load_action/4.
 
+% (the loads of a module that is not in the executable, from its .po,
+% its .so, or after compiling it, all start at needs_reload/1 or
+% load_compile/1; with compilation_modules=static they are refused there,
+% before anything is loaded)
 load_compile(Base) :-
-    current_prolog_flag(compilation_modules, static), !,
-    ( defines_module(Base, Module) -> true ; Module = Base ),
-    throw(error(permission_error(load, compilation_module, Module), use_module/1)).
+    refuse_static_load(Base).
 load_compile(Base) :- % JFMC
     load_so(Base),
     fail.
@@ -3479,12 +3481,19 @@ load_compile(Base) :-
     do_load_action(Base, Module, Mode, Load_Action).
 load_compile(_).
 
+needs_reload(Base) :-
+    refuse_static_load(Base).
 needs_reload(Base) :- % JFMC
     compute_load_action(Base, Module, Mode, Load_Action),
     asserta_fact(load_action(Base, Module, Mode, Load_Action)), !.
 needs_reload(Base) :-
     load_so(Base),
     fail.
+
+refuse_static_load(Base) :-
+    current_prolog_flag(compilation_modules, static),
+    ( defines_module(Base, Module) -> true ; Module = Base ),
+    throw(error(permission_error(load, compilation_module, Module), use_module/1)).
 
 % Success if we need to read source and recompile, loads object and fails
 % if we don't need to recreate object, else fails
