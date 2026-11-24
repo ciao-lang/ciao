@@ -27,7 +27,9 @@ scan_bootstrap_opts() {
             done
         done
     fi
-    # Options for ciaoc
+    # Options for ciaoc: every ciaoc of the boot refuses compilation
+    # modules that it does not link in (see ciaoc.pl)
+    boot__CIAOC_OPTS="--static-comp-modules"
     if [ x"$boot__UNUSED_PRED_WARNINGS" = x"yes" ]; then
         boot__CIAOC_OPTS="$boot__CIAOC_OPTS --unused-pred-warnings"
     fi
