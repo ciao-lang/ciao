@@ -59,6 +59,7 @@
 
 :- use_package(library(clpfd/clpfd_debug)).
 
+:- use_module(library(clpfd/fd_utils), [clpfd_error/2]).
 :- use_module(library(clpfd/fd_var)).
 :- use_module(library(clpfd/fd_range)).
 :- use_module(library(clpfd/fd_pchains)).
@@ -173,18 +174,71 @@ integerize(X, Y) :- !,
 %       % trust(integer(X)), !,
 %       X = V.
 
-:- pred in(+fd_term_t, +fd_range_expr/*+idx_dom_t*/).
+:- pred in(+fd_term_t, ?fd_range_expr/*+idx_dom_t*/).
 in(X, Dom):-
-    ( 
-        make_range(Dom, Range) ->
-        tell_range(X, Range)
-    ;
-        clpfd_error("in/2 expected range found ~p", [Dom])
-    ).
+    dom_range(Dom, Range),
+    tell_range(X, Range).
 
-make_range(I .. J) := ~(fd_range:new(I, J)) :- !, integer(I), integer(J).
-make_range(R1 \/ R2) := ~(fd_range:union(~make_range(R1), ~make_range(R2))) :- !.
-make_range(I) := ~(fd_range:new(I, I)) :- !, integer(I).
+:- pred dom_range(?Dom, -Range)
+   # "@var{Range} is the range denoted by the domain @var{Dom}. Fails if
+   it is empty.".
+dom_range(Dom, Range) :-
+    dom_range_(Dom, Dom, Range0),
+    Range0 \== empty,
+    Range = Range0.
+
+:- pred dom_range_(?Dom, +Top, -Range)
+   # "@var{Range} is the range denoted by @var{Dom}, a subterm of the
+   domain @var{Top}, or @tt{empty}.".
+dom_range_(D, _, _) :-
+    var(D), !,
+    clpfd_error(instantiation_error, 'clpfd_rt:in'/2-2).
+dom_range_(D1 \/ D2, Top, Range) :- !,
+    dom_range_(D1, Top, R1),
+    dom_range_(D2, Top, R2),
+    range_union(R1, R2, Range).
+dom_range_(L .. H, Top, Range) :- !,
+    dom_bound(L, inf, Top, Min),
+    dom_bound(H, sup, Top, Max),
+    ( fd_range:new(Min, Max, Range0) -> Range = Range0 ; Range = empty ).
+dom_range_(I, _, Range) :-
+    integer(I), !,
+    fd_range:new(I, I, Range).
+dom_range_(_, Top, _) :-
+    clpfd_error(domain_error(clpfd_domain, Top), 'clpfd_rt:in'/2-2).
+
+:- pred dom_bound(?B, +Inf, +Top, -V)
+   # "@var{V} is the value of the bound @var{B} of the domain @var{Top}:
+   an integer, @var{Inf} (@tt{inf} for a lower bound, @tt{sup} for an
+   upper one), or a ground integer expression.".
+dom_bound(B, _, _, _) :-
+    var(B), !,
+    clpfd_error(instantiation_error, 'clpfd_rt:in'/2-2).
+dom_bound(B, _, _, V) :-
+    integer(B), !,
+    V = B.
+dom_bound(B, Inf, _, V) :-
+    B == Inf, !,
+    V = B.
+dom_bound(B, _, Top, V) :-
+    struct(B), !,
+    ( ground(B) -> true
+    ; clpfd_error(instantiation_error, 'clpfd_rt:in'/2-2)
+    ),
+    V0 is B,
+    ( integer(V0) -> V = V0
+    ; clpfd_error(domain_error(clpfd_domain, Top), 'clpfd_rt:in'/2-2)
+    ).
+dom_bound(_, _, Top, _) :-
+    clpfd_error(domain_error(clpfd_domain, Top), 'clpfd_rt:in'/2-2).
+
+:- pred range_union(+R1, +R2, -R)
+   # "@var{R} is the union of @var{R1} and @var{R2}, ranges or
+   @tt{empty}.".
+range_union(empty, R, R) :- !.
+range_union(R, empty, R) :- !.
+range_union(R1, R2, R) :-
+    fd_range:union(R1, R2, R).
 
 :- pred new(+fd_term_t).
 new := ~(fd_var:default).

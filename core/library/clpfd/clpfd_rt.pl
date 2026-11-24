@@ -25,7 +25,7 @@
 %% Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
 %% ---------------------------------------------------------------------------
 
-:- module(clpfd_rt, [in/2], [assertions, regtypes, fsyntax, dcg]).
+:- module(clpfd_rt, [in/2], [assertions, regtypes, modes, fsyntax, dcg]).
 
 :- doc(title, "Finite domain solver runtime").
 
@@ -51,7 +51,8 @@ Meta-constraints of this module behave as described in package
 
 :- include(library(clpfd/clpfd_ops)).
 
-:- use_module(library(clpfd/fd_term), [new/1, add_propag/3, var_id/2, in/2, dom_term/2]).
+:- use_module(library(clpfd/fd_utils), [clpfd_error/2]).
+:- use_module(library(clpfd/fd_term), [new/1, add_propag/3, in/2, dom_term/2]).
 :- use_module(library(clpfd/fd_constraints)).
 
 % TODO: Rename to clpfd_var_t
@@ -71,14 +72,27 @@ int(X) :- integer(X). % TODO: define in the right place
 expression.".
 
 fd_range_expr(I) :- integer(I).
-fd_range_expr(Min .. Max) :- integer(Min), integer(Max).
+fd_range_expr(Min .. Max) :- fd_bound_expr(Min), fd_bound_expr(Max).
 fd_range_expr(A \/ B) :- fd_range_expr(A), fd_range_expr(B).
 
 :- doc(fd_range_expr/1,"A term denoting a range expression:
 @includedef{fd_range_expr/1} an integer stands for a singleton range,
 @var{Min..Max} for the closed interval from @var{Min} to @var{Max},
-and @var{A\\\\/B} for the union of ranges @var{A} and @var{B}. Range
-expressions are used by the @pred{in/2} predciate." ).
+and @var{A\\\\/B} for the union of ranges @var{A} and @var{B}. A bound
+is an integer, @tt{inf} (only as @var{Min}), @tt{sup} (only as
+@var{Max}), or an integer expression, which is evaluated and must be
+ground. Range expressions are used by the @pred{in/2} predicate. A term
+that is not a range expression raises
+@tt{domain_error(clpfd_domain, Expr)}." ).
+
+:- export(fd_bound_expr/1).
+:- regtype fd_bound_expr(B) # "@var{B} is a bound of a range
+expression.".
+
+fd_bound_expr(B) :- integer(B).
+fd_bound_expr(inf).
+fd_bound_expr(sup).
+fd_bound_expr(B) :- arithexpression(B).
 
 :- regtype fd_expr(Expr) # "@var{Expr} is an FD expression.".
 
@@ -124,7 +138,6 @@ A #\= B :-
 
 :- pred (A #< B) : fd_expr * fd_expr # "Constrains the interpretation of @var{A} to be
 smaller than the interpretation of @var{B}.".
-:- doc(fd_range_expr/1, "Meta-contraint").
 
 A #< B :-
     linearize_fd(A, Al),
@@ -211,22 +224,40 @@ int_operand(A, B, B, A) :- integer(A).
 
 :- export(domain/3).
 
-:- pred domain(Vars, Min, Max) : list(fdvar) * int * int #
+:- pred domain(Vars, Min, Max) : list(Vars, fdvar) #
 "Constrains each element of @var{Vars} to take its value between
-@var{Min} and @var{Max} (included). This predicate is generally used
-to set the initial domain of an interval".
+@var{Min} and @var{Max} (included), which are integers, or @tt{inf}
+for @var{Min} and @tt{sup} for @var{Max}. This predicate is generally
+used to set the initial domain of an interval".
 
-domain([], _, _).
-domain([X|R], N1, N2) :-
-    fd_constraints:x_in_range(~wrapper(X), N1, N2),
-    domain(R, N1, N2).
+domain(Vars, Min, Max) :-
+    domain_bound(Min, inf, 'clpfd_rt:domain'/3-2),
+    domain_bound(Max, sup, 'clpfd_rt:domain'/3-3),
+    domain_(~wrapper_list(Vars, 'clpfd_rt:domain'/3-1), Min, Max).
+
+:- pred domain_(+Xs, +Min, +Max) # "Each FD term in @var{Xs} is in
+   @var{Min}..@var{Max}.".
+domain_([], _, _).
+domain_([X|Xs], Min, Max) :-
+    fd_constraints:x_in_range(X, Min, Max),
+    domain_(Xs, Min, Max).
+
+:- pred domain_bound(?B, +Inf, +Ctx) # "@var{B} is an integer or
+   @var{Inf}; errors have context @var{Ctx}.".
+domain_bound(B, _, Ctx) :-
+    var(B), !,
+    clpfd_error(instantiation_error, Ctx).
+domain_bound(B, _, _) :- integer(B), !.
+domain_bound(B, Inf, _) :- B == Inf, !.
+domain_bound(B, _, Ctx) :-
+    clpfd_error(type_error(integer, B), Ctx).
 
 :- export(in/2).
 :- pred (Var in Range) : fdvar * fd_range_expr # "Constrains @var{Var}
 to take its value in the domain described by @var{Range}.".
 
 in(X, Range):-
-    fd_term:in(~wrapper(X), Range).
+    fd_term:in(~wrapper_ctx(X, 'clpfd_rt:in'/2-1), Range).
 
 :- export(all_different/1).
 :- pred all_different(Vars) : list(fdvar) # "Constrains all elements in
@@ -236,7 +267,7 @@ triggered when a variable becomes ground, removing its value from the
 domain of the other variables.".
 
 all_different(L):-
-    fd_constraints:fd_all_different(~wrapper_list(L)).
+    fd_constraints:fd_all_different(~wrapper_list(L, 'clpfd_rt:all_different'/1-1)).
 
 :- export(labeling/2).
 
@@ -274,7 +305,8 @@ label(Vs) :-
 
 :- export(labeling/2).
 labeling(Options, Vars):-
-    fd_labeling:labeling(Options, ~wrapper_list(Vars)).
+    fd_labeling:labeling(Options,
+                         ~wrapper_list(Vars, 'clpfd_rt:labeling'/2-2)).
 
 
 :- use_module(library(clpfd/fd_optim), [fd_minimize/2, fd_maximize/2]).
@@ -282,27 +314,49 @@ labeling(Options, Vars):-
 :- export(minimize/2).
 :- meta_predicate(minimize(:, ?)).
 minimize(Goal, Var):-
-    fd_optim:fd_minimize(Goal, ~wrapper(Var)).
+    fd_optim:fd_minimize(Goal, ~wrapper_ctx(Var, 'clpfd_rt:minimize'/2-2)).
 
 :- export(maximize/2).
 :- meta_predicate(maximize(:, ?)).
 maximize(Goal, Var):-
-    fd_optim:fd_maximize(Goal, ~wrapper(Var)).
+    fd_optim:fd_maximize(Goal, ~wrapper_ctx(Var, 'clpfd_rt:maximize'/2-2)).
 
 
 :- use_package(attr).
 
 :- export(wrapper/2).
-wrapper(X, X):- integer(X), !.
-wrapper(A, X):- get_attr_local(A, X), !.
-wrapper(A, X):- var(A), !,
+:- pred wrapper(?A, -X) # "@var{X} is the FD term of @var{A}, an
+   integer or a variable, which becomes an FD variable.".
+wrapper(A, X) :- wrapper_ctx(A, 'clpfd_rt:wrapper'/2-1, X).
+
+:- pred wrapper_ctx(?A, +Ctx, -X) # "As @pred{wrapper/2}; errors have context
+   @var{Ctx}.".
+wrapper_ctx(X, _, X):- integer(X), !.
+wrapper_ctx(A, _, X):- get_attr_local(A, X), !.
+wrapper_ctx(A, _, X):- var(A), !,
     fd_term:new(X),
     put_attr_local(A, X),
     % Force instantiation of A when X represents an integer
     fd_term:add_propag(X, val, 'fd_term:integerize'(X, A)).
+wrapper_ctx(A, Ctx, _) :-
+    clpfd_error(type_error(integer, A), Ctx).
 
-wrapper_list([]) := [].
-wrapper_list([H|T]) := [~wrapper(H)| ~wrapper_list(T)].
+:- pred wrapper_list(?L, +Ctx, -Xs) # "@var{Xs} are the FD terms of the
+   elements of the list @var{L}; errors have context @var{Ctx}.".
+wrapper_list(L, Ctx, Xs) :- wrapper_list_(L, L, Ctx, Xs).
+
+:- pred wrapper_list_(?L, +L0, +Ctx, -Xs) # "As @pred{wrapper_list/3},
+   for a tail @var{L} of @var{L0}.".
+wrapper_list_(L, _, Ctx, _) :-
+    var(L), !,
+    clpfd_error(instantiation_error, Ctx).
+wrapper_list_([], _, _, Xs) :- !, Xs = [].
+wrapper_list_([H|T], L0, Ctx, Xs) :- !,
+    Xs = [X|Xs1],
+    wrapper_ctx(H, Ctx, X),
+    wrapper_list_(T, L0, Ctx, Xs1).
+wrapper_list_(_, L0, Ctx, _) :-
+    clpfd_error(type_error(list, L0), Ctx).
 
 attr_unify_hook(IdxVar, Other):-
     ( 
@@ -311,8 +365,8 @@ attr_unify_hook(IdxVar, Other):-
             integer(Other) ->
             fd_constraints:'a=t'(IdxVar, Other)
         ; 
-            clpfd_error("Unifying {_FDVAR~p} with non integer ~p~n", 
-                        [~var_id(IdxVar), Other])
+            clpfd_error(type_error(integer, Other),
+                        'clpfd_rt:attr_unify_hook'/2-2)
         )
     ; 
         get_attr_local(Other, IdxVar_) ->

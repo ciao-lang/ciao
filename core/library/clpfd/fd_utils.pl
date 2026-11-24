@@ -49,5 +49,8 @@ member_ro(X, [_|Xs]) :-
     member_ro(X, Xs).
 
 
+:- pred clpfd_error(+Error, +Context)
+   # "Throws @tt{error(@var{Error}, @var{Context})}.".
+
 clpfd_error(A, B):-
     throw(error(A, B)).

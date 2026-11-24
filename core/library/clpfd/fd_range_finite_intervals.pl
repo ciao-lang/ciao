@@ -225,8 +225,8 @@ bound_mul(B1, B2, Res) :- !,
     Res is B1 * B2.
 
 %% For division we emit an error on undefined cases.
-bound_div(B, 0, _) :- !,
-    clpfd_error(divison_by_0(B), bound_div).
+bound_div(_, 0, _) :- !,
+    clpfd_error(evaluation_error(zero_divisor), 'fd_range:bound_div'/3-2).
 bound_div(B1, B2, Res) :- !,
     Res is B1 // B2.
 

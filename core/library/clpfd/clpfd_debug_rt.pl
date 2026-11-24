@@ -28,8 +28,7 @@
 :- module(clpfd_debug_rt,
     [
         clpfd_debug/2,
-        clpfd_warning/2,
-        clpfd_error/2
+        clpfd_warning/2
     ], []).
 
 :- use_module(library(format)).
@@ -44,7 +43,3 @@ clpfd_debug(String, Args) :-
 
 clpfd_warning(String, Args) :-
     format(user_error, String, Args).
-
-clpfd_error(String, Args) :-
-    format(user_error, String, Args),
-    fail.

@@ -400,25 +400,43 @@ union(R1, R2, R3):-
     union(R1, range(R2, [(R2,R2)]), R3).
 union(range(Max1, I1), range(Max2 , I2), R3):-
     union_(I1, I2, I3),
-    new_internal(I3, ~max(Max1, Max2), R3).
+    new_internal(I3, ~upper_max(Max1, Max2), R3).
 
 union_([], I, I):-!.
 union_(I, [], I):-!.
 union_([(Min1, Max1)|Tail1], [(Min2, Max2)|Tail2], Tail):-
     (
-        bound_less(Max1, Min2-1) ->
+        gap_between(Max1, Min2) ->
         Tail = [(Min1, Max1)|Tail_],
         union_(Tail1, [(Min2, Max2)|Tail2], Tail_)
     ;
-        bound_less(Max2, Min1-1) ->
+        gap_between(Max2, Min1) ->
         Tail = [(Min2, Max2)|Tail_],
         union_([(Min1, Max1)|Tail1], Tail2, Tail_)
     ;
         bound_leq(Max1, Max2) ->
-        union_(Tail1, [(~min(Min1,Min2), Max2)|Tail2], Tail)
+        union_(Tail1, [(~lower_min(Min1,Min2), Max2)|Tail2], Tail)
     ;
-        union_([(~min(Min1,Min2), Max1)|Tail1], Tail2, Tail)
+        union_([(~lower_min(Min1,Min2), Max1)|Tail1], Tail2, Tail)
     ).
+
+:- pred gap_between(+Max, +Min) # "Some integer lies strictly between the
+   upper bound @var{Max} and the lower bound @var{Min}.".
+gap_between(Max, Min) :-
+    int(Max), int(Min),
+    Max + 1 < Min.
+
+:- pred lower_min(+B1, +B2, -B) # "@var{B} is the smaller of the lower
+   bounds @var{B1} and @var{B2}.".
+lower_min(inf, _, inf) :- !.
+lower_min(_, inf, inf) :- !.
+lower_min(B1, B2, B) :- min(B1, B2, B).
+
+:- pred upper_max(+B1, +B2, -B) # "@var{B} is the greater of the upper
+   bounds @var{B1} and @var{B2}.".
+upper_max(sup, _, sup) :- !.
+upper_max(_, sup, sup) :- !.
+upper_max(B1, B2, B) :- max(B1, B2, B).
 
 complement(Int, R) :-
     int(Int), !,

@@ -49,6 +49,11 @@ Libraries:
  - FIXED: `clpq`, `clpr`: `sup/2`, `inf/2`, `maximize/1` and `minimize/1`
    of an expression (e.g., `sup(2*X+Y, S)`), which failed if it was not a
    variable
+ - CHANGED: `clpfd`: a malformed domain in `in/2` raises
+   `domain_error(clpfd_domain, D)`, and unifying an FD variable with a
+   non-integer `type_error(integer, T)` (both printed a message and
+   failed); `in/2` accepts `inf` and `sup` bounds (also in unions) and
+   evaluates ground arithmetic in bounds (`X in 0..N-1`)
 
 Toplevel:
 

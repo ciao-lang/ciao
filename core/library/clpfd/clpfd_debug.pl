@@ -41,7 +41,7 @@
 %   -- Jose F. Morales
 
 :- use_package(library(clpfd/clpfd_options)).
-:- use_module(library(clpfd/clpfd_debug_rt), [clpfd_error/2]).
+:- use_module(library(clpfd/clpfd_debug_rt), [clpfd_debug/2, clpfd_warning/2]).
 
 %% % Use the 'debugpred' package to enable/disable debug
 %% % predicates.
