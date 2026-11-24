@@ -80,6 +80,10 @@ C.<.D+A+B ?
 
 @end{verbatim}
 
+A constraint called as a goal (e.g., through @pred{call/1}, or in
+clauses executed breadth-first, see @lib{bf}) is also translated when
+it is called, as by @pred{clpq_meta/1}.
+
 The argument of @pred{clpq_meta/1} accepts a goal or lists of goals,
 where each goal is limited to conjunctions, disjunctions, or CLP(Q)
 constraints.  Other operations on constraints which are extensively

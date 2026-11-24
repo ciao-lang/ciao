@@ -1,7 +1,11 @@
-:- module(clpr_meta, [clpr_meta/1,clpr_entailed/1]).
+:- module(clpr_meta,
+    [clpr_meta/1,
+     clpr_entailed/1,
+     '.=.'/2, '.<>.'/2, '.<.'/2, '.=<.'/2, '.>.'/2, '.>=.'/2]).
+
+:- use_package(assertions).
 
 % RH: deactiavte unittests
-%:- use_package(assertions)
 %:- use_package(nativeprops).
 %:- use_packgae(unittestdecls).
 

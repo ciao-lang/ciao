@@ -66,6 +66,14 @@
    of course) very nice results for many programs, and is used
    extensively in programming courses by the Ciao developers.
 
+   These packages can be combined with the constraint packages
+   @lib{clpq} and @lib{clpr}. In clauses executed breadth-first, the
+   constraints are called as goals, and translated when they are
+   called (see @ref{Meta-programming with CLP(Q)}) rather than
+   compiled. Each step copies the pending goals together with the
+   constraints on their variables, so its cost grows with the size of
+   the constraint store.
+
    Finally, it should be noted that a separate library, @lib{id},
    implements @em{iterative-deepening} search, which can in many cases
    be a better alternative to breadth-first search, since it achieves

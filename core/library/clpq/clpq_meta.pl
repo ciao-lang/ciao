@@ -1,6 +1,9 @@
 :- module(clpq_meta,
     [clpq_meta/1,
-     clpq_entailed/1]).
+     clpq_entailed/1,
+     '.=.'/2, '.<>.'/2, '.<.'/2, '.=<.'/2, '.>.'/2, '.>=.'/2]).
+
+:- use_package(assertions).
 
 :- use_module(library(clpq/solver_q), 
     [normalize/4, 

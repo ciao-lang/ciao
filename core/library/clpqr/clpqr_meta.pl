@@ -29,6 +29,22 @@ translate_meta_clp(A.>.B) :- !,
 translate_meta_clp(A.>=.B) :- !,
     translate_meta_clp_aux(.=<., B-A).
 
+:- pred '.=.'(A, B) # "Constraint @var{A} @tt{.=.} @var{B}, with @var{A}
+   and @var{B} interpreted at run time. Literal calls are compiled by the
+   package; this predicate serves calls through @pred{call/1} and
+   meta-interpreters.".
+A .=. B :- translate_meta_clp(A .=. B).
+:- pred '.<>.'(A, B) # "As @pred{'.=.'/2}, for @var{A} @tt{.<>.} @var{B}.".
+A .<>. B :- translate_meta_clp(A .<>. B).
+:- pred '.<.'(A, B) # "As @pred{'.=.'/2}, for @var{A} @tt{.<.} @var{B}.".
+A .<. B :- translate_meta_clp(A .<. B).
+:- pred '.=<.'(A, B) # "As @pred{'.=.'/2}, for @var{A} @tt{.=<.} @var{B}.".
+A .=<. B :- translate_meta_clp(A .=<. B).
+:- pred '.>.'(A, B) # "As @pred{'.=.'/2}, for @var{A} @tt{.>.} @var{B}.".
+A .>. B :- translate_meta_clp(A .>. B).
+:- pred '.>=.'(A, B) # "As @pred{'.=.'/2}, for @var{A} @tt{.>=.} @var{B}.".
+A .>=. B :- translate_meta_clp(A .>=. B).
+
 translate_meta_clp_aux(Type, Diff) :-
     normalize(Diff, K, I, H),
     translate_meta_clp_aux_aux(Type, K, I, H).

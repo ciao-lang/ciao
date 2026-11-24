@@ -288,6 +288,11 @@ Libraries:
    are not directories (it accepted any existing path), and looks up a
    name without a directory only in `PATH` (not in the current
    directory)
+ - FIXED: `clpq` and `clpr` constraints in clauses executed by the
+   search rule packages `sr/bf`, `sr/bfall`, `sr/af` and `sr/afall`
+   raised existence errors (`.=./2`, etc.); a constraint called as a
+   goal (also through `call/1`) is now translated when it is called,
+   as by `clpq_meta/1`
  - NEW (experimental): `library(objtraits)`, traits for objects given
    by a datum, with nested objects and maps of elements; the bundle
    hooks are written with it; it aims at replacing `library(traits)`
