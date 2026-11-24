@@ -33,7 +33,8 @@
 
         empty/1,
         add/3,
-        execute/2
+        execute/2,
+        count/2
     ],
     [assertions, regtypes, fsyntax]).
 
@@ -43,6 +44,7 @@
 :- use_package(library(clpfd/clpfd_options)).
 
 :- use_module(clpfd_stats, [inc_stat/1]).
+:- use_module(library(lists), [length/2]).
 
 :- regtype fd_pchains_t/1.
 
@@ -88,6 +90,11 @@ execute(max, propagator(_,C,_,_)) :- propagate(C).
 execute(dom, propagator(_,_,C,_)) :- propagate(C).
 execute(val, propagator(_,_,_,C)) :- propagate(C).
 
+:- pred count(+fd_pchains_t, -int) # "Number of constraints in the chains".
+count(propagator(C1,C2,C3,C4), N) :-
+    length(C1, N1), length(C2, N2), length(C3, N3), length(C4, N4),
+    N is N1 + N2 + N3 + N4.
+
 :- else.
 
 :- use_module(engine(attributes)).
@@ -111,6 +118,13 @@ execute(min, propagator(C,_,_,_)) :- get_attribute(C, Goal), propagate(Goal).
 execute(max, propagator(_,C,_,_)) :- get_attribute(C, Goal), propagate(Goal).
 execute(dom, propagator(_,_,C,_)) :- get_attribute(C, Goal), propagate(Goal).
 execute(val, propagator(_,_,_,C)) :- get_attribute(C, Goal), propagate(Goal).
+
+:- pred count(+fd_pchains_t, -int) # "Number of constraints in the chains".
+count(propagator(C1,C2,C3,C4), N) :-
+    get_attribute(C1, L1), get_attribute(C2, L2),
+    get_attribute(C3, L3), get_attribute(C4, L4),
+    length(L1, N1), length(L2, N2), length(L3, N3), length(L4, N4),
+    N is N1 + N2 + N3 + N4.
 
 :-endif. 
 

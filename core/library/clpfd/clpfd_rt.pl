@@ -271,42 +271,61 @@ all_different(L):-
 
 :- export(labeling/2).
 
-:- pred labeling(Options, Vars) : list(fdvar, Vars) # "Assigns a value
-to each variable in @var{Vars} according to the labeling options given
-by @var{Options}. This predicate is re-executable on backtracking.
+:- pred labeling(Options, Vars) : list * list(fdvar) # "Assigns a value
+to each variable in @var{Vars}, and on backtracking all the combinations
+of values, as directed by the list of labeling options @var{Options}.
+At most one option of each of these groups can be given:
 
-The different options are :
 @begin{itemize}
 
-@item @var{[]}: the leftmost variables is selected first. Its values
-are enumerating from the smallest to the greatest.
+@item Variable selection: @tt{leftmost} (the default) takes the
+variables in order, @tt{ff} (first fail) the one with the smallest
+domain, @tt{ffc} the one with the smallest domain and, among those,
+the one with the most constraints, @tt{min} the one with the smallest
+lower bound, @tt{max} the one with the greatest upper bound, and
+@tt{random_variable(Seed)} one chosen at random, after seeding the
+random generator with the integer @var{Seed}.
 
-@item @var{[ff]}: the variable with the smallest number of elements in
-its domain is selected first. Its values are then enumerated from the
-smallest to the greatest.
+@item Value order: @tt{up} (the default) tries the values in ascending
+order, @tt{down} in descending order, and @tt{random_value(Seed)} in
+random order, after seeding the random generator with the integer
+@var{Seed}.
 
-@item @var{[step]}: the variable with the smallest number of elements
-in its domain is selected first. The minimal value of the domain is
-assigned, on bactracking the value is pruned form the domain and a new
-variable is selected.
+@item Branching: @tt{step} (the default) chooses between giving the
+selected variable its first value and excluding that value from its
+domain, @tt{enum} chooses among all the values of the variable, and
+@tt{bisect} between the lower and the upper half of its domain.
 
-@end{itemize}   
-".
+@item Consistency: @tt{upto_ground} (the default) labels all the
+variables. @tt{upto_in} and @tt{upto_in(I)} are accepted, and
+currently behave as @tt{upto_ground}, with @var{I} = 1.
 
-:- use_module(library(clpfd/fd_labeling), [labeling/2]).
+@end{itemize}
+
+All the variables must have finite domains, or an instantiation error
+is raised. An option that is not one of the above raises
+@tt{domain_error(labeling_option, Option)}.".
+
+:- use_module(library(clpfd/fd_labeling), [labeling/3]).
 
 :- export(indomain/1).
+:- pred indomain(Var) : fdvar # "Assigns a value to @var{Var}, and on
+   backtracking all the others in its domain, in ascending order.".
 indomain(Var) :- 
-    clpfd_rt:label([Var]).
+    fd_labeling:labeling([], [~wrapper_ctx(Var, 'clpfd_rt:indomain'/1-1)],
+                         'clpfd_rt:indomain'/1-1).
 
 :- export(label/1).
+:- pred label(Vars) : list(fdvar) # "Same as
+   @tt{labeling([], @var{Vars})}.".
 label(Vs) :- 
-    clpfd_rt:labeling([], Vs).
+    fd_labeling:labeling([], ~wrapper_list(Vs, 'clpfd_rt:label'/1-1),
+                         'clpfd_rt:label'/1-1).
 
-:- export(labeling/2).
 labeling(Options, Vars):-
     fd_labeling:labeling(Options,
-                         ~wrapper_list(Vars, 'clpfd_rt:labeling'/2-2)).
+                         ~wrapper_list(Vars, 'clpfd_rt:labeling'/2-2),
+                         'clpfd_rt:labeling'/2-2).
 
 
 :- use_module(library(clpfd/fd_optim), [fd_minimize/2, fd_maximize/2]).

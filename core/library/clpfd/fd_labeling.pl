@@ -35,7 +35,7 @@
 
 
 
-:- module(fd_labeling,[labeling/2], [fsyntax, hiord]).
+:- module(fd_labeling,[labeling/3], [assertions, modes, fsyntax, hiord]).
 
 
 %:- use_module(library(clpfd/fd_range), [is_singleton/1]).
@@ -44,17 +44,44 @@
 :- use_module(library(clpfd/fd_constraints)).
 
 :- use_module(library(hiordlib), [maplist/3]).
+:- use_module(library(lists), [length/2, member/2, nth/3, reverse/2]).
 :- use_module(library(random)).
+:- use_module(library(random_utils), [member_rand/2]).
 
-
-labeling(Options, Vars) :-
-    % must_be(list, Options),
-    % must_be(list, Vars),
-    % maplist(finite_domain, Vars),
+:- pred labeling(?Options, +Vars, +Ctx) # "Labels the FD terms @var{Vars}
+   with the options @var{Options} of @pred{clpfd_rt:labeling/2}; errors
+   about @var{Vars} have context @var{Ctx}.".
+labeling(Options, Vars, Ctx) :-
+    options_list(Options),
+    finite_domains(Vars, Ctx),
     label_(Options, Options, default(leftmost), default(up), default(step), [], upto_ground, Vars).
 
+:- pred options_list(?Options) # "@var{Options} is a list.".
+options_list(Options) :- options_list_(Options, Options).
+
+:- pred options_list_(?L, +Options) # "@var{L} is a tail of the list
+   @var{Options}.".
+options_list_(L, _) :-
+    var(L), !,
+    clpfd_error(instantiation_error, 'clpfd_rt:labeling'/2-1).
+options_list_([], _) :- !.
+options_list_([_|L], Options) :- !,
+    options_list_(L, Options).
+options_list_(_, Options) :-
+    clpfd_error(type_error(list, Options), 'clpfd_rt:labeling'/2-1).
+
+:- pred finite_domains(+Vars, +Ctx) # "Each FD term in @var{Vars} has
+   finite bounds.".
+finite_domains([], _).
+finite_domains([X|Xs], Ctx) :-
+    fd_term:bounds(X, Min, Max),
+    ( ( Min == inf ; Max == sup ) ->
+        clpfd_error(instantiation_error, Ctx)
+    ; finite_domains(Xs, Ctx)
+    ).
+
 label_([O|Os], Options, Selection, Order, Choice, Optim, Consistency, Vars) :-
-    (   var(O)-> clpfd_error(instantiation_error, fd_labeling:labeling/2-2)
+    (   var(O)-> clpfd_error(instantiation_error, 'clpfd_rt:labeling'/2-1)
     ;   override(selection, Selection, O, Options, S1) ->
         label_(Os, Options, S1, Order, Choice, Optim, Consistency, Vars)
     ;   override(order, Order, O, Options, O1) ->
@@ -65,7 +92,7 @@ label_([O|Os], Options, Selection, Order, Choice, Optim, Consistency, Vars) :-
 %            label_(Os, Options, Selection, Order, Choice, [O|Optim], Consistency, Vars)
     ;   consistency(O, O1) ->
         label_(Os, Options, Selection, Order, Choice, Optim, O1, Vars)
-    ;   clpfd_error(domain_error(label_option, O), fd_labeling:labeling/1-2)
+    ;   clpfd_error(domain_error(labeling_option, O), 'clpfd_rt:labeling'/2-1)
     ).
 label_([], _Options, Selection, Order, Choice, Optim0, Consistency, Vars) :-
 %        maplist(arg(1), [Selection,Order,Choice], [S,O,C]),
@@ -74,7 +101,7 @@ label_([], _Options, Selection, Order, Choice, Optim0, Consistency, Vars) :-
         label__(Vars, S, O, C, Consistency)
     ;   
         % TODO: Optimization not implemented
-        clpfd_error(not_implemented, fd_labeling:labeling/1)
+        clpfd_error(not_implemented, 'clpfd_rt:labeling'/2-1)
     ).
 
 
@@ -95,7 +122,7 @@ label__(Vars, Selection, Order, Choice, Consistency) :-
     choice_order_variable(Choice, Order, Var, RVars, Vars, Selection, Consistency).
 
 choice_order_variable(step, Order, Var, Vars, Vars0, Selection, Consistency) :-
-    fd_term:next_in_dom(Order, Var, Next),!,
+    next_value(Order, Var, Next),!,
     (   fd_constraints:'a=t'(Var, Next),
         label__(Vars, Selection, Order, step, Consistency)
     ;
@@ -103,20 +130,54 @@ choice_order_variable(step, Order, Var, Vars, Vars0, Selection, Consistency) :-
         label__(Vars0, Selection, Order, step, Consistency)
     ).
 choice_order_variable(enum, Order, Var, Vars, _, Selection, Consistency) :-!,
-    fd_term:enum(Var, Val),
+    enum_value(Order, Var, Val),
     fd_constraints:'a=t'(Var, Val),
     label__(Vars, Selection, Order, enum, Consistency).
 choice_order_variable(bisect, Order, Var, _, Vars0, Selection, Consistency) :-
     fd_term:bounds(Var, I, S), I \= S, !,
     Mid0 is (I + S) // 2,
     (   Mid0 = S -> Mid is Mid0 - 1 ; Mid = Mid0 ),
-    (   Order == up ->   ( fd_constraints:'a=<t'(Var, Mid) ; fd_constraints:'t<b'(Mid, Var) )
-    ;   Order == down -> ( fd_constraints:'t<b'(Mid, Var) ; fd_constraints:'a=<t'(Var, Mid) )
-    ;   clpfd_error(domain_error(bisect_up_or_down, Order), fd_labeling:labeling/2)
+    (   bisect_low_first(Order) ->
+        ( fd_constraints:'a=<t'(Var, Mid) ; fd_constraints:'t<b'(Mid, Var) )
+    ;   ( fd_constraints:'t<b'(Mid, Var) ; fd_constraints:'a=<t'(Var, Mid) )
     ),
     label__(Vars0, Selection, Order, bisect, Consistency).
 choice_order_variable(Choice, Order, _, Vars, _, Selection, Consistency) :-
     label__(Vars, Selection, Order, Choice, Consistency).
+
+:- pred next_value(+Order, +Var, -Val) # "@var{Val} is the value of
+   @var{Var} to try first in value order @var{Order}. Fails if @var{Var}
+   is a singleton.".
+next_value(random_value(_), Var, Val) :- !,
+    \+ fd_term:is_singleton(Var),
+    fd_term:dom(Var, Dom),
+    random_element(Dom, Val).
+next_value(Order, Var, Val) :-
+    fd_term:next_in_dom(Order, Var, Val).
+
+:- pred enum_value(+Order, +Var, -Val) # "Enumerates on backtracking
+   the values @var{Val} of @var{Var}, in value order @var{Order}.".
+enum_value(up, Var, Val) :-
+    fd_term:enum(Var, Val).
+enum_value(down, Var, Val) :-
+    fd_term:dom(Var, Dom),
+    reverse(Dom, RDom),
+    member(Val, RDom).
+enum_value(random_value(_), Var, Val) :-
+    fd_term:dom(Var, Dom),
+    member_rand(Val, Dom).
+
+:- pred bisect_low_first(+Order) # "Bisection with value order
+   @var{Order} tries the lower half first.".
+bisect_low_first(up).
+bisect_low_first(random_value(_)) :- random(0, 1, R), R =:= 0.
+
+:- pred random_element(+L, -X) # "@var{X} is an element of the
+   non-empty list @var{L} chosen at random.".
+random_element(L, X) :-
+    length(L, N),
+    random(1, N, I),
+    nth(I, L, X).
 
 :- meta_predicate(override(pred(1), +, +, +, -)).
 override(What, Prev, Value, Options, Result) :-
@@ -126,8 +187,8 @@ override(What, Prev, Value, Options, Result) :-
 override_(default(_), Value, _, user(Value)).
 override_(user(Prev), Value, Options, _) :-
     (   Value == Prev ->
-        clpfd_error(domain_error(nonrepeating_labeling_options, Options),  fd_labeling:labeling/2)
-    ;   clpfd_error(domain_error(consistent_labeling_options, Options), fd_labeling:labeling/2)
+        clpfd_error(domain_error(nonrepeating_labeling_options, Options), 'clpfd_rt:labeling'/2-1)
+    ;   clpfd_error(domain_error(consistent_labeling_options, Options), 'clpfd_rt:labeling'/2-1)
     ).
 
 selection(ff).
@@ -136,8 +197,7 @@ selection(min).
 selection(max).
 selection(leftmost).
 selection(random_variable(Seed)) :-
-%        must_be(integer, Seed),
-    random:srandom(Seed).
+    seed(Seed).
 
 choice(step).
 choice(enum).
@@ -148,8 +208,15 @@ order(down).
 % TODO: random_variable and random_value currently both set the seed,
 % so exchanging the options can yield different results.
 order(random_value(Seed)) :-
-%        must_be(integer, Seed),
-    random:srandom(Seed).
+    seed(Seed).
+
+:- pred seed(?Seed) # "Seeds the random generator with the integer
+   @var{Seed}.".
+seed(Seed) :-
+    ( integer(Seed) -> random:srandom(Seed)
+    ; var(Seed) -> clpfd_error(instantiation_error, 'clpfd_rt:labeling'/2-1)
+    ; clpfd_error(type_error(integer, Seed), 'clpfd_rt:labeling'/2-1)
+    ).
 
 consistency(upto_in(I), upto_in(1, I)).
 consistency(upto_in, upto_in).
@@ -169,14 +236,13 @@ select_var(ff, [V|Vs], Var, RVars) :-
     fd_term:size(V, S),
     find_ff(Vs, V, S, Var),
     delete_eq([V|Vs], Var, RVars).
-%select_var(ffc, [V|Vs], Var, RVrs) :-
-%        find_ffc(Vs, V, Var),
-%        delete_eq([V|Vs], Var, RVars).
-%select_var(random_variable(_), Vars0, Var, Vars) :-
-%        length(Vars0, L),
-%        I is random(L),
-%        nth0(I, Vars0, Var),
-%        delete_eq(Vars0, Var, Vars).
+select_var(ffc, [V|Vs], Var, RVars) :-
+    fd_term:size(V, S),
+    find_ffc(Vs, V, S, ~(fd_term:propag_count(V)), Var),
+    delete_eq([V|Vs], Var, RVars).
+select_var(random_variable(_), Vars0, Var, Vars) :-
+    random_element(Vars0, Var),
+    delete_eq(Vars0, Var, Vars).
 
 find_min([], Var, Var).
 find_min([V|Vs], CM, Min) :-
@@ -202,30 +268,20 @@ find_ff([V|Vs], CM, S0, FF) :-
         find_ff(Vs, CM, S0, FF)
     ).
 
-% TODO: implements ffc
-% find_ffc([], Var, Var).
-% find_ffc([V|Vs], Prev, FFC) :-
-%         (   ffc_lt(V, Prev) ->
-%             find_ffc(Vs, V, FFC)
-%         ;   find_ffc(Vs, Prev, FFC)
-%         ).
-
-
-% ffc_lt(X, Y) :-
-%         (   clpfd:fd_get(X, XD, XPs) ->
-%             domain_num_elements(XD, n(NXD))
-%         ;   NXD = 1, XPs = []
-%         ),
-%         (   clpfd:fd_get(Y, YD, YPs) ->
-%             domain_num_elements(YD, n(NYD))
-%         ;   NYD = 1, YPs = []
-%         ),
-%         (   NXD < NYD -> true
-%         ;   NXD =:= NYD,
-%             props_number(XPs, NXPs),
-%             props_number(YPs, NYPs),
-%             NXPs > NYPs
-%         ).
+:- pred find_ffc(+Vars, +Var0, +Size0, +Count0, -FFC) # "@var{FFC} is
+   the variable with the smallest domain among @var{Var0} (of domain
+   size @var{Size0} and with @var{Count0} propagators) and @var{Vars},
+   and, among those, the one with the most propagators.".
+find_ffc([], Var, _, _, Var) :- !.
+find_ffc(_, Var, 1, _, Var) :- !.
+find_ffc([V|Vs], CM, S0, C0, FFC) :-
+    fd_term:size(V, S1),
+    (   S1 < S0 ->
+        find_ffc(Vs, V, S1, ~(fd_term:propag_count(V)), FFC)
+    ;   S1 =:= S0, fd_term:propag_count(V, C1), C1 > C0 ->
+        find_ffc(Vs, V, S1, C1, FFC)
+    ;   find_ffc(Vs, CM, S0, C0, FFC)
+    ).
 
 min_lt(X,Y) :- fd_term:min(X,LX), fd_term:min(Y, LY), LX < LY.
 

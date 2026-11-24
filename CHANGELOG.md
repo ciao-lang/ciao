@@ -54,6 +54,11 @@ Libraries:
    non-integer `type_error(integer, T)` (both printed a message and
    failed); `in/2` accepts `inf` and `sup` bounds (also in unions) and
    evaluates ground arithmetic in bounds (`X in 0..N-1`)
+ - FIXED: `clpfd`: the labeling options `ffc` and `random_variable/1`
+   failed, `random_value/1` raised an error, `enum` ignored `down`, and
+   labeling a variable with an infinite domain looped (it now raises an
+   instantiation error); an unknown option raises
+   `domain_error(labeling_option, O)` (was `label_option`)
 
 Toplevel:
 

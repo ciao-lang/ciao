@@ -140,3 +140,81 @@ domain_list(E) :- err(domain(foo, 1, 3), E).
                                            'clpfd_rt:all_different'/1-1))
    # "all_different/1 with a non-integer.".
 all_different_err(E) :- err(all_different([_, a]), E).
+
+% ---------------------------------------------------------------------------
+% Labeling
+
+:- pred three(Vs)
+   # "Three variables, the middle one with the most constraints.".
+three([X,Y,Z]) :- X in 1..2, Y in 1..2, Z in 1..3, Y #\= Z.
+
+:- test label_opt(Opts, L) : (Opts = [ffc])
+   => (L = [[1,1,2],[2,1,2],[1,1,3],[2,1,3],[1,2,1],[2,2,1],[1,2,3],[2,2,3]])
+   # "ffc breaks ties by the number of constraints.".
+:- test label_opt(Opts, L) : (Opts = [ff])
+   => (L = [[1,1,2],[1,1,3],[1,2,1],[1,2,3],[2,1,2],[2,1,3],[2,2,1],[2,2,3]])
+   # "ff breaks ties by position.".
+label_opt(Opts, L) :- three(Vs), findall(Vs, labeling(Opts, Vs), L).
+
+:- test label_order(Opts, L) : (Opts = [down]) => (L = [4,3,2,1])
+   # "step with down.".
+:- test label_order(Opts, L) : (Opts = [enum, down]) => (L = [4,3,2,1])
+   # "enum with down.".
+:- test label_order(Opts, L) : (Opts = [bisect, down]) => (L = [4,3,2,1])
+   # "bisect with down.".
+:- test label_order(Opts, L) : (Opts = [enum]) => (L = [1,2,3,4])
+   # "enum with up.".
+label_order(Opts, L) :- X in 1..4, findall(X, labeling(Opts, [X]), L).
+
+:- test label_random(Opts, L) : (Opts = [random_variable(1)])
+   => (L = [[1,1],[1,2],[2,1],[2,2]])
+   # "random_variable/1 finds all the solutions.".
+:- test label_random(Opts, L) : (Opts = [random_value(3)])
+   => (L = [[1,1],[1,2],[2,1],[2,2]])
+   # "random_value/1 finds all the solutions.".
+:- test label_random(Opts, L) : (Opts = [enum, random_value(3)])
+   => (L = [[1,1],[1,2],[2,1],[2,2]])
+   # "random_value/1 with enum finds all the solutions.".
+:- test label_random(Opts, L) : (Opts = [bisect, random_value(3)])
+   => (L = [[1,1],[1,2],[2,1],[2,2]])
+   # "random_value/1 with bisect finds all the solutions.".
+label_random(Opts, L) :-
+    X in 1..2, Y in 1..2,
+    findall([X,Y], labeling(Opts, [X,Y]), L0),
+    sort(L0, L).
+
+:- test label_err(Opts, E) : (Opts = [foo])
+   => (E = error(domain_error(labeling_option, foo), 'clpfd_rt:labeling'/2-1))
+   # "An unknown option.".
+:- test label_err(Opts, E) : (Opts = [_])
+   => (E = error(instantiation_error, 'clpfd_rt:labeling'/2-1))
+   # "A variable option.".
+:- test label_err(Opts, E) : (Opts = [ff|_])
+   => (E = error(instantiation_error, 'clpfd_rt:labeling'/2-1))
+   # "A partial list of options.".
+:- test label_err(Opts, E) : (Opts = foo)
+   => (E = error(type_error(list, foo), 'clpfd_rt:labeling'/2-1))
+   # "Options that are not a list.".
+:- test label_err(Opts, E) : (Opts = [random_value(a)])
+   => (E = error(type_error(integer, a), 'clpfd_rt:labeling'/2-1))
+   # "A seed that is not an integer.".
+:- test label_err(Opts, E) : (Opts = [ff, ff])
+   => (E = error(domain_error(nonrepeating_labeling_options, [ff, ff]),
+                 'clpfd_rt:labeling'/2-1))
+   # "A repeated option.".
+label_err(Opts, E) :- X in 1..3, err(labeling(Opts, [X]), E).
+
+:- test label_unbounded(E) => (E = error(instantiation_error,
+                                         'clpfd_rt:labeling'/2-2))
+   # "Labeling a variable with an infinite domain.".
+label_unbounded(E) :- Y in 1..3, err(labeling([], [Y, _]), E).
+
+:- test label_atom(E) => (E = error(type_error(integer, a),
+                                    'clpfd_rt:label'/1-1))
+   # "Labeling a non-integer.".
+label_atom(E) :- err(label([a]), E).
+
+:- test indomain_unbounded(E) => (E = error(instantiation_error,
+                                            'clpfd_rt:indomain'/1-1))
+   # "indomain/1 on a variable with an infinite domain.".
+indomain_unbounded(E) :- err(indomain(_), E).

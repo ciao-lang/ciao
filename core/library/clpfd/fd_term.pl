@@ -49,6 +49,7 @@
         % delay_val/2,
         %
         add_propag/3,
+        propag_count/2,
 
         next_in_dom/3,
         enum/2
@@ -327,6 +328,13 @@ tell_range_and_wakeups(X, VarRange, NewRange) :-
     ;
         execute(max, Chains)
     ).
+
+:- pred propag_count(+fd_term_t, -int) # "Number of propagators
+   attached to a FD term (0 for an integer).".
+propag_count(X, N) :-
+    fd_var:get_propags(X, Chains), !,
+    fd_pchains:count(Chains, N).
+propag_count(_, 0).
 
 add_propag(X, Type, Const) :-
     fd_var:get_propags(X, Chains), !,
