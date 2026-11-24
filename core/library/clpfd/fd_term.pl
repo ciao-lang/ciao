@@ -41,6 +41,7 @@
         integerize/2,
 
         in/2,
+        dom_range/2,
         new/1,
         var_id/2,
 

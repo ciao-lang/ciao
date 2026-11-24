@@ -57,6 +57,7 @@
      'a=max(b,c)'/3,
      'a=abs(b)'/2,
      'a=b^c'/3,
+     reified/4,
      fd_all_different/1
     ],
     [assertions, regtypes]).
@@ -180,6 +181,73 @@ x_in_y(X, Y) +:
 'a=b^odd'(Z, X, N) +:
     Z in fn(pow_lo, X, N)..fn(pow_hi, X, N),
     X in fn(sroot_lo, Z, N)..fn(sroot_hi, Z, N).
+
+% Reification
+
+:- pred reified(Rel, A, C, B) # "@var{B} is the truth value (0 or 1)
+   of the relation @var{Rel} between the FD terms @var{A} and @var{C}:
+   @tt{eq}, @tt{ne}, @tt{lt} or @tt{le}, or @tt{in}, with @var{C} a
+   range.".
+reified(Rel, A, C, B) :-
+    integer(B), !,
+    ( B =:= 1 -> post_rel(Rel, A, C)
+    ; B =:= 0 -> post_neg(Rel, A, C)
+    ).
+reified(Rel, A, C, B) :-
+    x_in_range(B, 0, 1),
+    fd_term:add_propag(B, val, 'fd_constraints:reif_post'(Rel, A, C, B, _)),
+    reif_bounds(Rel, B, A, C).
+
+:- pred reif_post(Rel, A, C, B, Done) # "Posts the relation, or its
+   negation, once @var{B} is known, unless @var{Done} says it was
+   posted.".
+reif_post(Rel, A, C, B, Done) :-
+    ( nonvar(Done) -> true
+    ; Done = posted,
+      fd_term:min(B, V),
+      ( V =:= 1 -> post_rel(Rel, A, C) ; post_neg(Rel, A, C) )
+    ).
+
+:- pred post_rel(Rel, A, C) # "Posts the relation @var{Rel}.".
+post_rel(eq, A, C) :- 'a=b'(A, C).
+post_rel(ne, A, C) :- 'a<>b'(A, C).
+post_rel(lt, A, C) :- 'a<b'(A, C).
+post_rel(le, A, C) :- 'a=<b'(A, C).
+post_rel(in, A, R) :- fd_term:tell_range(A, R).
+
+:- pred post_neg(Rel, A, C) # "Posts the negation of the relation
+   @var{Rel}.".
+post_neg(eq, A, C) :- 'a<>b'(A, C).
+post_neg(ne, A, C) :- 'a=b'(A, C).
+post_neg(lt, A, C) :- 'a=<b'(C, A).
+post_neg(le, A, C) :- 'a<b'(C, A).
+post_neg(in, A, R) :-
+    fd_range:complement(R, CR),
+    fd_term:tell_range(A, CR).
+
+:- pred reif_bounds(Rel, B, A, C) # "@var{B} is 1 when the domains
+   of @var{A} and @var{C} entail @var{Rel}, and 0 when they exclude
+   it.".
+reif_bounds(eq, B, A, C) :- 'reif_eq'(B, A, C).
+reif_bounds(ne, B, A, C) :- 'reif_ne'(B, A, C).
+reif_bounds(lt, B, A, C) :- 'reif_lt'(B, A, C).
+reif_bounds(le, B, A, C) :- 'reif_le'(B, A, C).
+reif_bounds(in, B, A, R) :- 'reif_in'(B, A, R).
+
+'reif_eq'(B, A, C) +:
+    B in fnd(eq_lo, A, C)..fnd(eq_hi, A, C).
+
+'reif_ne'(B, A, C) +:
+    B in fnd(ne_lo, A, C)..fnd(ne_hi, A, C).
+
+'reif_lt'(B, A, C) +:
+    B in fn(lt_lo, A, C)..fn(lt_hi, A, C).
+
+'reif_le'(B, A, C) +:
+    B in fn(le_lo, A, C)..fn(le_hi, A, C).
+
+'reif_in'(B, A, R) +:
+    B in fnd(in_lo, A, R)..fnd(in_hi, A, R).
 
 %       X in dom(Y)*c(C),
 %% Umm this could be 

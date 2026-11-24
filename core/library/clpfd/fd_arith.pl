@@ -6,7 +6,10 @@
         min_lo/3, min_hi/3, max_lo/3, max_hi/3,
         abs_lo/2, abs_hi/2,
         pow_lo/3, pow_hi/3,
-        root_lo/3, root_hi/3, sroot_lo/3, sroot_hi/3
+        root_lo/3, root_hi/3, sroot_lo/3, sroot_hi/3,
+        eq_lo/3, eq_hi/3, ne_lo/3, ne_hi/3,
+        lt_lo/3, lt_hi/3, le_lo/3, le_hi/3,
+        in_lo/3, in_hi/3
     ], [assertions, modes]).
 
 :- doc(title, "Bounds of the functions of FD expressions").
@@ -19,7 +22,8 @@
    range. A divisor is never 0: the constraints exclude 0 from its
    domain when they are posted.").
 
-:- use_module(library(clpfd/fd_term), [bounds/3, bounds_min/2, bounds_max/2]).
+:- use_module(library(clpfd/fd_term), [bounds/3, bounds_min/2, bounds_max/2, range/2]).
+:- use_module(library(clpfd/fd_range), [intersect/3]).
 :- use_module(library(lists), [append/3]).
 
 % ---------------------------------------------------------------------------
@@ -355,6 +359,75 @@ root_search(V, N, L, H, R) :-
 ceil_root(V, N, R) :-
     floor_root(V, N, F),
     ( F^N =:= V -> R = F ; R is F + 1 ).
+
+% ---------------------------------------------------------------------------
+% Reification: the bounds of the truth value (0 or 1) of a relation, 1
+% if the domains entail it and 0 if they exclude it
+
+:- pred eq_lo(+A, +C, -Lo) # "Lower bound of the truth of
+   @tt{@var{A} #= @var{C}}.".
+eq_lo(A, C, Lo) :- ( eq_entailed(A, C) -> Lo = 1 ; Lo = 0 ).
+
+:- pred eq_hi(+A, +C, -Hi) # "Upper bound of the truth of
+   @tt{@var{A} #= @var{C}}.".
+eq_hi(A, C, Hi) :- ( disjoint(A, C) -> Hi = 0 ; Hi = 1 ).
+
+:- pred ne_lo(+A, +C, -Lo) # "Lower bound of the truth of
+   @tt{@var{A} #\\\\= @var{C}}.".
+ne_lo(A, C, Lo) :- ( disjoint(A, C) -> Lo = 1 ; Lo = 0 ).
+
+:- pred ne_hi(+A, +C, -Hi) # "Upper bound of the truth of
+   @tt{@var{A} #\\\\= @var{C}}.".
+ne_hi(A, C, Hi) :- ( eq_entailed(A, C) -> Hi = 0 ; Hi = 1 ).
+
+:- pred lt_lo(+A, +C, -Lo) # "Lower bound of the truth of
+   @tt{@var{A} #< @var{C}}.".
+lt_lo(A, C, Lo) :-
+    bounds(A, _, A2), bounds(C, C1, _),
+    ( lt(A2, C1) -> Lo = 1 ; Lo = 0 ).
+
+:- pred lt_hi(+A, +C, -Hi) # "Upper bound of the truth of
+   @tt{@var{A} #< @var{C}}.".
+lt_hi(A, C, Hi) :-
+    bounds(A, A1, _), bounds(C, _, C2),
+    ( lt(A1, C2) -> Hi = 1 ; Hi = 0 ).
+
+:- pred le_lo(+A, +C, -Lo) # "Lower bound of the truth of
+   @tt{@var{A} #=< @var{C}}.".
+le_lo(A, C, Lo) :-
+    bounds(A, _, A2), bounds(C, C1, _),
+    ( lt(C1, A2) -> Lo = 0 ; Lo = 1 ).
+
+:- pred le_hi(+A, +C, -Hi) # "Upper bound of the truth of
+   @tt{@var{A} #=< @var{C}}.".
+le_hi(A, C, Hi) :-
+    bounds(A, A1, _), bounds(C, _, C2),
+    ( lt(C2, A1) -> Hi = 0 ; Hi = 1 ).
+
+:- pred in_lo(+A, +R, -Lo) # "Lower bound of the truth of @var{A} being
+   in the range @var{R}.".
+in_lo(A, R, Lo) :-
+    range(A, RA),
+    ( intersect(RA, R, I), I == RA -> Lo = 1 ; Lo = 0 ).
+
+:- pred in_hi(+A, +R, -Hi) # "Upper bound of the truth of @var{A} being
+   in the range @var{R}.".
+in_hi(A, R, Hi) :-
+    range(A, RA),
+    ( intersect(RA, R, _) -> Hi = 1 ; Hi = 0 ).
+
+:- pred eq_entailed(+A, +C) # "@var{A} and @var{C} are the same
+   integer.".
+eq_entailed(A, C) :-
+    integer_term(A, V),
+    integer_term(C, W),
+    V =:= W.
+
+:- pred disjoint(+A, +C) # "@var{A} and @var{C} have no common value.".
+disjoint(A, C) :-
+    range(A, RA),
+    range(C, RC),
+    \+ intersect(RA, RC, _).
 
 % ---------------------------------------------------------------------------
 % Bounds

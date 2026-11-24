@@ -81,6 +81,11 @@ Libraries:
    `abs/1` and even powers prune their argument to two intervals
    (`abs(X) #= 3` gives `X in -3\\/3`), and `//` and `div/2` by a constant
    their dividend; a divisor of 0 makes the constraint fail
+ - NEW: `clpfd`: reified constraints and the propositional connectives
+   of PIP 0113 (P3), `#\\`, `#/\\`, `#\\/`, `#\\` (exclusive or), `#==>`,
+   `#<==` and `#<==>`, with `#=>`, `#<=` and `#<=>` as synonyms and the
+   priorities of SICStus and SWI; the six relations and `in/2` can be
+   reified (e.g., `(X #= 1) #<==> B`)
 
 Toplevel:
 

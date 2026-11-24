@@ -425,6 +425,8 @@ upper_max(sup, _, sup) :- !.
 upper_max(_, sup, sup) :- !.
 upper_max(B1, B2, B) :- max(B1, B2, B).
 
+:- pred complement(+fd_range_t, -fd_range_t) # "The integers that are
+   not in the range; fails if there are none.".
 complement(Int, R) :-
     int(Int), !,
     I1 is Int - 1,
@@ -432,36 +434,31 @@ complement(Int, R) :-
     R = range(sup, [(inf, I1), (I2, sup)]).
 
 complement(range(_Max, I), R) :-
-    complement_(I, R).
+    gaps(I, inf, Gs),
+    last_max(Gs, GMax),
+    new_internal(Gs, GMax, R).
 
-complement_(I, R):-
-    complement_list(I, inf, sup, inf, GMax, NI),
-    new_internal(NI, GMax, R).
+:- pred gaps(+Is, +From, -Gs) # "@var{Gs} are the intervals between the
+   intervals @var{Is}, from @var{From} (@tt{none} after an interval
+   that ends at @tt{sup}).".
+gaps([], From, Gs) :-
+    ( From == none -> Gs = [] ; Gs = [(From, sup)] ).
+gaps([(Min, Max)|Is], From, Gs) :-
+    ( Min == inf -> Gs = Gs1
+    ; Before is Min - 1,
+      ( From == inf -> Gs = [(From, Before)|Gs1]
+      ; From =< Before -> Gs = [(From, Before)|Gs1]
+      ; Gs = Gs1
+      )
+    ),
+    ( Max == sup -> Next = none ; Next is Max + 1 ),
+    gaps(Is, Next, Gs1).
 
-complement_list([], Min, Max, _, Max, [(Min,Max)]) :-
-    bound_less(Min, Max), !.
-complement_list([], Min, Min, _, Min, [(Min, Min)]) :- !.
-complement_list([], _Min, _Max, GMax, GMax, []).
-complement_list([(Min_, Max_)|Il], Min, Max, GMax_, GMax, NI):-
-    (
-        bound_geq(Min, Max) ->
-        NI = []
-    ;
-        bound_greater(Min_, Max) ->
-        GMax = Max, NI = [(Min, GMax)]
-    ;
-        Min_ = Max ->
-        GMax is Max - 1, NI = [(Min, GMax)]
-    ;
-        bound_leq(Min_, Min) ->
-        NMin is Max_ + 1,
-        complement_list(Il, NMin, Max, GMax_, GMax, NI)
-    ;
-        NMin is Max_ + 1,
-        Max__ is Min_ - 1,
-        NI = [(Min, Max__)|NIl],
-        complement_list(Il, NMin, Max, GMax_, GMax, NIl)
-    ).
+:- pred last_max(+Is, -Max) # "@var{Max} is the upper bound of the last
+   of the intervals @var{Is}, if any.".
+last_max([], _).
+last_max([(_, Max)], Max) :- !.
+last_max([_|Is], Max) :- last_max(Is, Max).
 
 :- pred remove(+fd_range_t, +int, -fd_range_t) # "Remove an integer from a range".
 remove(Int1, Int2, Int1):-

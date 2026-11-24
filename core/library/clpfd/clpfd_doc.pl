@@ -59,7 +59,7 @@ variable can also be obtained with @pred{fd_dom/2}, its size with
 
 @section{Meta-Constraints}
 
-There are five meta-constraints, namely @pred{#=/2} (constraint
+There are six meta-constraints, namely @pred{#=/2} (constraint
 equal), @pred{#\\\\=/2} (constraint not equal), @pred{#</2} 
 (constraint less than), @pred{#=</2} (constraint less or equal), 
 @pred{#>/2} (constraint greater than), and @pred{#>=/2} (constraint 
@@ -89,6 +89,28 @@ variables.
 It is possible to delay the interpretation of a meta-constraint to call
 time by explicitly prefixing it with @lib{clpfd_rt}, as in
 @tt{clpfd_rt:(A #> Z)}.
+
+@section{Reified Constraints}
+
+The truth value of a meta-constraint or of a domain constraint
+(@pred{in/2}), 1 or 0, can be reflected in a variable, and constraints
+can be combined with propositional connectives into Boolean expressions
+(see regular type @pred{fd_bool_expr/1}): @tt{#\\\\ P} (negation),
+@tt{P #/\\\\ Q} (conjunction), @tt{P #\\\\/ Q} (disjunction),
+@tt{P #\\\\ Q} (exclusive or), @tt{P #==> Q} (implication),
+@tt{P #<== Q} (reverse implication) and @tt{P #<==> Q} (equivalence).
+For instance, the call
+
+@begin{verbatim}(X #= 1) #<==> B@end{verbatim}
+
+makes @var{B} 1 if @var{X} is 1 and 0 if it is not, while
+
+@begin{verbatim}X #= 1 #\\/ Y #= 1@end{verbatim}
+
+requires @var{X} or @var{Y} to be 1, and gives @var{Y} the value 1 as
+soon as @var{X} cannot be 1. Equivalence and implication can also be
+written @tt{#<=>} and @tt{#=>}, and reverse implication @tt{#<=},
+which is deprecated, since it means @tt{=<} in other systems.
 
 @section{Errors}
 

@@ -11,6 +11,7 @@
 :- use_module(library(aggregates), [findall/3]).
 :- use_module(library(sort), [sort/2]).
 :- use_module(library(between), [between/3]).
+:- use_module(library(lists), [member/2]).
 
 % ---------------------------------------------------------------------------
 % Helpers
@@ -566,3 +567,167 @@ abs_all(a(L1,H1,L2,H2), S) :-
     findall([X,Z], (between(L1,H1,X), Z is abs(X), Z >= L2, Z =< H2), T0),
     sort(T0, T1),
     ( S1 == T1 -> S = same ; S = differ(S1, T1) ).
+
+% ---------------------------------------------------------------------------
+% Reification and propositional connectives
+
+:- test reif(G, B) : (G = (X in 1..3, (X #= 1) #<==> B, X #= 1)) => (B = 1)
+   # "A reified equality that becomes true.".
+:- test reif(G, B) : (G = (X in 1..3, (X #= 1) #<==> B, X #\= 1)) => (B = 0)
+   # "A reified equality that becomes false.".
+:- test reif(G, B) : (G = (X in 1..3, X #\= 2, (X #= 2) #<==> B)) => (B = 0)
+   # "A hole makes a reified equality false.".
+:- test reif(G, B) : (G = (X in 0..4, (X #< 5) #<==> B)) => (B = 1)
+   # "A reified relation entailed by the bounds.".
+:- test reif(G, B) : (G = (X in 0..4, (X #>= 5) #<==> B)) => (B = 0)
+   # "A reified relation excluded by the bounds.".
+:- test reif(G, B) : (G = ((X in 1..3) #<==> B, X = 5)) => (B = 0)
+   # "A reified domain.".
+:- test reif(G, B) : (G = (X in 2..3, (X in 1..3) #<==> B)) => (B = 1)
+   # "A reified domain entailed by the domain.".
+:- test reif(G, B) : (G = (X in 0..10, (X*X #> 50) #<==> B, X = 8))
+   => (B = 1) # "A reified relation between expressions.".
+:- test reif(G, B) : (G = (((X #= 1) #/\ (Y #= 2)) #<==> B, X = 1, Y = 2))
+   => (B = 1) # "A reified conjunction.".
+:- test reif(G, B) : (G = (X in 1..3, (X #= 1) #<=> B, X = 1)) => (B = 1)
+   # "#<=> is #<==>.".
+reif(G, _B) :- call(G).
+
+:- test reif_dom(G, D) : (G = (X in 1..3, (X #= 1) #<==> B, fd_dom(B, D)))
+   => (D = 0..1) # "A truth value is in 0..1.".
+:- test reif_dom(G, D) : (G = (X in 0..10, (X #< 5) #<==> B, B = 0,
+                               fd_dom(X, D)))
+   => (D = 5..10) # "A false reified relation posts its negation.".
+:- test reif_dom(G, D) : (G = (X in 0..10, (X in 3..5) #<==> B, B = 0,
+                               fd_dom(X, D)))
+   => (D = (0..2)\/(6..10)) # "A false reified domain posts its complement.".
+:- test reif_dom(G, D) : (G = (X in 0..10, (X in 5..sup) #<==> B, B = 0,
+                               fd_dom(X, D)))
+   => (D = 0..4) # "The complement of an unbounded domain.".
+:- test reif_dom(G, D) : (G = (X in 1..3, Y in 1..3, X #= 1 #\/ Y #= 1,
+                               fd_dom(X, D)))
+   => (D = 1..3) # "A disjunction does not bind its arguments.".
+reif_dom(G, _D) :- call(G).
+
+:- test conn(G, X) : (G = (X in 1..3, Y in 1..3, X #= 1 #\/ Y #= 1, Y = 2))
+   => (X = 1) # "A disjunction propagates.".
+:- test conn(G, X) : (G = ((X #= 0) #<== (Y #> 2), Y = 5)) => (X = 0)
+   # "#<== is reverse implication.".
+:- test conn(G, X) : (G = ((Y #> 2) #==> (X #= 0), Y = 5)) => (X = 0)
+   # "#==> is implication.".
+:- test conn(G, X) : (G = ((Y #> 2) #=> (X #= 0), Y = 5)) => (X = 0)
+   # "#=> is #==>.".
+:- test conn(G, X) : (G = ((X #= 0) #<= (Y #> 2), Y = 5)) => (X = 0)
+   # "#<= is #<==.".
+:- test conn(G, X) : (G = (#\ X)) => (X = 0) # "Negation.".
+:- test conn(G, X) : (G = (B #\ X, B = 1)) => (X = 0) # "Exclusive or.".
+conn(G, _X) :- call(G).
+
+:- test reif_undefined + fails
+   # "An undefined expression in a reified constraint fails.".
+reif_undefined :- (_ #= 1 // Z) #<==> _, Z = 0.
+
+:- test reif_err(G, E) : (G = (_ #<==> 2))
+   => (E = error(domain_error(clpfd_reifiable_expression, 2),
+                 'clpfd_rt:#<==>'/2))
+   # "An integer other than 0 and 1 is not a Boolean expression.".
+:- test reif_err(G, E) : (G = (foo #\/ _))
+   => (E = error(domain_error(clpfd_reifiable_expression, foo),
+                 'clpfd_rt:#\\/'/2))
+   # "An atom is not a Boolean expression.".
+reif_err(G, E) :- err(G, E).
+
+:- test conn_ops(T) => (T = '#<==>'('#\\/'(a #= 1, '#/\\'(b #= 2, c #= 3)), d))
+   # "Priorities of #<==>, #\\/ and #/\\.".
+conn_ops(T) :- T = (a #= 1 #\/ b #= 2 #/\ c #= 3 #<==> d).
+
+:- test conn_ops2(T) => (T = '#==>'('#/\\'('#\\'(a), b), '#\\'(c, d)))
+   # "Priorities of #==>, #\\ and prefix #\\.".
+conn_ops2(T) :- T = (#\ a #/\ b #==> c #\ d).
+
+:- test reif_rel(R, S) : (R = eq) => (S = same)
+   # "A reified #= is true exactly when the relation holds.".
+:- test reif_rel(R, S) : (R = ne) => (S = same)
+   # "A reified #\\= is true exactly when the relation holds.".
+:- test reif_rel(R, S) : (R = lt) => (S = same)
+   # "A reified #< is true exactly when the relation holds.".
+:- test reif_rel(R, S) : (R = le) => (S = same)
+   # "A reified #=< is true exactly when the relation holds.".
+:- test reif_rel(R, S) : (R = gt) => (S = same)
+   # "A reified #> is true exactly when the relation holds.".
+:- test reif_rel(R, S) : (R = ge) => (S = same)
+   # "A reified #>= is true exactly when the relation holds.".
+reif_rel(R, S) :-
+    findall([X,Y,B],
+            (X in -2..2, Y in -2..2, reif_post(R, X, Y, C), C #<==> B,
+             label([X,Y,B])),
+            S0),
+    sort(S0, S1),
+    findall([X,Y,B],
+            (X in -2..2, Y in -2..2, B in 0..1, reif_post(R, X, Y, C),
+             C #<==> B, label([B,X,Y])),
+            S2),
+    sort(S2, S3),
+    findall([X,Y,B],
+            (between(-2,2,X), between(-2,2,Y),
+             ( reif_holds(R, X, Y) -> B = 1 ; B = 0 )),
+            T0),
+    sort(T0, T1),
+    ( S1 == T1, S3 == T1 -> S = same ; S = differ(S1, S3, T1) ).
+
+:- pred reif_post(R, X, Y, C) # "@var{C} is the relation @var{R}
+   between @var{X} and @var{Y}.".
+reif_post(eq, X, Y, (X #= Y)).
+reif_post(ne, X, Y, (X #\= Y)).
+reif_post(lt, X, Y, (X #< Y)).
+reif_post(le, X, Y, (X #=< Y)).
+reif_post(gt, X, Y, (X #> Y)).
+reif_post(ge, X, Y, (X #>= Y)).
+
+:- pred reif_holds(R, X, Y) # "The relation @var{R} holds between the
+   integers @var{X} and @var{Y}.".
+reif_holds(eq, X, Y) :- X =:= Y.
+reif_holds(ne, X, Y) :- X =\= Y.
+reif_holds(lt, X, Y) :- X < Y.
+reif_holds(le, X, Y) :- X =< Y.
+reif_holds(gt, X, Y) :- X > Y.
+reif_holds(ge, X, Y) :- X >= Y.
+
+:- test conn_table(K, S) : (K = and) => (S = same)
+   # "Truth table of #/\\.".
+:- test conn_table(K, S) : (K = or) => (S = same)
+   # "Truth table of #\\/.".
+:- test conn_table(K, S) : (K = xor) => (S = same)
+   # "Truth table of #\\.".
+:- test conn_table(K, S) : (K = imp) => (S = same)
+   # "Truth table of #==>.".
+:- test conn_table(K, S) : (K = rimp) => (S = same)
+   # "Truth table of #<==.".
+:- test conn_table(K, S) : (K = eqv) => (S = same)
+   # "Truth table of #<==>.".
+conn_table(K, S) :-
+    findall([P,Q,B], (conn_expr(K, P, Q, E), E #<==> B, label([P,Q,B])), S0),
+    sort(S0, S1),
+    findall([P,Q,B],
+            (member(P, [0,1]), member(Q, [0,1]), conn_value(K, P, Q, B)),
+            T0),
+    sort(T0, T1),
+    ( S1 == T1 -> S = same ; S = differ(S1, T1) ).
+
+:- pred conn_expr(K, P, Q, E) # "@var{E} is the connective @var{K}
+   applied to @var{P} and @var{Q}.".
+conn_expr(and, P, Q, (P #/\ Q)).
+conn_expr(or, P, Q, (P #\/ Q)).
+conn_expr(xor, P, Q, (P #\ Q)).
+conn_expr(imp, P, Q, (P #==> Q)).
+conn_expr(rimp, P, Q, (P #<== Q)).
+conn_expr(eqv, P, Q, (P #<==> Q)).
+
+:- pred conn_value(K, P, Q, V) # "@var{V} is the truth value of the
+   connective @var{K} for the truth values @var{P} and @var{Q}.".
+conn_value(and, P, Q, V) :- V is P*Q.
+conn_value(or, P, Q, V) :- V is max(P, Q).
+conn_value(xor, P, Q, V) :- V is (P + Q) mod 2.
+conn_value(imp, P, Q, V) :- V is max(1 - P, Q).
+conn_value(rimp, P, Q, V) :- V is max(1 - Q, P).
+conn_value(eqv, P, Q, V) :- V is 1 - abs(P - Q).

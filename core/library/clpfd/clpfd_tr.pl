@@ -154,7 +154,7 @@ trans_fd_('#\\=', A, CA, B, CB, (CodeA, CodeB, fd_constraints:'a<>b'(ResA,ResB))
     compile_fd_expr(B, CB, CodeB, ResB).
 
 :- pred diseq_special(+A, +CA, +B, +CB, -Code) # "@var{Code} posts
-   @var{A} @tt{#\\=} @var{B} with a specialized indexical, if @var{B} is
+   @var{A} @tt{#\\\\=} @var{B} with a specialized indexical, if @var{B} is
    an integer, a sum or a difference.".
 diseq_special(A, CA, T, _, (CodeA, fd_constraints:'a<>t'(ResA, T))) :-
     integer(T), !,

@@ -1,14 +1,14 @@
 %% ---------------------------------------------------------------------------
 %% This file is part of the CLP(FD) package for Ciao.
-%% It is originally a part of SWI-Prolog.
+%% It was originally a part of SWI-Prolog.
 %%
 %% Copyright (C) 2007-2011 Markus Triska
-%% Copyright (C) 2012-2013 CLIP Group
+%% Copyright (C) 2012-2026 CLIP Group
 %%
 %% Originally written by: 
 %%  * Markus Triska <triska@gmx.at>
 %%
-%% Modify by:
+%% Modified by:
 %%  * Remy Haemmerle
 %%
 %% This program is free software; you can redistribute it and/or

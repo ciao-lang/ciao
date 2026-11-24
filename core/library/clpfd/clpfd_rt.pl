@@ -1,7 +1,7 @@
 %% ---------------------------------------------------------------------------
 %% This file is part of the clpfd package for Ciao
 %%
-%% Copyright (C) 2006-2013 CLIP Group
+%% Copyright (C) 2006-2026 CLIP Group
 %%
 %% Originally written by:
 %%   * Emilio Jesús Gallego Arias
@@ -53,7 +53,7 @@ Meta-constraints of this module behave as described in package
 
 :- use_module(library(clpfd/fd_utils), [clpfd_error/2]).
 :- use_module(library(clpfd/fd_term), [new/1, add_propag/3, in/2, dom_term/2,
-    size/2, min/2, max/2]).
+    size/2, min/2, max/2, dom_range/2]).
 :- use_module(library(clpfd/fd_constraints)).
 :- use_module(library(clpfd/fd_functions), [fd_function/3]).
 
@@ -292,6 +292,200 @@ post_function('a=b^c', C, [A, B]) :- fd_constraints:'a=b^c'(C, A, B).
 int_operand(A, B, A, B) :- integer(B), !.
 int_operand(A, B, B, A) :- integer(A).
 
+
+%% Reified constraints and propositional connectives.
+
+:- export('#<==>'/2).
+:- doc('#<==>'/2, "Equivalence.").
+:- pred (P #<==> Q) # "@var{P} and @var{Q} are both true or both false.
+   @var{P} and @var{Q} are Boolean expressions (@pred{fd_bool_expr/1}),
+   e.g., @tt{(X #= 1) #<==> B} makes @var{B} the truth value of
+   @tt{X #= 1}. Same as @tt{P #<=> Q}.".
+P #<==> Q :- post_bool(P #<==> Q, 'clpfd_rt:#<==>'/2).
+
+:- export('#<=>'/2).
+:- doc('#<=>'/2, "Equivalence.").
+:- pred (P #<=> Q) # "Same as @tt{P #<==> Q}.".
+P #<=> Q :- post_bool(P #<=> Q, 'clpfd_rt:#<=>'/2).
+
+:- export('#==>'/2).
+:- doc('#==>'/2, "Implication.").
+:- pred (P #==> Q) # "If @var{P} is true, so is @var{Q}. Same as
+   @tt{P #=> Q}.".
+P #==> Q :- post_bool(P #==> Q, 'clpfd_rt:#==>'/2).
+
+:- export('#=>'/2).
+:- doc('#=>'/2, "Implication.").
+:- pred (P #=> Q) # "Same as @tt{P #==> Q}.".
+P #=> Q :- post_bool(P #=> Q, 'clpfd_rt:#=>'/2).
+
+:- export('#<=='/2).
+:- doc('#<=='/2, "Reverse implication.").
+:- pred (P #<== Q) # "If @var{Q} is true, so is @var{P}. Same as
+   @tt{P #<= Q}, which is deprecated (it means @tt{=<} in other
+   systems).".
+P #<== Q :- post_bool(P #<== Q, 'clpfd_rt:#<=='/2).
+
+:- export('#<='/2).
+:- doc('#<='/2, "Reverse implication (deprecated).").
+:- pred (P #<= Q) # "Same as @tt{P #<== Q}.".
+P #<= Q :- post_bool(P #<= Q, 'clpfd_rt:#<='/2).
+
+:- export('#\\/'/2).
+:- doc('#\\/'/2, "Disjunction.").
+:- pred (P #\/ Q) # "@var{P} or @var{Q} is true.".
+P #\/ Q :- post_bool(P #\/ Q, 'clpfd_rt:#\\/'/2).
+
+:- export('#/\\'/2).
+:- doc('#/\\'/2, "Conjunction.").
+:- pred (P #/\ Q) # "@var{P} and @var{Q} are true.".
+P #/\ Q :- post_bool(P #/\ Q, 'clpfd_rt:#/\\'/2).
+
+:- export('#\\'/2).
+:- doc('#\\'/2, "Exclusive or.").
+:- pred (P #\ Q) # "Exactly one of @var{P} and @var{Q} is true.".
+P #\ Q :- post_bool(P #\ Q, 'clpfd_rt:#\\'/2).
+
+:- export('#\\'/1).
+:- doc('#\\'/1, "Negation.").
+:- pred (#\ P) # "@var{P} is false.".
+#\ P :- post_bool(#\ P, 'clpfd_rt:#\\'/1).
+
+:- export(fd_bool_expr/1).
+:- regtype fd_bool_expr(E) # "@var{E} is a Boolean expression.".
+
+fd_bool_expr(B) :- var(B).
+fd_bool_expr(0).
+fd_bool_expr(1).
+fd_bool_expr(A #= B) :- fd_expr(A), fd_expr(B).
+fd_bool_expr(A #\= B) :- fd_expr(A), fd_expr(B).
+fd_bool_expr(A #< B) :- fd_expr(A), fd_expr(B).
+fd_bool_expr(A #=< B) :- fd_expr(A), fd_expr(B).
+fd_bool_expr(A #> B) :- fd_expr(A), fd_expr(B).
+fd_bool_expr(A #>= B) :- fd_expr(A), fd_expr(B).
+fd_bool_expr(X in D) :- fdvar(X), fd_range_expr(D).
+fd_bool_expr(#\ P) :- fd_bool_expr(P).
+fd_bool_expr(P #/\ Q) :- fd_bool_expr(P), fd_bool_expr(Q).
+fd_bool_expr(P #\/ Q) :- fd_bool_expr(P), fd_bool_expr(Q).
+fd_bool_expr(P #\ Q) :- fd_bool_expr(P), fd_bool_expr(Q).
+fd_bool_expr(P #==> Q) :- fd_bool_expr(P), fd_bool_expr(Q).
+fd_bool_expr(P #=> Q) :- fd_bool_expr(P), fd_bool_expr(Q).
+fd_bool_expr(P #<== Q) :- fd_bool_expr(P), fd_bool_expr(Q).
+fd_bool_expr(P #<= Q) :- fd_bool_expr(P), fd_bool_expr(Q).
+fd_bool_expr(P #<==> Q) :- fd_bool_expr(P), fd_bool_expr(Q).
+fd_bool_expr(P #<=> Q) :- fd_bool_expr(P), fd_bool_expr(Q).
+
+:- doc(fd_bool_expr/1, "A term denoting a truth value, 1 for true and 0
+   for false: @includedef{fd_bool_expr/1} A variable in a Boolean
+   expression is constrained to 0..1. The FD expressions in a reified
+   constraint are posted as usual, so that, e.g., a divisor in them
+   cannot be 0 even if the constraint is false. A term that is not a
+   Boolean expression raises
+   @tt{domain_error(clpfd_reifiable_expression, Term)}.").
+
+:- doc(bug, "TODO: A reified constraint with an FD expression that is
+   undefined (a divisor 0, or an exponent that gives no integer) fails,
+   as the expression is posted whatever the truth value. SWI makes the
+   constraint false instead; this may be worth doing.").
+
+:- pred post_bool(?E, +Ctx) # "Posts the Boolean expression @var{E} as
+   true; errors have context @var{Ctx}.".
+post_bool(E, Ctx) :- reify_bool(E, Ctx, 1).
+
+:- pred reify_bool(?E, +Ctx, +B) # "@var{B}, the integer 1 or an FD term
+   in 0..1, is the truth value of the Boolean expression @var{E}; errors
+   have context @var{Ctx}.".
+reify_bool(E, Ctx, B) :-
+    var(E), !,
+    bool_term(E, Ctx, T),
+    fd_constraints:'a=b'(T, B).
+reify_bool(E, _, B) :-
+    ( E == 0 ; E == 1 ), !,
+    fd_constraints:'a=b'(E, B).
+reify_bool(E, Ctx, B) :-
+    reif_relation(E, Rel, L, R), !,
+    linearize_fd(L, Ctx, A),
+    linearize_fd(R, Ctx, C),
+    fd_constraints:reified(Rel, A, C, B).
+reify_bool(X in D, Ctx, B) :- !,
+    wrapper_ctx(X, Ctx, A),
+    ( fd_term:dom_range(D, R) -> fd_constraints:reified(in, A, R, B)
+    ; fd_constraints:'a=b'(0, B)
+    ).
+reify_bool(#\ P, Ctx, B) :- !,
+    bool_term(P, Ctx, BP),
+    fd_constraints:'a+b=c'(B, BP, 1).
+reify_bool(P #/\ Q, Ctx, B) :- B == 1, !,
+    reify_bool(P, Ctx, 1),
+    reify_bool(Q, Ctx, 1).
+reify_bool(P #/\ Q, Ctx, B) :- !,
+    bool_sum(P, Q, Ctx, S),
+    fd_constraints:reified(le, 2, S, B).
+reify_bool(P #\/ Q, Ctx, B) :- !,
+    bool_sum(P, Q, Ctx, S),
+    fd_constraints:reified(le, 1, S, B).
+reify_bool(P #\ Q, Ctx, B) :- !,
+    bool_pair(P, Q, Ctx, BP, BQ),
+    fd_constraints:reified(ne, BP, BQ, B).
+reify_bool(E, Ctx, B) :-
+    implication(E, P, Q), !,
+    bool_pair(P, Q, Ctx, BP, BQ),
+    fd_constraints:reified(le, BP, BQ, B).
+reify_bool(E, Ctx, B) :-
+    equivalence(E, P, Q), !,
+    bool_pair(P, Q, Ctx, BP, BQ),
+    fd_constraints:reified(eq, BP, BQ, B).
+reify_bool(E, Ctx, _) :-
+    clpfd_error(domain_error(clpfd_reifiable_expression, E), Ctx).
+
+:- pred reif_relation(+E, -Rel, -L, -R) # "@var{E} is a relation that is
+   @var{Rel} (of @pred{fd_constraints:reified/4}) between the FD
+   expressions @var{L} and @var{R}.".
+reif_relation(A #= B, eq, A, B).
+reif_relation(A #\= B, ne, A, B).
+reif_relation(A #< B, lt, A, B).
+reif_relation(A #=< B, le, A, B).
+reif_relation(A #> B, lt, B, A).
+reif_relation(A #>= B, le, B, A).
+
+:- pred implication(+E, -P, -Q) # "@var{E} says that @var{P} implies
+   @var{Q}.".
+implication(P #==> Q, P, Q).
+implication(P #=> Q, P, Q).
+implication(Q #<== P, P, Q).
+implication(Q #<= P, P, Q).
+
+:- pred equivalence(+E, -P, -Q) # "@var{E} says that @var{P} and @var{Q}
+   are equivalent.".
+equivalence(P #<==> Q, P, Q).
+equivalence(P #<=> Q, P, Q).
+
+:- pred bool_term(?E, +Ctx, -B) # "@var{B} is an FD term in 0..1 or an
+   integer 0 or 1, the truth value of the Boolean expression @var{E}.".
+bool_term(E, Ctx, B) :-
+    var(E), !,
+    wrapper_ctx(E, Ctx, B),
+    fd_constraints:x_in_range(B, 0, 1).
+bool_term(E, _, B) :-
+    ( E == 0 ; E == 1 ), !,
+    B = E.
+bool_term(E, Ctx, B) :-
+    fd_term:new(B),
+    fd_constraints:x_in_range(B, 0, 1),
+    reify_bool(E, Ctx, B).
+
+:- pred bool_pair(?P, ?Q, +Ctx, -BP, -BQ) # "@var{BP} and @var{BQ} are
+   the truth values of @var{P} and @var{Q}.".
+bool_pair(P, Q, Ctx, BP, BQ) :-
+    bool_term(P, Ctx, BP),
+    bool_term(Q, Ctx, BQ).
+
+:- pred bool_sum(?P, ?Q, +Ctx, -S) # "@var{S} is the number of true
+   expressions among @var{P} and @var{Q}.".
+bool_sum(P, Q, Ctx, S) :-
+    bool_pair(P, Q, Ctx, BP, BQ),
+    fd_term:new(S),
+    fd_constraints:'a+b=c'(BP, BQ, S).
 
 %% High level CP implementation.
 

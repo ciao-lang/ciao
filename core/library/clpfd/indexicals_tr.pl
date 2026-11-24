@@ -271,6 +271,9 @@ idx_compile_term(fn(F,A), _, ([fd_arith:G], R), [if(A,min), if(A,max)]) :-
 idx_compile_term(fn(F,A,B), _, ([fd_arith:G], R), Install) :-
     G =.. [F, A, B, R],
     bounds_install(A, B, Install).
+% As fn/3, reexecuted on any change of the domains
+idx_compile_term(fnd(F,A,B), _, ([fd_arith:G], R), [if(A,dom), if(B,dom)]) :-
+    G =.. [F, A, B, R].
 % Here we profit from the fact that the val chain will only be called
 % when A is a singleton.
 idx_compile_term(val(A), _, ([fd_term:integerize(A,B)], B), [if(A,val)]).
