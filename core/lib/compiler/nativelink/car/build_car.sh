@@ -514,8 +514,9 @@ car_config() { # (configure options)
         fi
     fi
 
-    # Create a predefined 'core.bundlecfg_sh' for bootstrap
-    # TODO: previously in "$builddir/bundlereg/core.bundlecfg_sh", is it OK?
+    # Create a predefined 'core.bundlecfg_sh' for bootstrap (the
+    # configured engines have theirs in the engine sources,
+    # ciaoengine_config.auto.sh, see engine.hooks.pl)
     ## test -d "$1/bundlereg" || mkdir -p "$1/bundlereg"
     mkdir -p "$bld_cfgdir"
     update_file "$bld_cfgdir/core.bundlecfg_sh" <<EOF

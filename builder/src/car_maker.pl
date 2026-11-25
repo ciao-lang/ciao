@@ -49,7 +49,7 @@ eng_build(Eng0) :-
     % meta_sh (from the bundle flags); the version files are in the
     % engine sources (see engine.hooks.pl)
     eng_create_init(Eng),
-    create_eng_meta_sh(Eng, ~bundle_flags_sh_file,
+    create_eng_meta_sh(Eng, ~bundle_path(core, 'engine/ciaoengine_config.auto.sh'),
                        ~path_concat(~eng_path(cfgdir, Eng), 'meta_sh')),
     % then the car itself: the generated C, the engine compiled and its
     % boot archive
@@ -149,17 +149,6 @@ stat_mod_init(Base) -->
 
 % NOTE: Part of this code is implemented in builder/sh_code (since it
 %   is needed for bootstrap)
-
-:- use_module(engine(internals), [get_bundlereg_dir/2]).
-
-:- export(bundle_flags_sh_file/1).
-% File where config-sysdep.sh expects the bundle flags (in .sh format,
-% through meta_sh)
-% (see bundle_flags_file/2)
-bundle_flags_sh_file := Path :-
-    ciao_root(CiaoRoot),
-    get_bundlereg_dir(CiaoRoot, BundleRegDir),
-    path_concat(BundleRegDir, 'core.bundlecfg_sh', Path). % TODO: hardwired 'core'
 
 % Create meta_sh for config-sysdep and engine build
 % TODO: At least $eng_name and $eng_h_alias should be created at the

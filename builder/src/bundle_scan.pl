@@ -81,13 +81,12 @@ swipe_bundlereg_dir(Wksp) :-
     ; true
     ).
 
-% A .bundlereg, .bundlereg-off, .bundlecfg, or .bundlecfg_sh file for a
-% bundle that is no longer available.
+% A .bundlereg, .bundlereg-off, or .bundlecfg file for a bundle that is
+% no longer available.
 orphan_reg_file(File) :-
     ( atom_concat(Name, '.bundlereg', File) -> true
     ; atom_concat(Name, '.bundlereg-off', File) -> true
     ; atom_concat(Name, '.bundlecfg', File) -> true
-    ; atom_concat(Name, '.bundlecfg_sh', File) -> true
     ),
     \+ found_bundle(Name, _).
 
@@ -305,11 +304,11 @@ registered_at(B, Wksp) :-
       file_exists(OffFile)
     ).
 
-% Remove the .bundlereg, .bundlereg-off, .bundlecfg, and .bundlecfg_sh
-% files of B in Wksp (see swipe_bundlereg_dir/1)
+% Remove the .bundlereg, .bundlereg-off, and .bundlecfg files of B in
+% Wksp (see swipe_bundlereg_dir/1)
 remove_reg_files(B, Wksp) :-
     get_bundlereg_dir(Wksp, BundleRegDir),
-    ( member(Ext, ['.bundlereg', '.bundlereg-off', '.bundlecfg', '.bundlecfg_sh']),
+    ( member(Ext, ['.bundlereg', '.bundlereg-off', '.bundlecfg']),
         atom_concat(B, Ext, File),
         path_concat(BundleRegDir, File, AbsFile),
         del_file_nofail(AbsFile),

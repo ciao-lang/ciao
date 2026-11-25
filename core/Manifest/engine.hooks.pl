@@ -213,9 +213,17 @@ static_engine.prepare_build_bin :-
     create_engine_config,
     create_version_info.
 
+% (and ciaoengine_config.auto.sh, the engine flags in sh format for the
+% sysdep configuration of the engines built from these sources, named in
+% their meta_sh; the cars of the boot have their own, see build_car.sh)
 create_engine_config :-
     bundle_path(core, 'engine/ciaoengine_config_auto.pl', File),
-    generate_config_auto(File, core, []).
+    generate_config_auto(File, core, []),
+    bundle_path(core, 'engine/ciaoengine_config.auto.sh', ShFile),
+    bundle_flags_sh_text(ShText),
+    update_file(ShText, ShFile).
+
+:- use_module(ciaobld(bundle_configure), [bundle_flags_sh_text/1]).
 
 % ---------------------------------------------------------------------------
 % The version of the engines (of core, with the commit if known), next to

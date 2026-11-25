@@ -104,7 +104,7 @@ builddir_clean(Bundle, bundlereg) :- !,
     remove_dir_nofail(~bundle_path(Bundle, builddir, 'bundlereg')).
 builddir_clean(Bundle, config) :- !, % (the configuration of Bundle)
     ( % (failure-driven loop)
-      member(Ext, ['.bundlecfg', '.bundlecfg_sh', '.bundlecfg_input']),
+      member(Ext, ['.bundlecfg', '.bundlecfg_input']),
         Rel = ~atom_concat(['bundlereg/', Bundle, Ext]),
         del_file_nofail(~bundle_path(Bundle, builddir, Rel)),
         fail

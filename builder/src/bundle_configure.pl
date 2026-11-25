@@ -201,19 +201,18 @@ bundle_has_config(Bundle) :-
 % build directory, in different formats for different tools:
 %
 %   - Bundle.bundlecfg: internal format (saved, no sysdep)
-%   - Bundle.bundlecfg_sh: version in sh format for config-sysdep.sh
-%     (named in the meta_sh of an engine car, see car_maker:eng_build/1)
 %
-% (only for bundles listed in bundle_export_sh/1)
-%
-% See config-sysdep.sh (run by ciaoc --car, see nativelink__car) for the
-% sysdep configuration output for engine and C code compilation.
+% The flags of the bundles in bundle_export_sh/1, in sh format for
+% config-sysdep.sh, are written next to the engine sources by the engine
+% hooks (core/engine/ciaoengine_config.auto.sh, see engine.hooks.pl and
+% bundle_flags_sh_text/1); config-sysdep.sh (run by ciaoc --car, see
+% nativelink__car) does the sysdep configuration of engine and C code
+% compilation.
 
 :- use_module(library(bundle/bundle_flags),
     [restore_all_bundle_flags/0,
      reset_bundle_flags/1]).
 
-:- use_module(ciaobld(car_maker), [bundle_flags_sh_file/1]).
 % TODO: ensure_load_manifest/1: not unloaded! (do refcount or gc of modules)
 :- use_module(ciaobld(manifest_compiler), [ensure_load_manifest/1]).
 :- use_module(library(objtraits/objtraits_rt),
@@ -426,7 +425,6 @@ flag_need_error(Flag, Value, active(Dep)) :-
                     [Flag, Value, Dep])).
 
 save_modified_flags(BundleSet) :-
-    save_modified_flags_sh(BundleSet),
     ( % (failure-driven loop)
       in_bundleset(BundleSet, Bundle),
         ( needs_save(Bundle) ->
@@ -443,27 +441,20 @@ needs_save(Bundle) :- \+ bundle_has_config(Bundle).
 % ---------------------------------------------------------------------------
 % Auxiliary code for the sysdep configuration of engines
 
-% (for the next engine builds, see car_maker:eng_build/1)
-save_modified_flags_sh(BundleSet) :-
-    ( in_bundleset(BundleSet, Bundle),
-      needs_save(Bundle), bundle_export_sh(Bundle) -> 
-        export_bundle_flags_as_sh(~bundle_flags_sh_file)
-    ; true
-    ).
-
 % Bundles whose configuration flags are exported to sh
 % TODO: only some core__ are really needed; customize
 % TODO: make configurable?
 bundle_export_sh(core).
 
-:- use_module(library(stream_utils), [string_to_file/2]).
 :- use_module(library(aggregates), [findall/3]).
 
-export_bundle_flags_as_sh(FileName) :-
+:- export(bundle_flags_sh_text/1).
+% Text: the flags of the bundles in bundle_export_sh/1, as sh assignments
+% (e.g., core__OS="DARWIN")
+bundle_flags_sh_text(Text) :-
     Text = ~list_concat([
         "# Warning: This file has been created automatically\n\n",
-        ~flags_to_sh_string]),
-    string_to_file(Text, FileName).
+        ~flags_to_sh_string]).
 
 flags_to_sh_string(String) :-
     findall(Line, flag_to_sh_assign(Line), L),
