@@ -269,12 +269,14 @@ promote() {
         "$car_sh_dir"/build_car.sh delete "${compb[2]}.car"
         "$car_sh_dir"/build_car.sh delete "${comp[3]}.car"
         "$car_sh_dir"/build_car.sh delete "${compb[3]}.car"
+        "$car_sh_dir"/build_car.sh delete "${compb[4]}.car"
         "$car_sh_dir"/build_car.sh delete "${compc}.car"
         "$car_sh_dir"/build_car.sh delete "${compcb}.car"
         "$car_sh_dir"/build_car.sh delete "${compincb}.car"
         ok_message "Promoted"
         rm -f ${ok_file}
         rm -f ${ok_step_file}
+        rm -f ${bootstrap_modif} # (the bootstrap changed: copied again)
     else
         fail_message "No valid new compiler found."
         fail_message "Promoting is only allowed immediately after a successful \"build-comp\" command."
