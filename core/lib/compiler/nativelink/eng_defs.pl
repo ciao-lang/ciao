@@ -25,8 +25,8 @@ specification @tt{eng_def(Bundle, F, Opts)} has these options:
    engine for each platform and debug level can use them
 @item @tt{h_alias(Alias)}: subdirectory for headers (i.e., name
    used to include header for this engine @tt{#include <ciao/...>})
-@item @tt{stageF}: the engine of stage F (internal, see
-   @tt{stageF_eng_def/1} in @lib{config_common})
+@item @tt{stageF}: the engine of stage F, the last stage of the boot
+   (internal; its build directory is @tt{build/tmpcomp/stageF/eng/})
 @item @tt{add_stat_libs}, @tt{static_mods(Specs)}: link statically
    against C system libraries and the foreign code of the modules
    @tt{Specs} (experimental, see @lib{car_maker})
@@ -80,7 +80,6 @@ src/*.c
 ").
 
 % TODO: store 'exec','exec_anyarch' section in some engine bindir?
-% TODO: section 'lib_so' is missing in installation
 
 % NOTE: Synchronize with build_car.sh definitions for bootstrap
 
@@ -92,9 +91,7 @@ src/*.c
 :- use_module(library(bundle/bundle_paths),
     [bundle_path/3, bundle_path/4, ext_absolute_file_name/3]).
 :- use_module(library(bundle/bundle_flags), [get_bundle_flag/2]).
-:- use_module(engine(system_info), [get_so_ext/1, get_a_ext/1]).
-:- use_module(ciaobld(config_common), [concat_ext/3]).
-:- use_module(ciaobld(install_aux), [inst_builddir_path/2]). % TODO: it should be here
+:- use_module(engine(system_info), [get_so_ext/1, get_a_ext/1, get_exec_ext/1]).
 
 % ===========================================================================
 
@@ -143,11 +140,6 @@ eng_opts(eng_def(_Bundle, _EngMainSpec, EngOpts), EngOpts).
 :- export(eng_bundle/2).
 eng_bundle(eng_def(Bundle, _EngMainSpec, _EngOpts), Bundle).
 
-%:- export(eng_set_boot/2).
-% (mark as boot engine -- affects build directory and EngCfg)
-eng_set_boot(eng_def(Bundle, EngMainSpec, EngOpts),
-         eng_def(Bundle, EngMainSpec, [boot|EngOpts])).
-
 % ===========================================================================
 % Paths for source/generated/build/instalation items
 
@@ -183,46 +175,35 @@ eng_h_alias(Eng, Path) :-
 
 :- export(eng_path/3).
 % Engine directory layout in build area
-eng_path(D, Eng) := ~eng_path_(D, bld, Eng).
+eng_path(D, Eng) := ~path_under(~base_eng_path(Eng), ~rel_eng_path(D, Eng)).
 
-:- export(inst_eng_path/3).
-% Engine directory layout in global installs
-%
-% TODO: Missing installation of lib_so
-%
-inst_eng_path(D, Eng) := ~eng_path_(D, inst, Eng).
-
-eng_path_(D, EngLoc, Eng) := Path :-
-    EngDir = ~base_eng_path(EngLoc, Eng),
-    Rel = ~rel_eng_path(D, Eng),
-    ( Rel = '' -> Path = EngDir
-    ; Path = ~path_concat(EngDir, Rel)
-    ).
-
-base_eng_path(EngLoc, Eng) := Path :-
+base_eng_path(Eng) := Path :-
     EngMainMod = ~eng_mainmod(Eng),
     Bundle = ~eng_bundle(Eng),
     % (the engine of stage F, in a build directory of its own, see
     % get_stageFdir in autoboot.sh)
-    ( EngLoc = bld, member(stageF, ~eng_opts(Eng)) ->
+    ( member(stageF, ~eng_opts(Eng)) ->
         Path0 = ~bundle_path(Bundle, builddir, 'tmpcomp/stageF/eng')
-    ; EngLoc = bld ->
-        Path0 = ~bundle_path(Bundle, builddir, eng)
-    ; EngLoc = inst ->
-        Path0 = ~inst_builddir_path(eng)
-    ; fail
+    ; Path0 = ~bundle_path(Bundle, builddir, eng)
     ),
     Path = ~path_concat(Path0, EngMainMod).
 
+:- export(path_under/3).
+% Dir/Rel, or Dir if Rel is ''
+path_under(Dir, '') := Dir :- !.
+path_under(Dir, Rel) := ~path_concat(Dir, Rel).
+
 % ---------------------------------------------------------------------------
 
-%:- export(rel_eng_path/5).
+:- export(rel_eng_path/3).
+% The path of D in the directory of the engine Eng (e.g., its build
+% directory, see eng_path/3, or an installed one); '' for engdir
 % TODO: Add exec_sh and exec_bat (for exec_headers)
 rel_eng_path(D, Eng) := Path :-
     EngMainMod = ~eng_mainmod(Eng),
     eng_bin(D, EngMainMod, Eng, BaseD, EngExt, Base),
     !,
-    Path = ~path_concat(~rel_eng_path2(BaseD, Eng), ~concat_ext(EngExt, Base)).
+    Path = ~path_concat(~rel_eng_path2(BaseD, Eng), ~eng_bin_name(EngExt, Base)).
 rel_eng_path(D, Eng) := ~rel_eng_path2(D, Eng).
 
 rel_eng_path2(cfgdir, Eng) := ~path_concat('cfg', ~eng_cfg(Eng)) :- !.
@@ -262,15 +243,6 @@ active_bld_eng_path(D, Eng) := Path :-
     Name = ~active_eng_name(D, Eng),
     Path = ~path_concat(~eng_path(objdir_anyarch, Eng), Name).
 
-:- export(active_inst_eng_path/3).
-% Paths for the active engine and multi-platform engine selection
-% (in global installation).
-%
-% TODO: define properly the 'activation' operation
-active_inst_eng_path(D, Eng) := Path :-
-    Name = ~active_eng_name(D, Eng),
-    Path = ~path_concat(~inst_eng_path(objdir_anyarch, Eng), Name).
-
 :- export(active_eng_name/3).
 % Active engine name (for multi-platform build and installation)
 active_eng_name(D, Eng) := Name :-
@@ -284,19 +256,11 @@ active_eng_name(D, Eng) := Name :-
     ; fail
     ),
     EngExt = ~eng_ext(Eng),
-    Name = ~concat_ext(EngExt, Name0).
+    Name = ~eng_bin_name(EngExt, Name0).
 
 % ---------------------------------------------------------------------------
-% Special build paths for cmake components (see cmake_aux.pl)
 
-% TODO: If 'eng' above is generalized to any C target, then we could
-%   merge this definition. 
-
-:- export(bld_cmake_path/3).
-% Path under build/ (for Bundle workspace) where the CMake build area
-% for Name is stored. 'Name' must be a unique name in the workspace
-% (like, e.g., binary command names).
-bld_cmake_path(Bundle, Name, Path) :-
-    BuildDir0 = ~bundle_path(Bundle, builddir, cmake),
-    path_concat(BuildDir0, Name, Path).
-
+% The name of an engine file Base with extension EngExt (exec: that of
+% native executables)
+eng_bin_name(exec, Base) := ~atom_concat(Base, ~get_exec_ext).
+eng_bin_name(ext(Ext), Base) := ~atom_concat(Base, Ext).

@@ -552,7 +552,7 @@ safe_remove_dir_nofail(Dir) :-
       warning_message("Refusing to remove directories recursively outside the Ciao installation base: ~w", [Dir])
     ).
 
-:- use_module(ciaobld(eng_defs), [active_bld_eng_path/3]).
+:- use_module(library(compiler/nativelink/eng_defs), [active_bld_eng_path/3]).
 
 :- export(eng_active_bld/1).
 % Create links for multi-platform engine selection (for build)
@@ -580,10 +580,23 @@ eng_active_inst(Eng) :-
 % TODO: generalize a-la OptimComp to executables with native code
 %   (which can also be bytecode loaders, etc.)
 
-:- use_module(ciaobld(eng_defs), [
-    eng_path/3,
-    inst_eng_path/3,
-    active_inst_eng_path/3]).
+:- use_module(library(compiler/nativelink/eng_defs),
+    [eng_path/3, eng_mainmod/2, rel_eng_path/3, path_under/3,
+     active_eng_name/3]).
+
+:- export(inst_eng_path/3).
+% Engine directory layout in global installs (as eng_path/3 in the
+% build area)
+% TODO: Missing installation of lib_so
+inst_eng_path(D, Eng) :=
+    ~path_under(~path_concat(~inst_builddir_path(eng), ~eng_mainmod(Eng)),
+                ~rel_eng_path(D, Eng)).
+
+% Paths for the active engine and multi-platform engine selection
+% (in global installation).
+% TODO: define properly the 'activation' operation
+active_inst_eng_path(D, Eng) :=
+    ~path_concat(~inst_eng_path(objdir_anyarch, Eng), ~active_eng_name(D, Eng)).
 
 % ---------------------------------------------------------------------------
 

@@ -33,7 +33,6 @@ doc_structure :=
         'ciaoc_aux',
         'lpdoc_aux',
         'car_maker',
-        'eng_defs',
         'builder_aux',
         'install_aux',
         'cmake_aux',

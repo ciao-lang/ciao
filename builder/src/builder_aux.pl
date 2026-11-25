@@ -338,7 +338,7 @@ add_rpath_(Path, LinkerOpts0, LinkerOpts) :-
 
 % ===========================================================================
 
-:- use_module(ciaobld(eng_defs), [eng_path/3]).
+:- use_module(library(compiler/nativelink/eng_defs), [eng_path/3]).
 :- use_module(library(llists), [flatten/2]).
 
 :- export(update_stat_config_sh/2).

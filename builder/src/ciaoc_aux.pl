@@ -97,7 +97,7 @@ invoke_ciaobase_ciaoc(Args, Opts) :-
     ).
 
 :- use_module(engine(internals), [po_filename/2, itf_filename/2]).
-:- use_module(ciaobld(eng_defs), [eng_path/3]).
+:- use_module(library(compiler/nativelink/eng_defs), [eng_path/3]).
 
 :- export(clean_mod_files/1).
 % Delete the compiled files of module Base, as this process locates
@@ -228,7 +228,7 @@ ciaoc_args(Opts, FileBuild, In) -->
 :- use_module(library(system_extra), [relpath/3]).
 :- use_module(library(pathnames), [path_dirname/2]).
 :- use_module(library(stream_utils), [open_output/2, close_output/1]).
-:- use_module(ciaobld(eng_defs), [eng_path/3]).
+:- use_module(library(compiler/nativelink/eng_defs), [eng_path/3]).
 
 % TODO: use .cmd (winnt) instead of .bat extension?
 

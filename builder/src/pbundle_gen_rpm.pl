@@ -37,7 +37,7 @@
 :- use_module(ciaobld(pbundle_generator)).
 :- use_module(ciaobld(pbundle_gen_src)).
 :- use_module(ciaobld(builder_aux), [wr_template/4]).
-:- use_module(ciaobld(eng_defs), [eng_cfg/2]).
+:- use_module(library(compiler/nativelink/eng_defs), [eng_cfg/2]).
 :- use_module(ciaobld(config_common), [default_eng_def/1]).
 
 % (hooks for gen_pbundle)

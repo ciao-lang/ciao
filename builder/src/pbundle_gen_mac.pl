@@ -35,7 +35,7 @@ Copyright @copyright{} 2008--2012 R@'{e}my Heammerl@'{e}/The Ciao Development Te
 :- use_module(library(bundle/bundle_paths), [bundle_path/3]).
 :- use_module(ciaobld(bundle_hash), [bundle_commit_info/3]).
 
-:- use_module(ciaobld(eng_defs), [inst_eng_path/3]).
+:- use_module(ciaobld(install_aux), [inst_eng_path/3]).
 :- use_module(ciaobld(config_common), [default_eng_def/1]).
 :- use_module(ciaobld(install_aux), [
     inst_builddir_path/2,

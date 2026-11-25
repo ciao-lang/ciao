@@ -23,7 +23,7 @@
 :- use_module(library(sh_process), [sh_process_call/3]).
 :- use_module(ciaobld(messages_aux), [normal_message/2]).
 :- use_module(ciaobld(ciaoc_aux), [invoke_ciaobase_ciaoc/2]).
-:- use_module(ciaobld(eng_defs),
+:- use_module(library(compiler/nativelink/eng_defs),
     [eng_bundle/2,
      eng_mainmod/2,
      eng_mainbase/2,

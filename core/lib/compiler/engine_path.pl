@@ -15,7 +15,7 @@
 :- use_module(library(system), [file_exists/1]).
 :- use_module(engine(internals), [ciao_root/1]).
 
-:- doc(bug, "Avoid code duplication from ciaobld(eng_defs) and
+:- doc(bug, "Avoid code duplication from library(compiler/nativelink/eng_defs) and
    ciaobld(config_common). DO NOT use those modules here! (See note
    above). A solution may be to delegate all this functionality to a
    load_compilation_module").

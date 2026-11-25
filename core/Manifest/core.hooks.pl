@@ -183,7 +183,7 @@ ciao_sysconf.build_bin :- % (override build)
 :- use_module(library(aggregates), [findall/3]).
 :- use_module(library(pathnames), [path_concat/3, path_basename/2]).
 :- use_module(library(terms), [atom_concat/2]).
-:- use_module(ciaobld(eng_defs), [eng_srcdirs/2, eng_mainmod/2]).
+:- use_module(library(compiler/nativelink/eng_defs), [eng_srcdirs/2, eng_mainmod/2]).
 
 ciao_config {}.
 ciao_config.cmd_raw(shscript, 'ciao-config', []) :- !. % TODO: only for installation

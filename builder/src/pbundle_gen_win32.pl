@@ -27,7 +27,7 @@
 :- use_module(library(pathnames), [path_get_relative/3]).
 :- use_module(library(version_strings), [version_split_patch/3]).
 
-:- use_module(ciaobld(eng_defs), [eng_path/3]).
+:- use_module(library(compiler/nativelink/eng_defs), [eng_path/3]).
 :- use_module(ciaobld(config_common),
     [default_eng_def/1,
      concat_ext/3]).

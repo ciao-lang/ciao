@@ -92,7 +92,7 @@ env_without([Name=Value|Env], Env0, Env2) :-
 % ---------------------------------------------------------------------------
 % Default environments for selecting the local or stage F engines
 
-:- use_module(ciaobld(eng_defs), [eng_path/3]).
+:- use_module(library(compiler/nativelink/eng_defs), [eng_path/3]).
 :- use_module(ciaobld(config_common), [default_eng_def/1, stageF_eng_def/1]).
 
 stageFciao_env := Env :-
