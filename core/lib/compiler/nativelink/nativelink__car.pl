@@ -12,11 +12,12 @@
    wherever it is used).  The engine part is the car's own if a module
    of the program defines an engine, else a copy of that of another car.  @apl{ciaoc} @tt{--car} makes one with this
    module, loaded by @lib{exemaker} as a compilation module (it is not
-   part of @apl{ciaoc}; it defines the hook @tt{car_make/2}).  With an
-   engine definition (@tt{--eng-def}) the configuration of an engine car
-   is written here too, before its native build (@tt{cfg/CFG/meta_sh},
-   @tt{src/eng_static_mod.c}, see @lib{carmaker}); the version files and
-   the flags in sh format are in the engine sources.  The native build
+   part of @apl{ciaoc}; it defines the hook @tt{car_make/2}).  Before
+   the native build of an engine car, its configuration is written here
+   too (@tt{cfg/CFG/meta_sh}, @tt{src/eng_static_mod.c}, see
+   @lib{carmaker}), from the options of the engine (@tt{--eng-opts});
+   the version files and the flags in sh format are in the engine
+   sources.  The native build
    is done by the scripts of @tt{car/} (@tt{build_car.sh},
    @tt{config-sysdep/}).  @tt{--car-clean} cleans a car.").
 
@@ -46,7 +47,7 @@
 % carmaker:car_clean/1).
 car_make(Dir, clean) :- !,
     car_clean(Dir).
-% car_make(Dir, car(File, EngCar, Cfg, EngDef)): Dir is the car of File.  Its
+% car_make(Dir, car(File, EngCar, Cfg, EngOpts)): Dir is the car of File.  Its
 % engine part is that of the engine a module of the closure of File
 % defines (the module whose .itf records engine_stubmain/1, see
 % emugen.pl): its generated C, the engine compiled for Cfg (none if '')
@@ -56,8 +57,8 @@ car_make(Dir, clean) :- !,
 % Cfg is a configuration name, host (that of this host, see
 % carmaker:host_eng_cfg/1) or '' (none: only the C and the boot archive).
 % The configuration of the car is written before the engine is compiled,
-% from the engine definition EngDef (none: the engine's defaults).
-car_make(Dir, car(File, EngCar, Cfg, EngDef)) :-
+% from the options of the engine EngOpts (see eng_defs).
+car_make(Dir, car(File, EngCar, Cfg, EngOpts)) :-
     % (before the closure is compiled: an engine module compiled there
     % writes its C in the car)
     set_car_dir(Dir),
@@ -74,7 +75,7 @@ car_make(Dir, car(File, EngCar, Cfg, EngDef)) :-
         ; message(error, ['--engine: ', File, ' defines its engine (', EngFile, ')']),
           fail
         ),
-        engine_part(Dir, EngFile, Cfg, EngDef)
+        engine_part(Dir, EngFile, Cfg, EngOpts)
     ; message(error, ['more than one engine defined in the closure of ', File, ': ', EngFiles]),
       fail
     ),
@@ -98,12 +99,11 @@ closure_engines(File, EngFiles, HasMain) :-
 car_none(_) :- fail.
 
 % The engine part of the car Dir, of its engine module EngFile
-engine_part(Dir, EngFile, Cfg0, EngDef0) :-
+engine_part(Dir, EngFile, Cfg0, EngOpts) :-
     engine_c(Dir, EngFile),
     ( Cfg0 == '' -> true
     ; ( Cfg0 == host -> host_eng_cfg(Cfg) ; Cfg = Cfg0 ),
-      ( EngDef0 == none -> EngDef = eng_def(none, none, []) ; EngDef = EngDef0 ),
-      write_car_config(Dir, Cfg, EngFile, EngDef),
+      write_car_config(Dir, Cfg, EngFile, EngOpts),
       build_engine(Dir, Cfg)
     ),
     make_archive([EngFile], ~path_concat(Dir, 'ciaoengine.boot')).

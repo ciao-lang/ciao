@@ -386,7 +386,7 @@ main(Args) :-
 :- data output_kind/1.
 :- data car_engine/1.
 :- data car_eng_cfg/1.
-:- data car_eng_def/1.
+:- data car_eng_opts/1.
 :- data car_emit/1.
 :- data output_file/1.
 :- data read_stdin/0.
@@ -528,12 +528,11 @@ main(Args) :-
     "the engine (by default it is compiled, see --eng-cfg).",
     continue, [What|Args], Args).
 %
-:- simple_option('--eng-def',
-    set_fact(car_eng_def(Def)),
-    "<Term> With --car (not --emit c), the engine definition\n\t" ||
-    "(eng_def(Bundle, Spec, Opts), see eng_defs): the car's configuration\n\t" ||
-    "(meta_sh, the init of its static modules) is written from it.",
-    continue, [Def|Args], Args).
+:- simple_option('--eng-opts',
+    set_fact(car_eng_opts(Opts)),
+    "<Opts> With --car (not --emit c), the options of the engine it\n\t" ||
+    "defines, a list (default: []; consult eng_defs.pl).",
+    continue, [Opts|Args], Args).
 %
 :- simple_option('--car-clean',
     set_fact(output_kind(car_clean)),
@@ -652,8 +651,8 @@ run_ciaoc(Args) :-
     ; output_kind(car) ->
         ( car_engine(Engine) -> true ; Engine = '' ),
         car_cfg(Cfg),
-        car_eng_def_term(Cfg, EngDef),
-        car_what(Args, OutputName, Engine, Cfg, EngDef, Dir, What),
+        car_eng_opts_term(Cfg, EngOpts),
+        car_what(Args, OutputName, Engine, Cfg, EngOpts, Dir, What),
         make_car(Dir, What)
     ; output_kind(car_clean) ->
         car_clean_what(Args, Dir, What),
@@ -697,18 +696,20 @@ car_cfg(Cfg) :-
     ; Cfg = host
     ).
 
-% (--eng-def) the engine definition, or none
-car_eng_def_term(Cfg, EngDef) :-
-    ( car_eng_def(A) ->
+% (--eng-opts) the options of the engine (default: [])
+car_eng_opts_term(Cfg, EngOpts) :-
+    ( car_eng_opts(A) ->
         ( Cfg == '' ->
-            message(error, ['--eng-def configures a native build: not with --emit c']),
+            message(error, ['--eng-opts configure a native build: not with --emit c']),
             fail
-        ; catch(read_from_atom(A, EngDef), _, fail) -> true
-        ; message(error, ['--eng-def: not a term: ', A]),
+        ; catch(read_from_atom(A, EngOpts), _, fail), is_list_term(EngOpts) -> true
+        ; message(error, ['--eng-opts: not a list: ', A]),
           fail
         )
-    ; EngDef = none
+    ; EngOpts = []
     ).
+
+is_list_term(L) :- nonvar(L), ( L = [] -> true ; L = [_|T], is_list_term(T) ).
 
 % (--car-clean) What = clean for the car Dir, the input (see
 % nativelink__car)
@@ -719,10 +720,10 @@ car_clean_what(_, _, _) :-
     fail.
 
 % Dir (default <File without .pl>.car): the car of File, What =
-% car(File, EngCar, Cfg, EngDef) (see nativelink__car), EngCar the engine
+% car(File, EngCar, Cfg, EngOpts) (see nativelink__car), EngCar the engine
 % car Engine, given(Dir) (a name of an engine of this build, or a
 % directory) or default(Dir) (the engine of this build, for '')
-car_what([File], Dir0, Engine, Cfg, EngDef, Dir, car(File, EngCar, Cfg, EngDef)) :- !,
+car_what([File], Dir0, Engine, Cfg, EngOpts, Dir, car(File, EngCar, Cfg, EngOpts)) :- !,
     ( nonvar(Dir0) -> true
     ; ( atom_concat(Base, '.pl', File) -> true ; Base = File ),
       atom_concat(Base, '.car', Dir0)

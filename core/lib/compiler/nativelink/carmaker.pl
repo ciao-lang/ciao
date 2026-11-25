@@ -5,11 +5,11 @@
 :- doc(author, "The Ciao Development Team").
 
 :- doc(module, "The configuration of the car of an engine, which
-   @apl{ciaoc} @tt{--car --eng-def} writes (see @lib{nativelink__car}),
+   @apl{ciaoc} @tt{--car} writes (see @lib{nativelink__car}),
    the clean of a car (@tt{--car-clean}), and the detection of the
    platform, next to the car scripts (@tt{car/}).  It uses only modules
-   that @apl{ciaoc} links (the builder gives the engine definition, see
-   @lib{eng_defs}; the version files and the flags in sh format of the
+   that @apl{ciaoc} links (the builder gives the options of the engine,
+   @tt{--eng-opts}, see @lib{eng_defs}; the version files and the flags in sh format of the
    engines are in the engine sources, see @tt{engine.hooks.pl}).").
 
 :- use_module(library(lists), [member/2]).
@@ -33,16 +33,15 @@
 :- doc(section, "The configuration of an engine car").
 
 :- export(write_car_config/4).
-:- pred write_car_config(Dir, Cfg, EngFile, EngDef) # "Write in the
+:- pred write_car_config(Dir, Cfg, EngFile, EngOpts) # "Write in the
    car @var{Dir} of the engine module @var{EngFile}, for the engine
    configuration @var{Cfg}, what its native build reads:
    @tt{cfg/Cfg/meta_sh} (for @tt{config-sysdep.sh} and
    @tt{build_car.sh}) and @tt{src/eng_static_mod.c} (the init of its
-   static modules), by its engine definition @var{EngDef}
-   (@tt{eng_def(Bundle, Spec, Opts)}, see @lib{eng_defs}); each file
-   only if it changes.".
+   static modules), by the options of the engine @var{EngOpts} (see
+   @lib{eng_defs}); each file only if it changes.".
 
-write_car_config(Dir, Cfg, EngFile, eng_def(_, _, Opts0)) :-
+write_car_config(Dir, Cfg, EngFile, Opts0) :-
     add_static_objs(Opts0, Opts),
     eng_static_mod_c(Opts, InitText, []),
     mkpath_and_update(InitText, ~path_concat(~path_concat(Dir, 'src'), 'eng_static_mod.c')),
