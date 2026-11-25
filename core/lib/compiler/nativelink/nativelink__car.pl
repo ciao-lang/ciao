@@ -40,7 +40,8 @@
 :- use_module(library(system), [mkpath/1]).
 
 :- use_module(library(compiler/nativelink/carmaker),
-    [write_car_config/4, car_clean/1, target_values/3]).
+    [write_car_config/4, car_clean/1]).
+:- use_module(library(compiler/nativelink/eng_defs), [target_values/3]).
 
 :- multifile car_make/2.
 % car_make(Dir, clean): the clean of the car Dir (see

@@ -725,7 +725,7 @@ target_cfg(cfg(Name, OS, Arch, Given)) :-
     ),
     cfg_name(OS, Arch, Level, Name).
 
-:- use_module(library(compiler/nativelink/carmaker),
+:- use_module(library(compiler/nativelink/eng_defs),
     [target_values/3, known_targets/1, debug_level/1, cfg_name/4]).
 :- use_module(library(aggregates), [findall/3]).
 

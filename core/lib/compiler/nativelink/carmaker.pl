@@ -12,8 +12,7 @@
    @tt{--eng-opts}, see @lib{eng_defs}; the version files and the flags in sh format of the
    engines are in the engine sources, see @tt{engine.hooks.pl}).").
 
-:- use_module(library(lists), [member/2, append/3]).
-:- use_module(library(aggregates), [findall/3]).
+:- use_module(library(lists), [member/2]).
 :- use_module(library(terms), [atom_concat/2]).
 :- use_module(library(pathnames),
     [path_concat/3, path_split/3, path_splitext/3, path_dirname/2,
@@ -23,12 +22,13 @@
      delete_file/1, delete_directory/1]).
 :- use_module(library(stream_utils), [update_file/2]).
 :- use_module(library(bundle/bundle_paths),
-    [bundle_path/3, bundle_path/4, ext_absolute_file_name/3]).
+    [bundle_path/3, bundle_path/4]).
 :- use_module(library(process), [process_call/3]).
 :- use_module(engine(internals), [ciao_root/1, a_filename/2]).
 :- use_module(engine(stream_basic), [absolute_file_name/2]).
 :- use_module(engine(messages_basic), [message/2]).
-:- use_module(engine(system_info), [get_os/1, get_arch/1]).
+:- use_module(library(compiler/nativelink/eng_defs),
+    [opts_h_alias/2, opts_srcdirs/3]).
 
 % ---------------------------------------------------------------------------
 :- doc(section, "The configuration of an engine car").
@@ -106,14 +106,12 @@ eng_meta_sh(EngFile, Opts, Cfg, CfgDir) -->
     % engine name
     sh_def('eng_name', EngMainMod),
     % sub-directory in include/ for engine headers
-    { member(h_alias(HAlias), Opts) -> true ; HAlias = ciao },
+    { opts_h_alias(Opts, HAlias) },
     sh_def('eng_h_alias', HAlias), % TODO: allow many? (alias=path:alias=...)
     % directories of the engine sources (not generated): that of the
     % engine module, then those of usepath(Spec)
     % TODO: separate with ':' like paths?
-    { findall(D, ( member(usepath(Spec), Opts),
-                   ext_absolute_file_name(Spec, EngSrcDir, D) ), Others),
-      EngSrcPath = ~atom_concat_with_blanks(~meta_sh_paths([EngSrcDir|Others], CfgDir)) },
+    { EngSrcPath = ~atom_concat_with_blanks(~meta_sh_paths(~opts_srcdirs(EngSrcDir, Opts), CfgDir)) },
     sh_def('eng_srcpath', EngSrcPath),
     % use STAT_LIBS (system static libs)
     ( { member(add_stat_libs, Opts) } ->
@@ -235,93 +233,6 @@ car_script(Rel) := ~path_concat(~bundle_path(core, 'lib/compiler/nativelink/car'
 :- doc(section, "Detect OS and architecture").
 % TODO: This may not need to execute sh code (we can precompute on bootstrap)
 
-:- doc(subsection, "Targets and debug levels").
-
-% A target is <arch>-<os> (e.g., aarch64-darwin, wasm32-emscripten), with
-% Ciao's names of architectures and its names of operating systems in
-% lowercase, or native (that of this engine)
-
-:- export(target_values/3).
-:- pred target_values(Target, OS, Arch) # "@var{OS} and @var{Arch} (the
-   values of @tt{core:os} and @tt{core:arch}) of the target
-   @var{Target} (@tt{native}: those of the running engine); fails if it
-   is not a known target.".
-
-target_values(native, OS, Arch) :- !,
-    get_os(OS),
-    get_arch(Arch).
-target_values(Target, OS, Arch) :-
-    atom_codes(Target, Cs),
-    append(ArchCs, [0'-|OsCs], Cs),
-    \+ member(0'-, OsCs),
-    atom_codes(TArch, ArchCs),
-    atom_codes(TOS, OsCs),
-    target_os(TOS, OS),
-    target_arch(TArch, Arch),
-    !.
-
-:- export(target_name/3).
-:- pred target_name(OS, Arch, Target) # "@var{Target} is the target of
-   @var{OS} and @var{Arch} (values of @tt{core:os}, @tt{core:arch}).".
-
-target_name(OS, Arch, Target) :-
-    target_os(TOS, OS),
-    target_arch(TArch, Arch),
-    !,
-    atom_concat([TArch, '-', TOS], Target).
-
-% (the names of OS and architectures, in a target and in core:os,
-% core:arch; see config-sysdep/ciao_sysconf)
-target_os(darwin, 'DARWIN').
-target_os(linux, 'LINUX').
-target_os(win32, 'Win32').
-target_os(bsd, 'BSD').
-target_os(solaris, 'Solaris').
-target_os(emscripten, 'EMSCRIPTEN').
-
-target_arch(sparc, 'Sparc').
-target_arch(sparc64, 'Sparc64').
-target_arch(A, A) :- target_arch_(A).
-
-target_arch_(alpha).
-target_arch_(ppc).
-target_arch_(ppc64).
-target_arch_(ppc64le).
-target_arch_(i686).
-target_arch_(x86_64).
-target_arch_(arm).
-target_arch_(armv4l).
-target_arch_(armv5tel).
-target_arch_(aarch64).
-target_arch_(wasm32).
-target_arch_(wasm64).
-target_arch_(wasm32p64).
-
-:- export(known_targets/1).
-% (for messages)
-known_targets(Ts) :-
-    findall(T, ( target_arch(TA, _), target_os(TO, _),
-                 atom_concat([TA, '-', TO], T) ), Ts).
-
-:- export(debug_level/1).
-% The debug levels of an engine (as core:debug_level)
-debug_level(nodebug).
-debug_level(debug).
-debug_level(profile).
-debug_level('profile-debug').
-debug_level('paranoid-debug').
-
-:- export(cfg_name/4).
-:- pred cfg_name(OS, Arch, Level, Name) # "@var{Name} is the name of the
-   engine configuration for @var{OS}, @var{Arch} and the debug level
-   @var{Level}: @tt{<OS><Arch>}, followed by @tt{-<Level>} unless it is
-   @tt{nodebug} (the key of @tt{cfg/}, @tt{objs/} in a car).".
-
-cfg_name(OS, Arch, Level, Name) :-
-    atom_concat(OS, Arch, OSArch),
-    ( Level == nodebug -> Name = OSArch
-    ; atom_concat([OSArch, '-', Level], Name)
-    ).
 
 :- export(sysconf_os/1).
 % Detect the current operating system.

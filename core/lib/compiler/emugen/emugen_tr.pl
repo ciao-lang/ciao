@@ -16,6 +16,7 @@
 :- use_module(engine(messages_basic), [message/2]).
 :- use_module(library(read)).
 :- use_module(library(stream_utils), [update_file/2]).
+:- use_module(library(compiler/nativelink/eng_defs), [opts_h_alias/2]).
 :- use_module(library(lists)).
 :- use_module(library(llists), [flatten/2]).
 :- use_module(library(pathnames), [path_concat/3, path_split/3]).
@@ -183,7 +184,7 @@ set_car_dir(Dir) :-
 out_dir(EngOpts, File, DestDir) :-
     current_fact(car_dir(Dir)),
     ( atom_concat(_, '.h', File) ->
-        ( member(h_alias(HAlias), EngOpts) -> true ; HAlias = ciao ),
+        opts_h_alias(EngOpts, HAlias),
         DestDir = ~path_concat(~path_concat(Dir, 'include'), HAlias)
     ; DestDir = ~path_concat(Dir, 'src')
     ).

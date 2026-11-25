@@ -20,7 +20,7 @@ specification @tt{eng_def(Bundle, F, Opts)} has these options:
    engine built from the sources of the core engine)
 @item @tt{target(Target)}: the target of the engine, @tt{<arch>-<os>}
    (e.g., @tt{wasm32-emscripten}) or @tt{native} (the default: that of
-   the running engine), see @tt{carmaker:target_values/3}
+   the running engine), see @pred{target_values/3}
 @item @tt{debug_level(Level)}: its debug level (default @tt{nodebug})
 @item @tt{cdefs(Defs)}: more engine options, as @tt{-D} flags without
    the prefix (e.g., @tt{['BIG_ARITY=0']}); they are part of
@@ -86,20 +86,21 @@ src/*.c
 
 % NOTE: Synchronize with build_car.sh definitions for bootstrap
 
-:- use_module(library(lists), [member/2]).
+:- use_module(library(lists), [member/2, append/3]).
 :- use_module(library(aggregates), [findall/3]).
 :- use_module(library(terms), [atom_concat/2]).
 :- use_module(library(pathnames), [path_concat/3, path_split/3]).
 
 :- use_module(library(bundle/bundle_paths),
     [bundle_path/3, bundle_path/4, ext_absolute_file_name/3]).
-:- use_module(engine(system_info), [get_so_ext/1, get_a_ext/1, get_exec_ext/1]).
+:- use_module(engine(system_info),
+    [get_so_ext/1, get_a_ext/1, get_exec_ext/1, get_os/1, get_arch/1]).
 
 % ===========================================================================
 
 :- export(eng_cfg/2).
 % Identifier for this build (platform + debug_level, see
-% carmaker:cfg_name/4)
+% cfg_name/4)
 eng_cfg(Eng) := EngCfg :-
     ( member(stageF, ~eng_opts(Eng)) ->
         EngCfg = 'BOOT' % (special case, see 'boot_eng_cfg' in builder_boot.sh)
@@ -121,7 +122,6 @@ eng_debug_level(Eng) := Level :-
     ; Level = nodebug
     ).
 
-:- use_module(library(compiler/nativelink/carmaker), [cfg_name/4, target_values/3]).
 
 :- export(eng_dbg/2).
 % Suffix for debug_level
@@ -164,20 +164,28 @@ eng_mainbase(Eng) := Base :-
 :- export(eng_srcdirs/2).
 % Path for location of C sources
 % (It can be extended with usepath/1 in engine options)
-eng_srcdirs(Eng) := [EngSrcDir|Others] :- % TODO: Allow more using EngOpts!
-    path_split(~eng_mainbase(Eng), EngSrcDir, _),
-    EngOpts = ~eng_opts(Eng),
-    findall(Dir, (member(usepath(Spec), EngOpts),
-                  ext_absolute_file_name(Spec, EngSrcDir, Dir)), Others).
+eng_srcdirs(Eng) := ~opts_srcdirs(EngSrcDir, ~eng_opts(Eng)) :-
+    path_split(~eng_mainbase(Eng), EngSrcDir, _).
+
+:- export(opts_srcdirs/3).
+% The source directories of an engine whose module is in SrcDir, with
+% options Opts: SrcDir, then those of usepath(Spec), resolved from SrcDir
+opts_srcdirs(SrcDir, Opts) := [SrcDir|Others] :-
+    findall(Dir, ( member(usepath(Spec), Opts),
+                   ext_absolute_file_name(Spec, SrcDir, Dir) ), Others).
 
 :- export(eng_h_alias/2).
 % Alias for .h files (for #include directives from C)
 % (E.g., "#include <ciao/...>")
-eng_h_alias(Eng, Path) :-
-    EngOpts = ~eng_opts(Eng),
-    ( member(h_alias(Path0), EngOpts) ->
-        Path = Path0
-    ; Path = 'ciao' % default value
+eng_h_alias(Eng, HAlias) :-
+    opts_h_alias(~eng_opts(Eng), HAlias).
+
+:- export(opts_h_alias/2).
+% The subdirectory of include/ for the headers of an engine with
+% options Opts (default: ciao)
+opts_h_alias(Opts, HAlias) :-
+    ( member(h_alias(HAlias0), Opts) -> HAlias = HAlias0
+    ; HAlias = ciao
     ).
 
 :- export(eng_path/3).
@@ -270,3 +278,93 @@ active_eng_name(D, Eng) := Name :-
 % native executables)
 eng_bin_name(exec, Base) := ~atom_concat(Base, ~get_exec_ext).
 eng_bin_name(ext(Ext), Base) := ~atom_concat(Base, Ext).
+
+% ===========================================================================
+:- doc(section, "Targets, debug levels, configuration names").
+
+
+% A target is <arch>-<os> (e.g., aarch64-darwin, wasm32-emscripten), with
+% Ciao's names of architectures and its names of operating systems in
+% lowercase, or native (that of this engine)
+
+:- export(target_values/3).
+:- pred target_values(Target, OS, Arch) # "@var{OS} and @var{Arch} (the
+   values of @tt{core:os} and @tt{core:arch}) of the target
+   @var{Target} (@tt{native}: those of the running engine); fails if it
+   is not a known target.".
+
+target_values(native, OS, Arch) :- !,
+    get_os(OS),
+    get_arch(Arch).
+target_values(Target, OS, Arch) :-
+    atom_codes(Target, Cs),
+    append(ArchCs, [0'-|OsCs], Cs),
+    \+ member(0'-, OsCs),
+    atom_codes(TArch, ArchCs),
+    atom_codes(TOS, OsCs),
+    target_os(TOS, OS),
+    target_arch(TArch, Arch),
+    !.
+
+:- export(target_name/3).
+:- pred target_name(OS, Arch, Target) # "@var{Target} is the target of
+   @var{OS} and @var{Arch} (values of @tt{core:os}, @tt{core:arch}).".
+
+target_name(OS, Arch, Target) :-
+    target_os(TOS, OS),
+    target_arch(TArch, Arch),
+    !,
+    atom_concat([TArch, '-', TOS], Target).
+
+% (the names of OS and architectures, in a target and in core:os,
+% core:arch; see config-sysdep/ciao_sysconf)
+target_os(darwin, 'DARWIN').
+target_os(linux, 'LINUX').
+target_os(win32, 'Win32').
+target_os(bsd, 'BSD').
+target_os(solaris, 'Solaris').
+target_os(emscripten, 'EMSCRIPTEN').
+
+target_arch(sparc, 'Sparc').
+target_arch(sparc64, 'Sparc64').
+target_arch(A, A) :- target_arch_(A).
+
+target_arch_(alpha).
+target_arch_(ppc).
+target_arch_(ppc64).
+target_arch_(ppc64le).
+target_arch_(i686).
+target_arch_(x86_64).
+target_arch_(arm).
+target_arch_(armv4l).
+target_arch_(armv5tel).
+target_arch_(aarch64).
+target_arch_(wasm32).
+target_arch_(wasm64).
+target_arch_(wasm32p64).
+
+:- export(known_targets/1).
+% (for messages)
+known_targets(Ts) :-
+    findall(T, ( target_arch(TA, _), target_os(TO, _),
+                 atom_concat([TA, '-', TO], T) ), Ts).
+
+:- export(debug_level/1).
+% The debug levels of an engine (as core:debug_level)
+debug_level(nodebug).
+debug_level(debug).
+debug_level(profile).
+debug_level('profile-debug').
+debug_level('paranoid-debug').
+
+:- export(cfg_name/4).
+:- pred cfg_name(OS, Arch, Level, Name) # "@var{Name} is the name of the
+   engine configuration for @var{OS}, @var{Arch} and the debug level
+   @var{Level}: @tt{<OS><Arch>}, followed by @tt{-<Level>} unless it is
+   @tt{nodebug} (the key of @tt{cfg/}, @tt{objs/} in a car).".
+
+cfg_name(OS, Arch, Level, Name) :-
+    atom_concat(OS, Arch, OSArch),
+    ( Level == nodebug -> Name = OSArch
+    ; atom_concat([OSArch, '-', Level], Name)
+    ).

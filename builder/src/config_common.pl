@@ -58,7 +58,7 @@ eng_def_configured(eng_def(B, Spec, Opts0)) := eng_def(B, Spec, Opts) :-
     ).
 
 :- use_module(library(lists), [member/2]).
-:- use_module(library(compiler/nativelink/carmaker), [target_values/3, target_name/3]).
+:- use_module(library(compiler/nativelink/eng_defs), [target_values/3, target_name/3]).
 
 % The engine of stage F, the final stage of the boot (a copy of the
 % stage where the stages end, where its ciaoc and the boot builder
