@@ -25,7 +25,7 @@
 :- use_module(library(lists), [member/2, append/3]).
 :- use_module(library(aggregates), [findall/3]).
 %
-:- use_module(library(system), [mkpath/1]).
+:- use_module(library(system), [copy_file/3, file_exists/1, file_property/2]).
 :- use_module(library(system_extra), [
     ignore_nosuccess/1,
     del_file_nofail/1,
@@ -219,113 +219,6 @@ ciaoc_args(Opts, FileBuild, In) -->
 %%      atom_concat(FileBase, '.pl', FileName),
 %%      a_filename(FileBase, FileA),
 %%      file_exists(FileA).
-
-% ---------------------------------------------------------------------------
-:- doc(section, "Bootstrap management").
-
-:- use_module(library(system), [copy_file/3, file_exists/1, file_property/2]).
-
-:- export(promote_bootstrap/1).
-:- pred promote_bootstrap(Eng) # "Promote the current @tt{ciaoc} as
-   the next bootstrap compiler: the car of ciaoc with the engine of
-   @var{Eng} (@tt{ciaoc --car}: @tt{ciaoc.sta}, linked by the current
-   one, the boot archive of the engine and its generated C), the
-   previous bootstrap backed up".
-
-
-promote_bootstrap(Eng) :-
-    check_bootstrap_engine_config, % (before anything is backed up or copied)
-    date_token(Token), % date token for backups 
-    % Path for saved bootstrap
-    Target = ~bundle_path(core, 'bootstrap/ciaoc.car'),
-    % Ensure that backup directory exists
-    BackupDir = ~bundle_path(core, 'bootstrap/backup'),
-    mkpath(BackupDir),
-    % Path for ciaoc.car backup
-    path_concat(BackupDir, ~atom_concat('ciaoc.car-', Token), Backup),
-    mkpath(Backup),
-    % Backup bootstrap and update
-    promote_bootstrap_(Eng, Target, Backup).
-
-promote_bootstrap_(Eng, Target, Backup) :-
-    ( bootstrap_file(Rel),
-        backup_file(Rel, Target, Backup),
-        fail
-    ; true
-    ),
-    % (the bootstrap compiler has no exec header: it is always run as
-    % `ciaoengine ARGS -C -b ciaoc.sta`, see autoboot.sh and
-    % cpx_process_call/3)
-    invoke_ciaoc(['-x', '--car', '-o', Target,
-                  '--engine', ~eng_path(engdir, Eng),
-                  ~bundle_path(core, 'cmds/ciaoc.pl')]).
-
-% (the files of a bootstrap car, relative to it)
-bootstrap_file('ciaoc.sta').
-bootstrap_file('ciaoengine.boot').
-bootstrap_file('src/wamloop.c').
-bootstrap_file('src/eng_info_mk').
-bootstrap_file('src/eng_info_sh').
-bootstrap_file('include/ciao/instrdefs.h').
-bootstrap_file('include/ciao/absmachdef.h').
-
-% (Rel of the bootstrap Target, if it exists, copied to Backup)
-backup_file(Rel, Target, Backup) :-
-    Src = ~path_concat(Target, Rel),
-    ( file_exists(Src) ->
-        Dest = ~path_concat(Backup, Rel),
-        path_split(Dest, DestDir, _),
-        mkpath(DestDir),
-        copy_file(Src, Dest, [overwrite])
-    ; true
-    ).
-
-:- export(check_bootstrap_engine_config/0).
-% The promoted emugen products (eng_info_mk lists the engine's sources) are
-% what every build of the boot engine compiles, distributions included, so
-% they are generated with one known engine configuration: the compilation
-% facts in core/engine/ciaoengine_config_auto.pl must be those of the tracked
-% reference core/engine/ciaoengine_config_bootstrap.pl.  Compared as sets of
-% clauses, so the reference can list them in any order and say in a comment
-% what it is for.
-check_bootstrap_engine_config :-
-    Auto = ~bundle_path(core, 'engine/ciaoengine_config_auto.pl'),
-    Ref = ~bundle_path(core, 'engine/ciaoengine_config_bootstrap.pl'),
-    ( file_exists(Auto) -> file_to_terms(Auto, AutoCs)
-    ; throw(error_msg("Cannot promote: ~w does not exist (build the engine first).", [Auto]))
-    ),
-    file_to_terms(Ref, RefCs),
-    ( sort(AutoCs, Cs), sort(RefCs, Cs) -> true
-    ; throw(error_msg(
-        "Cannot promote: the engine was not built with the reference~n"||
-        "  configuration.~n"||
-        "    ~w: ~q~n"||
-        "    ~w: ~q~n"||
-        "  Reconfigure and rebuild the engine, or update the reference.",
-        [Auto, AutoCs, Ref, RefCs]))
-    ).
-
-:- use_module(library(terms_io), [file_to_terms/2]).
-:- use_module(library(system), [file_exists/1]).
-:- use_module(library(terms), [atom_concat/2]).
-:- use_module(library(system), [datime/9]).
-
-% Obtain a date token for backups (YmdHMS format)
-date_token(DateAtm) :-
-    datime(_T, Year, Month, Day, Hour, Min, Sec, _WeekDay, _YearDay),
-    DateAtm = ~atom_concat([
-        ~number_to_atm2(Year),
-        ~number_to_atm2(Month),
-        ~number_to_atm2(Day),
-        ~number_to_atm2(Hour),
-        ~number_to_atm2(Min),
-        ~number_to_atm2(Sec)]).
-
-% From natural number to atom, with at least 2 digits
-number_to_atm2(X, Y) :-
-    number_codes(X, Cs0),
-    ( X < 10 -> Cs = "0"||Cs0 ; Cs = Cs0 ),
-    atom_codes(Y, Cs).
 
 % ---------------------------------------------------------------------------
 :- doc(section, "Engine headers for bytecode executables").

@@ -134,6 +134,7 @@ builder_cmd_nobndl(list) :- !,
     list_bundles.
 
 :- use_module(ciaobld(bundle_update), [bundle_update/1, bundle_update_done/0]).
+:- use_module(ciaobld(messages_aux), [normal_message/2]).
 
 % Update the bundles fetched with get (see bundle_update.pl), and
 % configure, build and install the affected ones
@@ -928,46 +929,6 @@ testtgt(test_dir(_)).
     builder_cmd(configure(Flags), Target),
     builder_cmd(build, Target),
     builder_cmd(install, Target).
-
-% ---------------------------------------------------------------------------
-% Promote bootstrap compiler (dangerous!)
-
-:- use_module(ciaobld(interactive_aux), [ask_yesno/1]).
-:- use_module(ciaobld(config_common), [default_eng_def/1]).
-:- use_module(ciaobld(ciaoc_aux), [promote_bootstrap/1, check_bootstrap_engine_config/0]).
-:- use_module(ciaobld(messages_aux), [normal_message/2]).
-
-% TODO: implement promotion of other engine?
-'cmd.comment'(boot_promote, ["promoting bootstrap"]).
-'cmd.needs_config'(boot_promote).
-'cmd.do.decl'(boot_promote).
-'cmd.do'(boot_promote, Target) :- !,
-    ( Target = 'core.engine' ->
-        true
-    ; throw(error_msg("Invalid target ~w. Only 'core.engine' is supported for bootstrap promotion.", [Target]))
-    ),
-    %
-    ask_promote_bootstrap(~default_eng_def).
-
-% TODO: Create a backup/ directory with a NODISTRIBUTE flag?
-% TODO: Should it be an operation of core.ciaoc?
-%
-% NOTE: It only saves the static ciaoc (but it could save other
-% bootstrapping data like documentation in the future).
-
-ask_promote_bootstrap(Eng) :-
-    check_bootstrap_engine_config, % (fail before asking, not after)
-    normal_message("The current compiler, including automatically generated C code for the", []),
-    normal_message("emulator will become the next bootstrap system.", []),
-    %
-    normal_message("(Warning: do promote unless you are completely sure)", []),
-    normal_message("", []),
-    ( ask_yesno("Are you sure?"),
-      ask_yesno("Really?") ->
-        promote_bootstrap(Eng),
-        normal_message("Bootstrap compiler promoted", [])
-    ; normal_message("Promotion canceled", [])
-    ).
 
 % ---------------------------------------------------------------------------
 % configure

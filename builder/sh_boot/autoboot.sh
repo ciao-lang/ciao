@@ -29,6 +29,8 @@
 #   autoboot_autobuild
 #   autoboot_build
 #   autoboot_build_or_fail
+#   autoboot_promote_ready
+#   autoboot_promote
 #   autoboot_exec
 #   autoboot_clean_stages
 # ---------------------------------------------------------------------------
@@ -78,6 +80,13 @@ get_mainexec() { # builddir mainmod
 # Location of the temporary compilers of the boot in 'builddir'
 get_tmpcompdir() { # builddir
     printf "$1/tmpcomp"
+}
+
+# The mark of a checked stage F in 'builddir': written by a boot that
+# started with no stages and reached a fixpoint, removed by any other
+# boot (see autoboot_build); boot-promote needs it
+get_okfile() { # builddir
+    printf "%s/ok" "`get_tmpcompdir "$1"`"
 }
 
 # Location of the build directory of stage N (N >= 1, or F) in
@@ -162,6 +171,13 @@ autoboot_build() { # bootbuilddir builddir mainmod
     local bootbuilddir="$1"
     local builddir="$2"
     local mainname=`basename "$3"`
+    local okfile=`get_okfile "$builddir"`
+    local scratch=yes
+    local d
+    for d in "`get_tmpcompdir "$builddir"`"/stage*; do
+        if [ -d "$d" ]; then scratch=no; fi
+    done
+    rm -f "$okfile"
     boot_cmd_message "building [boot]"
     local bootengdir=`get_bootengdir "$bootbuilddir"`
     boot_normal_message "compiling $eng_name (stage 1)"
@@ -179,6 +195,7 @@ autoboot_build() { # bootbuilddir builddir mainmod
     boot_normal_message "compiling $mainname (command) [using ciaoc (stage F)]"
     run_exec_boot "$stageFdir" "$stageFdir/ciaoc.sta" $boot__CIAOC_OPTS -x --car -o "$stageFdir" --engine "$stageFdir" "$3" || return 1
     #
+    if [ x"$scratch" = x"yes" ]; then : > "$okfile"; fi
     boot_dmc_message "built [boot]"
 }
 
@@ -347,15 +364,26 @@ stage_eng_car() { # compengdir compciaoc engcar
     local st=0
     if [ -f "$auto" ]; then
         saved=`mktemp "${TMPDIR:-/tmp}/ciao_config_auto.XXXXXX"` || return 1
-        cp -p "$auto" "$saved"
+        if ! cp -p "$auto" "$saved"; then
+            rm -f "$saved"
+            return 1
+        fi
     fi
-    if ! cmp -s "$ref" "$auto"; then cp -p "$ref" "$auto"; fi
-    run_exec_boot "$1" "$2" $boot__CIAOC_OPTS -x --car -o "$3" "$engdir/$eng_name.pl" || st=1
+    if cmp -s "$ref" "$auto" || cp -p "$ref" "$auto"; then
+        run_exec_boot "$1" "$2" $boot__CIAOC_OPTS -x --car -o "$3" "$engdir/$eng_name.pl" || st=1
+    else
+        echo "ERROR: cannot copy $ref to $auto (the engine module of a stage must be compiled with it)" 1>&2
+        st=1
+    fi
     if [ x"$saved" = x"" ]; then
         rm -f "$auto"
     else
-        if ! cmp -s "$saved" "$auto"; then cp -p "$saved" "$auto"; fi
-        rm -f "$saved"
+        if cmp -s "$saved" "$auto" || cp -p "$saved" "$auto"; then
+            rm -f "$saved"
+        else
+            echo "ERROR: cannot restore $auto (saved in $saved)" 1>&2
+            st=1
+        fi
     fi
     return $st
 }
@@ -433,8 +461,69 @@ autoboot_clean_stages() { # builddir
             n=`basename "$d" | sed 's/^stage//'`
             autoboot_clean_stage "$1" "$n" || return 1
         done
+        rm -f "`get_okfile "$1"`"
         rmdir "$tmpcomp" || return 1
     fi
+}
+
+# ---------------------------------------------------------------------------
+# Promotion
+
+# The files of the bootstrap car (relative to it), as a stage makes
+# them (see stage_car)
+autoboot_seed_files="ciaoc.sta ciaoengine.boot src/wamloop.c src/eng_info_mk src/eng_info_sh include/ciao/instrdefs.h include/ciao/absmachdef.h"
+
+# Whether stage F in 'builddir' can be promoted: 0 if so; 2 (with a
+# message) if it is the bootstrap already (then the mark is removed);
+# 1 (with an error) if there is no mark (see get_okfile) or a file is
+# missing
+autoboot_promote_ready() { # builddir
+    local okfile=`get_okfile "$1"`
+    local fcar=`get_stageFdir "$1"`
+    local seed=`dirname "$boot_ciaoc"`
+    local f
+    local same=yes
+    if [ ! -f "$okfile" ]; then
+        cat >&2 <<EOF
+ERROR: no checked stage F to promote: run ./ciao-boot.sh boot-rebuild
+(a boot from scratch that reaches a fixpoint), then boot-promote
+EOF
+        return 1
+    fi
+    for f in $autoboot_seed_files; do
+        if [ ! -f "$fcar/$f" ]; then
+            echo "ERROR: missing $fcar/$f" 1>&2
+            return 1
+        fi
+        cmp -s "$fcar/$f" "$seed/$f" || same=no
+    done
+    if [ x"$same" = x"yes" ]; then
+        boot_normal_message "stage F is the bootstrap: nothing to promote"
+        rm -f "$okfile"
+        return 2
+    fi
+    return 0
+}
+
+# Promote stage F in 'builddir' (see autoboot_promote_ready): the files
+# of the bootstrap car backed up to core/bootstrap/backup/ciaoc.car-DATE,
+# replaced by those of stage F; then the stages (and the mark) removed
+autoboot_promote() { # builddir
+    local fcar=`get_stageFdir "$1"`
+    local seed=`dirname "$boot_ciaoc"`
+    local backup="`dirname "$seed"`/backup/ciaoc.car-`date +%Y%m%d%H%M%S`"
+    local f
+    for f in $autoboot_seed_files; do
+        if [ -f "$seed/$f" ]; then
+            mkdir -p "`dirname "$backup/$f"`" || return 1
+            cp -p "$seed/$f" "$backup/$f" || return 1
+        fi
+    done
+    for f in $autoboot_seed_files; do
+        cp "$fcar/$f" "$seed/$f" || return 1
+    done
+    autoboot_clean_stages "$1" || return 1
+    boot_normal_message "bootstrap promoted (the previous one in $backup)"
 }
 
 # Check the bootstrap (see autoboot_autobuild) and execute the compiled

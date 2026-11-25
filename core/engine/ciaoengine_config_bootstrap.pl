@@ -1,6 +1,7 @@
-% The engine configuration a PROMOTED BOOTSTRAP must be generated with: the
-% clauses (compilation facts) that core/engine/ciaoengine_config_auto.pl must
-% contain when `ciao boot-promote' runs.
+% The engine configuration of the bootstrap: the clauses (compilation facts)
+% with which the boot compiles the engine module of each stage (see
+% stage_eng_car in builder/sh_boot/autoboot.sh), and so of a promoted
+% bootstrap.
 :- compilation_fact(has_frozen_segments).
 :- compilation_fact(has_tries).
 :- compilation_fact(has_freezing_tabling).

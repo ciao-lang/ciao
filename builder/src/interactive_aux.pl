@@ -73,24 +73,3 @@ read_line(Stream, String) :-
     ; String = [Code|String2],
       read_line(Stream, String2)
     ).
-
-% ---------------------------------------------------------------------------
-
-:- use_module(library(stream_utils), [get_line/1, write_string/1]).
-
-:- export(ask_yesno/1).
-% Prompt Question to the user, wait until 'yes' or 'no' is written
-ask_yesno(Question) :-
-    write_string(Question), write_string(" (y/n) "),
-    ask_yesno_loop.
-
-ask_yesno_loop :-
-    get_line(Answer),
-    ( Answer = "y" ->
-        true
-    ; Answer = "n" ->
-        fail
-    ; display_list(['Unrecognized answer. Please type \'y\' for \'yes\' or \'n\' for \'no\'.\n']),
-      ask_yesno_loop
-    ).
-

@@ -173,6 +173,42 @@ cmd_boot_rebuild() {
     cmd_boot_clean || exit 1
     cmd_boot_build
 }
+# (stage F, only right after a boot from scratch, see autoboot_promote)
+cmd_boot_promote() {
+    if [ $# -gt 0 ]; then
+        echo "ERROR: boot-promote takes no arguments" 1>&2
+        exit 1
+    fi
+    local st=0
+    eng_name=$eng_name autoboot_promote_ready "$builddir" || st=$?
+    if [ $st -eq 2 ]; then exit 0; fi
+    if [ $st -ne 0 ]; then exit $st; fi
+    cat <<EOF
+The compiler of stage F (build/tmpcomp/stageF), with the generated C of
+its engine, will become the bootstrap (core/bootstrap/ciaoc.car); the
+previous one is backed up in core/bootstrap/backup/.
+(Warning: do not promote unless you are completely sure)
+
+EOF
+    if ask_yesno "Are you sure?" && ask_yesno "Really?"; then
+        eng_name=$eng_name autoboot_promote "$builddir" || exit 1
+    else
+        normal_message "Promotion canceled"
+    fi
+}
+# Ask 'question' until the answer is y (true) or n (false)
+ask_yesno() { # question
+    local a
+    while true; do
+        printf "%s (y/n) " "$1"
+        read a || return 1
+        case "$a" in
+            y) return 0 ;;
+            n) return 1 ;;
+            *) echo "Unrecognized answer. Please type 'y' for 'yes' or 'n' for 'no'." ;;
+        esac
+    done
+}
 cmd_boot_clean() {
     normal_message "Cleaning the bootstrap"
     # (the stages, stage 1 and stage F with the boot builder, see
@@ -308,6 +344,9 @@ case "$cmd" in
     # Special commands implemented in this script
     boot_build|boot_rebuild|boot_clean|emergency_clean)
         eval cmd_"$cmd"
+        ;;
+    boot_promote)
+        cmd_boot_promote "$@"
         ;;
     update)
         cmd_update "$@"

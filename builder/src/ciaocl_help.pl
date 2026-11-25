@@ -120,14 +120,14 @@ grp_def(promotion, "Bootstrap promotion (for system developers)") :-
 cmd_grp(boot_promote, promotion).
 cmd_usage(boot_promote, "", [
     %1_______________________________________________
-    "Promote the current compiler (bytecode) and ",
-    "engine (auto-generated C files) for bootstrap"
+    "Promote stage F (its compiler, bytecode, and the",
+    "generated C of its engine) as the bootstrap"
 ]).
 cmd_details(boot_promote, [
     %2........................________________________________________________
     "NOTE: This is a dangerous operation!",
-    "      Use 'build core.engine' and 'build core.ciaoc' (or a full 'build')",
-    "      to prepare the current compiler and engine C files."
+    "      Only right after 'boot-rebuild' (a boot from scratch that",
+    "      reached a fixpoint); the previous bootstrap is backed up."
 ]).
 
 grp_def(management, "Bundle management").

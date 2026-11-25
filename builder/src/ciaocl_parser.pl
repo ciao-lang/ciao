@@ -32,8 +32,10 @@ cmd_rw(boot_rebuild, _Cmd2, _Opts, _Opts2, _Args, _Args2, _CmdFmt2) :- !,
 cmd_fmt(boot_clean, [raw_args]).
 cmd_rw(boot_clean, _Cmd2, _Opts, _Opts2, _Args, _Args2, _CmdFmt2) :- !,
     throw(not_in_builder_boot(boot_clean)).
-
-cmd_fmt(boot_promote, [target_args]).
+%
+cmd_fmt(boot_promote, [raw_args]).
+cmd_rw(boot_promote, _Cmd2, _Opts, _Opts2, _Args, _Args2, _CmdFmt2) :- !,
+    throw(not_in_builder_boot(boot_promote)).
 
 cmd_fmt(local_install, [opts([interactive]), target_args, config_flags]).
 cmd_rw(local_install(Flags), Cmd2, Opts, Opts2, Args, Args2, CmdFmt2) :- !,

@@ -711,6 +711,11 @@ Builder and installation:
    (it compiles again only what changed; it did nothing when the
    bootstrap existed) and `boot-rebuild` builds it from scratch (as
    `boot-clean` and then `boot-build`)
+ - CHANGED: `ciao-boot.sh boot-promote` (no longer `boot-promote
+   core.engine`) promotes stage F, the compiler checked by the boot,
+   and only right after a boot from scratch that reached a fixpoint
+   (e.g., `boot-rebuild`); it no longer needs the engine configured
+   with the flags of the bootstrap
  - IMPROVED: executables and the engine no longer depend on the
    absolute path where Ciao was built: an executable finds the engine
    next to it (also through symlinks), or else next to the `ciao`

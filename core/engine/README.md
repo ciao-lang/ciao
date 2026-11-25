@@ -91,8 +91,12 @@ rm -rf build/oc-cache; time ciao oc:build # optim-comp
 # Promoting bootstrap
 
 ```
-$ ./ciao-boot.sh build --bin core
-$ ./ciao-boot.sh boot-promote core.engine
+$ ./ciao-boot.sh boot-rebuild
+$ ./ciao-boot.sh boot-promote
 $ ciao oc:build-comp
 $ ciao oc:promote
 ```
+
+`boot-promote` makes stage F the bootstrap: only right after a boot
+from scratch that reached a fixpoint (`boot-rebuild`, or `boot-build`
+with no stages), as `oc:promote` only after `oc:build-comp`.
