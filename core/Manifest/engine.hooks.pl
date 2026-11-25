@@ -62,7 +62,7 @@ flag(m64) {
     interactive([advanced]).
 }.
 
-:- use_module(ciaobld(car_maker), [sysconf_os/1, sysconf_arch/3]).
+:- use_module(library(compiler/nativelink/carmaker), [sysconf_os/1, sysconf_arch/3]).
 :- use_module(ciaobld(builder_aux), [generate_config_auto/3]).
 :- use_module(library(bundle/bundle_paths), [bundle_path/3]).
 :- use_module(library(bundle/bundle_flags), [get_bundle_flag/2]).
