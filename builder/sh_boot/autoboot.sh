@@ -370,7 +370,7 @@ stage_eng_car() { # compengdir compciaoc engcar
         fi
     fi
     if cmp -s "$ref" "$auto" || cp -p "$ref" "$auto"; then
-        run_exec_boot "$1" "$2" $boot__CIAOC_OPTS -x --car -o "$3" "$engdir/$eng_name.pl" || st=1
+        run_exec_boot "$1" "$2" $boot__CIAOC_OPTS -x --car --emit c -o "$3" "$engdir/$eng_name.pl" || st=1
     else
         echo "ERROR: cannot copy $ref to $auto (the engine module of a stage must be compiled with it)" 1>&2
         st=1

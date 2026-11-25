@@ -38,7 +38,8 @@
 :- use_module(library(stream_utils), [file_to_string/2, string_to_file/2]).
 :- use_module(library(system), [mkpath/1]).
 
-:- use_module(library(compiler/nativelink/carmaker), [write_car_config/4, car_clean/1]).
+:- use_module(library(compiler/nativelink/carmaker),
+    [write_car_config/4, car_clean/1, host_eng_cfg/1]).
 
 :- multifile car_make/2.
 % car_make(Dir, clean): the clean of the car Dir (see
@@ -52,15 +53,17 @@ car_make(Dir, clean) :- !,
 % and its boot archive, of what that module uses; if none does, a copy
 % of that of the engine car EngCar (given(Dir) or default(Dir)).  The
 % program, if File has a main/0,1, is linked against that boot archive.
-% With an engine definition EngDef (else none), the configuration of the
-% car is written before the engine is compiled for Cfg.
+% Cfg is a configuration name, host (that of this host, see
+% carmaker:host_eng_cfg/1) or '' (none: only the C and the boot archive).
+% The configuration of the car is written before the engine is compiled,
+% from the engine definition EngDef (none: the engine's defaults).
 car_make(Dir, car(File, EngCar, Cfg, EngDef)) :-
     % (before the closure is compiled: an engine module compiled there
     % writes its C in the car)
     set_car_dir(Dir),
     closure_engines(File, EngFiles, HasMain),
     ( EngFiles = [] ->
-        ( Cfg == '' -> true
+        ( ( Cfg == '' ; Cfg == host ) -> true
         ; message(error, ['--eng-cfg: ', File, ' defines no engine']),
           fail
         ),
@@ -95,12 +98,12 @@ closure_engines(File, EngFiles, HasMain) :-
 car_none(_) :- fail.
 
 % The engine part of the car Dir, of its engine module EngFile
-engine_part(Dir, EngFile, Cfg, EngDef) :-
+engine_part(Dir, EngFile, Cfg0, EngDef0) :-
     engine_c(Dir, EngFile),
-    ( Cfg == '' -> true
-    ; ( EngDef == none -> true
-      ; write_car_config(Dir, Cfg, EngFile, EngDef)
-      ),
+    ( Cfg0 == '' -> true
+    ; ( Cfg0 == host -> host_eng_cfg(Cfg) ; Cfg = Cfg0 ),
+      ( EngDef0 == none -> EngDef = eng_def(none, none, []) ; EngDef = EngDef0 ),
+      write_car_config(Dir, Cfg, EngFile, EngDef),
       build_engine(Dir, Cfg)
     ),
     make_archive([EngFile], ~path_concat(Dir, 'ciaoengine.boot')).

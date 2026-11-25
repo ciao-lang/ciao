@@ -516,19 +516,21 @@ main(Args) :-
 :- simple_option('--eng-cfg',
     set_fact(car_eng_cfg(Cfg)),
     "<Cfg> With --car, compile the engine it defines for Cfg (default:\n\t" ||
-    "none, only its C and boot archive); with -S, the configuration\n\t" ||
-    "of the engine (default: this platform's; see eng_defs:eng_cfg/2).",
+    "this host's, <OS><ARCH>; none with --emit c); with -S, the\n\t" ||
+    "configuration of the engine (default: this platform's; see\n\t" ||
+    "eng_defs:eng_cfg/2).",
     continue, [Cfg|Args], Args).
 %
 :- simple_option('--emit',
     set_fact(car_emit(What)),
     "<What> With --car, what to make: c, only the generated C and the\n\t" ||
-    "boot archive (and the program, if any), with no native build.",
+    "boot archive (and the program, if any), with no native build of\n\t" ||
+    "the engine (by default it is compiled, see --eng-cfg).",
     continue, [What|Args], Args).
 %
 :- simple_option('--eng-def',
     set_fact(car_eng_def(Def)),
-    "<Term> With --car and --eng-cfg, the engine definition\n\t" ||
+    "<Term> With --car (not --emit c), the engine definition\n\t" ||
     "(eng_def(Bundle, Spec, Opts), see eng_defs): the car's configuration\n\t" ||
     "(meta_sh, the init of its static modules) is written from it.",
     continue, [Def|Args], Args).
@@ -678,8 +680,9 @@ exec_engine :-
     ; true
     ).
 
-% (--car) the engine configuration to compile ('' for none): --eng-cfg,
-% none with --emit c
+% (--car) the engine configuration to compile: --eng-cfg, none ('')
+% with --emit c, else host (that of this host, for an engine that the
+% program defines, see nativelink__car)
 car_cfg(Cfg) :-
     ( car_emit(What) ->
         ( What \== c ->
@@ -691,14 +694,14 @@ car_cfg(Cfg) :-
         ; Cfg = ''
         )
     ; car_eng_cfg(Cfg) -> true
-    ; Cfg = ''
+    ; Cfg = host
     ).
 
 % (--eng-def) the engine definition, or none
 car_eng_def_term(Cfg, EngDef) :-
     ( car_eng_def(A) ->
         ( Cfg == '' ->
-            message(error, ['--eng-def needs --eng-cfg']),
+            message(error, ['--eng-def configures a native build: not with --emit c']),
             fail
         ; catch(read_from_atom(A, EngDef), _, fail) -> true
         ; message(error, ['--eng-def: not a term: ', A]),

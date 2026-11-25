@@ -235,6 +235,16 @@ car_script(Rel) := ~path_concat(~bundle_path(core, 'lib/compiler/nativelink/car'
 :- doc(section, "Detect OS and architecture").
 % TODO: This may not need to execute sh code (we can precompute on bootstrap)
 
+:- export(host_eng_cfg/1).
+:- pred host_eng_cfg(Cfg) # "@var{Cfg} is the engine configuration of
+   this host, @tt{<OS><ARCH>} (with no debug level), as configure's
+   default (see eng_defs:eng_cfg/2).".
+
+host_eng_cfg(Cfg) :-
+    sysconf_os(OS),
+    sysconf_arch(no, no, Arch),
+    atom_concat(OS, Arch, Cfg).
+
 :- export(sysconf_os/1).
 % Detect the current operating system.
 sysconf_os(OS) :-
