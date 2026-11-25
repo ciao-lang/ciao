@@ -568,8 +568,9 @@ exists_and_compilable(Dir) :-
 % work even if ciaosh or the engine are not working properly.
 
 :- use_module(ciaobld(builder_aux), [lookup_workspace/3]).
-:- use_module(engine(internals), [ciao_root/1, dir_cache_name/2]).
-:- use_module(library(sh_process), [sh_process_call/3]).
+:- use_module(engine(internals), [dir_cache_name/2]).
+:- use_module(library(source_tree),
+    [clean_compiler_output/1, clean_compiler_output_prefix/2]).
 :- use_module(engine(stream_basic), [fixed_absolute_file_name/3, close/1]).
 :- use_module(library(system), [directory_files/2]).
 
@@ -594,23 +595,17 @@ clean_tree(Dir) :-
     ; true
     ),
     % TODO: make it optional; it should not needed with out-of-tree builds
-    clean_aux(clean_tree, [Dir]).
+    clean_compiler_output(AbsDir).
 
 clean_cachedir_prefix(Prefix) :-
     path_split(Prefix, CacheDir, RelPrefix),
-    clean_aux(clean_cachedir, [CacheDir, RelPrefix]).
+    clean_compiler_output_prefix(CacheDir, RelPrefix).
 
 % The bndls/ catalog of a workspace (see internals:wksp_bundle_dirs/3)
 bndls_catalog(Dir) :-
     path_split(Dir, _, 'bndls'),
     path_concat(Dir, 'BUNDLE_CATALOG', Mark),
     file_exists(Mark).
-
-clean_aux(Command, Args) :-
-    % TODO: reimplement in Prolog
-    ciao_root(CiaoRoot),
-    path_concat(CiaoRoot, 'builder/sh_src/clean_aux.sh', Sh),
-    sh_process_call(Sh, [Command|Args], []).
 
 :- export(cachedir_prefix/2).
 % Ask prefix for out-of-tree builds (safe version, in build/cache).

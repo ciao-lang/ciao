@@ -98,7 +98,8 @@ normal_message() {
 # ---------------------------------------------------------------------------
 
 # Clean the compilation output for all files, recursively
-# NOTE: keep synchronized with ciaoc_aux:clean_tree/1
+# NOTE: keep synchronized with the compiler_output filter of
+#   core/library/source_tree/source_tree.pl
 # TODO: Use *.glue.c, *.inline.c, *.co.pl, *.auto.pl, etc.
 clean_tree() {
     # NOTE: this code has been optimized (usually it should take less

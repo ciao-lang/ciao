@@ -14,7 +14,6 @@ Code is organized as follows:
   cmds/         command-line builder, in Ciao
   src/          Ciao source of the builder modules
   sh_boot/      sh scripts for bootstrap
-  sh_src/       sh scripts for cleaning
 ```
 
 The sh scripts for incremental native code build and

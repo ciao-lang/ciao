@@ -562,6 +562,27 @@ copy_file_or_symlink(FileName, TargetFile, CopyOptions) :-
 
 :- use_module(library(system), [delete_file/1]).
 
+:- export(clean_compiler_output/1).
+:- pred clean_compiler_output(Dir) # "Delete the compiler output (see
+   the @tt{compiler_output} filter) under @var{Dir}, recursively.".
+
+clean_compiler_output(Dir) :-
+    foreach_file_find([compiler_output], Dir, delete).
+
+:- export(clean_compiler_output_prefix/2).
+:- pred clean_compiler_output_prefix(Dir, Prefix) # "Delete the
+   compiler output (see the @tt{compiler_output} filter) in @var{Dir}
+   (not recursively) whose name starts with @var{Prefix} followed by a
+   dot (e.g., the files of the modules of a directory in a cache).".
+
+clean_compiler_output_prefix(Dir, Prefix) :-
+    ( file_exists(Dir) ->
+        foreach_file_find([nonrec, compiler_output,
+                           file_p-match(name, glob(~atom_concat(Prefix, '.*')))],
+                          Dir, delete)
+    ; true
+    ).
+
 :- export(clean_file_tree/2).
 :- pred clean_file_tree(PrecompLevel, Dir)
    # "Unwind the precompilation level at directory @var{Dir}, cleaning
@@ -901,6 +922,39 @@ filter_def(cleanable(PrecompLevel), [
 filter_def(precomp_builddir(PrecompLevel), [
     dir_p-not(match(filename, filename(precomp_builddir_yield(PrecompLevel))))
 ]).
+
+% The output of the compiler, in a source tree or a cache (not the
+% repository metadata directories)
+filter_def(compiler_output, [
+    file_p-match(name, file(compiler_output)),
+    dir_p-not(match(name, dir(repo)))
+]).
+
+% (keep in sync with clean_tree in builder/sh_boot/builder_boot.sh, for
+% emergency-clean, which must work without the builder)
+match_def(compiler_output, file) := '*.po'.
+match_def(compiler_output, file) := '*.itf'.
+match_def(compiler_output, file) := '*.wam'.
+match_def(compiler_output, file) := '*.asr'.
+match_def(compiler_output, file) := '*.ast'.
+match_def(compiler_output, file) := '*.docdecl'.
+match_def(compiler_output, file) := '*.testout'.
+match_def(compiler_output, file) := '*.testin'.
+match_def(compiler_output, file) := '*.cpx'.
+match_def(compiler_output, file) := '*_glue.c'.
+match_def(compiler_output, file) := '*_inline.c'.
+match_def(compiler_output, file) := '*.o'.
+match_def(compiler_output, file) := '*.a'.
+match_def(compiler_output, file) := '*.so'.
+match_def(compiler_output, file) := '*.dll'.
+match_def(compiler_output, file) := '*.dylib'.
+match_def(compiler_output, file) := '*.class'.
+match_def(compiler_output, file) := '*.log'.
+match_def(compiler_output, file) := '*.err'.
+match_def(compiler_output, file) := 'tmpciao*'.
+match_def(compiler_output, file) := '*_auto.pl'.
+match_def(compiler_output, file) := '*_co.pl'.
+match_def(compiler_output, file) := '*_co.java'.
 
 % Filters for temporary precompilation files (logs, errors,
 % and some files needed for incremental compilation)
