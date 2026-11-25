@@ -12,6 +12,7 @@
     [sourcename/1, absolute_file_name/7, fixed_absolute_file_name/3]).
 :- use_module(engine(internals),
     [ciao_wksp/2,
+     ciao_root/1,
      '$bundle_id'/1,
      '$bundle_srcdir'/2]).
 :- use_module(library(system), [working_directory/2]).
@@ -53,7 +54,7 @@ bundle_path(Bundle, Location, Rel, Path) :- !,
     loc_path(Location, Bundle, X),
     ( Rel = '.' -> Path = X ; path_concat(X, Rel, Path) ).
 
-loc_path(src, Bundle) := ~'$bundle_srcdir'(Bundle) :- !.
+loc_path(src, Bundle) := ~bundle_srcdir(Bundle) :- !.
 % Base for bundle build, in its workspace (also for boot: where the
 % bootstrap compiler puts its outputs)
 loc_path(Loc, Bundle) := ~path_concat(~bundle_workspace(Bundle), ~relbuild(Loc)).
@@ -74,6 +75,24 @@ bundle_workspace(Bundle, Path) :-
     ),
     !, 
     Path = Wksp.
+bundle_workspace(core, Root) :-
+    unregistered_core_root(Root).
+
+% The source directory of Bundle; before the bundles are registered
+% (the boot of a fresh tree), core at the Ciao root (as
+% internals:lib_file/2 finds it then)
+bundle_srcdir(Bundle, Dir) :-
+    '$bundle_srcdir'(Bundle, Dir0),
+    !,
+    Dir = Dir0.
+bundle_srcdir(core, Dir) :-
+    unregistered_core_root(Root),
+    path_concat(Root, 'core', Dir).
+
+unregistered_core_root(Root) :-
+    \+ '$bundle_srcdir'(core, _),
+    ciao_root(Root),
+    Root \== ''.
 
 % ---------------------------------------------------------------------------
 
