@@ -387,6 +387,7 @@ main(Args) :-
 :- data car_engine/1.
 :- data car_eng_cfg/1.
 :- data car_eng_def/1.
+:- data car_emit/1.
 :- data output_file/1.
 :- data read_stdin/0.
 
@@ -519,6 +520,12 @@ main(Args) :-
     "of the engine (default: this platform's; see eng_defs:eng_cfg/2).",
     continue, [Cfg|Args], Args).
 %
+:- simple_option('--emit',
+    set_fact(car_emit(What)),
+    "<What> With --car, what to make: c, only the generated C and the\n\t" ||
+    "boot archive (and the program, if any), with no native build.",
+    continue, [What|Args], Args).
+%
 :- simple_option('--eng-def',
     set_fact(car_eng_def(Def)),
     "<Term> With --car and --eng-cfg, the engine definition\n\t" ||
@@ -642,7 +649,7 @@ run_ciaoc(Args) :-
         make_archive(Args, OutputName)
     ; output_kind(car) ->
         ( car_engine(Engine) -> true ; Engine = '' ),
-        ( car_eng_cfg(Cfg) -> true ; Cfg = '' ),
+        car_cfg(Cfg),
         car_eng_def_term(Cfg, EngDef),
         car_what(Args, OutputName, Engine, Cfg, EngDef, Dir, What),
         make_car(Dir, What)
@@ -669,6 +676,22 @@ exec_engine :-
         message(error, ['--eng-cfg and --engine are for --car or -S']),
         fail
     ; true
+    ).
+
+% (--car) the engine configuration to compile ('' for none): --eng-cfg,
+% none with --emit c
+car_cfg(Cfg) :-
+    ( car_emit(What) ->
+        ( What \== c ->
+            message(error, ['--emit: unknown output ', What, ' (c)']),
+            fail
+        ; car_eng_cfg(_) ->
+            message(error, ['--emit c makes no native build: no --eng-cfg']),
+            fail
+        ; Cfg = ''
+        )
+    ; car_eng_cfg(Cfg) -> true
+    ; Cfg = ''
     ).
 
 % (--eng-def) the engine definition, or none
