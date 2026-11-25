@@ -269,7 +269,7 @@ startup time @cite{ciaoc-entcs}:
   that such execuatbles are @concept{platform-dependent} (as well as
   larger than those that simply use an external library).  This type
   of compilation is selected with the @tt{-S}
-  option. Cross-compilation is also possible with @tt{-S --eng-cfg},
+  option. Cross-compilation is also possible with @tt{-S --target},
   so you can specify the target OS and architecture.
   To be able to use the latter option, it is necessary to have
   installed a @tt{ciaoengine} for the target machine in the Ciao library
@@ -385,7 +385,8 @@ main(Args) :-
 
 :- data output_kind/1.
 :- data car_engine/1.
-:- data car_eng_cfg/1.
+:- data car_target/1.
+:- data car_debug_level/1.
 :- data car_eng_opts/1.
 :- data car_emit/1.
 :- data output_file/1.
@@ -443,8 +444,8 @@ main(Args) :-
       get_platform(EngCfg),
       set_prolog_flag(exec_prefix, engine),
       set_prolog_flag(exec_target, EngCfg) ),
-    "Make standalone executable (with --eng-cfg, for that engine\n\t" ||
-    "configuration; with --engine, with that engine), implies -s.",
+    "Make standalone executable (with --target and --debug-level, for\n\t" ||
+    "that engine; with --engine, with that engine), implies -s.",
     continue, Args, Args).
 %
 :- simple_option('--foreign-libdir',
@@ -513,19 +514,24 @@ main(Args) :-
     "none: an engine name or a directory (default: this build's).",
     continue, [Engine|Args], Args).
 %
-:- simple_option('--eng-cfg',
-    set_fact(car_eng_cfg(Cfg)),
-    "<Cfg> With --car, compile the engine it defines for Cfg (default:\n\t" ||
-    "this host's, <OS><ARCH>; none with --emit c); with -S, the\n\t" ||
-    "configuration of the engine (default: this platform's; see\n\t" ||
-    "eng_defs:eng_cfg/2).",
-    continue, [Cfg|Args], Args).
+:- simple_option('--target',
+    set_fact(car_target(Target)),
+    "<Target> With --car or -S, the target of the engine, <arch>-<os>\n\t" ||
+    "(e.g., x86_64-linux, wasm32-emscripten), or native (default: that\n\t" ||
+    "of this engine).",
+    continue, [Target|Args], Args).
+%
+:- simple_option('--debug-level',
+    set_fact(car_debug_level(Level)),
+    "<Level> With --car or -S, the debug level of the engine: nodebug\n\t" ||
+    "(default), debug, profile, profile-debug, paranoid-debug.",
+    continue, [Level|Args], Args).
 %
 :- simple_option('--emit',
     set_fact(car_emit(What)),
     "<What> With --car, what to make: c, only the generated C and the\n\t" ||
     "boot archive (and the program, if any), with no native build of\n\t" ||
-    "the engine (by default it is compiled, see --eng-cfg).",
+    "the engine (by default it is compiled, see --target).",
     continue, [What|Args], Args).
 %
 :- simple_option('--eng-opts',
@@ -662,39 +668,66 @@ run_ciaoc(Args) :-
       make_exec(Args, OutputName)
     ).
 
-% (-S) the engine of the executable, by --eng-cfg and --engine: one
-% compiled already (see exec_prefix/1 in exemaker)
+% (-S) the engine of the executable, by --target, --debug-level and
+% --engine: one compiled already (see exec_prefix/1 in exemaker)
 exec_engine :-
     current_prolog_flag(exec_prefix, engine), !,
-    ( car_eng_cfg(Cfg) -> set_prolog_flag(exec_target, Cfg) ; true ),
+    ( given_target ->
+        target_cfg(cfg(Cfg, _, _, _)),
+        set_prolog_flag(exec_target, Cfg)
+    ; true
+    ),
     ( car_engine(Engine) ->
         engine_car(Engine, Dir),
         set_prolog_flag(exec_engine_dir, Dir)
     ; true
     ).
 exec_engine :-
-    ( ( car_eng_cfg(_) ; car_engine(_) ) ->
-        message(error, ['--eng-cfg and --engine are for --car or -S']),
+    ( ( given_target ; car_engine(_) ) ->
+        message(error, ['--target, --debug-level and --engine are for --car or -S']),
         fail
     ; true
     ).
 
-% (--car) the engine configuration to compile: --eng-cfg, none ('')
-% with --emit c, else host (that of this host, for an engine that the
-% program defines, see nativelink__car)
+% (--car) the engine configuration to compile (see nativelink__car):
+% none ('') with --emit c, else that of --target and --debug-level
 car_cfg(Cfg) :-
     ( car_emit(What) ->
         ( What \== c ->
             message(error, ['--emit: unknown output ', What, ' (c)']),
             fail
-        ; car_eng_cfg(_) ->
-            message(error, ['--emit c makes no native build: no --eng-cfg']),
+        ; given_target ->
+            message(error, ['--emit c makes no native build: no --target, --debug-level']),
             fail
         ; Cfg = ''
         )
-    ; car_eng_cfg(Cfg) -> true
-    ; Cfg = host
+    ; target_cfg(Cfg)
     ).
+
+given_target :- ( car_target(_) ; car_debug_level(_) ), !.
+
+% cfg(Name, OS, Arch, Given): the configuration of --target (default
+% native) and --debug-level (default nodebug); Given is yes if either
+% was given
+target_cfg(cfg(Name, OS, Arch, Given)) :-
+    ( car_target(Target) -> true ; Target = native ),
+    ( car_debug_level(Level) -> true ; Level = nodebug ),
+    ( given_target -> Given = yes ; Given = no ),
+    ( target_values(Target, OS, Arch) -> true
+    ; known_targets(Ts),
+      message(error, ['--target: unknown target ', Target, ' (native, or one of ', Ts, ')']),
+      fail
+    ),
+    ( debug_level(Level) -> true
+    ; findall(L, debug_level(L), Ls),
+      message(error, ['--debug-level: unknown level ', Level, ' (', Ls, ')']),
+      fail
+    ),
+    cfg_name(OS, Arch, Level, Name).
+
+:- use_module(library(compiler/nativelink/carmaker),
+    [target_values/3, known_targets/1, debug_level/1, cfg_name/4]).
+:- use_module(library(aggregates), [findall/3]).
 
 % (--eng-opts) the options of the engine (default: [])
 car_eng_opts_term(Cfg, EngOpts) :-

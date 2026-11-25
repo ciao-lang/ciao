@@ -224,7 +224,8 @@ ciaoc_args(Opts, FileBuild, In) -->
 :- doc(section, "Build of engines").
 
 :- use_module(library(compiler/nativelink/eng_defs),
-    [eng_mainbase/2, eng_cfg/2, eng_opts/2, active_eng_name/3]).
+    [eng_mainbase/2, eng_target/2, eng_debug_level/2, eng_opts/2,
+     active_eng_name/3]).
 :- use_module(library(format_to_string), [format_to_string/3]).
 
 :- export(eng_build/1).
@@ -236,12 +237,19 @@ eng_build(Eng) :-
     normal_message("compiling ~w (engine)", [~active_eng_name(exec, Eng)]),
     In = ~atom_concat(~eng_mainbase(Eng), '.pl'),
     path_split(In, Dir, _),
-    format_to_string("~q", [~eng_opts(Eng)], OptsS),
+    % (target/1 and debug_level/1 are given with --target and
+    % --debug-level)
+    EngOpts0 = ~eng_opts(Eng),
+    EngOpts = ~findall(O, ( member(O, EngOpts0),
+                            \+ O = target(_), \+ O = debug_level(_) )),
+    format_to_string("~q", [EngOpts], OptsS),
     atom_codes(Opts, OptsS),
     % (-x: the libraries that its boot archive packs are compiled if
     % needed, e.g., those of the runtime of the WebAssembly engine)
     invoke_ciaobase_ciaoc(['-x', '--car', '-o', ~eng_path(engdir, Eng),
-                           '--eng-cfg', ~eng_cfg(Eng), '--eng-opts', Opts, In],
+                           '--target', ~eng_target(Eng),
+                           '--debug-level', ~eng_debug_level(Eng),
+                           '--eng-opts', Opts, In],
                           [cwd(Dir)]).
 
 :- export(eng_clean/1).

@@ -37,7 +37,28 @@ docformat := pdf|manl|info|html. % | ps.
 % TODO: Generalize with options, flags, etc.
 :- export(default_eng_def/1).
 default_eng_def(Eng) :-
-    Eng = eng_def(core, 'engine/ciaoengine', []).
+    Eng = ~eng_def_configured(eng_def(core, 'engine/ciaoengine', [])).
+
+:- export(eng_def_configured/2).
+% Eng0 with its target and debug level (target/1, debug_level/1, see
+% eng_defs): its target/1 option if it has one, else the configured one
+% (core:os, core:arch: native if they are those of the running engine);
+% the level of core:debug_level
+eng_def_configured(eng_def(B, Spec, Opts0)) := eng_def(B, Spec, Opts) :-
+    ( member(target(_), Opts0) -> Opts1 = Opts0
+    ; OS = ~get_bundle_flag(core:os),
+      Arch = ~get_bundle_flag(core:arch),
+      ( target_values(native, OS, Arch) -> T = native
+      ; target_name(OS, Arch, T)
+      ),
+      Opts1 = [target(T)|Opts0]
+    ),
+    ( member(debug_level(_), Opts1) -> Opts = Opts1
+    ; Opts = [debug_level(~get_bundle_flag(core:debug_level))|Opts1]
+    ).
+
+:- use_module(library(lists), [member/2]).
+:- use_module(library(compiler/nativelink/carmaker), [target_values/3, target_name/3]).
 
 % The engine of stage F, the final stage of the boot (a copy of the
 % stage where the stages end, where its ciaoc and the boot builder

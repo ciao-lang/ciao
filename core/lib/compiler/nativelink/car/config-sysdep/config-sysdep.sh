@@ -43,17 +43,16 @@ bld_objdir="$cardir/objs/$eng_cfg"
 # Load configuration parameters
 . "$eng_core_config"
 
-# Select target architecture
-case "$eng_cross_os$eng_cross_arch" in
-    EMSCRIPTEN*)
-        CIAOOS=$eng_cross_os
-        CIAOARCH=$eng_cross_arch # uname() in Emscripten
-        ;;
-    *)
-        CIAOOS=$core__OS
-        CIAOARCH=$core__ARCH
-        ;;
-esac
+# Select target architecture: the target of the car (eng_cross_os,
+# eng_cross_arch, written when it is not that of the engine that made
+# the car, see nativelink__car), else the configured one
+if [ x"$eng_cross_os$eng_cross_arch" != x"" ]; then
+    CIAOOS=$eng_cross_os
+    CIAOARCH=$eng_cross_arch # (e.g., uname() in Emscripten)
+else
+    CIAOOS=$core__OS
+    CIAOARCH=$core__ARCH
+fi
 
 # Number of processors (for compilation): use the real number for the
 # current OS and ARCH

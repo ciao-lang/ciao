@@ -162,6 +162,7 @@ skip_lib_dirs(Bundle, Dir) := Ds :-
     Ds = ~append(Ds0, Ds1).
 
 :- use_module(ciaobld(bundlehooks/item_flags), [bundle_item/2]).
+:- use_module(ciaobld(config_common), [eng_def_configured/2]).
 :- use_module(ciaobld(ciaoc_aux), [
     eng_build/1,
     eng_clean/1
@@ -272,18 +273,18 @@ prim(cmd(Name, Opts), Bundle, uninstall_bin) :- !,
 % eng/2: engines
 % TODO: mimic 'cmd'! (this is a very similar case)
 prim(eng(EngMainSpec, EngOpts), Bundle, build_bin) :- !,
-    Eng = eng_def(Bundle, EngMainSpec, EngOpts),
+    Eng = ~eng_def_configured(eng_def(Bundle, EngMainSpec, EngOpts)),
     eng_build(Eng),
     % Activate
     eng_active_bld(Eng).
 prim(eng(EngMainSpec, EngOpts), Bundle, clean_bin) :- !,
-    eng_clean(eng_def(Bundle, EngMainSpec, EngOpts)).
+    eng_clean(~eng_def_configured(eng_def(Bundle, EngMainSpec, EngOpts))).
 prim(eng(EngMainSpec, EngOpts), Bundle, install_bin) :- !,
-    Eng = eng_def(Bundle, EngMainSpec, EngOpts),
+    Eng = ~eng_def_configured(eng_def(Bundle, EngMainSpec, EngOpts)),
     instdir_install(eng_contents(Eng)),
     instdir_install(eng_active(Eng)).
 prim(eng(EngMainSpec, EngOpts), Bundle, uninstall_bin) :- !,
-    Eng = eng_def(Bundle, EngMainSpec, EngOpts),
+    Eng = ~eng_def_configured(eng_def(Bundle, EngMainSpec, EngOpts)),
     instdir_uninstall(eng_active(Eng)),
     instdir_uninstall(eng_contents(Eng)).
 % (Error)

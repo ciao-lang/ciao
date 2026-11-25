@@ -40,7 +40,7 @@
 :- use_module(library(system), [mkpath/1]).
 
 :- use_module(library(compiler/nativelink/carmaker),
-    [write_car_config/4, car_clean/1, host_eng_cfg/1]).
+    [write_car_config/4, car_clean/1, target_values/3]).
 
 :- multifile car_make/2.
 % car_make(Dir, clean): the clean of the car Dir (see
@@ -54,8 +54,9 @@ car_make(Dir, clean) :- !,
 % and its boot archive, of what that module uses; if none does, a copy
 % of that of the engine car EngCar (given(Dir) or default(Dir)).  The
 % program, if File has a main/0,1, is linked against that boot archive.
-% Cfg is a configuration name, host (that of this host, see
-% carmaker:host_eng_cfg/1) or '' (none: only the C and the boot archive).
+% Cfg is cfg(Name, OS, Arch, Given), the configuration Name of the target
+% OS, Arch (Given: yes if --target or --debug-level said it, else no,
+% the native one), or '' (none: only the C and the boot archive).
 % The configuration of the car is written before the engine is compiled,
 % from the options of the engine EngOpts (see eng_defs).
 car_make(Dir, car(File, EngCar, Cfg, EngOpts)) :-
@@ -64,8 +65,8 @@ car_make(Dir, car(File, EngCar, Cfg, EngOpts)) :-
     set_car_dir(Dir),
     closure_engines(File, EngFiles, HasMain),
     ( EngFiles = [] ->
-        ( ( Cfg == '' ; Cfg == host ) -> true
-        ; message(error, ['--eng-cfg: ', File, ' defines no engine']),
+        ( ( Cfg == '' ; Cfg = cfg(_, _, _, no) ) -> true
+        ; message(error, ['--target, --debug-level: ', File, ' defines no engine']),
           fail
         ),
         ( EngCar = given(EngDir) -> true ; EngCar = default(EngDir) ),
@@ -99,14 +100,24 @@ closure_engines(File, EngFiles, HasMain) :-
 car_none(_) :- fail.
 
 % The engine part of the car Dir, of its engine module EngFile
-engine_part(Dir, EngFile, Cfg0, EngOpts) :-
+engine_part(Dir, EngFile, Cfg0, EngOpts0) :-
     engine_c(Dir, EngFile),
     ( Cfg0 == '' -> true
-    ; ( Cfg0 == host -> host_eng_cfg(Cfg) ; Cfg = Cfg0 ),
+    ; Cfg0 = cfg(Cfg, OS, Arch, _),
+      target_opts(OS, Arch, EngOpts0, EngOpts),
       write_car_config(Dir, Cfg, EngFile, EngOpts),
       build_engine(Dir, Cfg)
     ),
     make_archive([EngFile], ~path_concat(Dir, 'ciaoengine.boot')).
+
+% The options of the engine for the target OS, Arch: cross(OS, Arch)
+% (eng_cross_os, eng_cross_arch in meta_sh) when it is not that of the
+% running engine
+target_opts(OS, Arch, Opts0, Opts) :-
+    findall(O, ( member(O, Opts0), \+ O = cross(_, _) ), Opts1),
+    ( target_values(native, OS, Arch) -> Opts = Opts1
+    ; Opts = [cross(OS, Arch)|Opts1]
+    ).
 
 % The engine part of the car Dir, a copy of that of the engine car EngCar
 copy_engine_part(EngCar, Dir) :-

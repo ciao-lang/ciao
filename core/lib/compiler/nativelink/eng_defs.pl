@@ -18,7 +18,10 @@ specification @tt{eng_def(Bundle, F, Opts)} has these options:
 @item @tt{usepath(Spec)}: another (symbolic) source path for locating
    C and header files (e.g., @tt{at_bundle(core, 'engine')}, for an
    engine built from the sources of the core engine)
-@item @tt{cross(OS,Arch)}: cross compilation to the selected platform
+@item @tt{target(Target)}: the target of the engine, @tt{<arch>-<os>}
+   (e.g., @tt{wasm32-emscripten}) or @tt{native} (the default: that of
+   the running engine), see @tt{carmaker:target_values/3}
+@item @tt{debug_level(Level)}: its debug level (default @tt{nodebug})
 @item @tt{cdefs(Defs)}: more engine options, as @tt{-D} flags without
    the prefix (e.g., @tt{['BIG_ARITY=0']}); they are part of
    @tt{configure.<CIAO_CFG>.h}, not of @pred{eng_cfg/2}, so at most one
@@ -90,29 +93,35 @@ src/*.c
 
 :- use_module(library(bundle/bundle_paths),
     [bundle_path/3, bundle_path/4, ext_absolute_file_name/3]).
-:- use_module(library(bundle/bundle_flags), [get_bundle_flag/2]).
 :- use_module(engine(system_info), [get_so_ext/1, get_a_ext/1, get_exec_ext/1]).
 
 % ===========================================================================
 
 :- export(eng_cfg/2).
-% Identifier for this build (platform + debug_level)
+% Identifier for this build (platform + debug_level, see
+% carmaker:cfg_name/4)
 eng_cfg(Eng) := EngCfg :-
-    EngOpts = ~eng_opts(Eng),
-    ( member(stageF, EngOpts) ->
+    ( member(stageF, ~eng_opts(Eng)) ->
         EngCfg = 'BOOT' % (special case, see 'boot_eng_cfg' in builder_boot.sh)
-    ; ( member(cross(CrossOS, CrossArch), EngOpts) ->
-          OS = CrossOS,
-          Arch = CrossArch
-      ; OS = ~get_bundle_flag(core:os),
-        Arch = ~get_bundle_flag(core:arch)
-      ),
-      OSArch = ~atom_concat(OS, Arch),
-      DebugLevel = ~debug_level,
-      ( DebugLevel = 'nodebug' -> EngCfg = OSArch
-      ; EngCfg = ~atom_concat([OSArch, '-', DebugLevel])
-      )
+    ; target_values(~eng_target(Eng), OS, Arch),
+      cfg_name(OS, Arch, ~eng_debug_level(Eng), EngCfg)
     ).
+
+:- export(eng_target/2).
+% The target of Eng (its target/1 option, else native)
+eng_target(Eng) := Target :-
+    ( member(target(Target0), ~eng_opts(Eng)) -> Target = Target0
+    ; Target = native
+    ).
+
+:- export(eng_debug_level/2).
+% The debug level of Eng (its debug_level/1 option, else nodebug)
+eng_debug_level(Eng) := Level :-
+    ( member(debug_level(Level0), ~eng_opts(Eng)) -> Level = Level0
+    ; Level = nodebug
+    ).
+
+:- use_module(library(compiler/nativelink/carmaker), [cfg_name/4, target_values/3]).
 
 :- export(eng_dbg/2).
 % Suffix for debug_level
@@ -120,13 +129,11 @@ eng_dbg(Eng) := EngDbg :-
     EngOpts = ~eng_opts(Eng),
     ( member(stageF, EngOpts) ->
         EngDbg = '' % (special case, see 'boot_eng_cfg' in builder_boot.sh)
-    ; DebugLevel = ~debug_level,
+    ; DebugLevel = ~eng_debug_level(Eng),
       ( DebugLevel = 'nodebug' -> EngDbg = ''
       ; EngDbg = ~atom_concat('-', DebugLevel)
       )
     ).
-
-debug_level := ~get_bundle_flag(core:debug_level).
 
 % ===========================================================================
 % Eng def accessors
@@ -218,7 +225,7 @@ rel_eng_path1(cdir) := 'src'.
 rel_eng_path1(hdir) := 'include'.
 rel_eng_path1(objdir_anyarch) := 'objs'.
 
-% TODO: .so and .a ext depend on cross/2
+% TODO: .so and .a ext depend on the target
 eng_bin(exec, M, Eng, objdir, Ext, M) :-
     eng_ext(Eng, Ext).
 eng_bin(lib_so, M, _Eng, objdir, ext(~get_so_ext), ~atom_concat('lib', M)).
@@ -226,8 +233,7 @@ eng_bin(lib_a, M, _Eng, objdir, ext(~get_a_ext), ~atom_concat('lib', M)).
 
 % Extension for the engine executable
 eng_ext(Eng, EngExt) :-
-    EngOpts = ~eng_opts(Eng),
-    ( member(cross('EMSCRIPTEN', _Arch), EngOpts) ->
+    ( target_values(~eng_target(Eng), 'EMSCRIPTEN', _) ->
         EngExt = ext('.js')
     ; EngExt = exec
     ).
