@@ -512,7 +512,7 @@ tempdir_mark(Path, Mark) :-
 % :- use_module(library(system_extra), [del_file_nofail/1]).
 :- use_module(library(system), [copy_file/3]).
 :- use_module(library(system), [using_windows/0]).
-:- use_module(library(pathnames), [path_dirname/2]).
+:- use_module(library(pathnames), [path_dirname/2, path_relative_to/3]).
 
 :- export(create_rel_link/2).
 :- pred create_rel_link(From, To) # "Create a @em{relocatable} symlink
@@ -521,7 +521,7 @@ tempdir_mark(Path, Mark) :-
 
 create_rel_link(From, To) :-
     path_dirname(To, ToDir),
-    relpath(ToDir, From, RelFrom),
+    path_relative_to(ToDir, From, RelFrom),
     create_link(RelFrom, To).
 
 :- export(create_link/2).
@@ -541,31 +541,7 @@ create_link(From, To) :-
       copy_file(From, To, [overwrite, symlink])
     ).
 
-:- use_module(library(pathnames), [path_split_list/2, path_concat_list/2]).
 
-:- export(relpath/3).
-:- pred relpath(A, B, C) # "@var{C} is a path to @var{B} relative to
-   @var{A} (using @tt{..} if needed) (e.g., @tt{/a/b/c -> /a/d/e}
-   becomes @tt{/a/b/c -> ../../d/e}.  Assume both are absolute,
-   otherwise just return @var{B}.".
-
-relpath(A, B, C) :-
-    path_split_list(A, As),
-    path_split_list(B, Bs),
-    As = ['/'|As0],
-    Bs = ['/'|Bs0],
-    !,
-    relpath_(As0, Bs0, Cs),
-    path_concat_list(Cs, C).
-relpath(_, B, B).
-
-% Consume common part
-relpath_([A|As], [A|Bs], Cs) :- !, relpath_(As, Bs, Cs).
-relpath_(As, Bs, Cs) :- relpath__(As, Bs, Cs).
-
-% Add '..' for each A component (go back)
-relpath__([_|As], Bs, ['..'|Cs]) :- !, relpath__(As, Bs, Cs).
-relpath__([], Bs, Bs). % Finish with rest
 
 % =========================================================================
 % TODO: preds from the SICStus lib that probably need to be implemented 

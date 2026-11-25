@@ -15,7 +15,8 @@
 :- use_module(library(lists), [member/2]).
 :- use_module(library(terms), [atom_concat/2]).
 :- use_module(library(system), [file_exists/1]).
-:- use_module(library(system_extra), [del_file_nofail/1, relpath/3]).
+:- use_module(library(system_extra), [del_file_nofail/1]).
+:- use_module(library(pathnames), [path_relative_to/3]).
 %
 :- use_module(library(pathnames), [path_concat/3, path_split/3, path_get_relative/3]).
 :- use_module(library(bundle/bundle_paths), [bundle_path/3]).
@@ -180,7 +181,7 @@ meta_sh_path(CfgDir, Path) := RelPath :-
     path_get_relative(Root, CfgDir, _),
     ( Path = Root -> true ; path_get_relative(Root, Path, _) ),
     !,
-    relpath(CfgDir, Path, RelPath0),
+    path_relative_to(CfgDir, Path, RelPath0),
     path_concat('$bld_cfgdir', RelPath0, RelPath).
 meta_sh_path(_, Path) := Path.
 

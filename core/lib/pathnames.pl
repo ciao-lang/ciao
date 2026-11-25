@@ -383,6 +383,32 @@ path_get_relative(BaseDir, Path, RelPath) :-
 
 % ---------------------------------------------------------------------------
 
+:- export(path_relative_to/3).
+:- pred path_relative_to(+Dir, +Path, -RelPath)
+   # "@var{RelPath} is a path to @var{Path} relative to the directory
+     @var{Dir}, going up with @tt{..} if needed (e.g., from @tt{/a/b/c}
+     to @tt{/a/d/e} it is @tt{../../d/e}); @var{Path} itself unless both
+     are absolute.  Unlike @pred{path_get_relative/3}, @var{Path} need
+     not be under @var{Dir}.".
+
+path_relative_to(A, B, C) :-
+    path_split_list(A, As),
+    path_split_list(B, Bs),
+    As = ['/'|As0],
+    Bs = ['/'|Bs0],
+    !,
+    relative_to_(As0, Bs0, Cs),
+    path_concat_list(Cs, C).
+path_relative_to(_, B, B).
+
+% Consume common part
+relative_to_([A|As], [A|Bs], Cs) :- !, relative_to_(As, Bs, Cs).
+relative_to_(As, Bs, Cs) :- relative_to__(As, Bs, Cs).
+
+% Add '..' for each A component (go back)
+relative_to__([_|As], Bs, ['..'|Cs]) :- !, relative_to__(As, Bs, Cs).
+relative_to__([], Bs, Bs). % Finish with rest
+
 :- export(path_split_list/2).
 :- pred path_split_list(+Path, ?Bases) ::
     pathname * list(pathname)

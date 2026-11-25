@@ -225,7 +225,7 @@ ciaoc_args(Opts, FileBuild, In) -->
 
 :- use_module(engine(io_basic)).
 
-:- use_module(library(system_extra), [relpath/3]).
+:- use_module(library(pathnames), [path_relative_to/3]).
 :- use_module(library(pathnames), [path_dirname/2]).
 :- use_module(library(stream_utils), [open_output/2, close_output/1]).
 :- use_module(library(compiler/nativelink/eng_defs), [eng_path/3]).
@@ -260,7 +260,7 @@ create_windows_bat(Eng, BatCmd, Opts, EngExecOpts, OrigBundle, OrigCmd) :-
 
 % Path of File relative to Dir, with \\ as separator
 win_relpath(Dir, File) := Rel :-
-    relpath(Dir, File, Rel0),
+    path_relative_to(Dir, File, Rel0),
     atom_codes(Rel0, Cs0),
     win_seps(Cs0, Cs),
     atom_codes(Rel, Cs).
