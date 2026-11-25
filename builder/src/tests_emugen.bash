@@ -13,7 +13,6 @@ source "$builder_src"/compat.bash
 source "$builder_src"/config.bash
 source "$builder_src"/messages.bash
 source "$builder_src"/compare_files.bash
-#source "$builder_src"/car.bash
 source "$builder_src"/archdump.bash
 
 # ---------------------------------------------------------------------------

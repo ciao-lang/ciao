@@ -14,7 +14,6 @@ builder_src=$ciaoroot/builder/src
 source "$builder_src"/compat.bash
 source "$builder_src"/config.bash
 source "$builder_src"/archdump.bash
-source "$builder_src"/car.bash
 
 # ---------------------------------------------------------------------------
 
@@ -212,9 +211,9 @@ sabsmach_min_test() {
 
 sabsmach_min_clean() {
     [ -r ${1}-dyn ] && rm -f ${1}-dyn
-    car_delete ${1}-stat
-    car_delete ${1}-small
-    car_delete ${1}-tiny
+    "$car_sh_dir"/build_car.sh delete "${1}-stat.car"
+    "$car_sh_dir"/build_car.sh delete "${1}-small.car"
+    "$car_sh_dir"/build_car.sh delete "${1}-tiny.car"
     rm -f ${1}-stat.dead
     rm -f ${1}-dyn.dead
 }

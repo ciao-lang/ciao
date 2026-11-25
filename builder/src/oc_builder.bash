@@ -20,9 +20,6 @@ builder_src=$ciaoroot/builder/src
 source "$builder_src"/compat.bash
 source "$builder_src"/config.bash
 source "$builder_src"/messages.bash
-source "$builder_src"/car.bash
-
-car_sh_dir="$ciaoroot/core/lib/compiler/nativelink/car"
 
 # ---------------------------------------------------------------------------
 # Global info
@@ -87,7 +84,7 @@ clean_bootstrap() {
     rm -f ${ok_file}
     rm -f ${ok_step_file}
     rm -f ${bootstrap_modif}
-    car_delete ${compb[1]}
+    "$car_sh_dir"/build_car.sh delete "${compb[1]}.car"
 }
 
 # ---------------------------------------------------------------------------
@@ -113,12 +110,12 @@ update_bootstrap() {
         rm -f ${ok_step_file}
         rm -f ${bootstrap_modif}
         #
-        car_delete ${compb[1]}
-        car_copy ${bootstrap} ${compb[1]}
+        "$car_sh_dir"/build_car.sh delete "${compb[1]}.car"
+        "$car_sh_dir"/build_car.sh copy "${bootstrap}.car" "${compb[1]}.car"
         modif_time ${bootstrap}.car/native_modules > ${bootstrap_modif}
         #
-        car_delete ${comp[1]}
-        car_copy ${compb[1]} ${comp[1]}
+        "$car_sh_dir"/build_car.sh delete "${comp[1]}.car"
+        "$car_sh_dir"/build_car.sh copy "${compb[1]}.car" "${comp[1]}.car"
     fi
 }
 
@@ -147,7 +144,7 @@ build_comp() {
         i2=`expr ${i} + 1`
         submessage ${compmessage[${i}]}
         clean_cache
-        car_delete ${compb[${i2}]}
+        "$car_sh_dir"/build_car.sh delete "${compb[${i2}]}.car"
         if car_run ${comp[${i}]} ${compopts} --bootstrap ${compb[${i2}]} ${comp_module}; then
             true
         else
@@ -155,20 +152,20 @@ build_comp() {
             return 1
         fi
 
-        if car_compare ${compb[${i}]} ${compb[${i2}]}; then
+        if "$car_sh_dir"/build_car.sh compare "${compb[${i}]}.car" "${compb[${i2}]}.car"; then
             echo > ${ok_file}
             echo ${i} > ${ok_step_file}
-            car_delete ${compcb}
-            car_copy ${compb[${i}]} ${compcb}
-            car_delete ${compc}
-            car_copy ${comp[${i}]} ${compc}
+            "$car_sh_dir"/build_car.sh delete "${compcb}.car"
+            "$car_sh_dir"/build_car.sh copy "${compb[${i}]}.car" "${compcb}.car"
+            "$car_sh_dir"/build_car.sh delete "${compc}.car"
+            "$car_sh_dir"/build_car.sh copy "${comp[${i}]}.car" "${compc}.car"
             ok_message ${okmessage[${i}]}
             return 0
         else
             if [ ${i} -lt ${maxsteps} ]; then
                 i=${i2}
-                car_delete ${comp[${i}]}
-                car_copy ${compb[${i}]} ${comp[${i}]}
+                "$car_sh_dir"/build_car.sh delete "${comp[${i}]}.car"
+                "$car_sh_dir"/build_car.sh copy "${compb[${i}]}.car" "${comp[${i}]}.car"
             else
                 fail_message "The compiler is incorrect! (no fixpoint found)"
                 return 1
@@ -187,7 +184,7 @@ fast_build_comp() {
     if [ -r ${ok_step_file} ]; then
         i=`cat ${ok_step_file}`
 #       clean_cache
-#       car_delete ${compc}
+#       "$car_sh_dir"/build_car.sh delete "${compc}.car"
         if car_run ${comp[${i}]} ${compopts} --bootstrap ${compc} ${comp_module} && "$car_sh_dir"/build_car.sh build "${compc}".car; then
             true
         else
@@ -223,7 +220,7 @@ stepinc() {
 }
 
 stepinc_aux() {
-    car_delete ${compincb}
+    "$car_sh_dir"/build_car.sh delete "${compincb}.car"
     if car_run ${compc} ${compopts} --bootstrap ${compincb} ${comp_module}; then
         true
     else
@@ -231,7 +228,7 @@ stepinc_aux() {
         return 1
     fi
 
-    if car_compare ${compincb} ${compcb}; then
+    if "$car_sh_dir"/build_car.sh compare "${compincb}.car" "${compcb}.car"; then
         ok_message "Fixpoint found (incremental compilation seems to work)"
         return 0
     else
@@ -245,7 +242,7 @@ stepinc_aux() {
 stepana() {
     message "Compile the compiler using analysis"
 
-    car_delete ${compana}
+    "$car_sh_dir"/build_car.sh delete "${compana}.car"
     clean_cache
     if car_run ${compc} ${compopts} --analyze-all --bootstrap ${compana} ${comp_module}; then
         true
@@ -262,19 +259,19 @@ promote() {
         submessage "Backing up to ${bootstrap_backup}"
         mkdir -p "${backup_dir}" \
         || { fail_message "cannot create directory"; exit -1; } 
-        car_move ${bootstrap} ${bootstrap_backup} \
+        "$car_sh_dir"/build_car.sh move "${bootstrap}.car" "${bootstrap_backup}.car" \
         || { fail_message "cannot move"; exit -1; } 
-        car_copy ${compcb} ${bootstrap} \
+        "$car_sh_dir"/build_car.sh copy "${compcb}.car" "${bootstrap}.car" \
         || { fail_message "copying failed"; exit -1; } 
-        car_delete ${comp[1]}
-        car_delete ${compb[1]}
-        car_delete ${comp[2]}
-        car_delete ${compb[2]}
-        car_delete ${comp[3]}
-        car_delete ${compb[3]}
-        car_delete ${compc}
-        car_delete ${compcb}
-        car_delete ${compincb}
+        "$car_sh_dir"/build_car.sh delete "${comp[1]}.car"
+        "$car_sh_dir"/build_car.sh delete "${compb[1]}.car"
+        "$car_sh_dir"/build_car.sh delete "${comp[2]}.car"
+        "$car_sh_dir"/build_car.sh delete "${compb[2]}.car"
+        "$car_sh_dir"/build_car.sh delete "${comp[3]}.car"
+        "$car_sh_dir"/build_car.sh delete "${compb[3]}.car"
+        "$car_sh_dir"/build_car.sh delete "${compc}.car"
+        "$car_sh_dir"/build_car.sh delete "${compcb}.car"
+        "$car_sh_dir"/build_car.sh delete "${compincb}.car"
         ok_message "Promoted"
         rm -f ${ok_file}
         rm -f ${ok_step_file}
@@ -502,7 +499,7 @@ build_comp_testing() {
     # note: do only one compilation step in testing mode
     set_vervars
     message "Building the compiler""${vermsg}"
-    car_delete ${compc}${versuf}
+    "$car_sh_dir"/build_car.sh delete "${compc}${versuf}.car"
     if comp ${compopts} --bootstrap ${compc}${versuf} ${comp_module}; then
         true
     else
@@ -516,7 +513,7 @@ build_loader() {
     message "Building the dynamic executable loader""${vermsg}"
     ensure_cache_bin_dir
     setup_install
-    car_delete ${loader}${versuf}
+    "$car_sh_dir"/build_car.sh delete "${loader}${versuf}.car"
     comp_testing --bootstrap ${loader}${versuf} ${loader_module}
     "$car_sh_dir"/build_car.sh build "${loader}${versuf}".car
 }

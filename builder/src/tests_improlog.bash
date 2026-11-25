@@ -13,7 +13,6 @@ source "$builder_src"/compat.bash
 source "$builder_src"/config.bash
 source "$builder_src"/messages.bash
 source "$builder_src"/compare_files.bash
-source "$builder_src"/car.bash
 source "$builder_src"/archdump.bash
 
 # ---------------------------------------------------------------------------
@@ -154,7 +153,7 @@ compile_one() {
                 CIAOCCOPTS="${ciaoccopts}" CIAOLDOPTS="${ciaoldopts}" "$bin_dir"/ciao oc:car-build "$execname".car
                 ok_improlog=$((${ok_improlog} + 1))
             else
-                car_delete ${execname}
+                "$car_sh_dir"/build_car.sh delete "${execname}.car"
                 echo " [Failed] (see log in ${logname})"
                 cat "${logname}" # show log
                 continue
