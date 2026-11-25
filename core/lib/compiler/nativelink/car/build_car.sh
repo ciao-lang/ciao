@@ -183,6 +183,10 @@ EOF
         rm -f "$cardir"/objs/*/*.P "$cardir"/objs/*/*.o
         for f in "$bld_cdir"/*.c "$bld_hdir"/*.h "$bld_hdir/$eng_h_alias"/*.h; do
             [ -e "$f" ] || [ -L "$f" ] || continue
+            # (generated files of the car, e.g., the version files of
+            # the cars of the boot, are not links or copies of sources,
+            # even if the sources have generated files of the same name)
+            case "${f##*/}" in *.auto.c|*.auto.h) continue ;; esac
             for src in $eng_srcpath; do
                 for d in . ciao ${ENG_SRCDIRS:-} $(printf 'ciao/%s ' ${ENG_SRCDIRS:-}); do
                     if [ -e "$src/$d/${f##*/}" ]; then rm -f "$f"; break 2; fi
@@ -579,10 +583,10 @@ car_emit_version_info() {
         OCVERSION="#define OPTIM_COMP 1"
     fi
 
-    # Create version.h and version.c
+    # Create version.auto.h and version.auto.c
     # TODO: use $eng_h_alias?
     mkdir -p "$bld_hdir/ciao"
-    update_file "$bld_hdir/ciao/version.h" <<EOF
+    update_file "$bld_hdir/ciao/version.auto.h" <<EOF
 #ifndef _CIAO_VERSION_H
 #define _CIAO_VERSION_H
 #define CIAO_VERSION_STRING "Ciao $major.$minor.$patch"
@@ -593,7 +597,7 @@ $OCVERSION
 #endif /* _CIAO_VERSION_H */
 EOF
     mkdir -p "$bld_cdir"
-    update_file "$bld_cdir/version.c" <<EOF
+    update_file "$bld_cdir/version.auto.c" <<EOF
 char *ciao_version = "$major.$minor";
 char *ciao_patch = "$patch";
 char *ciao_commit_branch = "unknown";
@@ -879,13 +883,13 @@ car_delete() { # cardir
 # Compare two cars (succeeds if equal): what ciaoc --car writes (for
 # an engine, its C and headers, its boot archive, its programs), not
 # what the native build adds (objs/, cfg/, no_src_links,
-# src/eng_static_mod.c, src/version.c, include/ciao/version.h,
+# src/eng_static_mod.c, src/version.auto.c, include/ciao/version.auto.h,
 # include/ciao/configure.<cfg>.h)
 car_compare() { # car1 car2
     car_check "$1" "car_compare"
     car_check "$2" "car_compare"
     diff -rq -x objs -x cfg -x no_src_links \
-         -x eng_static_mod.c -x version.c -x version.h -x 'configure.*.h' \
+         -x eng_static_mod.c -x version.auto.c -x version.auto.h -x 'configure.*.h' \
          "$1" "$2" > /dev/null 2>&1
 }
 

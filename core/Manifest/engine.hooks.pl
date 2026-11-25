@@ -207,13 +207,81 @@ exists_bundle_path(Bundle, Rel) :-
 engine {}.
 static_engine {}.
 engine.prepare_build_bin :-  % (the engine item: built first,
-    create_engine_config.                     %  as its own target core.engine)
+    create_engine_config,                     %  as its own target core.engine)
+    create_version_info.
 static_engine.prepare_build_bin :-
-    create_engine_config.
+    create_engine_config,
+    create_version_info.
 
 create_engine_config :-
     bundle_path(core, 'engine/ciaoengine_config_auto.pl', File),
     generate_config_auto(File, core, []).
+
+% ---------------------------------------------------------------------------
+% The version of the engines (of core, with the commit if known), next to
+% ciaoengine_config_auto.pl: version.auto.c and ciao/version.auto.h, found
+% by every engine built from these sources (make's VPATH and -I, after the
+% files of the car: the cars of the boot have their own, see
+% build_car.sh); written only if they change
+
+:- use_module(library(bundle/bundle_info), [bundle_version/2]).
+:- use_module(library(version_strings), [version_parse/4, version_split_patch/3]).
+:- use_module(ciaobld(bundle_hash), [bundle_commit_info/3]).
+:- use_module(library(stream_utils), [update_file/2]).
+
+create_version_info :-
+    bundle_path(core, 'engine/ciao/version.auto.h', H),
+    version_h(core, TextH, []),
+    update_file(TextH, H),
+    bundle_path(core, 'engine/version.auto.c', C),
+    version_c(core, TextC, []),
+    update_file(TextC, C).
+
+% (version.auto.h, included by most of the engine, changes only with the
+% version; what changes with each commit is in version.auto.c)
+version_h(Bundle) -->
+    { bundle_version(Bundle, Version) },
+    "#ifndef _CIAO_VERSION_H\n",
+    "#define _CIAO_VERSION_H\n",
+    "#define CIAO_VERSION_STRING \"Ciao ", atm(Version), "\"\n",
+    { version_parse(Version, Major, Minor, Patch) },
+    "#define CIAO_MAJOR_VERSION ", num(Major), "\n",
+    "#define CIAO_MINOR_VERSION ", num(Minor), "\n",
+    "#define CIAO_PATCH_NUMBER ", num(Patch), "\n",
+    "#endif /* _CIAO_VERSION_H */\n".
+
+% (the version shown by the engine, with the commit if known)
+version_string(Bundle) -->
+    { bundle_commit_info(Bundle, date, CommitDate) },
+    { bundle_commit_info(Bundle, desc, CommitDesc) },
+    { \+ CommitDesc = 'Unknown' },
+    !,
+    "Ciao ", atm(CommitDesc), " (", atm(CommitDate), ")".
+version_string(Bundle) -->
+    % No commit info
+    { bundle_version(Bundle, Version) },
+    "Ciao ", atm(Version).
+
+version_c(Bundle) -->
+    { bundle_version(Bundle, Version) },
+    { version_split_patch(Version, VersionNopatch, Patch) },
+    { bundle_commit_info(Bundle, branch, CommitBranch) },
+    { bundle_commit_info(Bundle, id, CommitId) },
+    { bundle_commit_info(Bundle, date, CommitDate) },
+    { bundle_commit_info(Bundle, desc, CommitDesc) },
+    % TODO: Use just version? (do not define ciao_patch, commit info, etc.)
+    "char *ciao_version = \"", atm(VersionNopatch), "\";\n",
+    "char *ciao_patch = \"", atm(Patch), "\";\n",
+    "char *ciao_commit_branch = \"", atm(CommitBranch), "\";\n",
+    "char *ciao_commit_id = \"", atm(CommitId), "\";\n",
+    "char *ciao_commit_date = \"", atm(CommitDate), "\";\n",
+    "char *ciao_commit_desc = \"", atm(CommitDesc), "\";\n",
+    "char *ciao_version_string = \"", version_string(Bundle), "\";\n".
+
+atm(X) --> { atom_codes(X, Cs) }, str(Cs).
+num(X) --> { number_codes(X, Cs) }, str(Cs).
+str([]) --> [].
+str([C|Cs]) --> [C], str(Cs).
 
 % cond_config_fact(Flag, Value, Fact): an engine built with Flag=Value
 % has the compilation fact Fact (what such a value needs is in the

@@ -327,7 +327,7 @@ stage_update_cache() { # builddir N engcar ciaoc
 stage_stamp() { # engcar ciaoc
     [ -f "$2" ] || return 1
     ( cd "$1" && find . \( -name objs -o -name cfg -o -name no_src_links \) -prune -o \
-          -type f ! -name eng_static_mod.c ! -name version.c ! -name version.h \
+          -type f ! -name eng_static_mod.c ! -name version.auto.c ! -name version.auto.h \
           ! -name 'configure.*.h' ! -name '*.sta' -print | \
           LC_ALL=C sort | xargs cksum ) | cksum || return 1
     cksum < "$2"

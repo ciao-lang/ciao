@@ -123,7 +123,7 @@ clean_tree() {
         -o -name "*.log" -o -name "*.err" \
         -o -name "tmpciao*" \
         \
-        -o -name "*_auto.pl" \
+        -o -name "*_auto.pl" -o -name "*.auto.c" -o -name "*.auto.h" -o -name "*.auto.sh" \
         -o -name "*_co.pl" \
         -o -name "*_co.java" \
         \) \

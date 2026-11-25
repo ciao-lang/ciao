@@ -16,7 +16,7 @@
 /* Version and run-time configuration options */
 
 /* Automatically generated during engine build */
-#include <ciao/version.h>
+#include <ciao/version.auto.h>
 /* Automatically generated configuration and basic definitions */
 #include <ciao/configure.h>
 

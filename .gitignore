@@ -42,6 +42,9 @@ ACTIVATE
 *_co.pl
 *.pp.pl
 *_auto.pl
+*.auto.c
+*.auto.h
+*.auto.sh
 *_inline.c
 bndls/ciao_emacs/elisp/*.elc
 bndls/testsuite/rtchecks/rtc_test.out

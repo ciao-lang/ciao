@@ -114,8 +114,9 @@
 
 :- '$native_include_c_source'('eng_start.c').
 
-% Automatically generated in car_maker:eng_prebuild_version_info/3
-:- '$native_include_c_source'('version.c').
+% Generated (see create_version_info in core/Manifest/engine.hooks.pl,
+% and car_emit_version_info in build_car.sh for the cars of the boot)
+:- '$native_include_c_source'('version.auto.c').
 
 % Automatically generated in build_car.sh:create_eng_build_info
 :- '$native_include_c_source'('eng_build_info.c').

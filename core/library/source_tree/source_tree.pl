@@ -953,6 +953,9 @@ match_def(compiler_output, file) := '*.log'.
 match_def(compiler_output, file) := '*.err'.
 match_def(compiler_output, file) := 'tmpciao*'.
 match_def(compiler_output, file) := '*_auto.pl'.
+match_def(compiler_output, file) := '*.auto.c'.
+match_def(compiler_output, file) := '*.auto.h'.
+match_def(compiler_output, file) := '*.auto.sh'.
 match_def(compiler_output, file) := '*_co.pl'.
 match_def(compiler_output, file) := '*_co.java'.
 
@@ -973,6 +976,9 @@ match_def(noarch, file) := '*.ast'.
 match_def(noarch, file) := '*.docdecl'.
 match_def(noarch, file) := '*.testout'.
 match_def(noarch, file) := '*_auto.pl'.
+match_def(noarch, file) := '*.auto.c'.
+match_def(noarch, file) := '*.auto.h'.
+match_def(noarch, file) := '*.auto.sh'.
 % Architecture-dependant compilation output
 match_def(arch, file) := '*.a'.
 match_def(arch, file) := '*.so'.

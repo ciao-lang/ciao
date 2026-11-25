@@ -45,10 +45,10 @@ eng_build(Eng0) :-
     % Static dependencies
     eng_add_static_objs(Eng0, Eng),
     normal_message("compiling ~w (engine)", [~active_eng_name(exec, Eng)]),
-    % The configuration of the car of the engine: the init file, the
-    % version files, and meta_sh (from the bundle flags)
+    % The configuration of the car of the engine: the init file and
+    % meta_sh (from the bundle flags); the version files are in the
+    % engine sources (see engine.hooks.pl)
     eng_create_init(Eng),
-    eng_prebuild_version_info(Eng),
     create_eng_meta_sh(Eng, ~bundle_flags_sh_file,
                        ~path_concat(~eng_path(cfgdir, Eng), 'meta_sh')),
     % then the car itself: the generated C, the engine compiled and its
@@ -258,78 +258,6 @@ atom_concat_with_blanks(L) := ~atom_concat(~separate_with_blanks(L)).
 separate_with_blanks([]) := [] :- !.
 separate_with_blanks([A]) := [A] :- !.
 separate_with_blanks([A, B|Cs]) := [A, ' '|~separate_with_blanks([B|Cs])] :- !.
-
-% ===========================================================================
-:- doc(section, "_Version info for engine").
-
-:- use_module(library(bundle/bundle_info), [bundle_version/2]).
-:- use_module(library(version_strings), [version_parse/4, version_split_patch/3]).
-:- use_module(ciaobld(bundle_hash), [bundle_commit_info/3]).
-
-% TODO: see generate_version_auto/2
-
-%:- export(eng_prebuild_version_info/1).
-% Prepare version.c and version.h with version information.
-%
-% TODO: Write the part that generates the commit/version info in
-%   Prolog -- write a dummy version for bootstrapping
-%
-eng_prebuild_version_info(Eng) :-
-    VerBundle = core, % bundle used to extract version
-    gen_eng_version_h(VerBundle, Eng),
-    gen_eng_version_c(VerBundle, Eng).
-
-gen_eng_version_h(VerBundle, Eng) :-
-    H = ~path_concat(~eng_path(hdir, Eng), ~eng_h_alias(Eng)),
-    VerH = ~path_concat(H, 'version.h'),
-    version_h(VerBundle, TextH, []),
-    mkpath_and_update(TextH, VerH).
-
-gen_eng_version_c(VerBundle, Eng) :-
-    VerC = ~path_concat(~eng_path(cdir, Eng), 'version.c'),
-    version_c(VerBundle, TextC, []),
-    mkpath_and_update(TextC, VerC).
-
-% (version.h, included by most of the engine, changes only with the
-% version; what changes with each commit is in version.c)
-version_h(Bundle) -->
-    { Version = ~bundle_version(Bundle) },
-    "#ifndef _CIAO_VERSION_H\n",
-    "#define _CIAO_VERSION_H\n",
-    "#define CIAO_VERSION_STRING \"Ciao ", atm(Version), "\"\n",
-    { version_parse(Version, Major, Minor, Patch) },
-    "#define CIAO_MAJOR_VERSION ", num(Major), "\n",
-    "#define CIAO_MINOR_VERSION ", num(Minor), "\n",
-    "#define CIAO_PATCH_NUMBER ", num(Patch), "\n",
-    "#endif /* _CIAO_VERSION_H */\n".
-
-% (the version shown by the engine, with the commit if known)
-version_string(Bundle) -->
-    { CommitDate = ~bundle_commit_info(Bundle, date) },
-    { CommitDesc = ~bundle_commit_info(Bundle, desc) },
-    { \+ CommitDesc = 'Unknown' },
-    !,
-    "Ciao ", atm(CommitDesc), " (", atm(CommitDate), ")".
-version_string(Bundle) -->
-    % No commit info
-    { Version = ~bundle_version(Bundle) },
-    "Ciao ", atm(Version).
-
-version_c(Bundle) -->
-    { Version = ~bundle_version(Bundle) },
-    { version_split_patch(Version, VersionNopatch, Patch) },
-    { CommitBranch = ~bundle_commit_info(Bundle, branch) },
-    { CommitId = ~bundle_commit_info(Bundle, id) },
-    { CommitDate = ~bundle_commit_info(Bundle, date) },
-    { CommitDesc = ~bundle_commit_info(Bundle, desc) },
-    % TODO: Use just version? (do not define ciao_patch, commit info, etc.)
-    "char *ciao_version = \"", atm(VersionNopatch), "\";\n",
-    "char *ciao_patch = \"", atm(Patch), "\";\n",
-    "char *ciao_commit_branch = \"", atm(CommitBranch), "\";\n",
-    "char *ciao_commit_id = \"", atm(CommitId), "\";\n",
-    "char *ciao_commit_date = \"", atm(CommitDate), "\";\n",
-    "char *ciao_commit_desc = \"", atm(CommitDesc), "\";\n",
-    "char *ciao_version_string = \"", version_string(Bundle), "\";\n".
 
 % ===========================================================================
 :- doc(section, "_Interface to build_car.sh").
