@@ -969,6 +969,9 @@ do_once_command(Prompt, d(UDict, CDict, _ADict)) :-
 % embedded_rt.pl; otherwise the goal is just called)
 :- if(defined(optim_comp)).
 :- import(user, ['$shell_call'/1]).
+% (for call/1 in debug_call/1)
+% TODO: do it better? (e.g., call(user:Goal), the scope of '$shell_call'/1)
+:- '$pragma'(allow_runtime_expansions).
 :- else.
 :- use_module(user, ['$shell_call'/1]). % TODO: use import too?
 :- endif.
