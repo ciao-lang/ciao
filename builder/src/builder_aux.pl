@@ -322,7 +322,7 @@ update_file_from_string(String, Path, NewOrOld) :-
     move_if_diff(File, Path, NewOrOld).
 
 % ===========================================================================
-% TODO: move to car_maker.pl?
+% TODO: move to carmaker.pl?
 
 :- export(add_rpath/3).
 % Add rpaths (runtime search path for shared libraries)

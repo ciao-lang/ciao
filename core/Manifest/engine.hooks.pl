@@ -391,7 +391,7 @@ flag(debug_level) {
 % DO NOT BUILD BY DEFAULT!
 static_engine.explicit_only.
 static_engine.eng('engine/ciaoengine', [
-  % TODO: Uses bootstrap ciaoc (see car_maker.pl) -- allow configuration here
+  % TODO: Uses bootstrap ciaoc (see carmaker.pl) -- allow configuration here
   add_stat_libs, % link statically against C system libraries
   static_mods([library(random),
            library(sockets),

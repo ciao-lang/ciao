@@ -221,6 +221,39 @@ ciaoc_args(Opts, FileBuild, In) -->
 %%      file_exists(FileA).
 
 % ---------------------------------------------------------------------------
+:- doc(section, "Build of engines").
+
+:- use_module(library(compiler/nativelink/eng_defs),
+    [eng_mainbase/2, eng_cfg/2, active_eng_name/3]).
+:- use_module(library(format_to_string), [format_to_string/3]).
+
+:- export(eng_build/1).
+% Build the engine Eng (an eng_def/3, see eng_defs): its car, made by the
+% ciaoc that makes core.ciaobase (see invoke_ciaobase_ciaoc/2), which
+% writes its configuration from Eng (--eng-def, see carmaker)
+eng_build(Eng) :-
+    normal_message("compiling ~w (engine)", [~active_eng_name(exec, Eng)]),
+    In = ~atom_concat(~eng_mainbase(Eng), '.pl'),
+    path_split(In, Dir, _),
+    format_to_string("~q", [Eng], DefS),
+    atom_codes(Def, DefS),
+    % (-x: the libraries that its boot archive packs are compiled if
+    % needed, e.g., those of the runtime of the WebAssembly engine)
+    invoke_ciaobase_ciaoc(['-x', '--car', '-o', ~eng_path(engdir, Eng),
+                           '--eng-cfg', ~eng_cfg(Eng), '--eng-def', Def, In],
+                          [cwd(Dir)]).
+
+:- export(eng_clean/1).
+% Clean the engine Eng (none if it was never built, e.g., the wasm
+% engines without emscripten): ciaoc --car-clean (see carmaker)
+eng_clean(Eng) :-
+    EngDir = ~eng_path(engdir, Eng),
+    ( file_exists(EngDir) ->
+        invoke_ciaobase_ciaoc(['--car-clean', EngDir], [])
+    ; true
+    ).
+
+% ===========================================================================
 :- doc(section, "Engine headers for bytecode executables").
 
 :- use_module(engine(io_basic)).

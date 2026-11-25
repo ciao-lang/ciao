@@ -162,7 +162,7 @@ skip_lib_dirs(Bundle, Dir) := Ds :-
     Ds = ~append(Ds0, Ds1).
 
 :- use_module(ciaobld(bundlehooks/item_flags), [bundle_item/2]).
-:- use_module(ciaobld(car_maker), [
+:- use_module(ciaobld(ciaoc_aux), [
     eng_build/1,
     eng_clean/1
 ]).

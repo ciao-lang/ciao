@@ -386,6 +386,7 @@ main(Args) :-
 :- data output_kind/1.
 :- data car_engine/1.
 :- data car_eng_cfg/1.
+:- data car_eng_def/1.
 :- data output_file/1.
 :- data read_stdin/0.
 
@@ -518,6 +519,19 @@ main(Args) :-
     "of the engine (default: this platform's; see eng_defs:eng_cfg/2).",
     continue, [Cfg|Args], Args).
 %
+:- simple_option('--eng-def',
+    set_fact(car_eng_def(Def)),
+    "<Term> With --car and --eng-cfg, the engine definition\n\t" ||
+    "(eng_def(Bundle, Spec, Opts), see eng_defs): the car's configuration\n\t" ||
+    "(meta_sh, the init of its static modules) is written from it.",
+    continue, [Def|Args], Args).
+%
+:- simple_option('--car-clean',
+    set_fact(output_kind(car_clean)),
+    "<CarDir> (the input) Clean the car: the objects and configuration\n\t" ||
+    "of each engine configuration, its generated C.",
+    continue, Args, Args).
+%
 :- simple_option('--archive',
     set_fact(output_kind(archive)),
     "Make a bytecode archive (-o) of the input modules and those they use,\n\t" ||
@@ -629,7 +643,11 @@ run_ciaoc(Args) :-
     ; output_kind(car) ->
         ( car_engine(Engine) -> true ; Engine = '' ),
         ( car_eng_cfg(Cfg) -> true ; Cfg = '' ),
-        car_what(Args, OutputName, Engine, Cfg, Dir, What),
+        car_eng_def_term(Cfg, EngDef),
+        car_what(Args, OutputName, Engine, Cfg, EngDef, Dir, What),
+        make_car(Dir, What)
+    ; output_kind(car_clean) ->
+        car_clean_what(Args, Dir, What),
         make_car(Dir, What)
     ; % (default)
       exec_engine,
@@ -653,11 +671,32 @@ exec_engine :-
     ; true
     ).
 
+% (--eng-def) the engine definition, or none
+car_eng_def_term(Cfg, EngDef) :-
+    ( car_eng_def(A) ->
+        ( Cfg == '' ->
+            message(error, ['--eng-def needs --eng-cfg']),
+            fail
+        ; catch(read_from_atom(A, EngDef), _, fail) -> true
+        ; message(error, ['--eng-def: not a term: ', A]),
+          fail
+        )
+    ; EngDef = none
+    ).
+
+% (--car-clean) What = clean for the car Dir, the input (see
+% nativelink__car)
+car_clean_what([Dir0], Dir, clean) :- !,
+    fixed_absolute_file_name(Dir0, '.', Dir).
+car_clean_what(_, _, _) :-
+    message(error, ['--car-clean takes one car directory']),
+    fail.
+
 % Dir (default <File without .pl>.car): the car of File, What =
-% car(File, EngCar, Cfg) (see nativelink__car), EngCar the engine car
-% Engine, given(Dir) (a name of an engine of this build, or a directory)
-% or default(Dir) (the engine of this build, for '')
-car_what([File], Dir0, Engine, Cfg, Dir, car(File, EngCar, Cfg)) :- !,
+% car(File, EngCar, Cfg, EngDef) (see nativelink__car), EngCar the engine
+% car Engine, given(Dir) (a name of an engine of this build, or a
+% directory) or default(Dir) (the engine of this build, for '')
+car_what([File], Dir0, Engine, Cfg, EngDef, Dir, car(File, EngCar, Cfg, EngDef)) :- !,
     ( nonvar(Dir0) -> true
     ; ( atom_concat(Base, '.pl', File) -> true ; Base = File ),
       atom_concat(Base, '.car', Dir0)
@@ -667,7 +706,7 @@ car_what([File], Dir0, Engine, Cfg, Dir, car(File, EngCar, Cfg)) :- !,
     fixed_absolute_file_name(Dir0, '.', Dir),
     engine_car(Engine, EngDir),
     ( Engine == '' -> EngCar = default(EngDir) ; EngCar = given(EngDir) ).
-car_what(_, _, _, _, _, _) :-
+car_what(_, _, _, _, _, _, _) :-
     message(error, ['--car takes one file']),
     fail.
 

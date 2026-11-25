@@ -113,7 +113,7 @@ car_clone_boot() { # booteng_cdir cardir
 }
 
 # The init file of a boot engine (no static modules, see
-# car_maker:eng_create_init/1)
+# carmaker:write_car_config/4)
 car_boot_init() { # cardir
     set_car_vars "$1"
     mkdir -p "$bld_cdir"
@@ -543,7 +543,7 @@ core__PROFILE_STATS="$opt__PROFILE_STATS"
 EOF
 
     # Create a predefined 'meta_sh' (paths relative to $bld_cfgdir, which
-    # is defined where it is loaded, see car_maker:eng_meta_sh)
+    # is defined where it is loaded, see carmaker:eng_meta_sh)
     update_file "$bld_cfgdir/meta_sh" <<EOF
 eng_name="$eng_name"
 eng_h_alias="$eng_h_alias"
@@ -627,7 +627,7 @@ car_build() { # cardir
     fi
     #
     mkdir -p "$bld_objdir"
-    # Generate version info # TODO: see car_maker.pl
+    # Generate version info (optim-comp cars; see engine.hooks.pl)
     if [ x"$oc_car" = x"yes" ]; then car_emit_version_info; fi
     # Generate build info
     car_emit_build_info

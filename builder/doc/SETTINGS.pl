@@ -32,7 +32,6 @@ doc_structure :=
         'foreign_custom',
         'ciaoc_aux',
         'lpdoc_aux',
-        'car_maker',
         'builder_aux',
         'install_aux',
         'cmake_aux',

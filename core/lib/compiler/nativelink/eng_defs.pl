@@ -29,7 +29,7 @@ specification @tt{eng_def(Bundle, F, Opts)} has these options:
    (internal; its build directory is @tt{build/tmpcomp/stageF/eng/})
 @item @tt{add_stat_libs}, @tt{static_mods(Specs)}: link statically
    against C system libraries and the foreign code of the modules
-   @tt{Specs} (experimental, see @lib{car_maker})
+   @tt{Specs} (experimental, see @lib{carmaker})
 @end{itemize}
 
 @section{Engine build directory layout}

@@ -1,15 +1,235 @@
-:- module(_, [], [assertions, fsyntax]).
+:- module(_, [], [assertions, fsyntax, dcg]).
 
 :- doc(title, "Car maker").
 :- doc(author, "Jose F. Morales").
 :- doc(author, "The Ciao Development Team").
 
-:- doc(module, "The parts of making the car of an engine that do not
-   need the builder (which does the rest, in @tt{car_maker}), next to
-   the car scripts (@tt{car/}): the detection of the platform.").
+:- doc(module, "The configuration of the car of an engine, which
+   @apl{ciaoc} @tt{--car --eng-def} writes (see @lib{nativelink__car}),
+   the clean of a car (@tt{--car-clean}), and the detection of the
+   platform, next to the car scripts (@tt{car/}).  It uses only modules
+   that @apl{ciaoc} links (the builder gives the engine definition, see
+   @lib{eng_defs}; the version files and the flags in sh format of the
+   engines are in the engine sources, see @tt{engine.hooks.pl}).").
 
-:- use_module(library(bundle/bundle_paths), [bundle_path/3]).
-:- use_module(library(sh_process), [sh_process_call/3]).
+:- use_module(library(lists), [member/2]).
+:- use_module(library(aggregates), [findall/3]).
+:- use_module(library(terms), [atom_concat/2]).
+:- use_module(library(pathnames),
+    [path_concat/3, path_split/3, path_splitext/3, path_dirname/2,
+     path_get_relative/3, path_relative_to/3]).
+:- use_module(library(system),
+    [file_exists/1, mkpath/1, directory_files/2, file_property/2,
+     delete_file/1, delete_directory/1]).
+:- use_module(library(stream_utils), [update_file/2]).
+:- use_module(library(bundle/bundle_paths),
+    [bundle_path/3, bundle_path/4, ext_absolute_file_name/3]).
+:- use_module(library(process), [process_call/3]).
+:- use_module(engine(internals), [ciao_root/1, a_filename/2]).
+:- use_module(engine(stream_basic), [absolute_file_name/2]).
+:- use_module(engine(messages_basic), [message/2]).
+
+% ---------------------------------------------------------------------------
+:- doc(section, "The configuration of an engine car").
+
+:- export(write_car_config/4).
+:- pred write_car_config(Dir, Cfg, EngFile, EngDef) # "Write in the
+   car @var{Dir} of the engine module @var{EngFile}, for the engine
+   configuration @var{Cfg}, what its native build reads:
+   @tt{cfg/Cfg/meta_sh} (for @tt{config-sysdep.sh} and
+   @tt{build_car.sh}) and @tt{src/eng_static_mod.c} (the init of its
+   static modules), by its engine definition @var{EngDef}
+   (@tt{eng_def(Bundle, Spec, Opts)}, see @lib{eng_defs}); each file
+   only if it changes.".
+
+write_car_config(Dir, Cfg, EngFile, eng_def(_, _, Opts0)) :-
+    add_static_objs(Opts0, Opts),
+    eng_static_mod_c(Opts, InitText, []),
+    mkpath_and_update(InitText, ~path_concat(~path_concat(Dir, 'src'), 'eng_static_mod.c')),
+    CfgDir = ~path_concat(~path_concat(Dir, 'cfg'), Cfg),
+    eng_meta_sh(EngFile, Opts, Cfg, CfgDir, MetaText, []),
+    mkpath_and_update(MetaText, ~path_concat(CfgDir, 'meta_sh')).
+
+% The objects of the static modules (static_mods(Specs): their .a, of
+% those that have foreign code)
+add_static_objs(Opts0, Opts) :-
+    ( member(static_mods(StatMods), Opts0) ->
+        message(warning, ['static_mods(_) assumes that libraries are already compiled']), % TODO: fix, enrich exprs
+        get_static(StatMods, StatBases, AddObjs),
+        Opts = [static_bases(StatBases), static_objs(AddObjs)|Opts0]
+    ; Opts = Opts0
+    ).
+
+get_static([], [], []).
+get_static([Spec|Specs], [Base|Bases], [FileA|FilesA]) :-
+    absolute_file_name(Spec, File),
+    atom_concat(Base, '.pl', File),
+    a_filename(Base, FileA),
+    file_exists(FileA),
+    !,
+    get_static(Specs, Bases, FilesA).
+get_static([_Spec|Specs], Bases, FilesA) :-
+    % module does not seem to have foreign code (.a)
+    get_static(Specs, Bases, FilesA).
+
+% (included by eng_main.c: init_everything(), passed to the engine with
+% eng_set_init_everything(), see eng_registry.c)
+eng_static_mod_c(Opts) --> { member(static_bases(Bases), Opts) }, !,
+    "#define ENG_HAS_INIT_EVERYTHING 1\n",
+    "static void init_everything(void) {\n",
+    stat_mod_inits(Bases),
+    "}\n".
+eng_static_mod_c(_Opts) --> [].
+
+stat_mod_inits([]) --> [].
+stat_mod_inits([Base|Bases]) --> stat_mod_init(Base), stat_mod_inits(Bases).
+
+% Generate C code to register and initialize the static module
+stat_mod_init(Base) -->
+    { path_split(Base, _, Mod) },
+    % TODO: identifier mangling/demanging for Mod as C identifier (share with foreign interface)
+    % TODO: escape Mod as string
+    "{ ",
+    "void ", atm(Mod), "_init(char *module);", " ",
+    "define_c_static_mod(\"", atm(Mod), "\");",
+    atm(Mod), "_init(\"", atm(Mod), "\");",
+    " }\n".
+
+% TODO: At least $eng_name and $eng_h_alias should be created at the
+%   same time than 'eng_info_mk'; the others are resolved names and
+%   cannot; all should be customizable from ciaoengine.pl (in some
+%   form).
+% TODO: Document: many dirs with .c and .h are "materalized" into a single code view during build_car.sh
+eng_meta_sh(EngFile, Opts, Cfg, CfgDir) -->
+    { path_splitext(EngFile, EngBase, _),
+      path_split(EngBase, EngSrcDir, EngMainMod) },
+    % engine name
+    sh_def('eng_name', EngMainMod),
+    % sub-directory in include/ for engine headers
+    { member(h_alias(HAlias), Opts) -> true ; HAlias = ciao },
+    sh_def('eng_h_alias', HAlias), % TODO: allow many? (alias=path:alias=...)
+    % directories of the engine sources (not generated): that of the
+    % engine module, then those of usepath(Spec)
+    % TODO: separate with ':' like paths?
+    { findall(D, ( member(usepath(Spec), Opts),
+                   ext_absolute_file_name(Spec, EngSrcDir, D) ), Others),
+      EngSrcPath = ~atom_concat_with_blanks(~meta_sh_paths([EngSrcDir|Others], CfgDir)) },
+    sh_def('eng_srcpath', EngSrcPath),
+    % use STAT_LIBS (system static libs)
+    ( { member(add_stat_libs, Opts) } ->
+        sh_def('eng_use_stat_libs', yes)
+    ; sh_def('eng_use_stat_libs', no)
+    ),
+    % cross compilation
+    ( { member(cross(CrossOs, CrossArch), Opts) } ->
+        sh_def('eng_cross_os', CrossOs),
+        sh_def('eng_cross_arch', CrossArch)
+    ; []
+    ),
+    % explicit engine options (cdefs/1, see emit_cdefs)
+    { member(cdefs(Ds), Opts) -> EngCDefs = ~atom_concat_with_blanks(Ds)
+    ; EngCDefs = ''
+    },
+    sh_def('eng_cdefs', EngCDefs),
+    % static .a for foreign code
+    { member(static_objs(AddObjs0), Opts) ->
+        AddObjs = ~atom_concat_with_blanks(~meta_sh_paths(AddObjs0, CfgDir))
+    ; AddObjs = ''
+    },
+    sh_def('eng_addobj', AddObjs),
+    % extra configuration (config_sh) for static foreign code
+    { member(static_cfgs(AddCfgs0), Opts) ->
+        AddCfgs = ~atom_concat_with_blanks(~meta_sh_paths(~cfgdirs(AddCfgs0, Cfg), CfgDir))
+    ; AddCfgs = ''
+    },
+    sh_def('eng_addcfg', AddCfgs),
+    % the flags in sh format (see engine.hooks.pl)
+    sh_def('eng_core_config', ~meta_sh_path(CfgDir, ~bundle_path(core, 'engine/ciaoengine_config.auto.sh'))).
+
+% The cfg dirs, for Cfg, of the cars at_bundle(B, Spec) (in the build
+% directory of B, as eng_defs:eng_path/3)
+cfgdirs([], _, []).
+cfgdirs([at_bundle(B, Spec)|Xs], Cfg, [Y|Ys]) :-
+    path_split(~bundle_path(B, Spec), _, Mod), % TODO: not necessarily an engine! fix
+    Y = ~path_concat(~path_concat(~path_concat(~bundle_path(B, builddir, 'eng'), Mod), 'cfg'), Cfg),
+    cfgdirs(Xs, Cfg, Ys).
+
+% Paths in meta_sh are relative to its directory CfgDir when both are
+% in the Ciao root, as $bld_cfgdir/<path> ($bld_cfgdir is defined where
+% meta_sh is loaded, in build_car.sh and config-sysdep.sh), so that a
+% moved tree needs no new configuration
+meta_sh_path(CfgDir, Path) := RelPath :-
+    ciao_root(Root),
+    path_get_relative(Root, CfgDir, _),
+    ( Path = Root -> true ; path_get_relative(Root, Path, _) ),
+    !,
+    path_relative_to(CfgDir, Path, RelPath0),
+    path_concat('$bld_cfgdir', RelPath0, RelPath).
+meta_sh_path(_, Path) := Path.
+
+meta_sh_paths([], _) := [].
+meta_sh_paths([P|Ps], CfgDir) := [~meta_sh_path(CfgDir, P)| ~meta_sh_paths(Ps, CfgDir)].
+
+% TODO: Missing escape (if needed)
+sh_def(Var,Val) -->
+    atm(Var),
+    "=\"", atm(Val),
+    "\"\n".
+
+atm(X) --> { atom_codes(X, Cs) }, str(Cs).
+
+str([]) --> [].
+str([C|Cs]) --> [C], str(Cs).
+
+atom_concat_with_blanks(L) := ~atom_concat(~separate_with_blanks(L)).
+
+separate_with_blanks([]) := [] :- !.
+separate_with_blanks([A]) := [A] :- !.
+separate_with_blanks([A, B|Cs]) := [A, ' '|~separate_with_blanks([B|Cs])] :- !.
+
+% Make sure that the path to F exists and write Text to F, preserving
+% the timestamp if the contents did not change.
+mkpath_and_update(Text, F) :-
+    path_dirname(F, D),
+    mkpath(D),
+    update_file(Text, F).
+
+% ---------------------------------------------------------------------------
+:- doc(section, "The clean of a car").
+
+:- export(car_clean/1).
+:- pred car_clean(Dir) # "Clean the car @var{Dir}: the objects and the
+   configuration of each of its engine configurations (@tt{objs/},
+   @tt{cfg/}) and its generated C (@tt{src/}, @tt{include/}: the car
+   extension compiles the engine module again when they are missing,
+   see @lib{nativelink__car}); its boot archive stays.".
+
+car_clean(Dir) :-
+    ( member(Sub, ['objs', 'cfg', 'src', 'include']),
+        remove_tree(~path_concat(Dir, Sub)),
+        fail
+    ; true
+    ).
+
+% Remove Path (a file, a link, or a directory with its contents; nothing
+% if it does not exist)
+remove_tree(Path) :-
+    ( file_property(Path, linkto(_)) ->
+        delete_file(Path)
+    ; file_exists(Path), file_property(Path, type(directory)) ->
+        directory_files(Path, Fs),
+        ( member(F, Fs), \+ F = '.', \+ F = '..',
+            remove_tree(~path_concat(Path, F)),
+            fail
+        ; true
+        ),
+        delete_directory(Path)
+    ; file_exists(Path) ->
+        delete_file(Path)
+    ; true
+    ).
+
+car_script(Rel) := ~path_concat(~bundle_path(core, 'lib/compiler/nativelink/car'), Rel).
 
 % ---------------------------------------------------------------------------
 :- doc(section, "Detect OS and architecture").
@@ -45,9 +265,7 @@ arch64('ppc64le', 'ppc64le') :- !.
 arch64('aarch64', 'aarch64') :- !.
 arch64(_, empty). % force error % TODO: emit error instead?
 
-ciao_sysconf_sh := ~bundle_path(core, 'lib/compiler/nativelink/car/config-sysdep/ciao_sysconf').
-
 get_sysconf(Args, Val) :-
-    sh_process_call(~ciao_sysconf_sh, Args,
-                    [stderr(stdout), stdout(string(Val0)), status(_)]),
+    process_call(~car_script('config-sysdep/ciao_sysconf'), Args,
+                 [stderr(stdout), stdout(string(Val0)), status(_)]),
     atom_codes(Val, Val0).
