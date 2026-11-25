@@ -162,13 +162,16 @@ EOF
 # (as cmd_* functions)
 
 # Direct manipulation of the bootstrap (for developers)
+# (up to date: the stages again, each with the cache it kept, see
+# stage_update_cache)
 cmd_boot_build() {
     eng_name=$eng_name eng_cfg=`boot_eng_cfg` \
-        autoboot_autobuild "$boot_builddir" "$builddir" "$builder_mod"
+        autoboot_build_or_fail "$boot_builddir" "$builddir" "$builder_mod"
 }
+# (from scratch: boot-clean, then boot-build)
 cmd_boot_rebuild() {
-    eng_name=$eng_name eng_cfg=`boot_eng_cfg` \
-        autoboot_autobuild "$boot_builddir" "$builddir" "$builder_mod"
+    cmd_boot_clean || exit 1
+    cmd_boot_build
 }
 cmd_boot_clean() {
     normal_message "Cleaning the bootstrap"
@@ -249,7 +252,7 @@ cmd_update() {
     fi
     # The rest with the new scripts (this one may have changed), as
     # separate processes; exit before reading more of this file
-    "$ciaoroot"/ciao-boot.sh boot-rebuild && \
+    "$ciaoroot"/ciao-boot.sh boot-build && \
         "$ciaoroot"/ciao-boot.sh local-install && \
         "$ciaoroot"/build/bin/ciao update
     exit $?
@@ -274,19 +277,15 @@ else
 fi
 cmd=`echo "$cmd" | sed -e s:-:_:g`
 
-# Select $autobuild for the given $cmd
+# Select $boot_if_missing for the given $cmd: whether it builds the
+# bootstrap when it is missing (else it stops, see autoboot_autobuild);
+# boot-build and boot-rebuild always build it
 case "$cmd" in
-    # Actions for which bootstrap is build automatically
-    help|help_all|boot_build|configure|full_install|local_install|global_install|get)
-        autobuild=yes
+    help|help_all|configure|full_install|local_install|global_install|get|boot_build|boot_rebuild)
+        boot_if_missing=yes
         ;;
-    # Actions for which bootstrap is rebuild automatically
-    boot_rebuild)
-        autobuild=rebuild
-        ;;
-    # Actions that assume that the bootstrap is already built
     *)
-        autobuild=no
+        boot_if_missing=no
         ;;
 esac
 # Replace help->help_boot
@@ -296,9 +295,9 @@ case "$cmd" in
         ;;
 esac
 
-# If (re)build is necessary, pre-fetch configuration options for
-# bootstrap compilation from the command line arguments.
-if [ x"$autobuild" = x"no" ]; then
+# If the command may build the bootstrap, pre-fetch configuration
+# options for bootstrap compilation from the command line arguments.
+if [ x"$boot_if_missing" = x"no" ]; then
     true
 else
     scan_bootstrap_opts "$@"
@@ -316,15 +315,15 @@ case "$cmd" in
     # Actions implemented in ciao_builder; it exits with status 70 when
     # it cannot be assembled from its parts (see
     # internals:exit_unassembled/0), e.g., hooks compiled against
-    # another interface of one of its modules: then it is rebuilt (as
-    # boot-rebuild) and run again (once)
+    # another interface of one of its modules: then the bootstrap is
+    # brought up to date (boot-build) and it is run again (once)
     *)
         st=0
         eng_name=$eng_name eng_cfg=`boot_eng_cfg` \
             autoboot_exec "$boot_builddir" "$builddir" "$builder_mod" "$cmd" "$@" || st=$?
         if [ $st -eq 70 ]; then
             echo "Note: the bootstrap ciao_builder was compiled against other libraries, rebuilding it" 1>&2
-            "$ciaoroot"/ciao-boot.sh boot-rebuild
+            "$ciaoroot"/ciao-boot.sh boot-build
             eng_name=$eng_name eng_cfg=`boot_eng_cfg` \
                 autoboot_exec "$boot_builddir" "$builddir" "$builder_mod" "$cmd" "$@"
         else

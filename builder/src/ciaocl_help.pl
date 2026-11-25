@@ -54,13 +54,15 @@ grp_def(bootstrap, "Bootstrapping") :- advanced, help_mode(_, boot).
 cmd_grp(boot_build, bootstrap).
 cmd_usage(boot_build, "", [
     %1_______________________________________________
-    "Build the bootstrap (if it does not exist)"
+    "Build the bootstrap, or bring it up to date",
+    "(compiling again only what changed)"
 ]).
 %
 cmd_grp(boot_rebuild, bootstrap).
 cmd_usage(boot_rebuild, "", [
     %1_______________________________________________
-    "Force rebuild of the bootstrap"
+    "Build the bootstrap from scratch (boot-clean,",
+    "then boot-build)"
 ]).
 %
 cmd_grp(boot_clean, bootstrap).

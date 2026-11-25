@@ -28,6 +28,7 @@
 # Exports:
 #   autoboot_autobuild
 #   autoboot_build
+#   autoboot_build_or_fail
 #   autoboot_exec
 #   autoboot_clean_stages
 # ---------------------------------------------------------------------------
@@ -124,31 +125,30 @@ EOF
     fi
 }
 
-# Build or check if 'mainmod' is already compiled, and depending on
-# the value of $autobuild:
-#
-#  - $autobuild==no:      prompt an error if it does not exists
-#  - $autobuild==yes:     build if it does not exists
-#  - $autobuild==rebuild: rebuild (incrementally), even if it exists
-#
-autoboot_autobuild() { # bootbuilddir builddir mainmod (requires: $autobuild)
+# Check that the bootstrap ('mainmod', stage F and the boot engine)
+# exists; if it does not, build it when $boot_if_missing is yes, else
+# stop with no_bootstrap_error
+autoboot_autobuild() { # bootbuilddir builddir mainmod (requires: $boot_if_missing)
     local mainexec=`get_mainexec "$2" "$3"`
 
-    if [ ! x"$autobuild" = x"rebuild" ] && \
-       [ -f "$mainexec" ] && \
+    if [ -f "$mainexec" ] && \
        build_car exists_exec "`get_stageFdir "$2"`" && \
        build_car exists_exec "`get_bootengdir "$1"`"; then
         return # Bootstrap is ready
     fi
 
-    if [ x"$autobuild" = x"no" ]; then
+    if [ x"$boot_if_missing" = x"no" ]; then
         # TODO: detect (mark) in builddir if bootstrap
         #   compilation failed or it is just missing
         no_bootstrap_error
         exit 1
     fi
-    # $autobuild==yes or $autobuild==rebuild
+    autoboot_build_or_fail "$1" "$2" "$3"
+}
 
+# Build the bootstrap (see autoboot_build), or stop with
+# failed_bootstrap_error
+autoboot_build_or_fail() { # bootbuilddir builddir mainmod
     if autoboot_build "$1" "$2" "$3"; then
         true
     else
@@ -437,7 +437,8 @@ autoboot_clean_stages() { # builddir
     fi
 }
 
-# Do autobuild and execute the compiled 'mainmod'
+# Check the bootstrap (see autoboot_autobuild) and execute the compiled
+# 'mainmod'
 autoboot_exec() { # bootbuilddir builddir mainmod [ARGS]
     local bootbuilddir="$1"
     local builddir="$2"

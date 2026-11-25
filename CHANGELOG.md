@@ -707,6 +707,10 @@ Builder and installation:
  - CHANGED: the bootstrap build is in `build/tmpcomp/` (the bootstrap
    compiler and its engine in `stage1/`); `build-boot/` is no longer
    used and can be removed
+ - CHANGED: `ciao-boot.sh boot-build` brings the bootstrap up to date
+   (it compiles again only what changed; it did nothing when the
+   bootstrap existed) and `boot-rebuild` builds it from scratch (as
+   `boot-clean` and then `boot-build`)
  - IMPROVED: executables and the engine no longer depend on the
    absolute path where Ciao was built: an executable finds the engine
    next to it (also through symlinks), or else next to the `ciao`
