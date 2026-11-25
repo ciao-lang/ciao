@@ -778,7 +778,7 @@ engine_car(Engine, Dir) :- atom_codes(Engine, Cs), member(0'/, Cs), !,
 engine_car(Name, Dir) :-
     get_engine_base_dir(Name, Dir).
 
-:- use_module(library(compiler/engine_path), [get_engine_base_dir/1, get_engine_base_dir/2]).
+:- use_module(library(compiler/nativelink/eng_defs), [get_engine_base_dir/1, get_engine_base_dir/2]).
 :- use_module(library(lists), [member/2]).
 :- use_module(engine(messages_basic), [message/2]).
 

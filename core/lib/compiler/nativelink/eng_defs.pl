@@ -90,11 +90,12 @@ src/*.c
 :- use_module(library(aggregates), [findall/3]).
 :- use_module(library(terms), [atom_concat/2]).
 :- use_module(library(pathnames), [path_concat/3, path_split/3]).
+:- use_module(library(system), [file_exists/1]).
 
 :- use_module(library(bundle/bundle_paths),
     [bundle_path/3, bundle_path/4, ext_absolute_file_name/3]).
 :- use_module(engine(system_info),
-    [get_so_ext/1, get_a_ext/1, get_exec_ext/1, get_os/1, get_arch/1]).
+    [get_so_ext/1, get_a_ext/1, get_os/1, get_arch/1]).
 
 % ===========================================================================
 
@@ -190,7 +191,12 @@ opts_h_alias(Opts, HAlias) :-
 
 :- export(eng_path/3).
 % Engine directory layout in build area
-eng_path(D, Eng) := ~path_under(~base_eng_path(Eng), ~rel_eng_path(D, Eng)).
+eng_path(D, Eng) := ~eng_cfg_path(D, Eng, ~eng_cfg(Eng)).
+
+:- export(eng_cfg_path/4).
+% eng_cfg_path(D, Eng, Cfg, Path): as eng_path/3, for the configuration
+% named Cfg (e.g., one given to ciaoc, see cfg_name/4)
+eng_cfg_path(D, Eng, Cfg) := ~path_under(~base_eng_path(Eng), ~rel_eng_path(D, Eng, Cfg)).
 
 base_eng_path(Eng) := Path :-
     EngMainMod = ~eng_mainmod(Eng),
@@ -213,16 +219,20 @@ path_under(Dir, Rel) := ~path_concat(Dir, Rel).
 :- export(rel_eng_path/3).
 % The path of D in the directory of the engine Eng (e.g., its build
 % directory, see eng_path/3, or an installed one); '' for engdir
-% TODO: Add exec_sh and exec_bat (for exec_headers)
-rel_eng_path(D, Eng) := Path :-
-    EngMainMod = ~eng_mainmod(Eng),
-    eng_bin(D, EngMainMod, Eng, BaseD, EngExt, Base),
-    !,
-    Path = ~path_concat(~rel_eng_path2(BaseD, Eng), ~eng_bin_name(EngExt, Base)).
-rel_eng_path(D, Eng) := ~rel_eng_path2(D, Eng).
+rel_eng_path(D, Eng) := ~rel_eng_path(D, Eng, ~eng_cfg(Eng)).
 
-rel_eng_path2(cfgdir, Eng) := ~path_concat('cfg', ~eng_cfg(Eng)) :- !.
-rel_eng_path2(objdir, Eng) := ~path_concat('objs', ~eng_cfg(Eng)) :- !.
+:- export(rel_eng_path/4).
+% (the same, for the configuration named Cfg)
+% TODO: Add exec_sh and exec_bat (for exec_headers)
+rel_eng_path(D, Eng, Cfg) := Path :-
+    EngMainMod = ~eng_mainmod(Eng),
+    eng_bin(D, EngMainMod, Cfg, BaseD, Base),
+    !,
+    Path = ~path_concat(~rel_eng_path2(BaseD, Cfg), Base).
+rel_eng_path(D, _Eng, Cfg) := ~rel_eng_path2(D, Cfg).
+
+rel_eng_path2(cfgdir, Cfg) := ~path_concat('cfg', Cfg) :- !.
+rel_eng_path2(objdir, Cfg) := ~path_concat('objs', Cfg) :- !.
 % (the boot archive, in the directory of the engine, shared by its
 % configurations: see include_archive() in eng_start.c and exemaker)
 rel_eng_path2(boot_archive, _) := 'ciaoengine.boot' :- !.
@@ -234,16 +244,20 @@ rel_eng_path1(hdir) := 'include'.
 rel_eng_path1(objdir_anyarch) := 'objs'.
 
 % TODO: .so and .a ext depend on the target
-eng_bin(exec, M, Eng, objdir, Ext, M) :-
-    eng_ext(Eng, Ext).
-eng_bin(lib_so, M, _Eng, objdir, ext(~get_so_ext), ~atom_concat('lib', M)).
-eng_bin(lib_a, M, _Eng, objdir, ext(~get_a_ext), ~atom_concat('lib', M)).
+eng_bin(exec, M, Cfg, objdir, ~atom_concat(M, ~cfg_exec_ext(Cfg))).
+eng_bin(lib_so, M, _Cfg, objdir, ~atom_concat(['lib', M, ~get_so_ext])).
+eng_bin(lib_a, M, _Cfg, objdir, ~atom_concat(['lib', M, ~get_a_ext])).
 
-% Extension for the engine executable
-eng_ext(Eng, EngExt) :-
-    ( target_values(~eng_target(Eng), 'EMSCRIPTEN', _) ->
-        EngExt = ext('.js')
-    ; EngExt = exec
+% The extension of an engine executable of the configuration Cfg, by its
+% OS: .exe (Win32), .js (EMSCRIPTEN), none otherwise; BOOT (stage F,
+% see eng_cfg/2) is of this host
+cfg_exec_ext(Cfg) := Ext :-
+    ( cfg_values(Cfg, OS, _, _) -> true
+    ; get_os(OS)
+    ),
+    ( OS == 'Win32' -> Ext = '.exe'
+    ; OS == 'EMSCRIPTEN' -> Ext = '.js'
+    ; Ext = ''
     ).
 
 % ---------------------------------------------------------------------------
@@ -261,23 +275,48 @@ active_bld_eng_path(D, Eng) := Path :-
 % Active engine name (for multi-platform build and installation)
 active_eng_name(D, Eng) := Name :-
     EngMainMod = ~eng_mainmod(Eng),
+    Cfg = ~eng_cfg(Eng),
     ( D = exec ->         % E.g., ciaoengine.<OSARCH>
-        Name0 = ~atom_concat([EngMainMod, '.', ~eng_cfg(Eng)])
+        Name0 = ~atom_concat([EngMainMod, '.', Cfg])
     ; D = exec_anyarch -> % E.g., ciaoengine[-debug_level]
         % Name0 = EngMainMod
         % Note: add debug_level so that there can coexists several builds
         Name0 = ~atom_concat(EngMainMod, ~eng_dbg(Eng))
     ; fail
     ),
-    EngExt = ~eng_ext(Eng),
-    Name = ~eng_bin_name(EngExt, Name0).
+    Name = ~atom_concat(Name0, ~cfg_exec_ext(Cfg)).
 
 % ---------------------------------------------------------------------------
+:- doc(section, "Engines of this build").
 
-% The name of an engine file Base with extension EngExt (exec: that of
-% native executables)
-eng_bin_name(exec, Base) := ~atom_concat(Base, ~get_exec_ext).
-eng_bin_name(ext(Ext), Base) := ~atom_concat(Base, Ext).
+% (the core engine ciaoengine, or one named Name, in core's build
+% directory)
+
+:- export(get_engine_file/2).
+% The executable of the engine of this build for the configuration
+% named Cfg, if it exists
+get_engine_file(Cfg, Path) :-
+    Path = ~eng_cfg_path(exec, ~build_eng(ciaoengine), Cfg),
+    file_exists(Path).
+
+:- export(get_engine_dir/2).
+% (the directory of get_engine_file/2)
+get_engine_dir(Cfg, Dir) :-
+    get_engine_file(Cfg, Path),
+    path_split(Path, Dir, _).
+
+:- export(get_engine_base_dir/1).
+% The directory of the engine, shared by its configurations (e.g.,
+% .../build/eng/ciaoengine)
+get_engine_base_dir(Dir) :-
+    get_engine_base_dir(ciaoengine, Dir).
+
+:- export(get_engine_base_dir/2).
+% (the same for the engine Name of this build)
+get_engine_base_dir(Name, Dir) :-
+    Dir = ~eng_cfg_path(engdir, ~build_eng(Name), '').
+
+build_eng(Name) := eng_def(core, Name, []).
 
 % ===========================================================================
 :- doc(section, "Targets, debug levels, configuration names").
@@ -368,3 +407,20 @@ cfg_name(OS, Arch, Level, Name) :-
     ( Level == nodebug -> Name = OSArch
     ; atom_concat([OSArch, '-', Level], Name)
     ).
+
+:- export(cfg_values/4).
+:- pred cfg_values(Name, OS, Arch, Level) # "The inverse of
+   @pred{cfg_name/4} (e.g., @tt{DARWINaarch64-debug}: @tt{'DARWIN'},
+   @tt{aarch64}, @tt{debug}); fails for a name that is not of a known
+   target (e.g., @tt{BOOT}).".
+
+cfg_values(Name, OS, Arch, Level) :-
+    target_os(_, OS),
+    atom_concat(OS, Rest, Name),
+    ( atom_concat(Arch0, Rest1, Rest), atom_concat('-', Level0, Rest1) ->
+        Arch = Arch0, Level = Level0
+    ; Arch = Rest, Level = nodebug
+    ),
+    target_arch(_, Arch),
+    debug_level(Level),
+    !.

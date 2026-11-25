@@ -56,7 +56,8 @@
 :- use_module(engine(internals), [ciao_root/1, '$bundle_alias_path'/3, '$bundle_srcdir'/2, find_pl_filename/4]).
 :- use_module(library(pathnames), [path_concat/3, path_get_relative/3]).
 :- use_module(engine(system_info), [get_platform/1, get_os/1]).
-:- use_module(library(compiler/engine_path), [get_engine_file/2, get_engine_base_dir/1]).
+:- use_module(library(compiler/nativelink/eng_defs),
+    [get_engine_file/2, get_engine_base_dir/1, path_under/3, rel_eng_path/4]).
 :- use_module(library(compiler/pl2wam)).
 
 :- use_module(library(ctrlcclean), [delete_on_ctrlc/2]).
@@ -880,12 +881,8 @@ exec_prefix(none).
 % exec_engine_dir (objs/<EngCfg>/ciaoengine, see build_car.sh)
 exec_engine_file(EngCfg, EngPath) :-
     current_prolog_flag(exec_engine_dir, EngDir), EngDir \== '', !,
-    ( atom_concat('Win32', _, EngCfg) -> Base = 'ciaoengine.exe'
-    ; Base = 'ciaoengine'
-    ),
-    path_concat(EngDir, 'objs', D0),
-    path_concat(D0, EngCfg, D1),
-    path_concat(D1, Base, EngPath),
+    rel_eng_path(exec, eng_def(core, ciaoengine, []), EngCfg, Rel),
+    path_under(EngDir, Rel, EngPath),
     file_exists(EngPath).
 exec_engine_file(EngCfg, EngPath) :-
     get_engine_file(EngCfg, EngPath).

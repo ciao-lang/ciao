@@ -28,7 +28,7 @@
 :- use_module(engine(stream_basic), [absolute_file_name/2]).
 :- use_module(engine(messages_basic), [message/2]).
 :- use_module(library(compiler/nativelink/eng_defs),
-    [opts_h_alias/2, opts_srcdirs/3]).
+    [opts_h_alias/2, opts_srcdirs/3, eng_cfg_path/4]).
 
 % ---------------------------------------------------------------------------
 :- doc(section, "The configuration of an engine car").
@@ -148,8 +148,7 @@ eng_meta_sh(EngFile, Opts, Cfg, CfgDir) -->
 % directory of B, as eng_defs:eng_path/3)
 cfgdirs([], _, []).
 cfgdirs([at_bundle(B, Spec)|Xs], Cfg, [Y|Ys]) :-
-    path_split(~bundle_path(B, Spec), _, Mod), % TODO: not necessarily an engine! fix
-    Y = ~path_concat(~path_concat(~path_concat(~bundle_path(B, builddir, 'eng'), Mod), 'cfg'), Cfg),
+    Y = ~eng_cfg_path(cfgdir, eng_def(B, Spec, []), Cfg), % TODO: not necessarily an engine! fix
     cfgdirs(Xs, Cfg, Ys).
 
 % Paths in meta_sh are relative to its directory CfgDir when both are
