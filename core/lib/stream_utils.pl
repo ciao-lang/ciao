@@ -6,7 +6,7 @@
       write_string/2, write_string/1,
       write_bytes/2, write_bytes/1,
       %
-      file_to_string/2, string_to_file/2,
+      file_to_string/2, string_to_file/2, update_file/2,
       file_to_bytes/2, bytes_to_file/2,
       %
       output_to_file/2,
@@ -205,6 +205,18 @@ string_to_file(String, File) :-
     open(File, write, Stream),
     write_string(Stream, String),
     close(Stream).
+
+:- pred update_file(String, FileName): (string(String), sourcename(FileName))
+   # "Like @pred{string_to_file/2}, but the file is written only if its
+   contents differ from @var{String} (or it cannot be read), so that
+   an unchanged file keeps its modification time.".
+
+update_file(String, File) :-
+    ( catch(file_to_string(File, String0), _, fail),
+      String0 == String ->
+        true
+    ; string_to_file(String, File)
+    ).
 
 :- pred file_to_bytes(FileName, Bytes) : sourcename(FileName) => bytelist(Bytes)
    # "Reads all the bytes from the file @var{FileName} and returns

@@ -15,8 +15,7 @@
 
 :- use_module(engine(messages_basic), [message/2]).
 :- use_module(library(read)).
-:- use_module(library(stream_utils), [string_to_file/2, file_to_string/2]).
-:- use_module(library(system), [file_exists/1]).
+:- use_module(library(stream_utils), [update_file/2]).
 :- use_module(library(lists)).
 :- use_module(library(llists), [flatten/2]).
 :- use_module(library(pathnames), [path_concat/3, path_split/3]).
@@ -187,16 +186,6 @@ out_dir(EngOpts, File, DestDir) :-
         ( member(h_alias(HAlias), EngOpts) -> true ; HAlias = ciao ),
         DestDir = ~path_concat(~path_concat(Dir, 'include'), HAlias)
     ; DestDir = ~path_concat(Dir, 'src')
-    ).
-
-% File gets the contents String, written only if they differ: a C file
-% that did not change keeps its time, so it is not compiled again
-update_file(String, File) :-
-    ( file_exists(File),
-      file_to_string(File, String0),
-      String0 == String ->
-        true
-    ; string_to_file(String, File)
     ).
 
 % ---------------------------------------------------------------------------
