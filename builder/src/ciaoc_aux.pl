@@ -231,25 +231,24 @@ ciaoc_args(Opts, FileBuild, In) -->
 :- export(eng_build/1).
 % Build the engine Eng (an eng_def/3, see eng_defs): its car, made by the
 % ciaoc that makes core.ciaobase (see invoke_ciaobase_ciaoc/2), which
-% writes its configuration from the options of its engine module, then
-% those of Eng (--eng-opts, see carmaker)
+% writes its configuration from the options of its engine module, and
+% the absmach options of Eng (--absmach-opts, see carmaker)
 eng_build(Eng) :-
     normal_message("compiling ~w (engine)", [~active_eng_name(exec, Eng)]),
     In = ~atom_concat(~eng_mainbase(Eng), '.pl'),
     path_split(In, Dir, _),
-    % (target/1 and debug_level/1 are given with --target and
-    % --debug-level)
-    EngOpts0 = ~eng_opts(Eng),
-    EngOpts = ~findall(O, ( member(O, EngOpts0),
-                            \+ O = target(_), \+ O = debug_level(_) )),
-    format_to_string("~q", [EngOpts], OptsS),
-    atom_codes(Opts, OptsS),
+    ( member(absmach_opts(Ds), ~eng_opts(Eng)) ->
+        format_to_string("~q", [Ds], DsS),
+        atom_codes(DsA, DsS),
+        AbsmachOpts = ['--absmach-opts', DsA]
+    ; AbsmachOpts = []
+    ),
     % (-x: the libraries that its boot archive packs are compiled if
     % needed, e.g., those of the runtime of the WebAssembly engine)
     invoke_ciaobase_ciaoc(['-x', '--car', '-o', ~eng_path(engdir, Eng),
                            '--target', ~eng_target(Eng),
-                           '--debug-level', ~eng_debug_level(Eng),
-                           '--eng-opts', Opts, In],
+                           '--debug-level', ~eng_debug_level(Eng)|
+                           ~append(AbsmachOpts, [In])],
                           [cwd(Dir)]).
 
 :- export(eng_clean/1).

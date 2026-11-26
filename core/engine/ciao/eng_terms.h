@@ -112,7 +112,7 @@
 // #define ARITYSIZE 20 /* 1<<20 = 1048576 */
 #define ARITYSIZE 27 /* 1<<27 = 134217728 */
 #else
-#warning "currently BIG_ARITY has no effect in 32-bit builds (cdefs(['BIG_ARITY=0']) in eng/2 disables it)"
+#warning "currently BIG_ARITY has no effect in 32-bit builds (absmach_opts(['BIG_ARITY=0']) in eng/2 disables it)"
 #define ARITYSIZE 8 /* 1<<8 = 256 */
 #endif
 #else

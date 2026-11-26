@@ -670,7 +670,7 @@ Builder and installation:
  - IMPROVED: engines of several configurations (e.g., debug levels, the
    wasm engines) no longer rebuild each other on a build with no
    changes: each has its own `configure.<CIAO_CFG>.h`; the engine option
-   `cdefs(Defs)` adds other `-D` options
+   `absmach_opts(Defs)` adds other `-D` options
  - NEW: the manifest entry `test_dir(Dir)` (test grade): `ciao test`
    runs the unit tests of the modules under `Dir` when the bundle has
    no `test` hook (`builder`, `lpdoc` and `ciao_zlib` use it instead

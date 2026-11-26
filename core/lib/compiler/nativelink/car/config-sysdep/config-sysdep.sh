@@ -435,7 +435,7 @@ emit_cdefs() {
     esac
     if test x"$core__CONTINUATIONS" = x"yes"; then emit_cdef "CONTINUATIONS"; fi
     if test x"$core__TRIES" = x"yes"; then emit_cdef "TERM_TRIES"; fi
-    # The explicit engine options of this engine (cdefs/1 in eng/2)
+    # The absmach options of this engine (absmach_opts/1 in eng/2)
     for d in $eng_cdefs; do emit_cdef "$d"; done
 }    
 CDEFS=`emit_cdefs`

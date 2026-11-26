@@ -387,7 +387,7 @@ main(Args) :-
 :- data absmach/1.
 :- data native_target/1.
 :- data native_debug_level/1.
-:- data car_eng_opts/1.
+:- data absmach_opts/1.
 :- data car_emit/1.
 :- data output_file/1.
 :- data read_stdin/0.
@@ -581,13 +581,6 @@ main(Args) :-
     "the engine (by default it is compiled, see --target).",
     continue, [What|Args], Args).
 %
-:- simple_option('--eng-opts',
-    set_fact(car_eng_opts(Opts)),
-    "<Opts> With --car (not --emit c), more options of the engine it\n\t" ||
-    "defines, after those of its engine module, a list (default: [];\n\t" ||
-    "consult eng_defs.pl).",
-    continue, [Opts|Args], Args).
-%
 :- simple_option('--car-clean',
     set_fact(output_kind(car_clean)),
     "<CarDir> (the input) Clean the car: the objects and configuration\n\t" ||
@@ -600,6 +593,14 @@ main(Args) :-
     "<Absmach> The abstract machine of the outputs: an engine name or\n\t" ||
     "the directory of an engine car (default: this build's).",
     continue, [Absmach|Args], Args).
+
+:- option_section("Abstract machine (advanced)").
+:- simple_option('--absmach-opts',
+    set_fact(absmach_opts(Opts)),
+    "<Opts> With --car (not --emit c), the options of the abstract\n\t" ||
+    "machine of the engine it defines, a list of C defines (e.g.,\n\t" ||
+    "['BIG_ARITY=0']; default: []).",
+    continue, [Opts|Args], Args).
 
 :- option_section("Runtime checks").
 :- flag_based_option(runtime_checks, yes, '-rc',
@@ -665,7 +666,7 @@ run_ciaoc(Args) :-
     ; output_kind(car) ->
         ( absmach(Engine) -> true ; Engine = '' ),
         car_cfg(Cfg),
-        car_eng_opts_term(Cfg, EngOpts),
+        car_absmach_opts(Cfg, EngOpts),
         car_what(Args, OutputName, Engine, Cfg, EngOpts, Dir, What),
         make_car(Dir, What)
     ; output_kind(car_clean) ->
@@ -732,14 +733,17 @@ target_cfg(cfg(Name, OS, Arch, Given)) :-
     [target_values/3, known_targets/1, debug_level/1, cfg_name/4]).
 :- use_module(library(aggregates), [findall/3]).
 
-% (--eng-opts) the options of the engine (default: [])
-car_eng_opts_term(Cfg, EngOpts) :-
-    ( car_eng_opts(A) ->
+% (--absmach-opts) the options of the engine EngOpts (see
+% nativelink__car): cdefs(Ds), Ds the C defines of the absmach options
+% (default: none)
+car_absmach_opts(Cfg, EngOpts) :-
+    ( absmach_opts(A) ->
         ( Cfg == '' ->
-            message(error, ['--eng-opts configure a native build: not with --emit c']),
+            message(error, ['--absmach-opts configure a native build: not with --emit c']),
             fail
-        ; catch(read_from_atom(A, EngOpts), _, fail), is_list_term(EngOpts) -> true
-        ; message(error, ['--eng-opts: not a list: ', A]),
+        ; catch(read_from_atom(A, Ds), _, fail), is_list_term(Ds) ->
+            EngOpts = [cdefs(Ds)]
+        ; message(error, ['--absmach-opts: not a list: ', A]),
           fail
         )
     ; EngOpts = []

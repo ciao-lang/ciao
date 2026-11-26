@@ -19,8 +19,9 @@ specification @tt{eng_def(Bundle, F, Opts)} has these options:
    (e.g., @tt{wasm32-emscripten}) or @tt{host} (the default: that of
    the running engine), see @pred{target_values/3}
 @item @tt{debug_level(Level)}: its debug level (default @tt{nodebug})
-@item @tt{cdefs(Defs)}: more engine options, as @tt{-D} flags without
-   the prefix (e.g., @tt{['BIG_ARITY=0']}); they are part of
+@item @tt{absmach_opts(Defs)}: the options of its abstract machine, as
+   C defines (as @tt{-D} flags without the prefix, e.g.,
+   @tt{['BIG_ARITY=0']}); they are part of
    @tt{configure.<CIAO_CFG>.h}, not of @pred{eng_cfg/2}, so at most one
    engine for each platform and debug level can use them
 @item @tt{stageF}: the engine of stage F, the last stage of the boot

@@ -8,8 +8,9 @@
    @apl{ciaoc} @tt{--car} writes (see @lib{nativelink__car}),
    the clean of a car (@tt{--car-clean}), and the detection of the
    platform, next to the car scripts (@tt{car/}).  It uses only modules
-   that @apl{ciaoc} links (the builder gives the options of the engine,
-   @tt{--eng-opts}, see @lib{eng_defs}; the version files and the flags in sh format of the
+   that @apl{ciaoc} links (the options of the engine are those of its
+   engine module and its absmach options, @tt{--absmach-opts}, see
+   @lib{eng_defs}; the version files and the flags in sh format of the
    engines are in the engine sources, see @tt{engine.hooks.pl}).").
 
 :- use_module(library(lists), [member/2]).
@@ -124,7 +125,8 @@ eng_meta_sh(EngFile, Opts, Cfg, CfgDir) -->
         sh_def('eng_cross_arch', CrossArch)
     ; []
     ),
-    % explicit engine options (cdefs/1, see emit_cdefs)
+    % the C defines of the absmach options (cdefs/1, from --absmach-opts,
+    % see emit_cdefs)
     { member(cdefs(Ds), Opts) -> EngCDefs = ~atom_concat_with_blanks(Ds)
     ; EngCDefs = ''
     },
