@@ -715,7 +715,8 @@ Builder and installation:
    core.engine`) promotes stage F, the compiler checked by the boot,
    and only right after a boot from scratch that reached a fixpoint
    (e.g., `boot-rebuild`); it no longer needs the engine configured
-   with the flags of the bootstrap
+   with the flags of the bootstrap, and asks before a promotion that
+   changes them (core/engine/ciaoengine_config_bootstrap.pl)
  - IMPROVED: executables and the engine no longer depend on the
    absolute path where Ciao was built: an executable finds the engine
    next to it (also through symlinks), or else next to the `ciao`

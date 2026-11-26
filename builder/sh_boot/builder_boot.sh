@@ -184,6 +184,13 @@ cmd_boot_promote() {
     eng_name=$eng_name autoboot_promote_ready "$builddir" || st=$?
     if [ $st -eq 2 ]; then exit 0; fi
     if [ $st -ne 0 ]; then exit $st; fi
+    if eng_name=$eng_name autoboot_eng_config_changes "$builddir"; then
+        if ! ask_yesno "Promote with these engine flags?"; then
+            normal_message "Promotion canceled"
+            exit 1
+        fi
+        echo
+    fi
     cat <<EOF
 The compiler of stage F (build/tmpcomp/stageF), with the generated C of
 its engine, will become the bootstrap (core/bootstrap/ciaoc.car); the
