@@ -16,25 +16,30 @@
 :- export(cpx_process_option/1).
 :- regtype cpx_process_option/1.
 cpx_process_option(stageF). % Use the engine of stage F
+cpx_process_option(cfgdefault_eng). % Use the configured default engine
 cpx_process_option(X) :- process_option(X).
 
 :- export(cpx_process_call/3).
 :- pred cpx_process_call(Cmd, Args, Opts) :
     ( atm(Cmd), list(process_arg, Args), list(cpx_process_option, Opts) )
-   # "Execute a Ciao binary @var{Cmd} in a child process. It setups
-      the environment to use the current local engine. If @tt{stageF} is
-      added to @var{Opts} then it uses the engine of stage F (made at
-      boot, see autoboot.sh), with the headers of the local engine: so
-      what it compiles goes to the cache of the build (the cache of the
-      build directory of those headers, see
-      @pred{internals:update_cache_dir/0}), and its foreign code is
-      compiled for the local engine, which runs it.".
+   # "Execute a Ciao binary @var{Cmd} in a child process, on the engine
+      of this process (in its configuration).  If @tt{cfgdefault_eng} is
+      added to @var{Opts} then it uses the configured default engine
+      (that of the build, see @pred{config_common:default_eng_def/1}).
+      If @tt{stageF} is added to @var{Opts} then it uses the engine of
+      stage F (made at boot, see autoboot.sh), with the headers of the
+      configured default engine: so what it compiles goes to the cache
+      of the build (the cache of the build directory of those headers,
+      see @pred{internals:update_cache_dir/0}), and its foreign code is
+      compiled for the configured default engine, which runs it.".
 
 cpx_process_call(Cmd, Args, Opts) :-
     ( select(stageF, Opts, Opts1) ->
         Env = ~stageFciao_env
+    ; select(cfgdefault_eng, Opts, Opts1) ->
+        Env = ~cfgdefaultciao_env
     ; Opts1 = Opts,
-      Env = ~localciao_env
+      Env = ~runningciao_env
     ),
     cpx_process_call_(Cmd, Args, ~merge_env(Env, Opts1)).
 
@@ -90,19 +95,27 @@ env_without([Name=Value|Env], Env0, Env2) :-
     env_without(Env, Env0, Env3).
 
 % ---------------------------------------------------------------------------
-% Default environments for selecting the local or stage F engines
+% Environments for selecting the engine of this process, the configured
+% default engine, or the engine of stage F
 
-:- use_module(library(compiler/nativelink/eng_defs), [eng_path/3]).
+:- use_module(library(compiler/nativelink/eng_defs),
+    [eng_path/3, rel_eng_path/4, cfg_name/4]).
 :- use_module(ciaobld(config_common), [default_eng_def/1, stageF_eng_def/1]).
+:- use_module(engine(system_info), [get_os/1, get_arch/1, eng_debug_level/1, eng_dir/1]).
+:- use_module(library(pathnames), [path_concat/3, path_split/3]).
 
 stageFciao_env := Env :-
     % TODO: (un)define CIAOPATH? 
     Env = ['CIAOALIASPATH' = '',
            'CIAOROOT' = ~ciao_root,
+           % TODO: CIAOHDIR (the headers of another engine than the
+           %   one that runs it) is used to compute the build directory
+           %   (its cache, see internals:update_cache_dir/0); select the
+           %   build directory explicitly instead
            'CIAOHDIR' = ~eng_path(hdir, ~default_eng_def),
            'CIAOENGINE' = ~eng_path(exec, ~stageF_eng_def)].
 
-localciao_env := Env :-
+cfgdefaultciao_env := Env :-
     Eng = ~default_eng_def,
     % TODO: (un)define CIAOPATH? 
     Env = ['CIAOALIASPATH' = '',
@@ -110,3 +123,24 @@ localciao_env := Env :-
            'CIAOHDIR' = ~eng_path(hdir, Eng),
            'CIAOENGINE' = ~eng_path(exec, Eng)].
 
+runningciao_env := Env :-
+    running_engine(HDir, Exec),
+    % TODO: (un)define CIAOPATH?
+    Env = ['CIAOALIASPATH' = '',
+           'CIAOROOT' = ~ciao_root,
+           'CIAOHDIR' = HDir,
+           'CIAOENGINE' = Exec].
+
+% The engine of this process, in its configuration (its headers and
+% executable, in its directory, see system_info:eng_dir/1)
+running_engine(HDir, Exec) :-
+    ( eng_dir(Dir) -> true
+    ; throw(error(existence_error(engine_dir, running_engine), running_engine/2))
+    ),
+    path_split(Dir, _, Name),
+    get_os(OS),
+    get_arch(Arch),
+    eng_debug_level(Level),
+    cfg_name(OS, Arch, Level, Cfg),
+    HDir = ~path_concat(Dir, 'include'),
+    Exec = ~path_concat(Dir, ~rel_eng_path(exec, eng_def(core, Name, []), Cfg)).

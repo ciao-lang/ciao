@@ -9,6 +9,7 @@
 #include <ciao/eng.h>
 #if !defined(OPTIM_COMP)
 #include <ciao/eng_registry.h>
+#include <ciao/eng_start.h> /* eng_engine_dir */
 #endif
 
 #define DEF_PROLOG_GET_STR(NAME, VAR) \
@@ -33,6 +34,13 @@ DEF_PROLOG_GET_STR(getos, eng_os);
 extern char *eng_debug_level;
 /* eng_debug_level(?DebugLevel) */
 DEF_PROLOG_GET_STR(eng_debug_level, eng_debug_level);
+
+/* eng_dir(?Dir) (fails if it is not known) */
+CBOOL__PROTO(prolog_eng_dir) {
+  const char *dir = eng_engine_dir();
+  if (dir == NULL) CBOOL__FAIL;
+  CBOOL__LASTUNIFY(GET_ATOM(dir), X(0));
+}
 #endif
 
 #if !defined(OPTIM_COMP)

@@ -1240,6 +1240,7 @@ CBOOL__PROTO(prolog_extract_paths);
 CBOOL__PROTO(prolog_getarch);
 CBOOL__PROTO(prolog_getos);
 CBOOL__PROTO(prolog_eng_debug_level);
+CBOOL__PROTO(prolog_eng_dir);
 CBOOL__PROTO(prolog_eng_is_sharedlib);
 CBOOL__PROTO(prolog_get_ciao_ext);
 CBOOL__PROTO(prolog_get_exec_ext);
@@ -1888,6 +1889,7 @@ void init_once(void) {
   define_c_mod_predicate("system_info","get_arch", 1, prolog_getarch);
   define_c_mod_predicate("system_info","get_os", 1, prolog_getos);
   define_c_mod_predicate("system_info","eng_debug_level", 1, prolog_eng_debug_level);
+  define_c_mod_predicate("system_info","eng_dir", 1, prolog_eng_dir);
   define_c_mod_predicate("system_info","eng_is_sharedlib", 0, prolog_eng_is_sharedlib);
   define_c_mod_predicate("system_info","get_ciao_ext", 1, prolog_get_ciao_ext);
   define_c_mod_predicate("system_info","get_exec_ext", 1, prolog_get_exec_ext);

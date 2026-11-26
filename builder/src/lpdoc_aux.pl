@@ -24,7 +24,7 @@ lpdoc_built :- file_exists(~lpdoc_exec).
 :- export(invoke_lpdoc/1).
 invoke_lpdoc(Args) :-
     ( verbose_build(yes) -> Args2 = ['-v'|Args] ; Args2 = Args ),
-    cpx_process_call(~lpdoc_exec, Args2, []).
+    cpx_process_call(~lpdoc_exec, Args2, [cfgdefault_eng]).
 
 % ---------------------------------------------------------------------------
 

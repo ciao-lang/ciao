@@ -3,6 +3,7 @@
     get_os/1,
     get_platform/1,
     eng_debug_level/1,
+    eng_dir/1,
     eng_is_sharedlib/0,
     get_ciao_ext/1,
     get_exec_ext/1,
@@ -100,6 +101,13 @@ get_platform(Platform) :-
    build this engine.".
 
 :- impl_defined(eng_debug_level/1).
+
+:- trust pred eng_dir(?Dir) => atm # "@var{Dir} is the directory of
+   this engine, shared by its configurations
+   (@tt{<builddir>/eng/<eng>}; its executable is under
+   @tt{objs/<cfg>/}).  It fails if it is not known (an engine executable
+   elsewhere).".
+:- impl_defined(eng_dir/1).
 
 % TODO: What is extension when there is no extension?
 :- trust pred get_ciao_ext(?Ext) => atm # "@var{Ext} is the

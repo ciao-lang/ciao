@@ -438,6 +438,12 @@ void eng_set_engine_dir(const char *dir) {
   exec_engine_dir = strdup(dir);
 }
 
+/* The directory of the engine (exec_engine_dir), NULL if it is not known
+   (an executable not under <builddir>/eng/<eng>/objs/<cfg>/) */
+const char *eng_engine_dir(void) {
+  return exec_engine_dir;
+}
+
 /* (a linked image) its bytecode, in a section of it, booted from memory
    (instead of a file) */
 void eng_set_boot_bytecode(const unsigned char *bc, size_t len) {

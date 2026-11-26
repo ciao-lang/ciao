@@ -88,7 +88,7 @@ ciaobase_by_stageF :-
 invoke_ciaobase_ciaoc(Args, Opts) :-
     ( ciaobase_by_stageF ->
         invoke_stageF_ciaoc(Args, Opts)
-    ; cpx_process_call(~ciaoc, Args, [status(St)|Opts]),
+    ; cpx_process_call(~ciaoc, Args, [cfgdefault_eng, status(St)|Opts]),
       ( St = 0 -> true
       ; St = 70 ->
           throw(error_msg("~w cannot run (exit 70: a module it loads changed since it was compiled): run ./ciao-boot.sh boot-rebuild && ./ciao-boot.sh build --bin core.ciaobase", [~ciaoc]))
@@ -108,7 +108,7 @@ clean_mod_files(Base) :-
 
 :- export(invoke_ciaoc/1).
 invoke_ciaoc(Args) :-
-    cpx_process_call(~ciaoc, Args, []).
+    cpx_process_call(~ciaoc, Args, [cfgdefault_eng]).
 
 
 :- export(invoke_ciaosh_batch/1).
@@ -126,7 +126,7 @@ invoke_ciaosh_batch(Cmds, Opts) :-
     add_config_prolog_flags(Cmds, Cmds2),
     batch_queries(Cmds2, Cmds3),
     absolute_file_name(ciaobld(ciaosh_batch), Batch),
-    Opts2 = [stdin(terms(Cmds3))|Opts],
+    Opts2 = [cfgdefault_eng, stdin(terms(Cmds3))|Opts],
     cpx_process_call(~ciaosh_exec, ['-q', '-f', '-u', Batch], Opts2).
 
 :- use_module(engine(stream_basic), [absolute_file_name/2]).
@@ -177,7 +177,7 @@ b_make_exec(Bundle, InFile, OutFile, Opts) :-
         % (the foreign libraries of the commands, in build/bin and
         % build/libexec, go to build/lib; not for the bootstrap ciaoc,
         % which has no such option)
-        cpx_process_call(~ciaoc, ['--foreign-libdir', '../lib'|Args], [cwd(Dir)])
+        cpx_process_call(~ciaoc, ['--foreign-libdir', '../lib'|Args], [cfgdefault_eng, cwd(Dir)])
     ; member(ciaobase_ciaoc, Opts) ->
         ensure_builddir(Bundle, 'cache'),
         invoke_ciaobase_ciaoc(Args, [cwd(Dir)])
@@ -456,7 +456,7 @@ create_build_workers([], _FlagOpts, []).
 create_build_workers([Modules|Groups], FlagOpts, [w(P, Out)|Ws]) :-
     module_files(Modules, Files),
     cpx_process_call(~ciaoc, ['-c', '--stdin'|FlagOpts],
-        [stdin(atmlist(Files)), stdout(pipe(Out)), status(_), background(P)]),
+        [cfgdefault_eng, stdin(atmlist(Files)), stdout(pipe(Out)), status(_), background(P)]),
     create_build_workers(Groups, FlagOpts, Ws).
 
 module_files([], []).
@@ -662,5 +662,5 @@ cachedir_prefix(Dir, Prefix) :-
 % TODO: make safe version?
 clean_mods([]) :- !.
 clean_mods(Bases) :-
-    cpx_process_call(~ciaoc, ['--clean', '--stdin'], [stdin(atmlist(Bases))]).
+    cpx_process_call(~ciaoc, ['--clean', '--stdin'], [cfgdefault_eng, stdin(atmlist(Bases))]).
 

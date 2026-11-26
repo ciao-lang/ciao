@@ -21,13 +21,13 @@ ciaopp_dump_exec := ~cmd_path(ciaopp, plexe, 'ciaopp-dump').
 
 :- export(invoke_ciaopp/1).
 invoke_ciaopp(Args) :-
-    cpx_process_call(~ciaopp_exec, Args, []).
+    cpx_process_call(~ciaopp_exec, Args, [cfgdefault_eng]).
 
 :- export(invoke_ciaopp_batch/1).
 invoke_ciaopp_batch(Args) :-
-    cpx_process_call(~ciaopp_batch_exec, Args, []).
+    cpx_process_call(~ciaopp_batch_exec, Args, [cfgdefault_eng]).
 
 :- export(invoke_ciaopp_dump/1).
 invoke_ciaopp_dump(Args) :-
-    cpx_process_call(~ciaopp_dump_exec, Args, []).
+    cpx_process_call(~ciaopp_dump_exec, Args, [cfgdefault_eng]).
 
