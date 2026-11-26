@@ -22,6 +22,13 @@ Configures a user defined option.
 Configures an option to modify a prolog flag.
 
 @begin{verbatim}
+:- option_section(Title).
+@end{verbatim}
+
+Prints the help of the options declared after it under the heading
+@var{Title} (a string), until the next section.
+
+@begin{verbatim}
 :- default_action(Action, Args).
 @end{verbatim}
 
@@ -55,7 +62,9 @@ flag_name_value_option(Name, Value0, Option) :-
     maplist(underscore_to_minus, NameS0, NameS),
     append([0'-, 0'-|NameS], ValueS, Option).
 
-:- data help_option/2.
+:- data help_entry/1.
+% help_entry(E): the help, in declaration order: option(Options, Help)
+% or section(Title)
 
 option_to_clause(Action, Terminate, Args0, Args, Option,
         (exec_option(Option, Terminate, Args0, Args) :- Action)).
@@ -67,7 +76,7 @@ optparse_tr(( :- simple_option(Options0, Action, Help, Terminate, Args0,
     flatten([Options0], Options1),
     maplist(option_to_clause(Action, Terminate, Args0, Args), Options1, Clauses),
     maplist(atom_codes, Options1, Options),
-    assertz_fact(help_option(Options, Help)).
+    assertz_fact(help_entry(option(Options, Help))).
 optparse_tr((:- flag_based_option(Flag, Value, Option, Help)), Clauses, _) :-
     flag_name_value_option(Flag, Value, SLongOption),
     % TODO: WRONG! This is using runtime flags at
@@ -104,7 +113,9 @@ optparse_tr((:- flag_based_option(Flag, Value, Option, Help)), Clauses, _) :-
           ( exec_option(LongOption, continue, Args, Args) :-
             set_prolog_flag(Flag, Value) )
     ],
-    assertz_fact(help_option(Options, Help)).
+    assertz_fact(help_entry(option(Options, Help))).
+optparse_tr((:- option_section(Title)), [], _) :-
+    assertz_fact(help_entry(section(Title))).
 optparse_tr((:- default_action(Action, Args)),
         [(default_action(Args) :- Action)], _).
 optparse_tr((:- base_message(Action, Message0)),
@@ -124,12 +135,17 @@ flat_options2([Op|OpSS], Op0, OpS0) :-
     append(Op0, ", " || OpS1, OpS0),
     flat_options2(OpSS, Op, OpS1).
 
-help_option_str(OptionStr) :-
-    help_option(Options, Help),
+help_option_str(Str) :-
+    help_entry(E),
+    help_entry_str(E, Str).
+
+help_entry_str(section(Title), Str) :-
+    flatten(["\n\n", Title, ":"], Str).
+help_entry_str(option(Options, Help), OptionStr) :-
     flat_options(Options, FOptions),
     length(FOptions, N),
     (N >= 8 -> C = "\n\t" ; C = "\t"),
     flatten(["\n"||FOptions, C, Help], OptionStr).
 
 cleanup_db :-
-    retractall_fact(help_option(_, _)).
+    retractall_fact(help_entry(_)).
