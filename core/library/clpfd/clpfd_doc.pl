@@ -46,12 +46,15 @@ search to find ground solutions for a list of FD variables. Labeling is
 complete, always terminates, and yields no redundant solutions.
 See an example of use of labeling in the following @ref{Example}.
 
-On success, the top-level will display the domain associated with each FD 
-variable remaining free in the query. This domain should not be
-understood as values permitted for the corresponding variable, but
+On success, the top-level will display the domain associated with each FD
+variable remaining free in the query, and the constraints posted on
+those variables that still have free variables. The domains should not
+be understood as values permitted for the corresponding variables, but
 only as values not excluded by the incomplete propagation mechanism of
-the solver. Note that the answer output by the top-level is by itself
-incomplete as the remaining constraints are not shown. The domain of a
+the solver: the constraints are what an answer means. The same domains
+and constraints are given by @pred{copy_term/3} (as its goals), for the
+variables of the term copied and for all those related to them by
+constraints. The domain of a
 variable can also be obtained with @pred{fd_dom/2}, its size with
 @pred{fd_size/2}, and its bounds with @pred{fd_min/2} and
 @pred{fd_max/2} (or @pred{fd_inf/2} and @pred{fd_sup/2}).

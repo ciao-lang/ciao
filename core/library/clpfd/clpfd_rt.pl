@@ -53,7 +53,9 @@ Meta-constraints of this module behave as described in package
 
 :- use_module(library(clpfd/fd_utils), [clpfd_error/2]).
 :- use_module(library(clpfd/fd_term), [new/1, add_propag/3, in/2, dom_term/2,
-    size/2, min/2, max/2, dom_range/2]).
+    size/2, min/2, max/2, dom_range/2, residuals/2]).
+:- use_module(library(lists), [append/3, reverse/2]).
+:- use_module(library(terms_vars), [term_variables/2]).
 :- use_module(library(clpfd/fd_constraints)).
 :- use_module(library(clpfd/fd_functions), [fd_function/3]).
 
@@ -147,7 +149,8 @@ fd_expr(Exp1 ^ Exp2) :-
 A #= B :-
     linearize_fd(A, 'clpfd_rt:#='/2-1, Al),
     linearize_fd(B, 'clpfd_rt:#='/2-2, Bl),
-    'a=b'(Al,Bl).
+    'a=b'(Al,Bl),
+    clpfd_posted(A #= B).
 
 :- export('#\\='/2).  
 :- doc('#\\='/2, "Meta-constraint \"not equal\".").
@@ -157,7 +160,8 @@ A #= B :-
 A #\= B :-
     linearize_fd(A, 'clpfd_rt:#\\='/2-1, Al),
     linearize_fd(B, 'clpfd_rt:#\\='/2-2, Bl),
-    'a<>b'(Al,Bl).
+    'a<>b'(Al,Bl),
+    clpfd_posted(A #\= B).
 
 :- export('#<'/2). 
 :- doc('#\<'/2, "Meta-constraint \"smaller than\".").
@@ -168,7 +172,8 @@ smaller than the interpretation of @var{B}.".
 A #< B :-
     linearize_fd(A, 'clpfd_rt:#<'/2-1, Al),
     linearize_fd(B, 'clpfd_rt:#<'/2-2, Bl),
-    'a<b'(Al,Bl).
+    'a<b'(Al,Bl),
+    clpfd_posted(A #< B).
 
 :- export('#=<'/2). 
 :- doc('#=<'/2, "Meta-constraint \"smaller or equal\".").
@@ -178,7 +183,8 @@ smaller or equal to @var{B}.".
 A #=< B :-
     linearize_fd(A, 'clpfd_rt:#=<'/2-1, Al),
     linearize_fd(B, 'clpfd_rt:#=<'/2-2, Bl),
-    fd_constraints:'a=<b'(Al,Bl).
+    fd_constraints:'a=<b'(Al,Bl),
+    clpfd_posted(A #=< B).
 
 :- export('#>'/2). 
 :- doc('#>'/2, "Meta-constraint \"greater than\".").
@@ -188,7 +194,8 @@ A #=< B :-
 A #> B :-
     linearize_fd(A, 'clpfd_rt:#>'/2-1, Al),
     linearize_fd(B, 'clpfd_rt:#>'/2-2, Bl),
-    'a<b'(Bl,Al).
+    'a<b'(Bl,Al),
+    clpfd_posted(A #> B).
 
 :- export('#>='/2). 
 :- doc('#>='/2, "Meta-constraint \"greater or equal\".").
@@ -198,7 +205,8 @@ A #> B :-
 A #>= B :-
     linearize_fd(A, 'clpfd_rt:#>='/2-1, Al),
     linearize_fd(B, 'clpfd_rt:#>='/2-2, Bl),
-    fd_constraints:'a=<b'(Bl,Al).
+    fd_constraints:'a=<b'(Bl,Al),
+    clpfd_posted(A #>= B).
 
 
 :- export(linearize_fd/3).
@@ -390,7 +398,9 @@ fd_bool_expr(P #<=> Q) :- fd_bool_expr(P), fd_bool_expr(Q).
 
 :- pred post_bool(?E, +Ctx) # "Posts the Boolean expression @var{E} as
    true; errors have context @var{Ctx}.".
-post_bool(E, Ctx) :- reify_bool(E, Ctx, 1).
+post_bool(E, Ctx) :-
+    reify_bool(E, Ctx, 1),
+    clpfd_posted(E).
 
 :- pred reify_bool(?E, +Ctx, +B) # "@var{B}, the integer 1 or an FD term
    in 0..1, is the truth value of the Boolean expression @var{E}; errors
@@ -534,7 +544,8 @@ triggered when a variable becomes ground, removing its value from the
 domain of the other variables.".
 
 all_different(L):-
-    fd_constraints:fd_all_different(~wrapper_list(L, 'clpfd_rt:all_different'/1-1)).
+    fd_constraints:fd_all_different(~wrapper_list(L, 'clpfd_rt:all_different'/1-1)),
+    clpfd_posted(all_different(L)).
 
 :- export(labeling/2).
 
@@ -622,6 +633,7 @@ wrapper_ctx(A, _, X):- get_attr_local(A, X), !.
 wrapper_ctx(A, _, X):- var(A), !,
     fd_term:new(X),
     put_attr_local(A, X),
+    fd_term:add_propag(X, res, v(_)),
     % Force instantiation of A when X represents an integer
     fd_term:add_propag(X, val, 'fd_term:integerize'(X, A)).
 wrapper_ctx(A, Ctx, _) :-
@@ -656,15 +668,76 @@ attr_unify_hook(IdxVar, Other):-
         )
     ; 
         get_attr_local(Other, IdxVar_) ->
-        fd_constraints:'a=b'(IdxVar, IdxVar_)
+        fd_constraints:'a=b'(IdxVar, IdxVar_),
+        fd_term:residuals(IdxVar, Rs),
+        move_residuals(Rs, IdxVar_)
     ;
         put_attr_local(Other, IdxVar)
     ).
 
-% TODO: this is incomplete (it loses information)
-%attribute_goals(_) --> !, { fail }.
 attribute_goals(Var) -->
-    [in(Var,~(fd_term:dom_term(~get_attr_local(Var))))].
+    fd_group([Var]).
+
+%% Residual constraints: each constraint posted by the user is kept, in a
+%% record r(Shown, Goal) shared by all its variables, in the res chain of
+%% their FD terms, where a record v(Shown), added when the term is
+%% created, marks the variable itself. The attribute goals of a variable
+%% are the domains and constraints of all the variables connected to it
+%% by constraints, each given once (Shown is bound, a binding undone on
+%% backtracking), so that a copy has them even for variables that are
+%% not in the term copied. The chain is updated as the others are (not
+%% with put_attr/3, which a resumed OR-continuation does not support).
+
+:- pred fd_group(Vs, S0, S) # "@var{S0} has, followed by @var{S}, the
+   domains and the constraints, not given yet, of the variables
+   @var{Vs} and of those connected to them.".
+fd_group([]) --> [].
+fd_group([V|Vs]) -->
+    ( { unshown_var(V, X, Rs) } ->
+        [in(V, ~(fd_term:dom_term(X)))],
+        unshown_records(Rs, Vs, Vs1),
+        fd_group(Vs1)
+    ; fd_group(Vs)
+    ).
+
+:- pred unshown_var(V, X, Rs) # "@var{V} is an FD variable, with FD term
+   @var{X} and records @var{Rs}, whose domain has not been given yet,
+   and is marked as given.".
+unshown_var(V, X, Rs) :-
+    var(V),
+    get_attr_local(V, X),
+    fd_term:residuals(X, Rs0),
+    reverse(Rs0, [v(Shown)|Rs]),
+    var(Shown),
+    Shown = shown.
+
+:- pred unshown_records(Rs, Vs0, Vs, S0, S) # "@var{S0} has, followed by
+   @var{S}, the constraints of the records @var{Rs} not given yet, which
+   are marked as given; @var{Vs} is @var{Vs0} followed by their
+   variables.".
+unshown_records([], Vs, Vs) --> [].
+unshown_records([r(Shown, G)|Rs], Vs0, Vs) -->
+    ( { var(Shown) } ->
+        { Shown = shown, term_variables(G, GVs), append(Vs0, GVs, Vs1) },
+        [G]
+    ; { Vs1 = Vs0 }
+    ),
+    unshown_records(Rs, Vs1, Vs).
+
+:- export(clpfd_posted/1).
+:- doc(hide, clpfd_posted/1).
+:- pred clpfd_posted(G) # "Keeps the constraint @var{G}, just posted, as
+   a residual constraint of its variables.".
+clpfd_posted(G) :-
+    term_variables(G, Vs),
+    keep_residual(Vs, r(_, G)).
+
+:- pred keep_residual(Vs, R) # "Adds the record @var{R} to the residual
+   constraints of the FD variables among @var{Vs}.".
+keep_residual([], _).
+keep_residual([V|Vs], R) :-
+    ( get_attr_local(V, X) -> fd_term:add_propag(X, res, R) ; true ),
+    keep_residual(Vs, R).
 
 %% Reflection.
 
@@ -742,3 +815,10 @@ reflect_term(X, _, T) :-
     T = X.
 reflect_term(X, Ctx, _) :-
     clpfd_error(type_error(integer, X), Ctx).
+
+:- pred move_residuals(Rs, X) # "Adds the records @var{Rs} to the
+   residual constraints of the FD term @var{X}.".
+move_residuals([], _).
+move_residuals([R|Rs], X) :-
+    ( R = r(_, _) -> fd_term:add_propag(X, res, R) ; true ),
+    move_residuals(Rs, X).

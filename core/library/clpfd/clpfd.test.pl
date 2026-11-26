@@ -11,7 +11,8 @@
 :- use_module(library(aggregates), [findall/3]).
 :- use_module(library(sort), [sort/2]).
 :- use_module(library(between), [between/3]).
-:- use_module(library(lists), [member/2]).
+:- use_module(library(lists), [length/2, member/2]).
+:- use_module(library(attr/attr_rt), [copy_term/3]).
 
 % ---------------------------------------------------------------------------
 % Helpers
@@ -731,3 +732,72 @@ conn_value(xor, P, Q, V) :- V is (P + Q) mod 2.
 conn_value(imp, P, Q, V) :- V is max(1 - P, Q).
 conn_value(rimp, P, Q, V) :- V is max(1 - Q, P).
 conn_value(eqv, P, Q, V) :- V is 1 - abs(P - Q).
+
+% ---------------------------------------------------------------------------
+% Attribute goals
+
+:- pred call_all(Gs) # "Calls the goals @var{Gs}.".
+call_all([]).
+call_all([G|Gs]) :- call(G), call_all(Gs).
+
+:- pred copy_same(G, Vs, S) # "After @var{G}, the variables @var{Vs}
+   have the same solutions as a copy of them made with
+   @pred{copy_term/3} and its goals (@var{S} is @tt{same}).".
+:- meta_predicate copy_same(goal, ?, ?).
+copy_same(G, Vs, S) :-
+    call(G),
+    findall(Vs, label(Vs), S0),
+    copy_term(Vs, Cs, Gs),
+    call_all(Gs),
+    findall(Cs, label(Cs), S1),
+    ( S0 == S1 -> S = same ; S = differ(S0, S1) ).
+
+:- test copy_rel(S) => (S = same)
+   # "A copy keeps a relation, not only the domains.".
+copy_rel(S) :- copy_same((A in 1..9, B in 1..9, A #= B+1), [A,B], S).
+
+:- test copy_rel_fails + fails
+   # "A copy rejects what the original rejects.".
+copy_rel_fails :-
+    A in 1..9, B in 1..9, A #= B+1,
+    copy_term([A,B], [C,D], Gs), call_all(Gs),
+    call((C = 2, D = 9)).
+
+:- test copy_one(S) => (S = same)
+   # "A copy of one variable keeps the domains of the others.".
+copy_one(S) :- copy_same((A in 1..9, B in 1..3, B #\= 2, A #= B+1), [A], S).
+
+:- test copy_bound(S) => (S = same)
+   # "A constraint is kept when one of its variables is bound.".
+copy_bound(S) :- copy_same((X in 0..20, Y in 1..3, Z in 0..9, X #= Y*Z, Y = 3),
+                           [X,Z], S).
+
+:- test copy_ground(Gs) => (Gs = [])
+   # "A constraint whose variables are bound is not kept.".
+copy_ground(Gs) :- X #= Y+1, Y = 3, copy_term(X, _, Gs).
+
+:- test copy_alldiff(S) => (S = same) # "A copy keeps all_different/1.".
+copy_alldiff(S) :-
+    copy_same((L = [X,Y,Z], X in 1..3, Y in 1..3, Z in 1..3, all_different(L)),
+              [X,Y,Z], S).
+
+:- test copy_reif(S) => (S = same) # "A copy keeps a reified constraint.".
+copy_reif(S) :- copy_same((X in 1..3, (X #= 1) #<==> B), [X,B], S).
+
+:- test copy_unified(S) => (S = same)
+   # "A copy keeps the constraints of unified variables.".
+copy_unified(S) :-
+    copy_same((X in 1..5, Y in 1..5, Z in 1..5, X #> Y, Y #> Z, X = W),
+              [W,Z], S).
+
+:- test copy_rt(S) => (S = same)
+   # "A copy keeps a constraint posted at run time.".
+copy_rt(S) :-
+    copy_same((X in 1..4, Y in 1..4, G = (X #> Y), call(G)), [X,Y], S).
+
+:- test copy_twice(N) => (N = 2) # "Two copies give the same goals.".
+copy_twice(N) :-
+    X in 1..3, X #> _,
+    copy_term(X, _, G1), copy_term(X, _, G2),
+    length(G1, N1), length(G2, N2),
+    ( N1 == N2 -> N = 2 ; N = 0 ).

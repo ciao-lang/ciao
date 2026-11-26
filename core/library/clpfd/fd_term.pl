@@ -51,6 +51,7 @@
         %
         add_propag/3,
         propag_count/2,
+        residuals/2,
 
         mul_min/3,
         mul_max/3,
@@ -454,6 +455,13 @@ bound_lt(_, sup) :- !.
 bound_lt(sup, _) :- !, fail.
 bound_lt(_, inf) :- !, fail.
 bound_lt(B1, B2) :- B1 < B2.
+
+:- pred residuals(+fd_term_t, -list) # "The residual constraints kept in
+   a FD term (in its @tt{res} chain), the last kept first.".
+residuals(X, Rs) :-
+    fd_var:get_propags(X, Chains), !,
+    fd_pchains:items(res, Chains, Rs).
+residuals(_, []).
 
 :- pred propag_count(+fd_term_t, -int) # "Number of propagators
    attached to a FD term (0 for an integer).".

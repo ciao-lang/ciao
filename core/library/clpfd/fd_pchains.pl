@@ -34,7 +34,8 @@
         empty/1,
         add/3,
         execute/2,
-        count/2
+        count/2,
+        items/3
     ],
     [assertions, regtypes, fsyntax]).
 
@@ -60,7 +61,7 @@ fd_propags_t(Chain) :-
 fd_pchain_t(_).
 
 :- regtype fd_pchain_type_t/1.
-fd_pchain_type_t := val | dom | min | max.
+fd_pchain_type_t := val | dom | min | max | res.
 
 %% This is just an implementation for a list of efficient imperative
 %% closures. Some features missing:
@@ -76,24 +77,29 @@ fd_pchain_type_t := val | dom | min | max.
 :- use_module(library(odd), [setarg/3]).
 
 :- pred empty(-fd_pchains_t) # "Empty propagation chain".
-empty(propagator([],[],[],[])).
+empty(propagator([],[],[],[],[])).
 
 :- pred add(+fd_pchains_type_t, +fd_pchains_t, +cgoal) # "Add a constraint to a chain".
-add(min, Chains, Goal) :- Chains = propagator(C,_,_,_), odd:setarg(1, Chains, [Goal|C]).
-add(max, Chains, Goal) :- Chains = propagator(_,C,_,_), odd:setarg(2, Chains, [Goal|C]).
-add(dom, Chains, Goal) :- Chains = propagator(_,_,C,_), odd:setarg(3, Chains, [Goal|C]).
-add(val, Chains, Goal) :- Chains = propagator(_,_,_,C), odd:setarg(4, Chains, [Goal|C]).
+add(min, Chains, Goal) :- Chains = propagator(C,_,_,_,_), odd:setarg(1, Chains, [Goal|C]).
+add(max, Chains, Goal) :- Chains = propagator(_,C,_,_,_), odd:setarg(2, Chains, [Goal|C]).
+add(dom, Chains, Goal) :- Chains = propagator(_,_,C,_,_), odd:setarg(3, Chains, [Goal|C]).
+add(val, Chains, Goal) :- Chains = propagator(_,_,_,C,_), odd:setarg(4, Chains, [Goal|C]).
+add(res, Chains, Goal) :- Chains = propagator(_,_,_,_,C), odd:setarg(5, Chains, [Goal|C]).
 
 :- pred execute(+fd_pchains_type_t, +fd_pchains_t) # "Propagate constraints in a given chain".
-execute(min, propagator(C,_,_,_)) :- propagate(C).
-execute(max, propagator(_,C,_,_)) :- propagate(C).
-execute(dom, propagator(_,_,C,_)) :- propagate(C).
-execute(val, propagator(_,_,_,C)) :- propagate(C).
+execute(min, propagator(C,_,_,_,_)) :- propagate(C).
+execute(max, propagator(_,C,_,_,_)) :- propagate(C).
+execute(dom, propagator(_,_,C,_,_)) :- propagate(C).
+execute(val, propagator(_,_,_,C,_)) :- propagate(C).
 
 :- pred count(+fd_pchains_t, -int) # "Number of constraints in the chains".
-count(propagator(C1,C2,C3,C4), N) :-
+count(propagator(C1,C2,C3,C4,_), N) :-
     length(C1, N1), length(C2, N2), length(C3, N3), length(C4, N4),
     N is N1 + N2 + N3 + N4.
+
+:- pred items(+fd_pchain_type_t, +fd_pchains_t, -list) # "The items of
+   a chain, the last added first".
+items(res, propagator(_,_,_,_,C), C).
 
 :- else.
 
@@ -103,24 +109,30 @@ count(propagator(C1,C2,C3,C4), N) :-
 % propagators into attributes to cut cycles.
 % Also usefull for js_backend
 
-empty(propagator(C1,C2,C3,C4)):-
+empty(propagator(C1,C2,C3,C4,C5)):-
     attach_attribute(C1, []), 
     attach_attribute(C2, []), 
     attach_attribute(C3, []), 
-    attach_attribute(C4, []).
+    attach_attribute(C4, []),
+    attach_attribute(C5, []).
 
-add(min, propagator(C,_,_,_), Goal) :- get_attribute(C, C_), update_attribute(C, [Goal|C_]).
-add(max, propagator(_,C,_,_), Goal) :- get_attribute(C, C_), update_attribute(C, [Goal|C_]).
-add(dom, propagator(_,_,C,_), Goal) :- get_attribute(C, C_), update_attribute(C, [Goal|C_]).
-add(val, propagator(_,_,_,C), Goal) :- get_attribute(C, C_), update_attribute(C, [Goal|C_]).
+add(min, propagator(C,_,_,_,_), Goal) :- get_attribute(C, C_), update_attribute(C, [Goal|C_]).
+add(max, propagator(_,C,_,_,_), Goal) :- get_attribute(C, C_), update_attribute(C, [Goal|C_]).
+add(dom, propagator(_,_,C,_,_), Goal) :- get_attribute(C, C_), update_attribute(C, [Goal|C_]).
+add(val, propagator(_,_,_,C,_), Goal) :- get_attribute(C, C_), update_attribute(C, [Goal|C_]).
+add(res, propagator(_,_,_,_,C), Goal) :- get_attribute(C, C_), update_attribute(C, [Goal|C_]).
 
-execute(min, propagator(C,_,_,_)) :- get_attribute(C, Goal), propagate(Goal).
-execute(max, propagator(_,C,_,_)) :- get_attribute(C, Goal), propagate(Goal).
-execute(dom, propagator(_,_,C,_)) :- get_attribute(C, Goal), propagate(Goal).
-execute(val, propagator(_,_,_,C)) :- get_attribute(C, Goal), propagate(Goal).
+execute(min, propagator(C,_,_,_,_)) :- get_attribute(C, Goal), propagate(Goal).
+execute(max, propagator(_,C,_,_,_)) :- get_attribute(C, Goal), propagate(Goal).
+execute(dom, propagator(_,_,C,_,_)) :- get_attribute(C, Goal), propagate(Goal).
+execute(val, propagator(_,_,_,C,_)) :- get_attribute(C, Goal), propagate(Goal).
+
+:- pred items(+fd_pchain_type_t, +fd_pchains_t, -list) # "The items of
+   a chain, the last added first".
+items(res, propagator(_,_,_,_,C), L) :- get_attribute(C, L).
 
 :- pred count(+fd_pchains_t, -int) # "Number of constraints in the chains".
-count(propagator(C1,C2,C3,C4), N) :-
+count(propagator(C1,C2,C3,C4,_), N) :-
     get_attribute(C1, L1), get_attribute(C2, L2),
     get_attribute(C3, L3), get_attribute(C4, L4),
     length(L1, N1), length(L2, N2), length(L3, N3), length(L4, N4),

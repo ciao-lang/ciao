@@ -79,7 +79,7 @@
    @var{Goal}. Fails if @var{Goal} is not a constraint or contains a term
    that is not an FD expression, which leaves it to the run-time
    version.".
-trans_fd(Goal, Code) :-
+trans_fd(Goal, (Code, clpfd_rt:clpfd_posted(Goal))) :-
     fd_relation(Goal, Rel, A, B),
     atom_concat('clpfd_rt:', Rel, QRel),
     trans_fd_(Rel, A, QRel/2-1, B, QRel/2-2, Code).

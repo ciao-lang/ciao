@@ -86,6 +86,11 @@ Libraries:
    `#<==` and `#<==>`, with `#=>`, `#<=` and `#<=>` as synonyms and the
    priorities of SICStus and SWI; the six relations and `in/2` can be
    reified (e.g., `(X #= 1) #<==> B`)
+ - IMPROVED: `clpfd`: the attribute goals of FD variables, as given by
+   `copy_term/3` and in the answers of the toplevel, include the
+   constraints posted on them, not only their domains, so that calling
+   them constrains a copy as the original (e.g., `A #= B+1`, which was
+   lost); they include the variables related to those copied
 
 Toplevel:
 
