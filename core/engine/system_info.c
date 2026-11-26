@@ -39,7 +39,7 @@ DEF_PROLOG_GET_STR(eng_debug_level, eng_debug_level);
 CBOOL__PROTO(prolog_eng_dir) {
   const char *dir = eng_engine_dir();
   if (dir == NULL) CBOOL__FAIL;
-  CBOOL__LASTUNIFY(GET_ATOM(dir), X(0));
+  CBOOL__LASTUNIFY(GET_ATOM((char *)dir), X(0));
 }
 #endif
 
