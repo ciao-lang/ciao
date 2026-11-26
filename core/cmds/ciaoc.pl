@@ -392,98 +392,38 @@ main(Args) :-
 :- data output_file/1.
 :- data read_stdin/0.
 
+% TODO: Flags domain duplicated here (see flag problem in */Manifest/*.hooks.pl)
+% TODO: Some flags here are global options that cannot be safely selected on a module bases
+
+:- option_section("General").
 :- simple_option(['-h', '--help'],
     usage,
     "Show this help.",
     finished, Args, Args).
 %
-:- simple_option('-u',
-    use_module(CFile, all, c_itf),
-    "<File> Use File for compilation, often used to include LibDir paths, etc.",
-    continue, [CFile|Args], Args).
+:- simple_option('-o',
+    set_fact(output_file(OutputName)),
+    "<File> Specify output file name.",
+    continue, [OutputName|Args], Args).
 %
-:- simple_option('--iso-strict',
-    set_fact(default_package(library(default_iso_strict))),
-    "Turn on stricter ISO compatibility for user files and modules declared with module/2.",
-    continue, Args, Args).
-%
-:- simple_option('-op',
-    opt_suffix(_, Suff),
-    "<Suffix> Use Suffix as the suffix for optimized (or otherwise tuned) code.",
-    continue, [Suff|Args], Args).
+:- flag_based_option(verbose_compilation, on, '-v',
+    "Verbose mode.").
 %
 :- simple_option('-L',
     asserta_fact(library_directory(Dir)),
     "<LibDir> Look for libraries also in the LibDir directory.",
     continue, [Dir|Args], Args).
 %
-:- simple_option('-c',
-    set_fact(output_kind(po)),
-    "Generate .po objects for the input modules.",
-    continue, Args, Args).
-%
-:- simple_option('--clean',
-    set_fact(output_kind(clean)),
-    "Delete the compilation outputs (.po, .itf, .asr, .ast, .docdecl) of \n\t" ||
-    "the input modules.",
-    continue, Args, Args).
-%
-:- simple_option('--stdin',
-    ( set_fact(read_stdin), read_input_files(Files), append(Args0, Files, Args) ),
-    "Read more input files from the standard input, one per line; with -c, \n\t" ||
-    "write the name of each one to the standard output when it is processed.",
-    continue, Args0, Args).
-%
-:- simple_option('-w',
-    set_fact(output_kind(wam)),
-    "Generate .wam files (WAM code) for the input modules.",
-    continue, Args, Args).
-%
-:- simple_option('-S',
-    ( set_prolog_flag(executables, static),
-      get_platform(EngCfg),
-      set_prolog_flag(exec_prefix, engine),
-      set_prolog_flag(exec_target, EngCfg) ),
-    "Make standalone executable, with the engine of its abstract\n\t" ||
-    "machine (see --absmach; --target, --debug-level for its native\n\t" ||
-    "build), implies -s.",
-    continue, Args, Args).
-%
-:- simple_option('--foreign-libdir',
-    set_prolog_flag(foreign_libdir, Dir),
-    "<Dir> The foreign libraries of the modules included in the executable,\n\t" ||
-    "and what they need, are copied into Dir, relative to the directory of\n\t" ||
-    "the executable, and loaded from there (default: lib).",
-    continue, [Dir|Args], Args).
-%
-:- simple_option('--lib',
-    set_prolog_flag(exec_lib, Kind),
-    "<Kind> Make a library (static or shared) to embed in C programs\n\t" ||
-    "instead of an executable: with its bytecode, its foreign code, a\n\t" ||
-    "header and a pkg-config file (with -S, also the engine).",
-    continue, [Kind|Args], Args).
-%
-:- simple_option('--system-libs',
-    set_prolog_flag(system_libs, How),
-    "<How> The shared libraries of the system that the foreign libraries\n\t" ||
-    "need (not built by Ciao):\n\t" ||
-    "  refer (default): left where they are (-s and -S list them)\n\t" ||
-    "  copy: copied into --foreign-libdir and relocated, as ours, except\n\t" ||
-    "    the base libraries of the OS (not with a linked -S or --lib)",
-    continue, [How|Args], Args).
-%
-%
-:- simple_option('--po-embed',
-    set_prolog_flag(exec_po_embed, Method),
-    "<Method> How -S embeds the bytecode in the executable:\n\t" ||
-    "  section (default): as a section, linked with the engine library;\n\t" ||
-    "    needs the C toolchain; the foreign code is linked in (no shared\n\t" ||
-    "    libraries next to it); can be signed on macOS\n\t" ||
-    "  tail: appended to a copy of the engine executable; needs no C\n\t" ||
-    "    toolchain; the foreign code stays in shared libraries (in\n\t" ||
-    "    --foreign-libdir); cannot be signed on macOS\n\t" ||
-    "(for another platform or engine: always tail)",
-    continue, [Method|Args], Args).
+:- simple_option('-u',
+    use_module(CFile, all, c_itf),
+    "<File> Use File for compilation, often used to include LibDir paths, etc.",
+    continue, [CFile|Args], Args).
+
+:- option_section("General (advanced)").
+:- simple_option('-op',
+    opt_suffix(_, Suff),
+    "<Suffix> Use Suffix as the suffix for optimized (or otherwise tuned) code.",
+    continue, [Suff|Args], Args).
 %
 :- simple_option('-ac',
     ( read_from_atom(P0, P),
@@ -497,10 +437,68 @@ main(Args) :-
     "<Module> <Packages> Use the given Packages (term) for compiling Module.",
     continue, [M, P0|Args], Args).
 %
+% TODO: Is this necessary?
+:- flag_based_option(use_global_module_options, no, '-np',
+    "Ignore global module options.").
+%
+:- flag_based_option(check_libraries, on, '-x',
+%    "Incremental compilation in the Ciao standard library (for developers).").
+    "Check for changes also in the Ciao standard library during incremental  \n\t"||
+    "compilation (for developers).").
+%
+:- flag_based_option(itf_format, r, '-ri',
+    "Generate human-readable .itf files.").
+%
+:- simple_option('--iso-strict',
+    set_fact(default_package(library(default_iso_strict))),
+    "Turn on stricter ISO compatibility for user files and modules declared with module/2.",
+    continue, Args, Args).
+%
 :- simple_option('--static-comp-modules',
     set_prolog_flag(compilation_modules, static),
     "Refuse compilation modules that are not linked in ciaoc\n\t" ||
     "(the ciaocs of the boot load nothing from the sources).",
+    continue, Args, Args).
+
+:- option_section("Modules").
+:- simple_option('-c',
+    set_fact(output_kind(po)),
+    "Generate .po objects for the input modules.",
+    continue, Args, Args).
+%
+:- simple_option('--clean',
+    set_fact(output_kind(clean)),
+    "Delete the compilation outputs (.po, .itf, .asr, .ast, .docdecl) of \n\t" ||
+    "the input modules.",
+    continue, Args, Args).
+
+:- option_section("Modules (advanced)").
+:- simple_option('-w',
+    set_fact(output_kind(wam)),
+    "Generate .wam files (WAM code) for the input modules.",
+    continue, Args, Args).
+%
+:- simple_option('--stdin',
+    ( set_fact(read_stdin), read_input_files(Files), append(Args0, Files, Args) ),
+    "Read more input files from the standard input, one per line; with -c, \n\t" ||
+    "write the name of each one to the standard output when it is processed.",
+    continue, Args0, Args).
+
+:- option_section("Executables, libraries and archives").
+% NOTE: -e is redundant since it is already the default value -- EMM
+% :- flag_based_option(executables, eagerload, '-e',
+% "make executable with eager load of dynamic files at startup (default).").
+:- flag_based_option(executables, static, '-s',
+    "Make a static executable (otherwise dynamic files are not included).").
+%
+:- simple_option('-S',
+    ( set_prolog_flag(executables, static),
+      get_platform(EngCfg),
+      set_prolog_flag(exec_prefix, engine),
+      set_prolog_flag(exec_target, EngCfg) ),
+    "Make standalone executable, with the engine of its abstract\n\t" ||
+    "machine (see --absmach; --target, --debug-level for its native\n\t" ||
+    "build), implies -s.",
     continue, Args, Args).
 %
 :- simple_option('--car',
@@ -510,23 +508,65 @@ main(Args) :-
     "(--absmach).",
     continue, Args, Args).
 %
-:- simple_option('--absmach',
-    set_fact(absmach(Absmach)),
-    "<Absmach> The abstract machine of the outputs: an engine name or\n\t" ||
-    "the directory of an engine car (default: this build's).",
-    continue, [Absmach|Args], Args).
-% TODO: remove after the next promote (the boot passes it to the seed)
-:- simple_option('--engine',
-    set_fact(absmach(Absmach)),
-    "<Absmach> The old name of --absmach.",
-    continue, [Absmach|Args], Args).
-%
 :- simple_option('--target',
     set_fact(native_target(Target)),
     "<Target> The target of the native build of the engine, <arch>-<os>\n\t" ||
     "(e.g., x86_64-linux, wasm32-emscripten), or host (default: that of\n\t" ||
     "the running engine).",
     continue, [Target|Args], Args).
+
+:- option_section("Executables, libraries and archives (advanced)").
+:- simple_option('-d',
+    set_fact(dynamic_all),
+    "Also load the modules outside any bundle from their .po when the\n\t" ||
+    "executable starts (by absolute path).",
+    continue, Args, Args).
+%
+:- flag_based_option(exec_prefix, none, '--no-header',
+    "Do not add an exec header to executables (run them as \n\t" ||
+    "'ciaoengine ARGS -C -b Exec').").
+%
+:- simple_option('--foreign-libdir',
+    set_prolog_flag(foreign_libdir, Dir),
+    "<Dir> The foreign libraries of the modules included in the executable,\n\t" ||
+    "and what they need, are copied into Dir, relative to the directory of\n\t" ||
+    "the executable, and loaded from there (default: lib).",
+    continue, [Dir|Args], Args).
+%
+:- simple_option('--system-libs',
+    set_prolog_flag(system_libs, How),
+    "<How> The shared libraries of the system that the foreign libraries\n\t" ||
+    "need (not built by Ciao):\n\t" ||
+    "  refer (default): left where they are (-s and -S list them)\n\t" ||
+    "  copy: copied into --foreign-libdir and relocated, as ours, except\n\t" ||
+    "    the base libraries of the OS (not with a linked -S or --lib)",
+    continue, [How|Args], Args).
+%
+:- simple_option('--po-embed',
+    set_prolog_flag(exec_po_embed, Method),
+    "<Method> How -S embeds the bytecode in the executable:\n\t" ||
+    "  section (default): as a section, linked with the engine library;\n\t" ||
+    "    needs the C toolchain; the foreign code is linked in (no shared\n\t" ||
+    "    libraries next to it); can be signed on macOS\n\t" ||
+    "  tail: appended to a copy of the engine executable; needs no C\n\t" ||
+    "    toolchain; the foreign code stays in shared libraries (in\n\t" ||
+    "    --foreign-libdir); cannot be signed on macOS\n\t" ||
+    "(for another platform or engine: always tail)",
+    continue, [Method|Args], Args).
+%
+:- simple_option('--lib',
+    set_prolog_flag(exec_lib, Kind),
+    "<Kind> Make a library (static or shared) to embed in C programs\n\t" ||
+    "instead of an executable: with its bytecode, its foreign code, a\n\t" ||
+    "header and a pkg-config file (with -S, also the engine).",
+    continue, [Kind|Args], Args).
+%
+:- simple_option('--archive',
+    set_fact(output_kind(archive)),
+    "Make a bytecode archive (-o) of the input modules and those they use,\n\t" ||
+    "with no main, for executables that include it instead of those\n\t" ||
+    "modules (they must be in bundles, with no foreign code).",
+    continue, Args, Args).
 %
 :- simple_option('--debug-level',
     set_fact(native_debug_level(Level)),
@@ -552,59 +592,25 @@ main(Args) :-
     "<CarDir> (the input) Clean the car: the objects and configuration\n\t" ||
     "of each engine configuration, its generated C.",
     continue, Args, Args).
-%
-:- simple_option('--archive',
-    set_fact(output_kind(archive)),
-    "Make a bytecode archive (-o) of the input modules and those they use,\n\t" ||
-    "with no main, for executables that include it instead of those\n\t" ||
-    "modules (they must be in bundles, with no foreign code).",
-    continue, Args, Args).
-%
-:- simple_option('-d',
-    set_fact(dynamic_all),
-    "Also load the modules outside any bundle from their .po when the\n\t" ||
-    "executable starts (by absolute path).",
-    continue, Args, Args).
-%
-:- simple_option('-o',
-    set_fact(output_file(OutputName)),
-    "<File> Specify output file name.",
-    continue, [OutputName|Args], Args).
 
-% ---------------------------------------------------------------------------
+:- option_section("Abstract machine").
+:- simple_option('--absmach',
+    set_fact(absmach(Absmach)),
+    "<Absmach> The abstract machine of the outputs: an engine name or\n\t" ||
+    "the directory of an engine car (default: this build's).",
+    continue, [Absmach|Args], Args).
+%
+% TODO: remove after the next promote (the boot passes it to the seed)
+:- simple_option('--engine',
+    set_fact(absmach(Absmach)),
+    "<Absmach> The old name of --absmach.",
+    continue, [Absmach|Args], Args).
 
-% TODO: Flags domain duplicated here (see flag problem in */Manifest/*.hooks.pl)
-% TODO: Some flags here are global options that cannot be safely selected on a module bases
-
-:- flag_based_option(verbose_compilation, on, '-v',
-    "Verbose mode.").
-%
-:- flag_based_option(itf_format, r, '-ri',
-    "Generate human-readable .itf files.").
-%
-:- flag_based_option(check_libraries, on, '-x',
-%    "Incremental compilation in the Ciao standard library (for developers).").
-    "Check for changes also in the Ciao standard library during incremental  \n\t"||
-    "compilation (for developers).").
-%
-:- flag_based_option(exec_prefix, none, '--no-header',
-    "Do not add an exec header to executables (run them as \n\t" ||
-    "'ciaoengine ARGS -C -b Exec').").
-%
-:- flag_based_option(executables, static, '-s',
-    "Make a static executable (otherwise dynamic files are not included).").
-%
-% NOTE: -e is redundant since it is already the default value -- EMM
-% :- flag_based_option(executables, eagerload, '-e',
-% "make executable with eager load of dynamic files at startup (default).").
-%
-% TODO: Is this necessary?
-:- flag_based_option(use_global_module_options, no, '-np',
-    "Ignore global module options.").
-%
+:- option_section("Runtime checks").
 :- flag_based_option(runtime_checks, yes, '-rc',
     "Generate code with runtime checks; requires reading assertions.").
-%
+
+:- option_section("Runtime checks (advanced)").
 :- flag_based_option(rtchecks_trust, no, [],
     "Disable rtchecks for trust assertions.").
 %
