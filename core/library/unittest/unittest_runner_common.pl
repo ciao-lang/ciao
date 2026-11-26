@@ -399,8 +399,6 @@ get_option(Opt,Options,Value) :-
     arg(2,Option,Value).
 get_option(times,_,1).
 get_option(try_sols,_,2). % enough to capture determinism
-get_option(timeout,_,Timeout) :- \+ eng_supports(timeouts), !, % TODO: fix timeout for this arch
-    Timeout = 0.
 get_option(timeout,_,Timeout) :-
     default_timeout(Timeout).
 get_option(generate_from_calls_n,_,1).
@@ -442,6 +440,9 @@ backtrack_n_times_(nsol(NFound),_,_,Handler) :-
 %   mechanism (when running as a separate process).
 :- use_module(library(timeout), [call_with_time_limit/3]).
 call_with_timeout(0, G) :- !, call(G).
+call_with_timeout(_, G) :- \+ eng_supports(timeouts), !,
+    % (only the driver can stop the test: the runner runs apart)
+    call(G).
 call_with_timeout(T, G) :-
     % (time_limit_exception is caught and handled in an inner catch/3)
     call_with_time_limit(T, G, _).
@@ -483,6 +484,7 @@ next_result_id(result_id(Case,MaxCase,Sol,MaxSol),
 
 :- use_module(library(unittest/unittest_db), [file_runtest_redirect/3]).
 :- use_module(library(stream_utils), [file_to_string/2]).
+:- use_module(library(system), [file_exists/1]).
 
 % Test redirection channels (for call_with_std_redirect/3)
 test_redirect_chns(TestRunDir, GOpts, OutChn, ErrChn) :-
@@ -511,7 +513,11 @@ test_redirect_contents(OutChn, ErrChn, Out, Err) :-
     test_redirect_contents_(ErrChn, Err).
 
 test_redirect_contents_(file(File), Str) :- !,
-    file_to_string(File, Str).
+    ( file_exists(File) -> file_to_string(File, Str)
+    ; % (the runner did not write it, or wrote it in a file system of
+      % its own, as a process in WebAssembly: the output is lost)
+      Str = "{redirect file missing}"
+    ).
 test_redirect_contents_(_, []).
 
 % ---------------------------------------------------------------------------

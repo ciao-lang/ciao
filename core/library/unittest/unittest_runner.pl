@@ -140,8 +140,10 @@ read_data_err(E) :- message(error0, [bug_read_data(E)]), fail.
 
 maybe_input_wait(_Stream, 0) :- !.
 maybe_input_wait(Stream, MSecs) :-
-    % (0.5 s more: the runner stops the test by itself when it can)
-    USecs is (MSecs+500)*1000,
+    % (0.5 s more if the runner can stop the test by itself, with the
+    % timeouts of its engine)
+    ( eng_supports(timeouts) -> Margin = 500 ; Margin = 0 ),
+    USecs is (MSecs+Margin)*1000,
     input_wait(Stream, USecs).
 
 :- meta_predicate test_recover(?, ?, ?, pred(1)).

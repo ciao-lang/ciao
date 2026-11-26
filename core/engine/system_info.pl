@@ -161,11 +161,7 @@ eng_supports(timeouts) :-
         fail
     ; true
     ).
-eng_supports(processes) :-
-    ( get_arch(Arch), arch_is_wasm(Arch) -> % TODO: obtain from build, some Emscripten options may enable them in the future
-        fail
-    ; true
-    ).
+eng_supports(processes). % (in WebAssembly, child engines, see ciaowasm)
 eng_supports(dynlink) :- % (loading the foreign code of a module, see dynlink/2)
     ( get_arch(Arch), arch_is_wasm(Arch) -> % (no dlopen in the wasm engines)
         fail
