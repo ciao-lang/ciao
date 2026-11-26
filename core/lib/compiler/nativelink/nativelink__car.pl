@@ -57,7 +57,7 @@ car_make(Dir, clean) :- !,
 % program, if File has a main/0,1, is linked against that boot archive.
 % Cfg is cfg(Name, OS, Arch, Given), the configuration Name of the target
 % OS, Arch (Given: yes if --target or --debug-level said it, else no,
-% the native one), or '' (none: only the C and the boot archive).
+% the host's), or '' (none: only the C and the boot archive).
 % The configuration of the car is written before the engine is compiled,
 % from the options of the engine EngOpts (see eng_defs).
 car_make(Dir, car(File, EngCar, Cfg, EngOpts)) :-
@@ -74,7 +74,7 @@ car_make(Dir, car(File, EngCar, Cfg, EngOpts)) :-
         copy_engine_part(EngDir, Dir)
     ; EngFiles = [EngFile] ->
         ( EngCar = default(_) -> true
-        ; message(error, ['--engine: ', File, ' defines its engine (', EngFile, ')']),
+        ; message(error, ['--absmach: ', File, ' defines its engine (', EngFile, ')']),
           fail
         ),
         engine_part(Dir, EngFile, Cfg, EngOpts)
@@ -116,7 +116,7 @@ engine_part(Dir, EngFile, Cfg0, EngOpts0) :-
 % running engine
 target_opts(OS, Arch, Opts0, Opts) :-
     findall(O, ( member(O, Opts0), \+ O = cross(_, _) ), Opts1),
-    ( target_values(native, OS, Arch) -> Opts = Opts1
+    ( target_values(host, OS, Arch) -> Opts = Opts1
     ; Opts = [cross(OS, Arch)|Opts1]
     ).
 

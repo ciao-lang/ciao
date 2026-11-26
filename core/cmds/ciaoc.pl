@@ -384,9 +384,9 @@ main(Args) :-
 :- default_action(run_ciaoc(Args), Args).
 
 :- data output_kind/1.
-:- data car_engine/1.
-:- data car_target/1.
-:- data car_debug_level/1.
+:- data absmach/1.
+:- data native_target/1.
+:- data native_debug_level/1.
 :- data car_eng_opts/1.
 :- data car_emit/1.
 :- data output_file/1.
@@ -444,8 +444,9 @@ main(Args) :-
       get_platform(EngCfg),
       set_prolog_flag(exec_prefix, engine),
       set_prolog_flag(exec_target, EngCfg) ),
-    "Make standalone executable (with --target and --debug-level, for\n\t" ||
-    "that engine; with --engine, with that engine), implies -s.",
+    "Make standalone executable, with the engine of its abstract\n\t" ||
+    "machine (see --absmach; --target, --debug-level for its native\n\t" ||
+    "build), implies -s.",
     continue, Args, Args).
 %
 :- simple_option('--foreign-libdir',
@@ -505,26 +506,32 @@ main(Args) :-
 :- simple_option('--car',
     set_fact(output_kind(car)),
     "Make a car (-o, default <input>.car): with the engine its modules\n\t" ||
-    "define, if one does, else with that of an engine car (--engine).",
+    "define, if one does, else with that of its abstract machine\n\t" ||
+    "(--absmach).",
     continue, Args, Args).
 %
+:- simple_option('--absmach',
+    set_fact(absmach(Absmach)),
+    "<Absmach> The abstract machine of the outputs: an engine name or\n\t" ||
+    "the directory of an engine car (default: this build's).",
+    continue, [Absmach|Args], Args).
+% TODO: remove after the next promote (the boot passes it to the seed)
 :- simple_option('--engine',
-    set_fact(car_engine(Engine)),
-    "<Engine> With --car or -S, the engine of a program that defines\n\t" ||
-    "none: an engine name or a directory (default: this build's).",
-    continue, [Engine|Args], Args).
+    set_fact(absmach(Absmach)),
+    "<Absmach> The old name of --absmach.",
+    continue, [Absmach|Args], Args).
 %
 :- simple_option('--target',
-    set_fact(car_target(Target)),
-    "<Target> With --car or -S, the target of the engine, <arch>-<os>\n\t" ||
-    "(e.g., x86_64-linux, wasm32-emscripten), or native (default: that\n\t" ||
-    "of this engine).",
+    set_fact(native_target(Target)),
+    "<Target> The target of the native build of the engine, <arch>-<os>\n\t" ||
+    "(e.g., x86_64-linux, wasm32-emscripten), or host (default: that of\n\t" ||
+    "the running engine).",
     continue, [Target|Args], Args).
 %
 :- simple_option('--debug-level',
-    set_fact(car_debug_level(Level)),
-    "<Level> With --car or -S, the debug level of the engine: nodebug\n\t" ||
-    "(default), debug, profile, profile-debug, paranoid-debug.",
+    set_fact(native_debug_level(Level)),
+    "<Level> The debug level of the native build of the engine:\n\t" ||
+    "nodebug (default), debug, profile, profile-debug, paranoid-debug.",
     continue, [Level|Args], Args).
 %
 :- simple_option('--emit',
@@ -655,7 +662,7 @@ run_ciaoc(Args) :-
     ; output_kind(archive) ->
         make_archive(Args, OutputName)
     ; output_kind(car) ->
-        ( car_engine(Engine) -> true ; Engine = '' ),
+        ( absmach(Engine) -> true ; Engine = '' ),
         car_cfg(Cfg),
         car_eng_opts_term(Cfg, EngOpts),
         car_what(Args, OutputName, Engine, Cfg, EngOpts, Dir, What),
@@ -668,24 +675,19 @@ run_ciaoc(Args) :-
       make_exec(Args, OutputName)
     ).
 
-% (-S) the engine of the executable, by --target, --debug-level and
-% --engine: one compiled already (see exec_prefix/1 in exemaker)
+% The abstract machine of the executable, by --absmach, --target,
+% --debug-level (checked); with -S, its engine, one compiled already
+% (see exec_prefix/1 in exemaker); without -S the executable runs the
+% engine found at run time
 exec_engine :-
-    current_prolog_flag(exec_prefix, engine), !,
-    ( given_target ->
-        target_cfg(cfg(Cfg, _, _, _)),
-        set_prolog_flag(exec_target, Cfg)
-    ; true
-    ),
-    ( car_engine(Engine) ->
-        engine_car(Engine, Dir),
-        set_prolog_flag(exec_engine_dir, Dir)
-    ; true
-    ).
-exec_engine :-
-    ( ( given_target ; car_engine(_) ) ->
-        message(error, ['--target, --debug-level and --engine are for --car or -S']),
-        fail
+    ( given_target -> target_cfg(cfg(Cfg, _, _, _)) ; true ),
+    ( current_prolog_flag(exec_prefix, engine) ->
+        ( nonvar(Cfg) -> set_prolog_flag(exec_target, Cfg) ; true ),
+        ( absmach(Engine) ->
+            engine_car(Engine, Dir),
+            set_prolog_flag(exec_engine_dir, Dir)
+        ; true
+        )
     ; true
     ).
 
@@ -704,18 +706,18 @@ car_cfg(Cfg) :-
     ; target_cfg(Cfg)
     ).
 
-given_target :- ( car_target(_) ; car_debug_level(_) ), !.
+given_target :- ( native_target(_) ; native_debug_level(_) ), !.
 
 % cfg(Name, OS, Arch, Given): the configuration of --target (default
-% native) and --debug-level (default nodebug); Given is yes if either
+% host) and --debug-level (default nodebug); Given is yes if either
 % was given
 target_cfg(cfg(Name, OS, Arch, Given)) :-
-    ( car_target(Target) -> true ; Target = native ),
-    ( car_debug_level(Level) -> true ; Level = nodebug ),
+    ( native_target(Target) -> true ; Target = host ),
+    ( native_debug_level(Level) -> true ; Level = nodebug ),
     ( given_target -> Given = yes ; Given = no ),
     ( target_values(Target, OS, Arch) -> true
     ; known_targets(Ts),
-      message(error, ['--target: unknown target ', Target, ' (native, or one of ', Ts, ')']),
+      message(error, ['--target: unknown target ', Target, ' (host, or one of ', Ts, ')']),
       fail
     ),
     ( debug_level(Level) -> true

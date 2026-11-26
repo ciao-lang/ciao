@@ -19,7 +19,7 @@ specification @tt{eng_def(Bundle, F, Opts)} has these options:
    C and header files (e.g., @tt{at_bundle(core, 'engine')}, for an
    engine built from the sources of the core engine)
 @item @tt{target(Target)}: the target of the engine, @tt{<arch>-<os>}
-   (e.g., @tt{wasm32-emscripten}) or @tt{native} (the default: that of
+   (e.g., @tt{wasm32-emscripten}) or @tt{host} (the default: that of
    the running engine), see @pred{target_values/3}
 @item @tt{debug_level(Level)}: its debug level (default @tt{nodebug})
 @item @tt{cdefs(Defs)}: more engine options, as @tt{-D} flags without
@@ -110,10 +110,10 @@ eng_cfg(Eng) := EngCfg :-
     ).
 
 :- export(eng_target/2).
-% The target of Eng (its target/1 option, else native)
+% The target of Eng (its target/1 option, else host)
 eng_target(Eng) := Target :-
     ( member(target(Target0), ~eng_opts(Eng)) -> Target = Target0
-    ; Target = native
+    ; Target = host
     ).
 
 :- export(eng_debug_level/2).
@@ -324,15 +324,15 @@ build_eng(Name) := eng_def(core, Name, []).
 
 % A target is <arch>-<os> (e.g., aarch64-darwin, wasm32-emscripten), with
 % Ciao's names of architectures and its names of operating systems in
-% lowercase, or native (that of this engine)
+% lowercase, or host (that of the running engine)
 
 :- export(target_values/3).
 :- pred target_values(Target, OS, Arch) # "@var{OS} and @var{Arch} (the
    values of @tt{core:os} and @tt{core:arch}) of the target
-   @var{Target} (@tt{native}: those of the running engine); fails if it
+   @var{Target} (@tt{host}: those of the running engine); fails if it
    is not a known target.".
 
-target_values(native, OS, Arch) :- !,
+target_values(host, OS, Arch) :- !,
     get_os(OS),
     get_arch(Arch).
 target_values(Target, OS, Arch) :-

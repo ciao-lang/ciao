@@ -42,13 +42,13 @@ default_eng_def(Eng) :-
 :- export(eng_def_configured/2).
 % Eng0 with its target and debug level (target/1, debug_level/1, see
 % eng_defs): its target/1 option if it has one, else the configured one
-% (core:os, core:arch: native if they are those of the running engine);
+% (core:os, core:arch: host if they are those of the running engine);
 % the level of core:debug_level
 eng_def_configured(eng_def(B, Spec, Opts0)) := eng_def(B, Spec, Opts) :-
     ( member(target(_), Opts0) -> Opts1 = Opts0
     ; OS = ~get_bundle_flag(core:os),
       Arch = ~get_bundle_flag(core:arch),
-      ( target_values(native, OS, Arch) -> T = native
+      ( target_values(host, OS, Arch) -> T = host
       ; target_name(OS, Arch, T)
       ),
       Opts1 = [target(T)|Opts0]
