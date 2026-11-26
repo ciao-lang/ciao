@@ -372,10 +372,10 @@ meta_term(spec,Term,G,goal):-
     ).
 meta_term(pred(N),Term,G,goal):-
     ( nonvar(Term), number(N)
-    -> length([A|L],N),
-       Term=..[F|As],
-       append([A|As],L,Args),
-       G=..[F|Args]
+    -> Term=..[F|As1],
+       length(As2,N),
+       append(As1,As2,As),
+       G=..[F|As]
      ; true % G a variable
     ).
 
