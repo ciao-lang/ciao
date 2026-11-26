@@ -198,7 +198,7 @@ autoboot_build() { # bootbuilddir builddir mainmod
     # static, so that it does not depend on the libraries that it
     # compiles; only the bootstrap 'ciaoc' runs on the boot engine
     boot_normal_message "compiling $mainname (command) [using ciaoc (stage F)]"
-    run_exec_boot "$stageFdir" "$stageFdir/ciaoc.sta" $boot__CIAOC_OPTS -x --car -o "$stageFdir" --engine "$stageFdir" "$3" || return 1
+    run_exec_boot "$stageFdir" "$stageFdir/ciaoc.sta" $boot__CIAOC_OPTS -x --car -o "$stageFdir" --absmach "$stageFdir" "$3" || return 1
     #
     if [ x"$scratch" = x"yes" ]; then : > "$okfile"; fi
     boot_dmc_message "built [boot]"
@@ -300,7 +300,7 @@ stage_car() { # N compengdir compciaoc engcar
     boot_normal_message "compiling $eng_name (stage $1) [using ciaoc (stage $prevn)]"
     stage_eng_car "$2" "$3" "$4" || return 1
     boot_normal_message "compiling ciaoc (stage $1) [using ciaoc (stage $prevn)]"
-    run_exec_boot "$2" "$3" $boot__CIAOC_OPTS -x --car -o "$4" --engine "$4" "$ciaoroot/core/cmds/ciaoc.pl"
+    run_exec_boot "$2" "$3" $boot__CIAOC_OPTS -x --car -o "$4" --absmach "$4" "$ciaoroot/core/cmds/ciaoc.pl"
 }
 
 # The native build of the car of a stage 'engcar' (cfg BOOT)

@@ -599,12 +599,6 @@ main(Args) :-
     "<Absmach> The abstract machine of the outputs: an engine name or\n\t" ||
     "the directory of an engine car (default: this build's).",
     continue, [Absmach|Args], Args).
-%
-% TODO: remove after the next promote (the boot passes it to the seed)
-:- simple_option('--engine',
-    set_fact(absmach(Absmach)),
-    "<Absmach> The old name of --absmach.",
-    continue, [Absmach|Args], Args).
 
 :- option_section("Runtime checks").
 :- flag_based_option(runtime_checks, yes, '-rc',
