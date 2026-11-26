@@ -62,11 +62,10 @@ where:
 @item (multiple) @tt{cmd/2} declares entry points for commands (executables).
 @item (multiple) @tt{eng/2} declares engines (C code, see
   @lib{emugen}), from their main module. The options are
-  @tt{usepath(Spec)} (another directory with engine sources, e.g.,
-  @tt{at_bundle(core, 'engine')}), @tt{cross(OS, Arch)}
-  (cross-compilation, e.g., @tt{cross('EMSCRIPTEN', wasm32)}), and
-  @tt{h_alias(Dir)} (the directory of its C headers, @tt{ciao} by
-  default).
+  @tt{target(Target)} (e.g., @tt{wasm32-emscripten}),
+  @tt{debug_level(Level)} and @tt{cdefs(Defs)}, see @lib{eng_defs};
+  the main module gives the others (e.g., @tt{usepath(Spec)}, another
+  directory with engine sources) with @tt{:- engine_opts(Opts)}.
 @item (multiple) @tt{manual/2} declares entry points for manuals.
 @item (multiple) @tt{readme/2} declares generated readme files.
 @item (multiple) @tt{test_dir/1} declares directories with unit tests

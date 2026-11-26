@@ -74,7 +74,9 @@
 
    @item @tt{:- engine_opts(Opts).} and @tt{:- engine_stubmain(File).}
 
-   Record engine-specific build options and the stub main file.
+   Record engine-specific build options (see @lib{eng_defs}; written
+   in the car, @tt{src/eng_opts.pl}, for its native build) and the stub
+   main file.
    @end{itemize}
 
    @section{Workflow}

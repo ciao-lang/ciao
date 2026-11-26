@@ -182,11 +182,14 @@ autoboot_build() { # bootbuilddir builddir mainmod
     local bootengdir=`get_bootengdir "$bootbuilddir"`
     boot_normal_message "compiling $eng_name (stage 1)"
     build_car clone_boot "`dirname "$boot_ciaoc"`" "$bootengdir"
-    # (and the engine flags of the seed, for a stage F that is stage 1,
-    # see autoboot_eng_config_changes)
-    if [ -f "`dirname "$boot_ciaoc"`/src/eng_config.pl" ]; then
-        cp "`dirname "$boot_ciaoc"`/src/eng_config.pl" "$bootengdir/src/eng_config.pl" || return 1
-    fi
+    # (and the engine flags and options of the seed, for a stage F that
+    # is stage 1, see autoboot_eng_config_changes and nativelink__car)
+    local f
+    for f in src/eng_config.pl src/eng_opts.pl; do
+        if [ -f "`dirname "$boot_ciaoc"`/$f" ]; then
+            cp "`dirname "$boot_ciaoc"`/$f" "$bootengdir/$f" || return 1
+        fi
+    done
     build_boot_engine "$bootengdir" || return 1
     stage_update_cache "$builddir" 1 "$bootengdir" "$boot_ciaoc" || return 1
     #
@@ -478,7 +481,7 @@ autoboot_clean_stages() { # builddir
 
 # The files of the bootstrap car (relative to it), as a stage makes
 # them (see stage_car)
-autoboot_seed_files="ciaoc.sta ciaoengine.boot src/wamloop.c src/eng_info_mk src/eng_info_sh src/eng_config.pl include/ciao/instrdefs.h include/ciao/absmachdef.h"
+autoboot_seed_files="ciaoc.sta ciaoengine.boot src/wamloop.c src/eng_info_mk src/eng_info_sh src/eng_config.pl src/eng_opts.pl include/ciao/instrdefs.h include/ciao/absmachdef.h"
 
 # Whether stage F in 'builddir' can be promoted: 0 if so; 2 (with a
 # message) if it is the bootstrap already (then the mark is removed);

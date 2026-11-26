@@ -583,8 +583,9 @@ main(Args) :-
 %
 :- simple_option('--eng-opts',
     set_fact(car_eng_opts(Opts)),
-    "<Opts> With --car (not --emit c), the options of the engine it\n\t" ||
-    "defines, a list (default: []; consult eng_defs.pl).",
+    "<Opts> With --car (not --emit c), more options of the engine it\n\t" ||
+    "defines, after those of its engine module, a list (default: [];\n\t" ||
+    "consult eng_defs.pl).",
     continue, [Opts|Args], Args).
 %
 :- simple_option('--car-clean',

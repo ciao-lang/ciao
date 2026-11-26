@@ -15,9 +15,6 @@ the manifest of @tt{core}), see @ref{ciao:Bundles and workspaces}. An engine
 specification @tt{eng_def(Bundle, F, Opts)} has these options:
 
 @begin{itemize}
-@item @tt{usepath(Spec)}: another (symbolic) source path for locating
-   C and header files (e.g., @tt{at_bundle(core, 'engine')}, for an
-   engine built from the sources of the core engine)
 @item @tt{target(Target)}: the target of the engine, @tt{<arch>-<os>}
    (e.g., @tt{wasm32-emscripten}) or @tt{host} (the default: that of
    the running engine), see @pred{target_values/3}
@@ -26,13 +23,24 @@ specification @tt{eng_def(Bundle, F, Opts)} has these options:
    the prefix (e.g., @tt{['BIG_ARITY=0']}); they are part of
    @tt{configure.<CIAO_CFG>.h}, not of @pred{eng_cfg/2}, so at most one
    engine for each platform and debug level can use them
-@item @tt{h_alias(Alias)}: subdirectory for headers (i.e., name
-   used to include header for this engine @tt{#include <ciao/...>})
 @item @tt{stageF}: the engine of stage F, the last stage of the boot
    (internal; its build directory is @tt{build/tmpcomp/stageF/eng/})
-@item @tt{add_stat_libs}, @tt{static_mods(Specs)}: link statically
-   against C system libraries and the foreign code of the modules
-   @tt{Specs} (experimental, see @lib{carmaker})
+@end{itemize}
+
+The engine module @tt{F} gives the options of its build that do not
+depend on the variant, with @tt{:- engine_opts(Opts)} (see
+@lib{emugen}):
+
+@begin{itemize}
+@item @tt{usepath(Spec)}: another (symbolic) source path for locating
+   C and header files (e.g., @tt{at_bundle(core, 'engine')}, for an
+   engine built from the sources of the core engine)
+@item @tt{h_alias(Alias)}: subdirectory for headers (i.e., name
+   used to include header for this engine @tt{#include <ciao/...>})
+@item @tt{add_stat_libs}, @tt{static_mods(Specs)},
+   @tt{static_cfgs(Specs)}: link statically against C system libraries
+   and the foreign code of the modules @tt{Specs} (experimental, see
+   @lib{carmaker})
 @end{itemize}
 
 @section{Engine build directory layout}
@@ -163,9 +171,10 @@ eng_mainbase(Eng) := Base :-
     Base = ~bundle_path(Bundle, EngMainSpec).
 
 :- export(eng_srcdirs/2).
-% Path for location of C sources
-% (It can be extended with usepath/1 in engine options)
-eng_srcdirs(Eng) := ~opts_srcdirs(EngSrcDir, ~eng_opts(Eng)) :-
+% Path for location of C sources: the directory of the engine module
+% (those of its usepath/1 options, in the engine module, are in the
+% meta_sh of its car, see opts_srcdirs/3)
+eng_srcdirs(Eng) := [EngSrcDir] :-
     path_split(~eng_mainbase(Eng), EngSrcDir, _).
 
 :- export(opts_srcdirs/3).

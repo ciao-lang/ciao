@@ -231,8 +231,8 @@ ciaoc_args(Opts, FileBuild, In) -->
 :- export(eng_build/1).
 % Build the engine Eng (an eng_def/3, see eng_defs): its car, made by the
 % ciaoc that makes core.ciaobase (see invoke_ciaobase_ciaoc/2), which
-% writes its configuration from the options of Eng (--eng-opts, see
-% carmaker)
+% writes its configuration from the options of its engine module, then
+% those of Eng (--eng-opts, see carmaker)
 eng_build(Eng) :-
     normal_message("compiling ~w (engine)", [~active_eng_name(exec, Eng)]),
     In = ~atom_concat(~eng_mainbase(Eng), '.pl'),

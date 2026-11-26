@@ -15,13 +15,15 @@
    part of @apl{ciaoc}; it defines the hook @tt{car_make/2}).  Before
    the native build of an engine car, its configuration is written here
    too (@tt{cfg/CFG/meta_sh}, @tt{src/eng_static_mod.c}, see
-   @lib{carmaker}), from the options of the engine (@tt{--eng-opts});
+   @lib{carmaker}), from the options of the engine: those of its engine
+   module (@tt{engine_opts/1}, which @lib{emugen} writes in
+   @tt{src/eng_opts.pl}), then those of @tt{--eng-opts};
    the version files and the flags in sh format are in the engine
    sources.  The native build
    is done by the scripts of @tt{car/} (@tt{build_car.sh},
    @tt{config-sysdep/}).  @tt{--car-clean} cleans a car.").
 
-:- use_module(library(lists), [member/2]).
+:- use_module(library(lists), [member/2, append/3]).
 :- use_module(library(pathnames), [path_concat/3, path_splitext/3, path_split/3]).
 :- use_module(library(system), [file_exists/1, delete_file/1]).
 :- use_module(library(process), [process_call/3]).
@@ -35,6 +37,8 @@
     [process_files_from/7, processed/2, get_file_itf/3, decl/2,
      make_po_file/1, base_name/2, file_data/3, exports/5]).
 :- use_module(library(aggregates), [findall/3]).
+:- use_module(library(read), [read/2]).
+:- use_module(engine(stream_basic), [open/3, close/1]).
 :- use_module(engine(runtime_control), [set_prolog_flag/2]).
 :- use_module(library(stream_utils), [file_to_string/2, string_to_file/2]).
 :- use_module(library(system), [mkpath/1]).
@@ -59,7 +63,8 @@ car_make(Dir, clean) :- !,
 % OS, Arch (Given: yes if --target or --debug-level said it, else no,
 % the host's), or '' (none: only the C and the boot archive).
 % The configuration of the car is written before the engine is compiled,
-% from the options of the engine EngOpts (see eng_defs).
+% from the options of the engine module (see engine_opts_of_car/2), then
+% EngOpts (see eng_defs).
 car_make(Dir, car(File, EngCar, Cfg, EngOpts)) :-
     % (before the closure is compiled: an engine module compiled there
     % writes its C in the car)
@@ -105,11 +110,24 @@ engine_part(Dir, EngFile, Cfg0, EngOpts0) :-
     engine_c(Dir, EngFile),
     ( Cfg0 == '' -> true
     ; Cfg0 = cfg(Cfg, OS, Arch, _),
-      target_opts(OS, Arch, EngOpts0, EngOpts),
+      engine_opts_of_car(Dir, ModOpts),
+      append(ModOpts, EngOpts0, EngOpts1),
+      target_opts(OS, Arch, EngOpts1, EngOpts),
       write_car_config(Dir, Cfg, EngFile, EngOpts),
       build_engine(Dir, Cfg)
     ),
     make_archive([EngFile], ~path_concat(Dir, 'ciaoengine.boot')).
+
+% The options of the engine module of the car Dir (src/eng_opts.pl,
+% written by emugen with the C, see engine_c/2)
+engine_opts_of_car(Dir, Opts) :-
+    open(~path_concat(Dir, 'src/eng_opts.pl'), read, S),
+    read(S, T),
+    close(S),
+    ( T = engine_opts(Opts) -> true
+    ; message(error, ['not engine options in ', Dir, '/src/eng_opts.pl: ', T]),
+      fail
+    ).
 
 % The options of the engine for the target OS, Arch: cross(OS, Arch)
 % (eng_cross_os, eng_cross_arch in meta_sh) when it is not that of the
@@ -172,11 +190,12 @@ engine_c(Dir, EngFile) :-
       fail
     ).
 
-% (the files that emugen generates, see native_export in
-% engine(ciaoengine_common))
+% (the files that emugen generates: see native_export in
+% engine(ciaoengine_common), and src/eng_opts.pl)
 engine_c_file('src/wamloop.c').
 engine_c_file('src/eng_info_mk').
 engine_c_file('src/eng_info_sh').
+engine_c_file('src/eng_opts.pl').
 engine_c_file('include/ciao/instrdefs.h').
 engine_c_file('include/ciao/absmachdef.h').
 
