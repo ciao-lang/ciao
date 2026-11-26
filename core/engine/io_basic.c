@@ -511,25 +511,6 @@ static definition_t *pipe_wait_def = NULL; /* stream_basic:'$pipe_wait'/1 */
 } while (0)
 #endif
 
-/* The builtins that may wait (see CheckWait): CBOOL predicates in the
-   engine, CINSNP in optim-comp */
-#if defined(OPTIM_COMP)
-#define CWAIT__PROTO(Name) CINSNP__PROTO(Name)
-#define CWAIT__PROCEED CINSNP__PROCEED
-#define CWAIT__UNIFY(X, Y) do { \
-  if (!CBOOL__SUCCEED(cunify, (X), (Y))) CINSNP__FAIL; \
-} while (0)
-#define CWAIT__LASTUNIFY(X, Y) do { \
-  CWAIT__UNIFY((X), (Y)); \
-  CINSNP__PROCEED; \
-} while (0)
-#else
-#define CWAIT__PROTO(Name) CBOOL__PROTO(Name)
-#define CWAIT__PROCEED CBOOL__PROCEED
-#define CWAIT__UNIFY(X, Y) CBOOL__UNIFY((X), (Y))
-#define CWAIT__LASTUNIFY(X, Y) CBOOL__LASTUNIFY((X), (Y))
-#endif
-
 /* Returns RUNE_PAST_EOF when attempting to read past end of file)
 
    op_type: DELRET, PEEK, GET, GET1, SKIPLN, or >= 0 for SKIP

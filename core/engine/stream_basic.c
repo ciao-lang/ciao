@@ -28,6 +28,8 @@
 
 #if !defined(OPTIM_COMP)
 #include <ciao/eng_registry.h> /* GET_ATOM */
+#include <ciao/basiccontrol.h> /* CBOOL__EXECUTE, CBOOL__RETRY_AFTER */
+#include <ciao/internals.h> /* insert_definition */
 #include <ciao/eng_interrupt.h> /* control_c_normal */
 #endif
 
@@ -108,6 +110,8 @@ membuf_t *membuf_new(void) {
   b->eof_mark = 0;
   b->feeder = (tagged_t)0;
   b->writer = NULL;
+  b->drainer = (tagged_t)0;
+  b->closing = FALSE;
   return b;
 }
 
@@ -459,6 +463,85 @@ CBOOL__PROTO(prolog_pipe_feeder_set) {
   StreamMembuf(s)->feeder = X(1);
   CBOOL__PROCEED;
 }
+
+/* '$pipe_drainer_set'(+Out, +Name): the drainer of the memory pipe
+   whose writer end is Out, Name a predicate of arity 2 (a
+   module-qualified atom) */
+CBOOL__PROTO(prolog_pipe_drainer_set) {
+  ERR__FUNCTOR("stream_basic:set_pipe_drainer", 2);
+  int errcode;
+  stream_node_t *s = stream_to_ptr_check(X(0), 'w', &errcode);
+  if (s == NULL) {
+    BUILTIN_ERROR(errcode, X(0), 1);
+  }
+  if (!StreamIsPipe(s)) {
+    BUILTIN_ERROR(ERR_domain_error(stream), X(0), 1);
+  }
+  DEREF(X(1), X(1));
+  if (!TaggedIsATM(X(1))) {
+    BUILTIN_ERROR(ERR_type_error(atom), X(1), 2);
+  }
+  StreamMembuf(s)->drainer = X(1);
+  CBOOL__PROCEED;
+}
+
+/* '$pipe_drainer'(+Out, -Name): the drainer of Out (see
+   '$pipe_drainer_set'/2), if Out is the writer end of a memory pipe that
+   has one (fails otherwise) */
+CBOOL__PROTO(prolog_pipe_drainer) {
+  ERR__FUNCTOR("stream_basic:$pipe_drainer", 2);
+  int errcode;
+  stream_node_t *s = stream_to_ptr_check(X(0), 'w', &errcode);
+  if (s == NULL || !StreamIsPipe(s) || StreamMembuf(s)->drainer == (tagged_t)0) CBOOL__FAIL;
+  CBOOL__LASTUNIFY(StreamMembuf(s)->drainer, X(1));
+}
+
+/* The writer end s of a memory pipe has a drainer (see set_pipe_drainer/2) */
+#define PipeDrained(s) \
+  (StreamIsPipe(s) && (s)->streammode != 'r' && StreamMembuf(s)->drainer != (tagged_t)0)
+
+/* The flush or close of Out, the writer end of a memory pipe that has
+   a drainer, ends with the last call stream_basic:'$pipe_drain'(Out,
+   Closed) (in a CWAIT__PROTO builtin) */
+#if !defined(OPTIM_COMP)
+static bcp_t pipe_drain_code = NULL;
+#define PipeDrain(Out, Closed) do { \
+  if (pipe_drain_code == NULL) \
+    pipe_drain_code = lastcall_code(insert_definition(predicates_location, \
+                                    GET_ATOM("stream_basic:$pipe_drain"), 2, TRUE)); \
+  X(0) = (Out); \
+  X(1) = (Closed); \
+  CBOOL__EXECUTE(pipe_drain_code); \
+} while (0)
+#else
+static definition_t *pipe_drain_def = NULL;
+#define PipeDrain(Out, Closed) do { \
+  if (pipe_drain_def == NULL) \
+    pipe_drain_def = query_predicate("stream_basic:$pipe_drain", 2); \
+  X(0) = (Out); \
+  X(1) = (Closed); \
+  return DEF_INSNP(pipe_drain_def); \
+} while (0)
+#endif
+
+/* stream_basic:close/1, called again after the drainer (see
+   prolog_close()), with X(0) as its argument */
+#if !defined(OPTIM_COMP)
+static definition_t *close_def = NULL;
+#define CloseAfterDrain() do { \
+  if (close_def == NULL) \
+    close_def = insert_definition(predicates_location, \
+                                  GET_ATOM("stream_basic:close"), 1, TRUE); \
+  CVOID__CALL(retry_frame, close_def); \
+} while (0)
+#else
+static definition_t *close_def = NULL;
+#define CloseAfterDrain() do { \
+  if (close_def == NULL) \
+    close_def = query_predicate("stream_basic:close", 1); \
+  SETUP_PENDING_CALL(close_def); \
+} while (0)
+#endif
 
 /* '$pipe_feeder'(+In, -Name): the feeder of In (see
    '$pipe_feeder_set'/2), if In is the reader end of a memory pipe that
@@ -1027,7 +1110,7 @@ CBOOL__PROTO(prolog_buf_stream_contents) {
 /* as Quintus closing a stream object referring to user_input,user_output */
 /*   or user_error will succeed but cause no changes */
 
-CBOOL__PROTO(prolog_close) {
+CWAIT__PROTO(prolog_close) {
   ERR__FUNCTOR("stream_basic:close", 1);
   int errcode;
   stream_node_t *stream;
@@ -1048,9 +1131,22 @@ CBOOL__PROTO(prolog_close) {
   }
 
   /* Do nothing it the stream is one of the default ones */
-  if (stream==stream_user_input) CBOOL__PROCEED;
-  if (stream==stream_user_output) CBOOL__PROCEED;
-  if (stream==stream_user_error) CBOOL__PROCEED;
+  if (stream==stream_user_input) CWAIT__PROCEED;
+  if (stream==stream_user_output) CWAIT__PROCEED;
+  if (stream==stream_user_error) CWAIT__PROCEED;
+
+  /* The writer end of a pipe with a drainer: the drainer first, with
+     Closed = true, and then this close again, which closes it */
+  if (PipeDrained(stream)) {
+    membuf_t *b = StreamMembuf(stream);
+    if (!b->closing) {
+      tagged_t t = X(0);
+      b->closing = TRUE;
+      CloseAfterDrain();
+      PipeDrain(t, atom_true);
+    }
+    b->closing = FALSE;
+  }
 
   /* Really close the stream */
   stream->ops->close(stream);
@@ -1081,7 +1177,7 @@ CBOOL__PROTO(prolog_close) {
   checkdealloc_TYPE(stream_node_t, stream);
   Release_lock(stream_list_l);
 
-  CBOOL__PROCEED;
+  CWAIT__PROCEED;
 }
 
 /* ------------------------------------------------------------------------- */
@@ -1394,17 +1490,20 @@ CBOOL__PROTO(stream_is_repositionable) {
 
 /*----------------------------------------------------------------*/
 
-CBOOL__PROTO(flush_output) {
+CWAIT__PROTO(flush_output) {
   stream_node_t *s = Output_Stream_Ptr;
   if (s->ops->flush(s) != 0 && !s->isatty) {
     IO_ERROR("fflush() in flush_output/0");
   }
-  CBOOL__PROCEED;
+  if (PipeDrained(s)) { /* (its drainer, with Closed = false) */
+    PipeDrain(CFUN__EVAL(ptr_to_stream, s), atom_false);
+  }
+  CWAIT__PROCEED;
 }
 
 /*----------------------------------------------------------------*/
 
-CBOOL__PROTO(flush_output1) {
+CWAIT__PROTO(flush_output1) {
   ERR__FUNCTOR("stream_basic:flush_output", 1);
   int errcode;
   stream_node_t *s;
@@ -1417,7 +1516,10 @@ CBOOL__PROTO(flush_output1) {
   if (s->ops->flush(s) != 0 && !s->isatty) {
     IO_ERROR("fflush() in flush_output/1");
   }
-  CBOOL__PROCEED;
+  if (PipeDrained(s)) { /* (its drainer, with Closed = false) */
+    PipeDrain(X(0), atom_false);
+  }
+  CWAIT__PROCEED;
 }
 
 /*----------------------------------------------------------------*/

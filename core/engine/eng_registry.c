@@ -972,6 +972,8 @@ CBOOL__PROTO(prolog_eng_answer);
 CBOOL__PROTO(prolog_pipe_eof_mark);
 CBOOL__PROTO(prolog_pipe_feeder_set);
 CBOOL__PROTO(prolog_pipe_feeder);
+CBOOL__PROTO(prolog_pipe_drainer_set);
+CBOOL__PROTO(prolog_pipe_drainer);
 CBOOL__PROTO(prolog_pipe_writer);
 /* term_basic.c */
 CBOOL__PROTO(prolog_copy_term);
@@ -1969,6 +1971,8 @@ void init_once(void) {
   define_c_mod_predicate("internals", "$pipe_eof_mark", 1, prolog_pipe_eof_mark);
   define_c_mod_predicate("stream_basic", "$pipe_feeder_set", 2, prolog_pipe_feeder_set);
   define_c_mod_predicate("stream_basic", "$pipe_feeder", 2, prolog_pipe_feeder);
+  define_c_mod_predicate("stream_basic", "$pipe_drainer_set", 2, prolog_pipe_drainer_set);
+  define_c_mod_predicate("stream_basic", "$pipe_drainer", 2, prolog_pipe_drainer);
   define_c_mod_predicate("stream_basic", "$pipe_writer", 2, prolog_pipe_writer);
 
 #if defined(GAUGE)

@@ -141,6 +141,30 @@ static inline CVOID__PROTO(file_putbyte_, FILE *f, int ch) {
   }
 }
 
+/* The builtins that may go on in Prolog before they end: the reads
+   that may wait for the feeder of a memory pipe (see CheckWait() in
+   io_basic.c), and the flush and the close of the writer end of one
+   that has a drainer (see PipeDrain() in stream_basic.c).  CBOOL
+   predicates in the engine, CINSNP in optim-comp. */
+#if defined(OPTIM_COMP)
+#define CWAIT__PROTO(Name) CINSNP__PROTO(Name)
+#define CWAIT__PROCEED CINSNP__PROCEED
+#define CWAIT__FAIL CINSNP__FAIL
+#define CWAIT__UNIFY(X, Y) do { \
+  if (!CBOOL__SUCCEED(cunify, (X), (Y))) CINSNP__FAIL; \
+} while (0)
+#define CWAIT__LASTUNIFY(X, Y) do { \
+  CWAIT__UNIFY((X), (Y)); \
+  CINSNP__PROCEED; \
+} while (0)
+#else
+#define CWAIT__PROTO(Name) CBOOL__PROTO(Name)
+#define CWAIT__PROCEED CBOOL__PROCEED
+#define CWAIT__FAIL CBOOL__FAIL
+#define CWAIT__UNIFY(X, Y) CBOOL__UNIFY((X), (Y))
+#define CWAIT__LASTUNIFY(X, Y) CBOOL__LASTUNIFY((X), (Y))
+#endif
+
 void print_syserror(char *s); /* TODO: move somewhere else? */ 
 
 #endif /* _CIAO_IO_BASIC_H */

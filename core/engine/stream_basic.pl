@@ -212,6 +212,21 @@ set_pipe_feeder(In, Spec) :-
     ; throw(error(domain_error(predicate_spec_of_arity_2, Spec), set_pipe_feeder/2-2))
     ).
 
+:- export(set_pipe_drainer/2).
+:- doc(set_pipe_drainer(Out, Pred), "@var{Pred} (a predicate spec
+   @tt{Name/2}) takes what is written on the memory pipe whose writer
+   end is @var{Out} (see @pred{open_buf_pipe/2}): @tt{Name(Out, false)}
+   is called after each @pred{flush_output/1} of @var{Out}, and
+   @tt{Name(Out, true)} when it is closed, before it closes.  It reads
+   the pipe from its reader end, as a feeder (see
+   @pred{set_pipe_feeder/2}) writes on its writer end.  It replaces any
+   previous drainer of @var{Out}.").
+:- meta_predicate set_pipe_drainer(?, spec).
+set_pipe_drainer(Out, Spec) :-
+    ( term_to_meta(Name/2, Spec) -> '$pipe_drainer_set'(Out, Name)
+    ; throw(error(domain_error(predicate_spec_of_arity_2, Spec), set_pipe_drainer/2-2))
+    ).
+
 :- export(pipe_writer/2).
 :- doc(pipe_writer(In, Out), "@var{Out} is the first writer end of the
    memory pipe whose reader end is @var{In}, if it is open (fails
@@ -241,14 +256,28 @@ pipe_writer(In, Out) :- '$pipe_writer'(In, Out).
     ; throw(error(permission_error(input, stream, S), '$pipe_wait'/1))
     ).
 
+% The last call of a flush or a close of Out, the writer end of a
+% memory pipe that has a drainer (see PipeDrained() in stream_basic.c)
+:- export('$pipe_drain'/2).
+'$pipe_drain'(Out, Closed) :-
+    '$pipe_drainer'(Out, Name),
+    functor(Goal, Name, 2),
+    arg(1, Goal, Out),
+    arg(2, Goal, Closed),
+    '$meta_call'(Goal).
+
 :- if(defined(optim_comp)).
 :- '$props'('$pipe_feeder_set'/2, [impnat=cbool(prolog_pipe_feeder_set)]).
 :- '$props'('$pipe_feeder'/2, [impnat=cbool(prolog_pipe_feeder)]).
 :- '$props'('$pipe_writer'/2, [impnat=cbool(prolog_pipe_writer)]).
+:- '$props'('$pipe_drainer_set'/2, [impnat=cbool(prolog_pipe_drainer_set)]).
+:- '$props'('$pipe_drainer'/2, [impnat=cbool(prolog_pipe_drainer)]).
 :- else.
 :- impl_defined('$pipe_feeder_set'/2).
 :- impl_defined('$pipe_feeder'/2).
 :- impl_defined('$pipe_writer'/2).
+:- impl_defined('$pipe_drainer_set'/2).
+:- impl_defined('$pipe_drainer'/2).
 :- endif.
 
 :- export(buf_stream_contents/2).
@@ -270,7 +299,7 @@ pipe_writer(In, Out) :- '$pipe_writer'(In, Out).
 
 :- trust pred close(+stream) => stream + (iso, native).
 :- if(defined(optim_comp)).
-:- '$props'(close/1, [impnat=cbool(prolog_close)]).
+:- '$props'(close/1, [impnat=cinsnp(prolog_close)]).
 :- else.
 :- impl_defined(close/1).
 :- endif.
@@ -410,7 +439,7 @@ pipe_writer(In, Out) :- '$pipe_writer'(In, Out).
 
 :- trust pred flush_output(+stream) => stream + (iso, native).
 :- if(defined(optim_comp)).
-:- '$props'(flush_output/1, [impnat=cbool(flush_output1)]).
+:- '$props'(flush_output/1, [impnat=cinsnp(flush_output1)]).
 :- else.
 :- impl_defined(flush_output/1).
 :- endif.
@@ -422,7 +451,7 @@ pipe_writer(In, Out) :- '$pipe_writer'(In, Out).
 
 :- trust pred flush_output + iso.
 :- if(defined(optim_comp)).
-:- '$props'(flush_output/0, [impnat=cbool(flush_output)]).
+:- '$props'(flush_output/0, [impnat=cinsnp(flush_output)]).
 :- else.
 :- impl_defined(flush_output/0).
 :- endif.

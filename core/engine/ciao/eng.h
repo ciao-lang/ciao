@@ -966,6 +966,11 @@ struct membuf_ {
      first writer end ('$pipe_writer'/2), NULL if none is open */
   tagged_t feeder;
   stream_node_t *writer;
+  /* The drainer of a pipe (see set_pipe_drainer/2): the name of a
+     predicate of arity 2 (module-qualified atom), 0 if none; closing
+     while it is called for the close of a writer end */
+  tagged_t drainer;
+  bool_t closing;
 };
 
 /* TODO: this is commonly known as 'intrusive map container based on
