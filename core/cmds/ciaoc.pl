@@ -501,13 +501,6 @@ main(Args) :-
     "build), implies -s.",
     continue, Args, Args).
 %
-:- simple_option('--car',
-    set_fact(output_kind(car)),
-    "Make a car (-o, default <input>.car): with the engine its modules\n\t" ||
-    "define, if one does, else with that of its abstract machine\n\t" ||
-    "(--absmach).",
-    continue, Args, Args).
-%
 :- simple_option('--target',
     set_fact(native_target(Target)),
     "<Target> The target of the native build of the engine, <arch>-<os>\n\t" ||
@@ -574,6 +567,16 @@ main(Args) :-
     "nodebug (default), debug, profile, profile-debug, paranoid-debug.",
     continue, [Level|Args], Args).
 %
+:- simple_option('--car',
+    set_fact(output_kind(car)),
+    "Make a C+bytecode archive (a car; -o, default <input>.car): a\n\t" ||
+    "directory with the C and the bytecode of a program or an engine,\n\t" ||
+    "and the intermediate results of their build.  It is used to build\n\t" ||
+    "executables and engines natively, and (--emit c) to give their C.\n\t" ||
+    "Its engine is the one its modules define, if one does, else that\n\t" ||
+    "of --absmach.",
+    continue, Args, Args).
+%
 :- simple_option('--emit',
     set_fact(car_emit(What)),
     "<What> With --car, what to make: c, only the generated C and the\n\t" ||
@@ -587,26 +590,25 @@ main(Args) :-
     "of each engine configuration, its generated C.",
     continue, Args, Args).
 
-:- option_section("Abstract machine").
+:- option_section("Code generation").
 :- simple_option('--absmach',
     set_fact(absmach(Absmach)),
-    "<Absmach> The abstract machine of the outputs: an engine name or\n\t" ||
-    "the directory of an engine car (default: this build's).",
+    "<Absmach> The abstract machine used for the compilation: an engine\n\t" ||
+    "name or the directory of an engine car (default: this build's).\n\t" ||
+    "It gives the engine that -S embeds and the engine part of --car.",
     continue, [Absmach|Args], Args).
-
-:- option_section("Abstract machine (advanced)").
-:- simple_option('--absmach-opts',
-    set_fact(absmach_opts(Opts)),
-    "<Opts> With --car (not --emit c), the options of the abstract\n\t" ||
-    "machine of the engine it defines, a list of C defines (e.g.,\n\t" ||
-    "['BIG_ARITY=0']; default: []).",
-    continue, [Opts|Args], Args).
-
-:- option_section("Runtime checks").
+%
 :- flag_based_option(runtime_checks, yes, '-rc',
     "Generate code with runtime checks; requires reading assertions.").
 
-:- option_section("Runtime checks (advanced)").
+:- option_section("Code generation (advanced)").
+:- simple_option('--absmach-opts',
+    set_fact(absmach_opts(Opts)),
+    "<Opts> With --car, the options of the abstract machine for the\n\t" ||
+    "native build of the engine it defines (so not with --emit c), a\n\t" ||
+    "list of C defines (e.g., ['BIG_ARITY=0']; default: []).",
+    continue, [Opts|Args], Args).
+%
 :- flag_based_option(rtchecks_trust, no, [],
     "Disable rtchecks for trust assertions.").
 %
