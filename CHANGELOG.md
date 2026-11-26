@@ -491,7 +491,7 @@ Builder and installation:
  - NEW: a clause of a block `D(K) @{ ... @}` can also be written after
    it as `D(K).H :- B` (e.g., under `:- if(...)`); any other head `X.H`
    that is not an item path is an error (it was a local predicate)
- - NEW: `ciaoc --lib archive|shared` makes a library to embed in C
+ - NEW: `ciaoc --lib static|shared` makes a library to embed in C
    programs instead of an executable: the bytecode in a section, the
    foreign code linked in (from the `.a` of its modules and of the
    libraries they need), the engine too with `-S`; with `libNAME.h`

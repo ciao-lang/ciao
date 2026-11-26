@@ -10,7 +10,7 @@
    points the engine at the bytecode in memory and starts it (as the
    @tt{main()} of the engine executable, @tt{eng_main.c}).
 
-   @tt{ciaoc --lib archive|shared -o DIR/libNAME.EXT MAIN}
+   @tt{ciaoc --lib static|shared -o DIR/libNAME.EXT MAIN}
    (see @lib{nativelink__foreign}, of which this is a part) makes a
    library with the bytecode of the program (in a read-only section,
    with @tt{.incbin}), the foreign code of its modules (from their
@@ -101,7 +101,7 @@ link_(Kind, Cfg, Dir, File, Name, BcFile, Bases, ModAs, OtherAs, SysLibs, WithEn
     ( WithEngine = yes -> EngAs = [EngA] ; EngAs = [] ),
     Objs = [EntryO, BcO],
     append(ModAs, OtherAs, ForeignAs),
-    ( Kind = archive ->
+    ( Kind = static ->
         make_archive(Out, Objs, ~append(ForeignAs, EngAs), Tmp)
     ; Kind = shared ->
         make_shared(Out, File, Name, Objs, ForeignAs, EngAs, WithEngine, EngA, EngLibs, SysLibs, CC, Tmp)
@@ -325,11 +325,11 @@ header(Name, ExtraI, LinkLine, Api) := Text :-
 % engine if it is not inside (-s, the default mode), and the libraries
 % of the system
 link_line(Kind, Name, WithEngine, EngA, EngLibs, SysLibs) := Line :-
-    ( Kind = archive, WithEngine = no -> Eng = [EngA]
+    ( Kind = static, WithEngine = no -> Eng = [EngA]
     ; Kind = shared, WithEngine = no -> Eng = [~eng_shared_opts(EngA)]
     ; Eng = []
     ),
-    ( Kind = archive -> Sys = ~append(EngLibs, SysLibs) ; Sys = [] ),
+    ( Kind = static -> Sys = ~append(EngLibs, SysLibs) ; Sys = [] ),
     Line = ~join_atoms([~atom_concat('-l', Name)|~append(Eng, Sys)]).
 
 % (relocatable: the paths are relative to the .pc file, ${pcfiledir})

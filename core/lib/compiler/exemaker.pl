@@ -87,10 +87,10 @@ define_flag(foreign_libdir, atom, lib).
 % archive it includes or embeds ('' for the one of this build, see
 % get_engine_base_dir/1; a program car, its own, see nativelink__car)
 define_flag(exec_engine_dir, atom, '').
-% A library instead of an executable (none, archive or shared; see
+% A library instead of an executable (none, static or shared; see
 % nativelink__foreign): its bytecode in a section, its foreign
 % code linked in, and the engine too for exec_prefix=engine (-S)
-define_flag(exec_lib, [none, archive, shared], none).
+define_flag(exec_lib, [none, static, shared], none).
 % The libraries of the system that those need (not ours, and not the
 % OS's base ones, never copied): referred to where they are (refer), or
 % copied and relocated as ours (copy; see nativelink__foreign)
@@ -634,7 +634,7 @@ so_load(Module, Base, 'internals:load_so'(Module, SoSpec)) :-
 % (the .so of Base is loaded by a standalone executable, see so_load/3)
 :- data standalone_so/1.
 
-% A linked image LibName (Kind: archive or shared, from exec_lib, or
+% A linked image LibName (Kind: static or shared, from exec_lib, or
 % exec, see linked_exec/0): the bytecode (with no prefix) in a temporary
 % file, from which the extension makes the image, with the foreign code
 % of the modules standalone_so/1 linked in
@@ -704,7 +704,7 @@ standalone_after_link(ExecName) :-
 % the .so of Bases (and what they need) are where the loads expect them
 :- multifile exec_lib_link/5.
 % exec_lib_link(Kind, LibName, BcFile, Bases, WithEngine): make the
-% image LibName (Kind: archive, shared, or exec) with the bytecode in
+% image LibName (Kind: static, shared, or exec) with the bytecode in
 % BcFile, the foreign code of the modules Bases and, if WithEngine =
 % yes (always for exec), the engine
 
