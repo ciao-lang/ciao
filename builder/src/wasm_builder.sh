@@ -237,7 +237,7 @@ postbuild__ciao_playground() {
 dist__ciao_playground() {
     ciao custom_run ciao_playground dist
     # TODO: add to 'dist' hook in Prolog
-    copy_dist_node_modules "monaco-editor/min" "mathjax"
+    copy_dist_node_modules "monaco-editor/min" "mathjax" "@mathjax/mathjax-fira-font"
 }
 
 # ---------------------------------------------------------------------------
