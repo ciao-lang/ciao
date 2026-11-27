@@ -43,7 +43,7 @@
      cleanup_code_and_related_assertions/0,
      assertion_read/9]).
 :- use_module(library(foreign_compilation), 
-    [compiler_and_opts/2,linker_and_opts/2]).
+    [c_compiler_and_opts/2,cxx_compiler_and_opts/2,linker_and_opts/2]).
 :- use_module(library(compiler/c_itf), [process_files_from/7, decl/2, false/1]).
 :- use_module(library(compiler/nativelink/eng_defs), [get_engine_dir/2]).
 :- use_module(library(compiler/file_buffer)).
@@ -587,8 +587,6 @@ append_osuffix([Base|Bases], [OFile|OFiles]) :-
 % -----------------------------------------------------------------------------
 
 compile_foreign(Dir, Decls, ExtraOpts, CFiles, OFiles) :-
-    compiler_to_use(Decls, Compiler, CompOpts), 
-    Opts = ~append(CompOpts, Opts1), 
     ciao_c_headers_path(HPath),
     extract_paths(HPath, HDirs),
     Opts1 = ~append(~include_opts(HDirs), Opts2),
@@ -598,20 +596,32 @@ compile_foreign(Dir, Decls, ExtraOpts, CFiles, OFiles) :-
     ; Opts2 = Opts3
     ),
     Opts3 = ExtraOpts,
-    compile_foreign_2(Dir, Compiler, Opts, CFiles, OFiles).
+    compile_foreign_2(Dir, Decls, Opts1, CFiles, OFiles).
 
 include_opts([]) := [].
 include_opts([D|Ds]) := [~atom_concat('-I', D)| ~include_opts(Ds)].
 
 compile_foreign_2(_, _, _, [], []) :- !.
-compile_foreign_2(Dir, Compiler, Opts, [CFile|CFiles], [OFile|OFiles]) :-
+compile_foreign_2(Dir, Decls, Opts1, [CFile|CFiles], [OFile|OFiles]) :-
     ( has_changed(CFile, OFile) ->
-        flatten(['-c', Opts, '-o', OFile, CFile], Args), !,
+        compiler_to_use(Decls, ~source_lang(CFile), Compiler, CompOpts),
+        flatten(['-c', CompOpts, Opts1, '-o', OFile, CFile], Args), !,
         % format(user_error, "[trace-cf] ~w ~w~n", [Compiler, Args]),
         process_call(path(Compiler), Args, [cwd(Dir), status(0)])
     ; true
     ), 
-    compile_foreign_2(Dir, Compiler, Opts, CFiles, OFiles).
+    compile_foreign_2(Dir, Decls, Opts1, CFiles, OFiles).
+
+% The language of a foreign source, by its extension (as gcc and clang
+% select it)
+source_lang(File) := Lang :-
+    path_splitext(File, _, Ext),
+    ( cxx_ext(Ext) -> Lang = cxx ; Lang = c ).
+
+cxx_ext('.cc').
+cxx_ext('.cpp').
+cxx_ext('.cxx').
+cxx_ext('.c++').
 
 % -----------------------------------------------------------------------------
 
@@ -703,15 +713,19 @@ append_prefix([A|As], Prefix) := [~atom_concat(Prefix, A)|~append_prefix(As, Pre
 
 % If there is a per-file compiler declaration, this overrides the
 % default compiler.  As we do not know which are the right options for
-% this compiler, we let the user choose.
+% this compiler, we let the user choose.  Otherwise the options are
+% those for the language Lang (c or cxx) of the source.
 
-compiler_to_use(Decls, Compiler, Opts):-
+compiler_to_use(Decls, Lang, Compiler, Opts):-
     get_options(Decls, use_compiler, NewCompiler),
     ( NewCompiler = [] ->
-        compiler_and_opts(Compiler, Opts)
+        lang_compiler_and_opts(Lang, Compiler, Opts)
     ; NewCompiler = [Compiler],
       Opts = []
     ).
+
+lang_compiler_and_opts(c, Compiler, Opts) :- c_compiler_and_opts(Compiler, Opts).
+lang_compiler_and_opts(cxx, Compiler, Opts) :- cxx_compiler_and_opts(Compiler, Opts).
 
 linker_to_use(Decls, Linker, Opts):-
     get_options(Decls, use_linker, NewLinker),

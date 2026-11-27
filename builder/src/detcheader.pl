@@ -7,7 +7,7 @@
 
 :- use_module(library(lists), [append/3]).
 :- use_module(library(stream_utils), [string_to_file/2]).
-:- use_module(library(foreign_compilation), [compiler_and_opts/2]).
+:- use_module(library(foreign_compilation), [c_compiler_and_opts/2]).
 :- use_module(library(system), [mktemp_in_tmp/2]).
 :- use_module(library(system_extra), [del_file_nofail/1]).
 :- use_module(library(process), [process_call/3]).
@@ -22,7 +22,7 @@ detect_c_headers(Headers) :-
     mktemp_in_tmp('headertmpXXXXXX', FileBase),
     atom_concat(FileBase, '.c', FileName),
     string_to_file(Src, FileName),
-    compiler_and_opts(Compiler, Opts),
+    c_compiler_and_opts(Compiler, Opts),
     append(Opts, ['-E', FileName], Args),
     once_port_reify(
         process_call(path(Compiler), Args,

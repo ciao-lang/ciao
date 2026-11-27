@@ -62,6 +62,7 @@ DEF_PROLOG_GET_STR(get_so_ext, so_suffix);
 extern char *foreign_opts_cc;
 extern char *foreign_opts_ld;
 extern char *foreign_opts_ccshared;
+extern char *foreign_opts_cxxshared;
 extern char *foreign_opts_ldshared;
 #if defined(OPTIM_COMP)
 DEF_PROLOG_GET_STR(get_so_cc, foreign_opts_cc);
@@ -72,6 +73,7 @@ DEF_PROLOG_GET_STR(get_so_ld_opts, foreign_opts_ldshared);
 DEF_PROLOG_GET_STR(get_foreign_opts_cc, foreign_opts_cc);
 DEF_PROLOG_GET_STR(get_foreign_opts_ld, foreign_opts_ld);
 DEF_PROLOG_GET_STR(get_foreign_opts_ccshared, foreign_opts_ccshared);
+DEF_PROLOG_GET_STR(get_foreign_opts_cxxshared, foreign_opts_cxxshared);
 DEF_PROLOG_GET_STR(get_foreign_opts_ldshared, foreign_opts_ldshared);
 #endif
 

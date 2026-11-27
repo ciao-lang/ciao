@@ -1249,6 +1249,7 @@ CBOOL__PROTO(prolog_version);
 CBOOL__PROTO(prolog_get_foreign_opts_cc);
 CBOOL__PROTO(prolog_get_foreign_opts_ld);
 CBOOL__PROTO(prolog_get_foreign_opts_ccshared);
+CBOOL__PROTO(prolog_get_foreign_opts_cxxshared);
 CBOOL__PROTO(prolog_get_foreign_opts_ldshared);
 CBOOL__PROTO(prolog_current_executable);
 CBOOL__PROTO(prolog_current_executable_real);
@@ -1897,6 +1898,7 @@ void init_once(void) {
   define_c_mod_predicate("foreign_compilation","foreign_opts_cc", 1, prolog_get_foreign_opts_cc);
   define_c_mod_predicate("foreign_compilation","foreign_opts_ld", 1, prolog_get_foreign_opts_ld);
   define_c_mod_predicate("foreign_compilation","foreign_opts_ccshared", 1, prolog_get_foreign_opts_ccshared);
+  define_c_mod_predicate("foreign_compilation","foreign_opts_cxxshared", 1, prolog_get_foreign_opts_cxxshared);
   define_c_mod_predicate("foreign_compilation","foreign_opts_ldshared", 1, prolog_get_foreign_opts_ldshared);
   define_c_mod_predicate("internals","$ciao_version", 7, prolog_version);
 

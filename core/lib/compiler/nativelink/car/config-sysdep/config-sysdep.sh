@@ -298,8 +298,10 @@ OPTIM_FLAGS="-fno-stack-check $OPTIM_FLAGS"
 if cc_test_option "-Wno-compound-token-split-by-macro"; then # TODO: needed now? (only GCC)
     OPTIM_FLAGS="-Wno-compound-token-split-by-macro $OPTIM_FLAGS"
 fi
-# Select C standard
-OPTIM_FLAGS="-Wall -Wstrict-prototypes -std=gnu11 $OPTIM_FLAGS"
+OPTIM_FLAGS="-Wall $OPTIM_FLAGS"
+# The C standard of our sources, and warnings that only C accepts (for
+# C compiles only, never C++)
+C_ONLY_FLAGS="-Wstrict-prototypes -std=gnu11"
 
 # Linker specific options
 # Note: LINUX linker specific options
@@ -449,9 +451,12 @@ CIAO_CFG=`printf '%s' "$eng_cfg" | tr -- '-' '_'`
 # the configure program gets them as -D flags, see engine.mk)
 CFLAGS="$OPTIM_FLAGS $DEBUG_FLAGS $THREAD_FLAGS $SOCKETS_FLAG $ARCHFLAGS -DCIAO_CFG=$CIAO_CFG"
 LDFLAGS="$LDARCHFLAGS $LDFLAGS0 $LDRPATH $PROFILE_LD_FLAGS"
-# Foreign C (use_foreign_source) compiles with CCSHARED.
+# Foreign sources (use_foreign_source) compile with CCSHARED (C) or
+# CXXSHARED (C++), which only lacks C_ONLY_FLAGS.
 # (gcc/clang use last-win rule: extra_compiler_opts will overwrite anything here)
 CCSHARED="$OPTIM_FLAGS $ARCHFLAGS $CCSHARED"
+CXXSHARED="$CCSHARED"
+CCSHARED="$C_ONLY_FLAGS $CCSHARED"
 LDSHARED="$LDARCHFLAGS $LDSHARED"
 LIBS="$LIBS0 $LD_THREAD_LIB $LD_SOCKETS_LIB $DEBUG_LIBS"
 STAT_LIBS="$STAT_SOCKETS_LIB"
@@ -460,6 +465,7 @@ STAT_LIBS="$STAT_SOCKETS_LIB"
 CFLAGS="$CFLAGS $core__EXTRA_CFLAGS"
 LDFLAGS="$LDFLAGS $core__EXTRA_LDFLAGS"
 CCSHARED="$CCSHARED $core__EXTRA_CFLAGS"
+CXXSHARED="$CXXSHARED $core__EXTRA_CFLAGS"
 LDSHARED="$LDSHARED $core__EXTRA_LDFLAGS"
 
 # ===========================================================================
@@ -554,8 +560,11 @@ esac
 # Flags for using the engine as a library (LIBENG_CFLAGS, LIBENG_LDFLAGS)
 # (the engine executable is linked against libciaoengine only on Windows,
 # where the library is found next to it: no rpath)
+# (without C_ONLY_FLAGS: a program that includes ciao_prolog.h may be
+# C++, and picks its own standard)
 LIBENG_CFLAGS="$CFLAGS"
 LIBENG_LDFLAGS="$LDFLAGS"
+CFLAGS="$C_ONLY_FLAGS $CFLAGS"
 
 # ===========================================================================
 
@@ -588,6 +597,7 @@ SOSUFFIX=$q$SOSUFFIX$q
 CC=$q$CC$q
 LD=$q$LD$q
 CCSHARED=$q$CCSHARED$q
+CXXSHARED=$q$CXXSHARED$q
 LDSHARED=$q$LDSHARED$q
 CFLAGS=$q$CFLAGS$q
 CDEFS=$q$CDEFS$q

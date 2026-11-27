@@ -734,6 +734,7 @@ char *eng_src_include = "$eng_src_include";
 char *foreign_opts_cc = "$CC";
 char *foreign_opts_ld = "$LD";
 char *foreign_opts_ccshared = "$CCSHARED`cdefs_of_cflags`";
+char *foreign_opts_cxxshared = "$CXXSHARED`cdefs_of_cflags`";
 char *foreign_opts_ldshared = "$LDSHARED";
 EOF
 }
