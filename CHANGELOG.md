@@ -107,6 +107,22 @@ Compiler:
    instead of being compiled again from its source
  - NEW: `ciaoc --no-header`: executables without an exec header (run as
    `ciaoengine ARGS -C -b Exec`)
+ - NEW: `ciaoc --car` makes a C+bytecode archive (a car: a directory
+   with the C and the bytecode of a program or an engine, and the
+   intermediate results of their build), used to build executables and
+   engines natively; with `--emit c`, only the generated C (and the boot
+   archive), with no native build; `--car-clean` cleans one.
+   `--absmach` selects the abstract machine of the compilation (an
+   engine name or the directory of an engine car), and `--absmach-opts`
+   the C defines of the engine that a car builds; `--target`
+   (`<arch>-<os>`, e.g., `x86_64-linux`, `wasm32-emscripten`) and
+   `--debug-level` select the native build of the engine, for `--car`
+   and `-S`
+ - CHANGED: `ciaoc -SS EngCfg` is gone: use `-S` with `--target` and
+   `--debug-level`; the options `-l` and `-ll` (executables that load
+   modules lazily) and `-na` (an internal flag) are gone too
+ - IMPROVED: `ciaoc -h` shows the options in sections, common ones
+   first and advanced ones after them
  - IMPROVED: the compiler compares modification times with the
    precision of the file system (microseconds, instead of seconds): a
    source changed in the same second in which it was compiled is now
@@ -167,6 +183,12 @@ Engine:
  - NEW: in-memory streams: `open_buf_read/2` (input stream over a list
    of bytes), `open_buf_write/1` and `buf_stream_contents/2`; they are
    byte oriented and work with all the usual stream predicates
+ - NEW: pipes in memory: `open_buf_pipe(In, Out)`, what is written on
+   `Out` is read once, in order, from `In` (the bytes read are
+   dropped); a read that finds no data calls the feeder of the pipe
+   (`set_pipe_feeder/2`), and `set_pipe_drainer/2` takes what is
+   written on each flush and at the close; `pipe_writer/2`.  The
+   terminal of the WebAssembly engine is such a pipe
  - NEW: configure flags to select the engine features to build:
    `--core:tabled_execution=freezing|no` (tabling support; default
    `freezing`), `--core:frozen_segments=yes|no` (needed by tabling;
@@ -289,6 +311,20 @@ Libraries:
    are not directories (it accepted any existing path), and looks up a
    name without a directory only in `PATH` (not in the current
    directory)
+ - CHANGED: `mkpath/1,2` are in `library(system)` (the mode as for
+   `make_directory/2`); `library(system_extra)` no longer has
+   `mkpath/1,2,3` and `mkpath_mode/1,2,3`, and its `relpath/3` is
+   `path_relative_to/3` in `library(pathnames)`
+ - NEW: `update_file/2` in `library(stream_utils)`: writes a file only
+   if its contents change (an unchanged file keeps its time)
+ - NEW: `optparse`: `:- option_section(Title)` groups the options that
+   follow it in the help
+ - FIXED: `json`: `string_to_json/2` decodes `\uXXXX` escapes (and
+   surrogate pairs) and `\/` (they were taken as plain characters), and
+   `json_to_string/2` writes control characters with hexadecimal digits
+   (e.g., code 11 was written as `\u000;`, which `JSON.parse` rejects)
+ - CHANGED: `library(foreign_compilation)`: `compiler_and_opts/2` is now
+   `c_compiler_and_opts/2`, with `cxx_compiler_and_opts/2` for C++
  - FIXED: `clpq` and `clpr` constraints in clauses executed by the
    search rule packages `sr/bf`, `sr/bfall`, `sr/af` and `sr/afall`
    raised existence errors (`.=./2`, etc.); a constraint called as a
@@ -331,10 +367,14 @@ Builder and installation:
    the info manuals in `build/doc/dir`, usable without `ciao install`;
    images of manuals are installed with them
  - FIXED: the engine build tracks header dependencies (a header change
-   or a reconfiguration could link stale objects); foreign C code
-   (`use_foreign_source`) is compiled with the optimization options;
-   rebuilding after a source file moved or was renamed; build scripts
-   work with the uutils coreutils of Ubuntu 25.10
+   or a reconfiguration could link stale objects); foreign code
+   (`use_foreign_source`) is compiled with the optimization and warning
+   options of the engine, and C sources (and the gluecode) also with
+   its C standard and C-only warnings (`-std=gnu11
+   -Wstrict-prototypes`), but not C++ sources (`.cc`, `.cpp`, `.cxx`,
+   `.c++`), which get the compiler's default standard; rebuilding after
+   a source file moved or was renamed; build scripts work with the
+   uutils coreutils of Ubuntu 25.10
  - FIXED: a builder command whose bundle hook runs queries in ciaosh
    (e.g., `ciao test`) exited with status 0 when one of the queries
    threw an exception or failed (e.g., a test hook passing an option
@@ -598,7 +638,8 @@ Builder and installation:
    the files of the program outside any bundle stay in it.  Executables
    built from bundles are much smaller (`build/bin` from 92 MB to 22
    MB, `ciaopp` from 17.3 MB to 0.7 MB) and start faster, since `.po`
-   files are read faster (see "Engine").  Static (`-s`, `-S`) and
+   files are read faster (see "Engine"); `ciaoc` and `ciao-shell`, which
+   were static, are such executables too.  Static (`-s`, `-S`) and
    library (`--lib`) images still contain everything; `ciaoc -d` makes
    every module not needed to boot dynamic, and no longer takes an
    alias; `dynamic_search_path/1` is gone
@@ -631,6 +672,15 @@ Builder and installation:
    toolchain); it exited with 0
  - FIXED: `ciao test` fails when a module of the tests does not compile
    (its tests did not run, and the status was 0)
+ - FIXED: unit tests: the time limit of a test covers the whole test;
+   a test that had to be stopped from outside (e.g., in a long C call)
+   could run for its time limit again after each solution it sent
+ - CHANGED: `ciao` stops, with the command that makes them, when the
+   builder (`build/bin/ciao_builder`) or the engine it runs on is
+   missing (e.g., after `ciao clean core`)
+ - FIXED: with `CIAOROOT` already defined (e.g., by another tree),
+   `ciao-env` left it, so the executables of this tree ran with that
+   root and its engine; it now sets it to this root
  - CHANGED: the results of unit tests (`.testin`, `.testout`) are
    written with the compilation output of the module (e.g., in
    `build/cache`), not next to its source; the saved ones for
@@ -671,6 +721,9 @@ Builder and installation:
    wasm engines) no longer rebuild each other on a build with no
    changes: each has its own `configure.<CIAO_CFG>.h`; the engine option
    `absmach_opts(Defs)` adds other `-D` options
+ - IMPROVED: a new commit recompiles only the version file of the
+   engine (it recompiled 42 of its 50 objects), and compiling the
+   engine module again with the same instructions recompiles no C
  - NEW: the manifest entry `test_dir(Dir)` (test grade): `ciao test`
    runs the unit tests of the modules under `Dir` when the bundle has
    no `test` hook (`builder`, `lpdoc` and `ciao_zlib` use it instead
@@ -771,6 +824,29 @@ WebAssembly (ciaowasm):
  - FIXED: the HTTP assets of a bundle (`.html`, `.js`, ...) were placed
    apart from its other files, and left out for a bundle in an
    implicit workspace
+ - NEW: processes: `process_call/3` and the rest of `library(process)`
+   run Ciao executables (of the file system or of the dist area) as
+   child engines in workers, with their arguments, directory and
+   environment; their standard streams can be pipes, files of the
+   parent or null (and `stderr(stdout)`), and the exit status is that
+   of a process.  Unit tests run their runner in a child there too, so
+   their time limits are enforced (the engine has no timeouts)
+ - CHANGED: the wasm engine starts as a process: the program gets its
+   arguments and its main entry runs as a query; `halt/1` ends the
+   engine with its status (`ciaosh-wasm` exits with it, and the
+   playground starts a new engine for the next query)
+ - CHANGED: `ciaowasm` loads its modules at run time (21 KB instead of
+   3.7 MB; their `.po` files are in the bundles' zip files); after
+   changing a bundle or the engine, install it again, as it stops at
+   start (status 70) on stale files.  The site has commands where a
+   native build puts them (`build/bin`, `build/libexec`) and the engine
+   in its objects directory (`build/eng/ENG/objs/CFG`)
+ - IMPROVED: a faster start: the zip files of the bundles are mounted
+   in 12 ms instead of about 300 ms (core, builder and ciaowasm, 1962
+   files, in node), and output reaches JS byte by byte (6.9 MB in 1.27
+   s instead of 1.48 s), with no marker lines to strip
+ - FIXED: a failed start of `ciaosh-wasm` reported "terminate needs Web
+   Worker" instead of its error
  - FIXED: Ciao (wasm) did not load in WebKit views whose user agent
    claims an old Safari, e.g., Emacs's xwidgets: the wasm engine is
    now linked without Emscripten's assertions, which made that check
