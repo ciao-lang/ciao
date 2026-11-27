@@ -156,7 +156,10 @@ copy_dist_docs() { # manuals...
         ensure_dir_no_symlink "$sitedir"/ciao/build/doc
         for m in "$@"; do
             p="$ciaoroot"/build/doc/"$m".html
-            [ -e "$p" ] || continue # silent skip if missing
+            if ! [ -e "$p" ]; then
+                echo "WARNING: manual '$m' not deployed (not built: $p missing)"
+                continue
+            fi
             cp -R "$p" "$sitedir"/ciao/build/doc
         done
     fi
