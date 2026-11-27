@@ -555,6 +555,17 @@ bundle_info(Bundle) :-
         ; true
         )
     ; true
+    ),
+    findall(M, bundle_manual_base(Bundle, M), Ms),
+    ( Ms = [_|_] -> % some manuals
+        format("  manuals:\n", []),
+        ( % (failure-driven loop)
+            member(M, Ms),
+            format("  - ~w\n", [M]),
+            fail
+        ; true
+        )
+    ; true
     ).
 
 % (in order, keeping the first)

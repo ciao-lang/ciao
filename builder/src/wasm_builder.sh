@@ -43,7 +43,7 @@ get_extra_bundles() {
 
 get_root_bundles() {
     # TODO: ad-hoc
-    root_bundles="ciao_playground builder website lpdoc exfilter ciaopp typeslib"
+    root_bundles="ciao_playground builder website lpdoc exfilter ciaopp typeslib alldocs"
     root_bundles="ciaowasm core $(filter_available $root_bundles)"
 }
 
@@ -162,6 +162,11 @@ copy_dist_docs() { # manuals...
     fi
 }
 
+# Manuals of a bundle (base names in build/doc, from 'ciao info')
+bundle_manuals() { # bundle
+    ciao info "$1" | sed -n '/^  manuals:$/,/^  [^-]/s/^  - //p'
+}
+
 # (only for TEMPDEPLOY)
 # for bundles that call site_link_npm_node_modules/0
 copy_dist_node_modules() {
@@ -232,7 +237,6 @@ postbuild__ciao_playground() {
 dist__ciao_playground() {
     ciao custom_run ciao_playground dist
     # TODO: add to 'dist' hook in Prolog
-    copy_dist_docs "ciao_playground" # install manual
     copy_dist_node_modules "monaco-editor/min" "mathjax"
 }
 
@@ -265,9 +269,6 @@ postconf__ciaopp() {
 
 dist__ciaopp() {
     ciao build --docs ciaopp
-    # TODO: add to 'dist' hook in Prolog
-    copy_dist_docs "ciaopp" # install manual
-    copy_dist_docs "ciaopp_tutorials" # install manual
 }
 
 # ---------------------------------------------------------------------------
@@ -299,6 +300,9 @@ do_install() {
     elif has_bundle "ciao_playground"; then # default
         # TODO: better way? this installs html files into the playground/ directory
         ciao custom_run ciao_playground dist_playground "$1"
+    fi
+    if [ "$TEMPDEPLOY" = yes ]; then
+        copy_dist_docs $(bundle_manuals "$1") # its manuals
     fi
     #
     maybe postconf "$1"
