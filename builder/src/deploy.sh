@@ -66,9 +66,10 @@ EOF
 # Deploy "$tempsite" to remote and remove it
 tempsite_deploy() {
     cd "$ciaoroot"/build
-    # Compress into a 'tar'
+    # Compress into a 'tar' (no extended attributes: macOS adds some,
+    # e.g., com.apple.provenance, and GNU tar warns for each file)
     rm -f "$tempsite".tgz
-    tar -czf "$tempsite".tgz "$tempsite"
+    tar --no-xattrs -czf "$tempsite".tgz "$tempsite"
     rm -rf "$tempsite"
     # Send files
     cat "$tempsite".tgz | ssh "$remote" "sudo mkdir -p $destdir; sudo tar -xz --strip-components=1 -C $destdir"
