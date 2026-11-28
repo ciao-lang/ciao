@@ -13,7 +13,7 @@
 #include <ciao/eng.h>
 #include <ciao/timing.h>
 
-#if (defined(Solaris)||defined(__linux__)||defined(__APPLE__)||defined(Win32)||defined(BSD)) \
+#if (defined(Solaris)||defined(__linux__)||defined(__APPLE__)||defined(Win32)||(defined(__FreeBSD__)||defined(__NetBSD__)||defined(__OpenBSD__)||defined(__DragonFly__))) \
     && !defined(_WIN32) && !defined(_WIN64)
 
 #include <sys/time.h>

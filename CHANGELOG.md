@@ -376,11 +376,13 @@ Builder and installation:
    a source file moved or was renamed; build scripts work with the
    uutils coreutils of Ubuntu 25.10
  - CHANGED: the engine configuration no longer defines the OS macros
-   `LINUX`, `DARWIN` and `EMSCRIPTEN`: foreign code tests the compiler's
-   `__linux__`, `__APPLE__` and `__EMSCRIPTEN__` instead (`emscripten.h`
-   defines `EMSCRIPTEN` as deprecated, and code that tested it after
-   including that header got warnings); `Win32`, `Solaris` and `BSD`
-   are still defined
+   `LINUX`, `DARWIN`, `EMSCRIPTEN` and `BSD`: foreign code tests the
+   compiler's `__linux__`, `__APPLE__`, `__EMSCRIPTEN__` and
+   `__FreeBSD__`, `__NetBSD__`, `__OpenBSD__`, `__DragonFly__` instead
+   (`emscripten.h` defines `EMSCRIPTEN` as deprecated, and code that
+   tested it after including that header got warnings; `<sys/param.h>`
+   defines `BSD`, also on macOS); `Win32` and `Solaris` are still
+   defined
  - FIXED: a builder command whose bundle hook runs queries in ciaosh
    (e.g., `ciao test`) exited with status 0 when one of the queries
    threw an exception or failed (e.g., a test hook passing an option

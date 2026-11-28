@@ -10,7 +10,7 @@
 #include <ciao_prolog.h>
 #include <ciao/configure.h>
 
-#if defined(BSD) || defined(_WIN32) || defined(_WIN64)
+#if (defined(__FreeBSD__)||defined(__NetBSD__)||defined(__OpenBSD__)||defined(__DragonFly__)) || defined(_WIN32) || defined(_WIN64)
 /* alloca defined in malloc */
 #else
 #include <alloca.h>
@@ -26,7 +26,7 @@
 #include <stdio.h>
 #include <sys/types.h>
 
-#if defined(__svr4__) || defined(__APPLE__) || defined(BSD)
+#if defined(__svr4__) || defined(__APPLE__) || (defined(__FreeBSD__)||defined(__NetBSD__)||defined(__OpenBSD__)||defined(__DragonFly__))
 #include <unistd.h>                                            /* sbrk () */
 #include <stdlib.h>                                           /* malloc() */
 #else                                                            /* SunOS */

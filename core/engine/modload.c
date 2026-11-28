@@ -36,7 +36,7 @@ static void add_to_loaded_objects(char *module_name,
 # else
 #  define LIB_LOADING_TYPE RTLD_LAZY | RTLD_LOCAL
 # endif
-#elif defined(__linux__)||defined(__EMSCRIPTEN__)||defined(WIN32)||defined(__APPLE__)||defined(BSD)
+#elif defined(__linux__)||defined(__EMSCRIPTEN__)||defined(WIN32)||defined(__APPLE__)||(defined(__FreeBSD__)||defined(__NetBSD__)||defined(__OpenBSD__)||defined(__DragonFly__))
 # define LIB_LOADING_TYPE RTLD_LAZY | RTLD_LOCAL     
 #else /* Default options for new architecture */ 
 # define LIB_LOADING_TYPE RTLD_LAZY | RTLD_LOCAL

@@ -6,7 +6,7 @@
 #include <ciao/eng_gc.h>
 #include <ciao/eng_registry.h>
 
-#if defined(__linux__)||defined(__EMSCRIPTEN__)||defined(__APPLE__)||defined(BSD)
+#if defined(__linux__)||defined(__EMSCRIPTEN__)||defined(__APPLE__)||(defined(__FreeBSD__)||defined(__NetBSD__)||defined(__OpenBSD__)||defined(__DragonFly__))
 #include <string.h>
 #endif
 #include <sys/types.h>

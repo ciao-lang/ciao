@@ -2167,7 +2167,7 @@ CVOID__PROTO(init_streams_each_time)
 /* --------------------------------------------------------------------------- */
 /*  Allocation of principal WAM areas. */
 
-#if defined(Solaris)||defined(__linux__)||defined(__EMSCRIPTEN__)||defined(__APPLE__)||defined(BSD)
+#if defined(Solaris)||defined(__linux__)||defined(__EMSCRIPTEN__)||defined(__APPLE__)||(defined(__FreeBSD__)||defined(__NetBSD__)||defined(__OpenBSD__)||defined(__DragonFly__))
 #include <string.h>
 #else
 #include <memory.h>
