@@ -459,13 +459,10 @@ extern tagged_t frozen_cp_mark_cell;
 #define TIME       ((float)getusclk() - time_at_event_start*1e6)
 #endif
 
-/* #if defined(Solaris) */
-#if defined(__APPLE__)||defined(__linux__)||defined(__EMSCRIPTEN__)||defined(Solaris)||defined(Win32)||(defined(__FreeBSD__)||defined(__NetBSD__)||defined(__OpenBSD__)||defined(__DragonFly__))
 #undef  USCLK_EXISTS
 #define NSCLK_EXISTS
 #define TIME_INIT   
 #define TIME   ((gethrtime()/1000) - (time_at_event_start*1e6))
-#endif
 
 #define EVENT(Event, PPF, NFork) \
  { \

@@ -191,7 +191,7 @@ do { if (mips_try_lock(p)) break;                               \
 
 /* ------------------------------------------------------------------------- */
 
-#if defined(__linux__)||defined(__EMSCRIPTEN__)||defined(Solaris)||defined(__APPLE__)||(defined(__FreeBSD__)||defined(__NetBSD__)||defined(__OpenBSD__)||defined(__DragonFly__))
+#if !defined(Win32)
 #define HAVE_LIB_LOCKS 1
 
 #include <pthread.h>
@@ -428,9 +428,7 @@ void reset_counter(void);
 
 /* ------------------------------------------------------------------------- */
 
-#if defined(__APPLE__)||defined(__linux__)||defined(__EMSCRIPTEN__)||defined(Solaris)||defined(Win32)||(defined(__FreeBSD__)||defined(__NetBSD__)||defined(__OpenBSD__)||defined(__DragonFly__))
 #define USE_POSIX_THREADS 1
-#endif
 
 /* Previous case: use home-made Windows wrapper to approximate what we need */
 
@@ -570,7 +568,7 @@ typedef LPTHREAD_START_ROUTINE  THREAD_START; /* The type of the routine */
 #include <unistd.h>
 #include <signal.h>
 
-#if defined(Solaris)||defined(__linux__)||defined(__EMSCRIPTEN__)||defined(Win32)||(defined(__FreeBSD__)||defined(__NetBSD__)||defined(__OpenBSD__)||defined(__DragonFly__))
+#if !defined(__APPLE__)
 #include <sys/types.h>
 #include <sys/wait.h>
 #endif

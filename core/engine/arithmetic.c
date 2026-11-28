@@ -58,9 +58,7 @@
 })
 #endif
 
-#if defined(Solaris)||defined(__linux__)||defined(__EMSCRIPTEN__)||defined(__APPLE__)||defined(Win32)||(defined(__FreeBSD__)||defined(__NetBSD__)||defined(__OpenBSD__)||defined(__DragonFly__))
-# define aint(f) (f>=0.0 ? floor(f) : ceil(f))
-#endif
+#define aint(f) (f>=0.0 ? floor(f) : ceil(f))
 
 static inline bool_t float_is_finite(flt64_t f) {
   /* Assume IEEE comparison for floats */
