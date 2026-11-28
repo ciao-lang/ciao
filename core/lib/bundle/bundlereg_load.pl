@@ -66,10 +66,13 @@ get_ciaopath_(CiaoPaths) :-
     ).
 
 :- export(top_ciao_path/1).
-% First path in ciao_path/1 (target directory for 'ciao get')
+% First path in ciao_path/1 (target directory for 'ciao get'), or else
+% ciao_root/1: CIAOPATH has no other path (e.g., './ciao-boot.sh' sets
+% it to CIAOROOT, so that bundles are fetched next to the system ones)
 top_ciao_path(Dir) :-
-    ciao_path(Dir0),
-    !,
+    ( ciao_path(Dir0) -> true
+    ; ciao_root(Dir0)
+    ),
     Dir = Dir0.
 
 :- export(ciao_wksp/2).
