@@ -36,7 +36,7 @@ static void init_frequency_info(void) {
   ciao_stats.systemclockfreq = 1000000;
 }
 
-#elif defined(EMSCRIPTEN)
+#elif defined(__EMSCRIPTEN__)
 
 #include <emscripten.h>
 

@@ -381,7 +381,12 @@ emit_cdef() {
 }
 
 emit_cdefs() {
-    emit_cdef "$CIAOOS"
+    # (the sources test __EMSCRIPTEN__, from the compiler: emscripten.h
+    # defines EMSCRIPTEN itself, as deprecated)
+    case "$CIAOOS" in
+        EMSCRIPTEN) true ;;
+        *) emit_cdef "$CIAOOS" ;;
+    esac
     emit_cdef "$CIAOARCH"
     # Threads
     if test x"$core__USE_THREADS" = x"yes"; then emit_cdef "USE_THREADS"; fi

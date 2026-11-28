@@ -375,6 +375,10 @@ Builder and installation:
    `.c++`), which get the compiler's default standard; rebuilding after
    a source file moved or was renamed; build scripts work with the
    uutils coreutils of Ubuntu 25.10
+ - CHANGED: the WebAssembly engines no longer define the `EMSCRIPTEN`
+   macro (`emscripten.h` defines it as deprecated, and code that tests
+   it after including that header got warnings); foreign code for them
+   tests `__EMSCRIPTEN__`, from the compiler
  - FIXED: a builder command whose bundle hook runs queries in ciaosh
    (e.g., `ciao test`) exited with status 0 when one of the queries
    threw an exception or failed (e.g., a test hook passing an option

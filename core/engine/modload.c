@@ -36,7 +36,7 @@ static void add_to_loaded_objects(char *module_name,
 # else
 #  define LIB_LOADING_TYPE RTLD_LAZY | RTLD_LOCAL
 # endif
-#elif defined(LINUX)||defined(EMSCRIPTEN)||defined(WIN32)||defined(DARWIN)||defined(BSD) 
+#elif defined(LINUX)||defined(__EMSCRIPTEN__)||defined(WIN32)||defined(DARWIN)||defined(BSD)
 # define LIB_LOADING_TYPE RTLD_LAZY | RTLD_LOCAL     
 #else /* Default options for new architecture */ 
 # define LIB_LOADING_TYPE RTLD_LAZY | RTLD_LOCAL
@@ -281,7 +281,7 @@ CBOOL__PROTO(prolog_dynlink) {
   if (!TaggedIsATM(X(0))) {
     USAGE_FAULT("dynlink/2: first argument must be an atom");
   }
-#if defined(EMSCRIPTEN) /* TODO: known limitation, do not complain until we fix it */
+#if defined(__EMSCRIPTEN__) /* TODO: known limitation, do not complain until we fix it */
 #else
   char *lib_name = (char *)GetString(X(0));
   StreamPrintf(Error_Stream_Ptr, "{ERROR: dynlink: emulator not created with foreign files interface, cannot load '%s'}\n", lib_name);
@@ -291,7 +291,7 @@ CBOOL__PROTO(prolog_dynlink) {
 }
 
 CBOOL__PROTO(prolog_dynunlink) {
-#if defined(EMSCRIPTEN) /* TODO: known limitation, do not complain until we fix it */
+#if defined(__EMSCRIPTEN__) /* TODO: known limitation, do not complain until we fix it */
 #else
   StreamPrintf(Error_Stream_Ptr, "{ERROR: dynunlink: emulator not created with foreign files interface}\n");
   StreamPrintf(Error_Stream_Ptr, "{Please recompile with foreign files option turned on}\n");

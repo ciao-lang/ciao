@@ -602,7 +602,7 @@ void engine_init(const char *boot_path, const char *exec_path) {
 }
 
 static bool_t get_execpath_(char *buffer, size_t size) {
-#if defined(LINUX)/*||defined(EMSCRIPTEN)*/
+#if defined(LINUX)/*||defined(__EMSCRIPTEN__)*/
   ssize_t len;
   len = readlink("/proc/self/exe", buffer, size - 1);
   if (len == -1) return FALSE;

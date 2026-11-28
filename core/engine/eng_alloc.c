@@ -8,7 +8,7 @@
 
 #include <ciao/configure.h>
 
-#if defined(Solaris)||defined(LINUX)||defined(EMSCRIPTEN)||defined(DARWIN)||defined(BSD)
+#if defined(Solaris)||defined(LINUX)||defined(__EMSCRIPTEN__)||defined(DARWIN)||defined(BSD)
 #include <string.h>
 #else
 #include <memory.h>

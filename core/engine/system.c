@@ -63,14 +63,14 @@
 #include <ciao/eng_start.h>
 #include <ciao/eng_registry.h>
 #endif
-#if defined(EMSCRIPTEN)
+#if defined(__EMSCRIPTEN__)
 #include <ciao/basiccontrol.h> /* CBOOL__EXECUTE */
 #include <ciao/internals.h> /* insert_definition */
 #endif
 
 /* --------------------------------------------------------------------------- */
 
-#if defined(EMSCRIPTEN)
+#if defined(__EMSCRIPTEN__)
 /* There are no processes in the WebAssembly engine: a process is a
    child, a new engine in a worker of its host, made by its runtime
    (see ciaowasm_rt.pl), so internals:'$exec'/9, system:wait/2 and
@@ -1359,7 +1359,7 @@ CBOOL__PROTO(prolog_c_strerror) {
 
 /* --------------------------------------------------------------------------- */
 
-#if defined(EMSCRIPTEN)
+#if defined(__EMSCRIPTEN__)
 /* TODO: emcc 3.1.36 "RuntimeError: memory access out of bounds"; why? */
 #define COPYFILE_BUFSIZE 4096 
 #else
@@ -1733,7 +1733,7 @@ CBOOL__PROTO(prolog_getpwnam)
 CBOOL__PROTO(prolog_get_numcores)
 {
   /* Guess number of physical cores from the logical core count */
-#if (defined(LINUX)||defined(EMSCRIPTEN)||defined(DARWIN))
+#if (defined(LINUX)||defined(__EMSCRIPTEN__)||defined(DARWIN))
   unsigned logical_cores = sysconf(_SC_NPROCESSORS_ONLN);
 #else
   unsigned logical_cores = 1; /* TODO: implement */
@@ -2228,7 +2228,7 @@ CBOOL__PROTO(prolog_wait) {
     BUILTIN_ERROR(ERR_type_error(integer), X(0), 1);
   }
 
-#if defined(EMSCRIPTEN)
+#if defined(__EMSCRIPTEN__)
   CBOOL__EXECUTE(process_rt_code(&process_rt_wait, "ciaowasm_rt:$wait", 2));
 #endif
   waited_pid = c_waitpid(GetSmall(X(0)), &status);
@@ -2295,7 +2295,7 @@ CBOOL__PROTO(prolog_kill) {
     BUILTIN_ERROR(ERR_type_error(integer), X(1), 2);
   }
 
-#if defined(EMSCRIPTEN)
+#if defined(__EMSCRIPTEN__)
   CBOOL__EXECUTE(process_rt_code(&process_rt_kill, "ciaowasm_rt:$kill", 2));
 #endif
   /* sends the signal specified by X(1) to X(0) process (pid) */
@@ -3009,7 +3009,7 @@ CBOOL__PROTO(prolog_exec) {
       BUILTIN_ERROR(ERR_existence_error(source_sink), X(0), 1);
     }
   }
-#if defined(EMSCRIPTEN)
+#if defined(__EMSCRIPTEN__)
   /* The command (absolute) and the directory (this one's if none) to
      the runtime; a command that is not a file is its to find (e.g., one
      of build/bin of the dist area, fetched by the host); an engine fork
