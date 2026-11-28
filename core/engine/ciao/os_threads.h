@@ -198,9 +198,10 @@ do { if (mips_try_lock(p)) break;                               \
 #include <unistd.h>
 #include <errno.h>
 
-/* Some Solaris machines define _POSIX_PRIORITY_SCHEDULING */
+/* Yield before waiting on a condition: not on Solaris (even on those
+   that define _POSIX_PRIORITY_SCHEDULING) nor on Emscripten */
 
-#if (defined(_POSIX_PRIORITY_SCHEDULING)&&(defined(__linux__)||defined(__EMSCRIPTEN__)))||defined(__APPLE__)||(defined(__FreeBSD__)||defined(__NetBSD__)||defined(__OpenBSD__)||defined(__DragonFly__))
+#if !defined(Solaris) && !defined(__EMSCRIPTEN__)
 /* 
    Unlike other implementation of threads, pthreads for Linux implements
    threads as user-space processes.
