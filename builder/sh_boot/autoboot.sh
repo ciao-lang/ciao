@@ -342,12 +342,12 @@ stage_stamp() { # engcar ciaoc
 }
 
 # Make empty the cache of stage N in 'builddir' (the files that its
-# ciaoc compiled), creating it if needed; it fails if something else is
-# there
+# ciaoc compiled: .po, .itf, .asr, and the objects and glue of foreign
+# code), creating it if needed; it fails if a directory is there
 stage_reset_cache() { # builddir N
     local c="`get_stagebuilddir "$1" "$2"`/cache"
     if [ -d "$c" ]; then
-        rm -f "$c"/*.po "$c"/*.itf
+        rm -f "$c"/*
         rmdir "$c" || return 1
     fi
     mkdir -p "$c"
@@ -447,7 +447,7 @@ autoboot_clean_stage() { # builddir N
     [ -d "$d" ] || return 0
     build_car delete "$d/eng/$eng_name" || return 1
     if [ -d "$d/cache" ]; then
-        rm -f "$d/cache"/*.po "$d/cache"/*.itf
+        rm -f "$d/cache"/* # (see stage_reset_cache)
         rmdir "$d/cache" || return 1
     fi
     rm -f "$d/cache.stamp"
