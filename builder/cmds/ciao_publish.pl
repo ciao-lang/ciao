@@ -1974,7 +1974,10 @@ snapshot_commit(P, Entries) := S :-
     lock_write(File, Entries),
     Blob = ~git_hash_object_w(~dstgit, File),
     del_file_nofail(File),
-    git_tree_writer_open(~dstgit, [], W),
+    % (the sides are fetched without blobs: the parent's tree may name
+    % blobs that only the source has)
+    Env = ['GIT_ALTERNATE_OBJECT_DIRECTORIES'= ~git_objects_dir(~srcgit)],
+    git_tree_writer_open(~dstgit, Env, W),
     Tree = ~git_write_tree(W, [te('100644', blob, Blob, 'ciao.lock')|PEs]),
     git_tree_writer_close(W),
     Id = ~snapshot_ident,
