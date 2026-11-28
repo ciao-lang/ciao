@@ -1808,12 +1808,7 @@ typedef enum {DYNAMIC, CONC_OPEN, CONC_CLOSED} int_behavior_t;
 struct int_info_ {
   volatile int_behavior_t  behavior_on_failure;/* behavior if no clauses match. */
 
-#if defined(CONDITIONAL_VARS)
   condition_t clause_insertion_cond;
-#else
-  /*  SLOCK clause_insertion_cond;            */
-  condition_t clause_insertion_cond;
-#endif
 
   instance_handle_t *x2_pending_on_instance;     /* Used when pred. is empty */
   instance_handle_t *x5_pending_on_instance;

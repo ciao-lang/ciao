@@ -372,23 +372,6 @@ execution continues when pred() is false.
                      Cond_Var_Broadcast(Cond.cond_var);   \
                      Release_Cond_lock(Cond);      \
                  }
-#else
-
-#define Init_Cond(Cond) Init_lock(Cond.cond_lock)
-#define Wait_For_Cond_Begin(Predicate, Cond) {                     \
-                       int pred_is_signaled;                      \
-                       Wait_Acquire_Cond_lock(Cond);      \
-                       pred_is_signaled = (Predicate);             \
-                       while(pred_is_signaled) {                   \
-                         Release_Cond_lock(Cond);         \
-                         RELINQUISH_PROCESSOR                      \
-                         Wait_Acquire_Cond_lock(Cond);    \
-                         pred_is_signaled = (Predicate);           \
-                       }                                           \
-                     }
-/*#define Signal_Cond(Cond) Release_Cond_lock(Cond)*/
-#define Broadcast_Cond(Cond) Release_Cond_lock(Cond)
-
 #endif
 
 typedef struct conditionstruct {

@@ -10,11 +10,6 @@
 #include <ciao_prolog.h>
 #include <ciao/configure.h>
 
-#if (defined(__FreeBSD__)||defined(__NetBSD__)||defined(__OpenBSD__)||defined(__DragonFly__)) || defined(_WIN32) || defined(_WIN64)
-/* alloca defined in malloc */
-#else
-#include <alloca.h>
-#endif
 #include <unistd.h>
 #include <stdarg.h>
 #include <string.h>
@@ -26,13 +21,6 @@
 #include <stdio.h>
 #include <sys/types.h>
 
-#if defined(__svr4__) || defined(__APPLE__) || (defined(__FreeBSD__)||defined(__NetBSD__)||defined(__OpenBSD__)||defined(__DragonFly__))
-#include <unistd.h>                                            /* sbrk () */
-#include <stdlib.h>                                           /* malloc() */
-#else                                                            /* SunOS */
-#include <sys/types.h>
-#include <malloc.h>
-#endif
 #include <sys/param.h>
 
 #if !defined(OPTIM_COMP)
@@ -712,7 +700,7 @@ ciao_term ciao_listn_a(int len, ciao_term *args) {
   ciao_term *args; \
   int i; \
   va_list p; \
-  args = alloca(sizeof(ciao_term) * LENGTH); \
+  args = __builtin_alloca(sizeof(ciao_term) * LENGTH); \
   va_start(p, LENGTH); /* last argument before '...' */ \
   for (i = 0; i < LENGTH; i++) { \
     args[i] = va_arg(p, ciao_term); \

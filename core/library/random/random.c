@@ -29,11 +29,7 @@ void srandom(unsigned seed);
 #endif
 
 
-#if defined(__linux__)||defined(__EMSCRIPTEN__)||(defined(__FreeBSD__)||defined(__NetBSD__)||defined(__OpenBSD__)||defined(__DragonFly__))
-#  define RANDOM_MAX RAND_MAX
-#else
-#  define RANDOM_MAX 2147483647
-#endif
+#define RANDOM_MAX 2147483647 /* the range of random() (POSIX) */
 
 /* This is for RANDOM in [0 1)
 #define RANDOM ((flt64_t) -random()/(-RANDOM_MAX-1))
