@@ -460,7 +460,7 @@ extern tagged_t frozen_cp_mark_cell;
 #endif
 
 /* #if defined(Solaris) */
-#if defined(DARWIN)||defined(LINUX)||defined(__EMSCRIPTEN__)||defined(Solaris)||defined(Win32)||defined(BSD)
+#if defined(__APPLE__)||defined(__linux__)||defined(__EMSCRIPTEN__)||defined(Solaris)||defined(Win32)||defined(BSD)
 #undef  USCLK_EXISTS
 #define NSCLK_EXISTS
 #define TIME_INIT   

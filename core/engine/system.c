@@ -829,7 +829,7 @@ CBOOL__PROTO(prolog_file_properties) {
 /* The modification time in a stat result, in microseconds since 1,
    Jan, 1970 (only seconds in MinGW, see prolog_modif_time_us) */
 static int64_t stat_mtime_us(struct stat *st) {
-#if defined(DARWIN)
+#if defined(__APPLE__)
   return (int64_t)st->st_mtimespec.tv_sec * 1000000 + st->st_mtimespec.tv_nsec / 1000;
 #elif defined(_WIN32) || defined(_WIN64) /* MinGW */
   return (int64_t)st->st_mtime * 1000000;
@@ -1733,7 +1733,7 @@ CBOOL__PROTO(prolog_getpwnam)
 CBOOL__PROTO(prolog_get_numcores)
 {
   /* Guess number of physical cores from the logical core count */
-#if (defined(LINUX)||defined(__EMSCRIPTEN__)||defined(DARWIN))
+#if (defined(__linux__)||defined(__EMSCRIPTEN__)||defined(__APPLE__))
   unsigned logical_cores = sysconf(_SC_NPROCESSORS_ONLN);
 #else
   unsigned logical_cores = 1; /* TODO: implement */

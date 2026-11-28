@@ -26,7 +26,7 @@
 #include <stdio.h>
 #include <sys/types.h>
 
-#if defined(__svr4__) || defined(DARWIN) || defined(BSD)
+#if defined(__svr4__) || defined(__APPLE__) || defined(BSD)
 #include <unistd.h>                                            /* sbrk () */
 #include <stdlib.h>                                           /* malloc() */
 #else                                                            /* SunOS */

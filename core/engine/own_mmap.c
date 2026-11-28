@@ -9,7 +9,7 @@
 
 #if defined(USE_MMAP)
 
-#if !defined(DARWIN)
+#if !defined(__APPLE__)
 
 #if defined(_WIN32) || defined(_WIN64) /* MinGW */
 #include <ciao/win32_mman.h>
@@ -69,7 +69,7 @@ own_fixed_munmap(void *addr, size_t len){
     
 }
 
-#else /* !defined(DARWIN) */
+#else /* !defined(__APPLE__) */
     // With MAP_FIXED, Apple's mmap overwrites already mapped regions.
     // This behaviour seems to be conformant with IEEE Std 1003.1-2001.
     // We use the underlying Mach Microkernel calls directly,
@@ -101,7 +101,7 @@ own_fixed_munmap(void *addr, size_t len){
 
 }
 
-#endif /* !defined(DARWIN) */
+#endif /* !defined(__APPLE__) */
 
 #else /* !defined(USE_MMAP) */
 

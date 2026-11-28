@@ -9,7 +9,7 @@
  *  Copyright (C) 2002-2019 The Ciao Development Team
  */
 
-#if defined(__svr4__) || defined(Solaris) || defined(DARWIN) || defined(BSD)
+#if defined(__svr4__) || defined(Solaris) || defined(__APPLE__) || defined(BSD)
 # include <stdlib.h>                                         /* malloc() */
 #else                                                            /* SunOS */
 # include <sys/types.h>

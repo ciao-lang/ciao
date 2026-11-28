@@ -58,7 +58,7 @@
 })
 #endif
 
-#if defined(Solaris)||defined(LINUX)||defined(__EMSCRIPTEN__)||defined(DARWIN)||defined(Win32)||defined(BSD)
+#if defined(Solaris)||defined(__linux__)||defined(__EMSCRIPTEN__)||defined(__APPLE__)||defined(Win32)||defined(BSD)
 # define aint(f) (f>=0.0 ? floor(f) : ceil(f))
 #endif
 

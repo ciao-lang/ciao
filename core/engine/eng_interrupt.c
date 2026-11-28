@@ -35,7 +35,7 @@ definition_t *int_address = NULL;
 /* Interrupt an specific worker */
 CVOID__PROTO(interrupt_worker, int signal_number) {
   SetCIntEvent();
-#if defined(LINUX)||defined(__EMSCRIPTEN__)
+#if defined(__linux__)||defined(__EMSCRIPTEN__)
 /* From the manpage: Unlike on BSD systems, signals under Linux are reset to
   their default behavior when raised.  Therefore we have to SIGNAL()
   interrupt_h here again.  Be careful of restating which signals should
@@ -75,7 +75,7 @@ void enable_conditions(void) {
   SIGNAL(SIGILL,  abortmsg);
 #if defined(_WIN32) || defined(_WIN64)
   /* No SIGSYS and SYGBUS in MinGW */
-#elif defined(LINUX)||defined(__EMSCRIPTEN__)
+#elif defined(__linux__)||defined(__EMSCRIPTEN__)
   /* Signal handlers in LINUX must reinstall the handler for the signal */
   SIGNAL(SIGBUS,  abortmsg);
   /* No SIGSYS ("bad systema call") signal in Linux */
@@ -119,7 +119,7 @@ static void abortmsg(int rc) {
   case SIGBUS:
     msg = "bus error";
     break;
-#if defined(LINUX)||defined(__EMSCRIPTEN__)
+#if defined(__linux__)||defined(__EMSCRIPTEN__)
 #else
   case SIGSYS:
     msg = "bad system call arg";

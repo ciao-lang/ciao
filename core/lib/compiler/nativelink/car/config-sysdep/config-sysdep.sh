@@ -381,10 +381,11 @@ emit_cdef() {
 }
 
 emit_cdefs() {
-    # (the sources test __EMSCRIPTEN__, from the compiler: emscripten.h
-    # defines EMSCRIPTEN itself, as deprecated)
+    # The OS as a macro, only for those that the compiler does not name
+    # with one: the sources test __linux__, __APPLE__ and __EMSCRIPTEN__
+    # (emscripten.h defines EMSCRIPTEN itself, as deprecated)
     case "$CIAOOS" in
-        EMSCRIPTEN) true ;;
+        LINUX|DARWIN|EMSCRIPTEN) true ;;
         *) emit_cdef "$CIAOOS" ;;
     esac
     emit_cdef "$CIAOARCH"

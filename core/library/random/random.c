@@ -29,7 +29,7 @@ void srandom(unsigned seed);
 #endif
 
 
-#if defined(LINUX)||defined(__EMSCRIPTEN__)||defined(BSD)
+#if defined(__linux__)||defined(__EMSCRIPTEN__)||defined(BSD)
 #  define RANDOM_MAX RAND_MAX
 #else
 #  define RANDOM_MAX 2147483647

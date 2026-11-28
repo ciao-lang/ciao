@@ -32,7 +32,7 @@
 #include <sys/stat.h>
 #include <limits.h>
 
-#if defined(DARWIN) /* for get_execpath() */
+#if defined(__APPLE__) /* for get_execpath() */
 #include <mach-o/dyld.h>
 #endif
 
@@ -602,13 +602,13 @@ void engine_init(const char *boot_path, const char *exec_path) {
 }
 
 static bool_t get_execpath_(char *buffer, size_t size) {
-#if defined(LINUX)/*||defined(__EMSCRIPTEN__)*/
+#if defined(__linux__)/*||defined(__EMSCRIPTEN__)*/
   ssize_t len;
   len = readlink("/proc/self/exe", buffer, size - 1);
   if (len == -1) return FALSE;
   buffer[len] = '\0'; /* (readlink does not add it) */
   return TRUE;
-#elif defined(DARWIN)
+#elif defined(__APPLE__)
   uint32_t len = size;
   return (_NSGetExecutablePath(buffer, &len) != -1);
 #elif defined(_WIN32) || defined(_WIN64) /* MinGW */
