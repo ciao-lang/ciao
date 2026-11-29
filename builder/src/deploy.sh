@@ -2,7 +2,12 @@
 
 # Deploy a bundle (or bundles) at ciao-lang.org (for playground, docs, etc.)
 #
-# Usage: deploy.sh Targets
+# Usage: deploy.sh [--make-site DIR | --send DIR] Targets
+#
+#   (none)            make the site of Targets and send it (DEST)
+#   --make-site DIR   only make it, into DIR (which must not exist)
+#   --send DIR        only send DIR, a site made with --make-site for
+#                     the same Targets (DEST); DIR is kept
 #
 # NOTE: If Targets is 'website' then this will update the HTML files of the
 #   website. Use update-site.sh for full website updates.
@@ -22,30 +27,28 @@ set -e
 
 ciaoroot=$_base/../..
 
-push_tempsite() {
-    cd "$ciaoroot"/build
-    if [ -x "$tempsite" ]; then
-        cat <<EOF
-ERROR: "$tempsite" already exists in "$ciaoroot"/build
-Please remove and try again.
-EOF
+# The site of the targets, into directory dir (wasm:install into
+# build/site, with the previous build/site moved aside and restored)
+make_site() { # dir targets
+    local dir st
+    dir=$1; shift
+    if [ -e "$dir" ]; then
+        echo "ERROR: $dir already exists (remove it and try again)" >&2
         exit 1
     fi
-    mv site site-prev # hack, move prev site, restore later
-    mkdir -p site
-}
-
-pop_tempsite() {
     cd "$ciaoroot"/build
-    mv site "$tempsite"
+    if [ -e site-prev ]; then
+        echo "ERROR: $ciaoroot/build/site-prev exists (an interrupted deploy?)" >&2
+        exit 1
+    fi
+    mv site site-prev
+    mkdir -p site
+    st=0
+    TEMPDEPLOY=yes ciao wasm:install "$@" || st=$?
+    cd "$ciaoroot"/build
+    mv site "$dir"
     mv site-prev site
-}
-
-# Install into its own site directory
-tempsite_install() { # targets
-    push_tempsite
-    TEMPDEPLOY=yes ciao wasm:install "$@"
-    pop_tempsite
+    [ $st -eq 0 ] || exit $st
 }
 
 # Write a DEPLOYED file at the root of "$tempsite": what this deployment
@@ -77,6 +80,19 @@ tempsite_deploy() {
     rm -f "$tempsite".tgz
 }
 
+mode=all
+case "$1" in
+    --make-site) mode=make; sitedir=$2; shift 2 ;;
+    --send) mode=send; sitedir=$2; shift 2 ;;
+esac
+if [ "$mode" != all ]; then
+    case "$sitedir" in
+        "") echo "ERROR: --make-site and --send need a directory" >&2; exit 1 ;;
+        /*) ;;
+        *) sitedir=$PWD/$sitedir ;;
+    esac
+fi
+
 if [ "$#" -ne 1 ]; then
     cat <<EOF
 ERROR: wrong usage, missing bundle(s)
@@ -96,6 +112,15 @@ double_check_prod() {
         [ "$x" = "yes" ] || { echo "Aborted."; exit 1; }
     fi
 }
+
+tempsite=site-temp
+remote=ciao-lang.org
+
+if [ "$mode" = make ]; then
+    make_site "$sitedir" "$@"
+    echo "{site made in $sitedir}"
+    exit 0
+fi
 
 # ---------------------------------------------------------------------------
 # Configuration
@@ -117,15 +142,18 @@ EOF
         exit 1
 esac
 
-tempsite=site-temp
-remote=ciao-lang.org
-
 # ---------------------------------------------------------------------------
 
-# Build and deploy the bundle
-tempsite_install "$@"
+# Make the site (or copy the one given), stamp and send it
+if [ "$mode" = send ]; then
+    [ -d "$sitedir" ] || { echo "ERROR: no site $sitedir" >&2; exit 1; }
+    [ ! -e "$ciaoroot/build/$tempsite" ] ||
+        { echo "ERROR: $ciaoroot/build/$tempsite already exists (remove it and try again)" >&2; exit 1; }
+    cp -R "$sitedir" "$ciaoroot/build/$tempsite"
+else
+    make_site "$ciaoroot/build/$tempsite" "$@"
+fi
 write_stamp "$@"
-# TODO: add option to keep .tgz, do not send, etc.
 tempsite_deploy
 
 cat <<EOF
