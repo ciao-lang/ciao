@@ -31,8 +31,9 @@ ciaoc_bin="$_base"/ciaoc
 # ----------------------------------------------------------------
 # exec wrapper using rlwrap (if needed)
 
+# (not on a terminal that cannot edit lines: TERM dumb or unset)
 if [ x"$use_rlwrap" = x"yes" ] && [ "${INSIDE_EMACS:-0}" = "0" ] && \
-   [ -t 0 ] && [ -t 1 ] && \
+   [ -t 0 ] && [ -t 1 ] && [ "${TERM:-dumb}" != "dumb" ] && \
    command -v rlwrap > /dev/null 2>&1; then
     enable_rlwrap=yes
 else
