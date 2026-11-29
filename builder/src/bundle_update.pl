@@ -76,11 +76,14 @@ bundle_update_done :-
 record_root_commit :-
     ciao_root(Root),
     top_ciao_path(Ws),
+    file_exists(Ws), % (none fetched: nothing to record, no workspace made)
+    !,
     git_head(Root, Commit),
     F = ~root_state_file(Ws),
     path_split(F, D, _),
     mkpath(D),
     string_to_file(~atom_codes(Commit), F).
+record_root_commit.
 
 % ---------------------------------------------------------------------------
 % Ciao itself
@@ -121,6 +124,7 @@ fetched_bundles(Ws) := ~findall(B, fetched_bundle(Ws, B)).
 
 % (no ~ in the findall/3 goal above: it would be evaluated before it)
 fetched_bundle(Ws, B) :-
+    file_exists(Ws), % (a top workspace that does not exist has none)
     directory_files(Ws, Fs),
     member(B, Fs),
     path_concat(Ws, B, Dir),

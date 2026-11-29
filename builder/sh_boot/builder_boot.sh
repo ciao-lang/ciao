@@ -295,10 +295,17 @@ cmd_update() {
         fi
     fi
     # The rest with the new scripts (this one may have changed), as
-    # separate processes; exit before reading more of this file
+    # separate processes; exit before reading more of this file.  The
+    # update is of the bundles fetched by 'ciao-boot.sh fetch', in the
+    # root: the top workspace of the boot builder (CIAOPATH, see
+    # build_car.sh), not the default one
+    local ciaopath="$ciaoroot"
+    case "`uname -s`" in
+        MINGW*) ciaopath=`cygpath -w "$ciaoroot"` ;;
+    esac
     "$ciaoroot"/ciao-boot.sh boot-build && \
         "$ciaoroot"/ciao-boot.sh local-install && \
-        "$ciaoroot"/build/bin/ciao update
+        CIAOPATH="$ciaopath" "$ciaoroot"/build/bin/ciao update
     exit $?
 }
 
