@@ -13,8 +13,8 @@
 # network installer: curl <site>/boot -sSfL | sh -s -- ...); sending
 # adds DEPLOYED (what was deployed).
 #
-# NOTE: If Targets is 'website' then this will update the HTML files of the
-#   website. Use update-site.sh for full website updates.
+# NOTE: Targets 'website' is only the HTML files of the website; '--all'
+#   is the whole site (as staging-deploy.sh sends it).
 #
 # ---------------------------------------------------------------------------
 
