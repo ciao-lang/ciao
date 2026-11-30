@@ -33,9 +33,13 @@ fi
 # ---------------------------------------------------------------------------
 # Release info
 
+# Where Ciao and its bundles are fetched from (unless --origin=URL)
+default_origin=github.com/ciao-lang
+
 # input: release os arch target
 # output:
 #  - `tag` that identifies this source version or binary release
+#  - `tagname`: `tag` as a file name (`/` as `-`)
 #  - `a__*`: `v__*` is allowed
 
 release_query_info() {
@@ -43,8 +47,16 @@ release_query_info() {
         stable) tag=v1.25.0-m1 ;;
         beta)   tag=v1.25.0-m1 ;;
         latest) tag=master ;;
+        *) tag=$v__release ;; # (a tag, e.g., snapshot/YYYY-MM-DD)
     esac
+    tagname=`printf '%s' "$tag" | tr / -`
     # Set other defaults based on release
+    case "$origin" in
+        gitlab.*) # (only sources: prebuilt parts are github releases)
+            a__prebuilt_bin=no; a__prebuilt_docs=no
+            if [ "$v__devenv" = "yes" ]; then a__with_docs=yes; else a__with_docs=no; fi
+            return ;;
+    esac
     if [ "$v__devenv" = "yes" ]; then
         a__prebuilt_bin=no # TODO: no prebuilt bin for devenv yet
         case "$tag" in
@@ -61,9 +73,15 @@ release_query_info() {
 }
 
 # Select URL for fetching sources and releases
-select_url() { # requires: cfg, tag
-    _url_archive="https://github.com/ciao-lang/ciao/archive"
-    _url_releases="https://github.com/ciao-lang/ciao/releases/download"
+select_url() { # requires: cfg, tag, origin
+    case "$origin" in
+        gitlab.*) # (sources)
+            url="https://$origin/ciao/-/archive/$tag/ciao-$tagname.tar.gz"
+            unset urldocs # (error if used)
+            return ;;
+    esac
+    _url_archive="https://$origin/ciao/archive"
+    _url_releases="https://$origin/ciao/releases/download"
     case "$tag" in # extract version from tag (when needed)
         master) _vers=$tag ;;
         v*) _vers=${tag%%-*}; _vers=${_vers#?} ;;
@@ -191,7 +209,7 @@ fetch_and_boot() { # [BOOTOPTS]
 ERROR: Could not download a valid $cfg image for $tag
 
 Please check your network connection and the availability of the
-selected release at: https://github.com/ciao-lang/ciao/releases
+selected release at: https://$origin/ciao
 
 EOF
         exit 1
@@ -276,7 +294,11 @@ EOF
 opts_usage() {
     errcat <<EOF
   --[no-]prebuilt-[bin|docs]   Use prebuilt components (when available)
-  --release=[...]              Release to be installed
+  --release=[...]              Release to be installed (stable, beta,
+                               latest, or a tag)
+  --origin=URL                 Where Ciao and its bundles are fetched
+                               from (default $default_origin;
+                               e.g., gitlab.software.imdea.org/ciao-lang/staging)
   get devenv                   Full installation (development environment)
   local-install                Minimal installation (compiler, libs, ...)
 EOF
@@ -313,6 +335,7 @@ opts_def() {
 
 opts_reset() {
     v__release=
+    v__origin=
     v__devenv=
     v__prebuilt_bin=
     v__prebuilt_docs=
@@ -336,6 +359,8 @@ opts_parse() { # [OPTS]
             --no-prebuilt-docs) v__prebuilt_docs=no ;;
             # Select release
             --release=*) v__release=${1#--release=} ;;
+            --origin=*) v__origin=${1#--origin=}
+                v__origin=${v__origin#https://}; v__origin=${v__origin%/} ;;
             # Unknown
             --*) errcat <<EOF
 ERROR: Network-based installation does not recognize argument '$1'
@@ -353,6 +378,7 @@ EOF
 # Select option values (based on 'interactive')
 opts_select() {
     # (step 1)
+    origin=${v__origin:-$default_origin}
     opt_select "release"
     opt_select "devenv"
     release_query_info
@@ -364,7 +390,7 @@ opts_select() {
     # (step 3)
     # TODO: allow custom 'cfg' and 'ciaoroot'?
     if [ "$v__prebuilt_bin" = yes ]; then cfg="$os$arch"; else cfg="source"; fi
-    ciaoroot=$HOME/.ciaoroot/$tag
+    ciaoroot=$HOME/.ciaoroot/$tagname
     if [ "$interactive" = yes ]; then
         errmsg "Done!"; errmsg ""
     fi
@@ -374,6 +400,7 @@ opts_select() {
 opts_summary() {
     errmsg "The options for this installation are:"; errmsg ""
     errmsg "   Selected release... $tag ($v__release)"
+    errmsg "   Origin... $origin"
     opt_summary "devenv"
     opt_summary "prebuilt_bin"
     opt_summary "prebuilt_docs"
@@ -508,6 +535,19 @@ EOF
         interactive=yes # Really ask now
         opts_ask
         bootargs_set; set -- $bootargs
+    fi
+
+    # (the bundles are fetched from the same origin: --origin after 'get')
+    if [ -n "$v__origin" ]; then
+        _got=
+        for _a in "$@"; do
+            shift
+            if [ -z "$_got" ] && [ "$_a" = get ]; then
+                set -- "$@" get "--origin=$v__origin"; _got=yes
+            else
+                set -- "$@" "$_a"
+            fi
+        done
     fi
 
     deps_check
