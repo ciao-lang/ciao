@@ -50,6 +50,15 @@ $ ciao publish push
 $ ciao publish public status
 $ ciao publish public push
 @end{verbatim}
+
+   @tt{sync} does @tt{pull}, @tt{export} and @tt{push} in a row
+   (stopping at the first that fails), with no pause to review the
+   exported commits (@tt{push} checks them), and @tt{public sync}
+   does @tt{pull} and @tt{public push}:
+@begin{verbatim}
+$ ciao publish sync --all
+$ ciao publish public sync --all
+@end{verbatim}
    
    A command may be followed by a target bundle name to specify a
    different bundle (e.g., @tt{ciao publish pull ciao_emacs}), and
@@ -262,6 +271,8 @@ Staging (private):
                    commits are on staging; an empty staging project
                    first becomes a copy of github (whole history and
                    tags, as they are); with --all, ciao goes last
+  sync             pull, export and push (stops at the first that
+                   fails; no pause to review the exported commits)
   deltag [B] -- TAG
                    Delete a tag on staging
 
@@ -270,6 +281,7 @@ Public (github, each push asks for confirmation):
   public init      Create the github repository (or say how)
   public status    Compare staging and github
   public push      Move github's master forward to staging's
+  public sync      pull and public push
   public tag [B] -- TAG
                    Copy release tag TAG from staging to github (it
                    starts the release CI), or a snapshot tag (for ciao,
@@ -380,6 +392,13 @@ run_cmd(snapshot, Opts, Args) :- !, % (always for the root bundle)
     retractall_fact(opt(_)),
     ( member(verbose, Opts) -> assertz_fact(opt(verbose)) ; true ),
     run_cmd_one(snapshot, ~root_bundle, [snapname(Name)|Opts]).
+run_cmd(sync, Opts, Args) :- !,
+    run_cmd(pull, Opts, Args),
+    run_cmd(export, [in_sync|Opts], Args), % (no hint to push)
+    run_cmd(push, Opts, Args).
+run_cmd(public_sync, Opts, Args) :- !,
+    run_cmd(pull, Opts, Args),
+    run_cmd(public_push, Opts, Args).
 run_cmd(Cmd, Opts, Args) :-
     ( member(allbundles, Opts) ->
         AllBundles = yes
@@ -455,6 +474,8 @@ run_cmd_one(Cmd, SrcBundle, Opts) :-
 
 % (handled separatedly)
 cmd_decl(list).
+cmd_decl(sync).
+cmd_decl(public_sync).
 
 % ---------------------------------------------------------------------------
 %! # Info for publishing
@@ -585,7 +606,7 @@ run_export(Opts) :-
       )
     ),
     ( opt(dryrun) -> true ; record_export_mark(TargetId) ),
-    ( did_commit -> after_export_help ; true ).
+    ( did_commit, \+ member(in_sync, Opts) -> after_export_help ; true ).
 
 % Source commit to export (--id or the latest one)
 export_target(Opts) := TargetId :-
