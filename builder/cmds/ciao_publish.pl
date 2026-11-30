@@ -67,7 +67,10 @@ $ ciao publish public sync --all
    first and asks once. With @tt{--all}, @tt{export} and @tt{status}
    skip the bundles that no commit has changed since their last
    export (export marks in the file @tt{ciao-publish-synced} of the
-   local repository, a cache like the rest of it).
+   local repository, a cache like the rest of it), and @tt{sync} also
+   does not pull or push those whose local branch is at the tip of
+   staging seen last (so it contacts staging only for the bundles that
+   changed; a bundle that only staging changed is not pulled).
 
    @begin{itemize}
    @item @tt{pull} fetches the tips of staging and github, and moves the
@@ -393,9 +396,17 @@ run_cmd(snapshot, Opts, Args) :- !, % (always for the root bundle)
     ( member(verbose, Opts) -> assertz_fact(opt(verbose)) ; true ),
     run_cmd_one(snapshot, ~root_bundle, [snapname(Name)|Opts]).
 run_cmd(sync, Opts, Args) :- !,
-    run_cmd(pull, Opts, Args),
+    ( member(allbundles, Opts), Args = [] ->
+        ( Same0 = ~in_sync_bundles(Opts) -> Same = Same0 ; Same = [] ), % (none: e.g., no local repository yet)
+        ( Same = [] -> true
+        ; lformat(['=> in sync with staging (no changes since their export): ']), show_atoms(Same), lformat(['\n'])
+        ),
+        Opts1 = [skip(Same)|Opts]
+    ; Opts1 = Opts
+    ),
+    run_cmd(pull, Opts1, Args),
     run_cmd(export, [in_sync|Opts], Args), % (no hint to push)
-    run_cmd(push, Opts, Args).
+    run_cmd(push, Opts1, Args).
 run_cmd(public_sync, Opts, Args) :- !,
     run_cmd(pull, Opts, Args),
     run_cmd(public_push, Opts, Args).
@@ -441,7 +452,8 @@ run_cmd_all(Cmd, Opts) :-
     ; Skip = []
     ),
     \+ (cmd_bundle(Cmd, B),
-        \+ ( member(B-X, Skip) -> skip_unchanged(Cmd, B, X, Target, Opts)
+        \+ ( member(skip(Same), Opts), member(B, Same) -> true % (sync, see in_sync_bundles/2)
+            ; member(B-X, Skip) -> skip_unchanged(Cmd, B, X, Target, Opts)
             ; run_cmd_one(Cmd, B, Opts)
             )).
 
@@ -957,6 +969,23 @@ path_bundle(P, Bs, B) :-
         member(B, Bs)
     ; B = ~root_bundle
     ).
+
+% Bundles with nothing to pull or push for sync --all: unchanged since
+% their export mark (see unchanged_bundles/3), and their local branch at
+% the tip of staging seen last (nothing exported is left to push).  No
+% network: a bundle that only staging changed since the last fetch is
+% not pulled (the snapshot then pins the commit seen last, which
+% staging has).
+in_sync_bundles(Opts) := Same :-
+    unchanged_bundles(Opts, _, Skip),
+    Same = ~findall(B, ( member(B-_, Skip), at_staging_tip(B, Opts) )).
+
+at_staging_tip(B, Opts) :-
+    reset_cfg,
+    init_cfg(B, Opts),
+    ( L = ~local_tip, S = ~side_tip(staging), L == S -> Ok = yes ; Ok = no ),
+    reset_cfg,
+    Ok = yes.
 
 skip_unchanged(Cmd, B, X, Target, Opts) :-
     lformat(['=> ', B, ': no unpublished commits (no changes since ', ~short_id(X), ')\n']),
