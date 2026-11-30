@@ -260,7 +260,8 @@ a release, which pins the bundles it was made with); bundles not in it
 follow their @tt{master} branch. The same applies to @tt{ciao fetch} and
 @tt{ciao get} (options @tt{--lock=File} and @tt{--no-lock}; and
 @tt{--origin=URL} fetches from the repositories under another URL,
-e.g., a GitLab group, instead of the default origin).
+e.g., a GitLab group, @tt{public} for github or @tt{staging} for the
+staging projects, instead of the default origin).
 
 @section{Cleaning}
 

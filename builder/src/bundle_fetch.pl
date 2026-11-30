@@ -44,7 +44,8 @@
    A bundle named without alias is fetched from the default origin
    (see @pred{default_origin/2}), or from the repositories under
    the URL given with @tt{--origin=URL} (e.g.,
-   @tt{gitlab.@em{host}/@em{path}}); the dependencies of a fetched
+   @tt{gitlab.@em{host}/@em{path}}, or the name @tt{public} or
+   @tt{staging}, see @pred{origin_alias/2}); the dependencies of a fetched
    bundle are fetched from next to it (e.g., the same GitHub
    organization, or the same directory of git repositories).
 
@@ -172,17 +173,28 @@ origin_text(Origin) := Text :-
      @tt{github.com/ciao-lang}.".
 
 default_origin(Bundle, Origin) :-
-    ( get_builder_flag(origin, URL) -> % (--origin=URL)
-        ( bundle_src_origin(~path_concat(URL, Bundle), Origin0) -> true
-        ; throw(error_msg("Bad origin: ~w (a URL such as github.com/ciao-lang or gitlab.host/path)", [URL]))
-        ),
-        origin_with_ref(Origin0, master, Origin)
+    ( get_builder_flag(origin, URL0) -> % (--origin=URL)
+        ( origin_alias(URL0, URL) -> true ; URL = URL0 ),
+        origin_under(URL, Bundle, Origin)
     ; git_origin_url(~ciao_root, URL),
       repo_url_parts(URL, _, ciao, _) -> % (not, e.g., the monorepository)
         Origin = git_clone(~sibling_repo_url(URL, Bundle), master)
-    ; path_concat('github.com/ciao-lang', Bundle, Path),
-      Origin = github(Path, master)
+    ; origin_alias(public, URL),
+      origin_under(URL, Bundle, Origin)
     ).
+
+% The repository of Bundle under URL (at master)
+origin_under(URL, Bundle, Origin) :-
+    ( bundle_src_origin(~path_concat(URL, Bundle), Origin0) -> true
+    ; throw(error_msg("Bad origin: ~w (a URL such as github.com/ciao-lang or gitlab.host/path)", [URL]))
+    ),
+    origin_with_ref(Origin0, master, Origin).
+
+:- pred origin_alias(Alias, URL) # "@tt{--origin=@var{Alias}} stands
+   for @tt{--origin=@var{URL}}".
+% (as default_origin and staging_origin in ciao-boot.sh)
+origin_alias(public, 'github.com/ciao-lang'). % (github, where ciao publish public pushes)
+origin_alias(staging, 'gitlab.software.imdea.org/ciao-lang/staging'). % (where ciao publish pushes)
 
 :- export(bundle_ref/2).
 % The commit of Bundle in the lock file in use, or master if there is

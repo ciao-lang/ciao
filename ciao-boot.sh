@@ -33,8 +33,11 @@ fi
 # ---------------------------------------------------------------------------
 # Release info
 
-# Where Ciao and its bundles are fetched from (unless --origin=URL)
+# Where Ciao and its bundles are fetched from (unless --origin=URL),
+# and the origins named public (the default) and staging (as
+# origin_alias/2 in builder/src/bundle_fetch.pl)
 default_origin=github.com/ciao-lang
+staging_origin=gitlab.software.imdea.org/ciao-lang/staging
 
 # input: release os arch target
 # output:
@@ -297,8 +300,9 @@ opts_usage() {
   --release=[...]              Release to be installed (stable, beta,
                                latest, or a tag)
   --origin=URL                 Where Ciao and its bundles are fetched
-                               from (default $default_origin;
-                               e.g., gitlab.software.imdea.org/ciao-lang/staging)
+                               from: public ($default_origin,
+                               the default), staging
+                               ($staging_origin), or a URL
   get devenv                   Full installation (development environment)
   local-install                Minimal installation (compiler, libs, ...)
 EOF
@@ -360,7 +364,11 @@ opts_parse() { # [OPTS]
             # Select release
             --release=*) v__release=${1#--release=} ;;
             --origin=*) v__origin=${1#--origin=}
-                v__origin=${v__origin#https://}; v__origin=${v__origin%/} ;;
+                v__origin=${v__origin#https://}; v__origin=${v__origin%/}
+                case "$v__origin" in
+                    public) v__origin=$default_origin ;;
+                    staging) v__origin=$staging_origin ;;
+                esac ;;
             # Unknown
             --*) errcat <<EOF
 ERROR: Network-based installation does not recognize argument '$1'
