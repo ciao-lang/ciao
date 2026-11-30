@@ -151,11 +151,12 @@ ensure_dir_no_symlink() { # path
 # TODO: integrate better with grade_wasm.pl
 
 # (only for TEMPDEPLOY)
-copy_dist_docs() { # manuals...
+copy_dist_docs() { # docdir manuals...
+    local docdir=$1; shift
     if [ "$TEMPDEPLOY" = yes ]; then
         ensure_dir_no_symlink "$sitedir"/ciao/build/doc
         for m in "$@"; do
-            p="$ciaoroot"/build/doc/"$m".html
+            p="$docdir"/"$m".html
             if ! [ -e "$p" ]; then
                 echo "WARNING: manual '$m' not deployed (not built: $p missing)"
                 continue
@@ -163,6 +164,18 @@ copy_dist_docs() { # manuals...
             cp -R "$p" "$sitedir"/ciao/build/doc
         done
     fi
+}
+
+# The workspace of a bundle: this Ciao tree or one of CIAOPATH (the
+# one that holds its sources, from 'ciao info')
+bundle_wksp() { # bundle
+    local src w
+    src=$(ciao info "$1" | sed -n 's/^  src: //p')
+    case "$src" in "$(cd "$ciaoroot" && pwd -P)"/*) echo "$ciaoroot"; return 0 ;; esac
+    for w in $(printf '%s' "$CIAOPATH" | tr : ' '); do
+        case "$src" in "$w"/*) echo "$w"; return 0 ;; esac
+    done
+    echo "$ciaoroot"
 }
 
 # Manuals of a bundle (base names in build/doc, from 'ciao info')
@@ -304,8 +317,14 @@ do_install() {
         # TODO: better way? this installs html files into the playground/ directory
         ciao custom_run ciao_playground dist_playground "$1"
     fi
-    if [ "$TEMPDEPLOY" = yes ]; then
-        copy_dist_docs $(bundle_manuals "$1") # its manuals
+    if [ "$TEMPDEPLOY" = yes ]; then # its manuals
+        wksp=$(bundle_wksp "$1")
+        # (those of a bundle outside this tree, e.g., of CIAOPATH, are
+        # not built by the build of the tree)
+        if [ "$wksp" != "$ciaoroot" ]; then
+            ciao build --docs "$1"
+        fi
+        copy_dist_docs "$wksp"/build/doc $(bundle_manuals "$1")
     fi
     #
     maybe postconf "$1"
