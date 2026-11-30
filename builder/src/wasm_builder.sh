@@ -311,6 +311,17 @@ do_install() {
     maybe postconf "$1"
 }
 
+# Set urlVERS in the lpdoc.js files of the site to the time of this
+# build, so that each build of the site loads the playground (its JS,
+# engine and bundles) under new URLs, which may then be cached for
+# long (symlinked docs are not followed: only the copies of TEMPDEPLOY)
+stamp_urlvers() {
+    v=`date +%s`
+    find "$sitedir" -name lpdoc.js -print0 |
+        xargs -0 perl -pi -e 's/^var urlVERS = "\?v=[0-9]+";/var urlVERS = "?v='"$v"'";/'
+    echo "{playground loaded as ?v=$v}"
+}
+
 # ---------------------------------------------------------------------------
 
 help_message() {
@@ -389,4 +400,5 @@ fi
 for b in $targets; do
     do_install "$b"
 done
+stamp_urlvers
 
