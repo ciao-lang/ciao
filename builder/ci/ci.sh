@@ -51,7 +51,7 @@ run_step() { # job step
         fetch)
             ./ciao-boot.sh fetch devenv
             if [ "$1" = dist-devenv ]; then
-                ./ciao-boot.sh fetch ciaowasm ciao_playground exfilter website
+                ./ciao-boot.sh fetch ciaowasm ciao_playground website
             fi ;;
         configure)
             ./ciao-boot.sh configure $(archopts) $(config_of "$1") ;;
