@@ -258,7 +258,9 @@ The commits of the downloaded bundles are given by the lock file
 @tt{ciao.lock} at the Ciao root, when it exists (e.g., in a snapshot or
 a release, which pins the bundles it was made with); bundles not in it
 follow their @tt{master} branch. The same applies to @tt{ciao fetch} and
-@tt{ciao get} (options @tt{--lock=File} and @tt{--no-lock}).
+@tt{ciao get} (options @tt{--lock=File} and @tt{--no-lock}; and
+@tt{--origin=URL} fetches from the repositories under another URL,
+e.g., a GitLab group, instead of the default origin).
 
 @section{Cleaning}
 

@@ -42,9 +42,11 @@
    @end{itemize}
 
    A bundle named without alias is fetched from the default origin
-   (see @pred{default_origin/2}); the dependencies of a fetched bundle
-   are fetched from next to it (e.g., the same GitHub organization, or
-   the same directory of git repositories).
+   (see @pred{default_origin/2}), or from the repositories under
+   the URL given with @tt{--origin=URL} (e.g.,
+   @tt{gitlab.@em{host}/@em{path}}); the dependencies of a fetched
+   bundle are fetched from next to it (e.g., the same GitHub
+   organization, or the same directory of git repositories).
 
    A @em{lock file} (see @lib{bundle_lock}) pins the commits of the
    fetched bundles: the lock file given with @tt{--lock=File}, or else
@@ -161,15 +163,21 @@ origin_text(Origin) := Text :-
 
 :- doc(doinclude, default_origin/2).
 :- pred default_origin(Bundle, Origin)
-   # "Default origin when none is specified: if the Ciao system is a
-     git clone of a @tt{ciao} repository, the repository of
-     @var{Bundle} next to it, fetched with @tt{git} (so that the
+   # "Default origin when none is specified: the repository of
+     @var{Bundle} under the URL given with @tt{--origin}, if any; else,
+     if the Ciao system is a git clone of a @tt{ciao} repository, the
+     repository of @var{Bundle} next to it, fetched with @tt{git} (so that the
      access that the user has for that clone applies, e.g., for
      private repositories); otherwise its repository at
      @tt{github.com/ciao-lang}.".
 
 default_origin(Bundle, Origin) :-
-    ( git_origin_url(~ciao_root, URL),
+    ( get_builder_flag(origin, URL) -> % (--origin=URL)
+        ( bundle_src_origin(~path_concat(URL, Bundle), Origin0) -> true
+        ; throw(error_msg("Bad origin: ~w (a URL such as github.com/ciao-lang or gitlab.host/path)", [URL]))
+        ),
+        origin_with_ref(Origin0, master, Origin)
+    ; git_origin_url(~ciao_root, URL),
       repo_url_parts(URL, _, ciao, _) -> % (not, e.g., the monorepository)
         Origin = git_clone(~sibling_repo_url(URL, Bundle), master)
     ; path_concat('github.com/ciao-lang', Bundle, Path),

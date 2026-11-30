@@ -191,7 +191,9 @@ fetch_opts_details([
     "branch. The accepted options are:",
     "",
     "  --lock=File            Use this lock file instead",
-    "  --no-lock              Use no lock file (fetch the master branch)"
+    "  --no-lock              Use no lock file (fetch the master branch)",
+    "  --origin=URL           Fetch from the repositories under URL (e.g.,",
+    "                         gitlab.host/path) instead of the default origin"
 ]).
 
 grp_def(configure, "Configuration").

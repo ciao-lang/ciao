@@ -144,7 +144,8 @@ cmd_fmt(info, [opts([
 
 fetch_opts([
   no_lock, % --no-lock: use no lock file (fetch the master branch)
-  lock=v  % --lock=File: pin the fetched bundles with this lock file
+  lock=v, % --lock=File: pin the fetched bundles with this lock file
+  origin=v % --origin=URL: fetch from the repositories under URL
 ]).
 
 cmd_fmt(fetch, [opts(Opts), target_args]) :- fetch_opts(Opts). % (download bundles)
