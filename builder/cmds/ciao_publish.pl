@@ -57,8 +57,8 @@ $ ciao publish public push
    @tt{ciao publish help}). @tt{public push --all} compares all bundles
    first and asks once. With @tt{--all}, @tt{export} and @tt{status}
    skip the bundles that no commit has changed since their last
-   export (marks in the file @tt{ciao-publish-synced} of the local
-   repository, a cache like the rest of it).
+   export (export marks in the file @tt{ciao-publish-synced} of the
+   local repository, a cache like the rest of it).
 
    @begin{itemize}
    @item @tt{pull} fetches the tips of staging and github, and moves the
@@ -584,7 +584,7 @@ run_export(Opts) :-
         close_export_env
       )
     ),
-    ( opt(dryrun) -> true ; record_synced(TargetId) ),
+    ( opt(dryrun) -> true ; record_export_mark(TargetId) ),
     ( did_commit -> after_export_help ; true ).
 
 % Source commit to export (--id or the latest one)
@@ -852,9 +852,9 @@ finish_export(OldHead, NewHead) :-
 git_rev_list_count_range(A, B) := N :-
     length(~git_rev_list(~dstgit, ~atom_concat(~atom_concat(A, '..'), B)), N).
 
-%! ## Synchronization marks
+%! ## Export marks
 
-% A line "B X T" in the file synced_file means that bundle B was
+% A line "B X T" in the file export_marks_file means that bundle B was
 % exported up to source commit X, leaving its local branch at T.  With
 % --all, export and status skip the bundles whose mark is still valid
 % (the local branch is at T) when no commit of X..Target changes their
@@ -862,14 +862,14 @@ git_rev_list_count_range(A, B) := N :-
 % The file is a cache, as the local repository: without it, every
 % bundle is walked.
 
-synced_file := ~path_concat(~dstgit, 'ciao-publish-synced').
+export_marks_file := ~path_concat(~dstgit, 'ciao-publish-synced').
 
-% Marks as synced(B, X, T)
-read_synced := Ms :-
-    F = ~synced_file,
+% Marks as mark(B, X, T)
+read_export_marks := Ms :-
+    F = ~export_marks_file,
     ( file_exists(F) ->
         file_to_string(F, Str),
-        Ms = ~findall(synced(B, X, T),
+        Ms = ~findall(mark(B, X, T),
                       ( ssh_lines(Str, Ls),
                         member(L, Ls),
                         words(L, [B, X, T]) ))
@@ -877,12 +877,12 @@ read_synced := Ms :-
     ).
 
 % Mark this bundle as exported up to X (at the current local branch)
-record_synced(X) :-
+record_export_mark(X) :-
     B = ~srcbundle,
     ( T = ~local_tip ->
-        Ms0 = ~findall(M, (member(M, ~read_synced), \+ M = synced(B, _, _))),
-        Ms = ~sort([synced(B, X, T)|Ms0]),
-        string_to_file(~synced_lines(Ms), ~synced_file)
+        Ms0 = ~findall(M, (member(M, ~read_export_marks), \+ M = mark(B, _, _))),
+        Ms = ~sort([mark(B, X, T)|Ms0]),
+        string_to_file(~export_mark_lines(Ms), ~export_marks_file)
     ; true
     ).
 
@@ -899,19 +899,19 @@ word([C|Cs], W, Rest) :-
     ; W = [C|W1], word(Cs, W1, Rest)
     ).
 
-synced_lines([]) := [].
-synced_lines([synced(B, X, T)|Ms]) := ~append(~atom_codes(~atom_concat([B, ' ', X, ' ', T, '\n'])), ~synced_lines(Ms)).
+export_mark_lines([]) := [].
+export_mark_lines([mark(B, X, T)|Ms]) := ~append(~atom_codes(~atom_concat([B, ' ', X, ' ', T, '\n'])), ~export_mark_lines(Ms)).
 
 % Bundles to skip, as B-X (marked at X, nothing changed since)
 unchanged_bundles(Opts, Target, Skip) :-
     reset_cfg,
     init_cfg(~root_bundle, Opts),
     Target = ~export_target(Opts),
-    Ms = ~read_synced,
+    Ms = ~read_export_marks,
     Heads = ~git_ref_ids(~dstgit, 'refs/heads/'),
     Bs = ~findall(B, list_bundles(B)),
     Valid = ~findall(B-X, ( member(B, Bs),
-                            member(synced(B, X, T), Ms),
+                            member(mark(B, X, T), Ms),
                             atom_concat(B, '/master', Head),
                             member(Head-T, Heads) )),
     Xs = ~sort(~findall(X, member(_-X, Valid))),
@@ -943,7 +943,7 @@ skip_unchanged(Cmd, B, X, Target, Opts) :-
         % (move the mark forward, so that the next range is short)
         reset_cfg,
         init_cfg(B, Opts),
-        record_synced(Target),
+        record_export_mark(Target),
         reset_cfg
     ; true
     ).
@@ -1905,16 +1905,16 @@ publishable_dir(R, Id) :-
 
 % The published commits of the bundles publishable at source commit T
 % (Tips, as B-D), and the bundles not exported up to T (Lagging).  A
-% bundle is exported up to T if its sync mark (see record_synced/1) is
+% bundle is exported up to T if its export mark (see record_export_mark/1) is
 % at T or after it, or before it and no commit in between changes the
 % bundle; its published commit for T is then the newest one of its
 % local branch whose Src-commit is an ancestor of T
 snapshot_state(T, Tips, Lagging) :-
     Bs = ~bundles_at(T),
-    Ms = ~read_synced,
+    Ms = ~read_export_marks,
     Heads = ~git_ref_ids(~dstgit, 'refs/heads/'),
     Marked = ~findall(B-X-Tip, ( member(B, Bs),
-                                 member(synced(B, X, Tip), Ms),
+                                 member(mark(B, X, Tip), Ms),
                                  atom_concat(B, '/master', Head),
                                  member(Head-Tip, Heads) )),
     Xs = ~sort(~findall(X, member(_-X-_, Marked))),
@@ -2061,7 +2061,7 @@ unpushed_snapshots := Names :-
 % T; the tree of P plus ciao.lock; the fixed metadata; in ciao.lock,
 % exactly the other bundles publishable at T, each at a commit of its
 % local branch whose tree is the projection of T (check_projection/4,
-% independent of the sync marks that snapshot uses)
+% independent of the export marks that snapshot uses)
 check_snapshots(Items) :-
     length(Items, N),
     lformat(['=> ', ~srcbundle, ': checking ', N, ' snapshots\n']),
