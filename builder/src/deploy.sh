@@ -9,6 +9,10 @@
 #   --send DIR        only send DIR, a site made with --make-site for
 #                     the same Targets (DEST); DIR is kept
 #
+# The site has, at its root, this tree's ciao-boot.sh as boot (the
+# network installer: curl <site>/boot -sSfL | sh -s -- ...); sending
+# adds DEPLOYED (what was deployed).
+#
 # NOTE: If Targets is 'website' then this will update the HTML files of the
 #   website. Use update-site.sh for full website updates.
 #
@@ -28,7 +32,8 @@ set -e
 ciaoroot=$_base/../..
 
 # The site of the targets, into directory dir (wasm:install into
-# build/site, with the previous build/site moved aside and restored)
+# build/site, with the previous build/site moved aside and restored),
+# and the network installer as boot
 make_site() { # dir targets
     local dir st
     dir=$1; shift
@@ -49,6 +54,7 @@ make_site() { # dir targets
     mv site "$dir"
     mv site-prev site
     [ $st -eq 0 ] || exit $st
+    cp "$ciaoroot/ciao-boot.sh" "$dir/boot"
 }
 
 # Write a DEPLOYED file at the root of "$tempsite": what this deployment
