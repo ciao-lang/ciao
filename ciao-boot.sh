@@ -552,12 +552,10 @@ EOF
 
     deps_check
     errmsg "Installing... 🤖"; errmsg ""
-    if fetch_and_boot "$@"; then
-        errmsg ""; errmsg "Installation is completed! 🥳"
-        opts_cheers
-        exit 0
-    fi
-    exit $?
+    fetch_and_boot "$@" || exit $?
+    errmsg ""; errmsg "Installation is completed! 🥳"
+    opts_cheers
+    exit 0
 }
 
 # The end of the script must be this function call.
