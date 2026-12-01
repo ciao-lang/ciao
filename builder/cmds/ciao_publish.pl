@@ -125,7 +125,7 @@ $ ciao publish public status --all
      a release pins the commits of all the bundles. It checks the
      snapshot and pushes the tag to staging.
    @item @tt{public tag -- T} copies tag @tt{T} from staging to
-     github, after confirmation. It starts the release CI. The
+     github. It starts the release CI. The
      commits of the snapshot (@tt{ciao} and every bundle in its
      @tt{ciao.lock}) must be on github already
      (@tt{public push --all}).
@@ -281,7 +281,7 @@ Staging (private):
   deltag [B] -- TAG
                    Delete a tag on staging
 
-Public (github; tags and tag deletions ask for confirmation):
+Public (github):
 
   public init      Create the github repository (or say how)
   public status    Compare staging and github
@@ -318,7 +318,7 @@ and the tag commands).
 
 :- use_module(library(port_reify)).
 :- use_module(library(process)).
-:- use_module(library(stream_utils), [write_string/1, string_to_file/2, file_to_string/2, get_line/1]).
+:- use_module(library(stream_utils), [write_string/1, string_to_file/2, file_to_string/2]).
 :- use_module(library(system_extra), [file_to_line/2]).
 :- use_module(library(bundle/bundle_paths), [bundle_path/3]).
 :- use_module(library(system)).
@@ -1674,16 +1674,6 @@ public_push_pending :-
     ; true
     ).
 
-% Ask the user to type Word; halt if it does not match
-confirm(Word) :-
-    lformat(['PUBLIC: type \'', Word, '\' to push to github: ']),
-    flush_output,
-    get_line(Line),
-    ( Line \== end_of_file, atom_codes(Word, Line) -> true
-    ; lformat(['Not confirmed; nothing pushed to github.\n']),
-      halt(1)
-    ).
-
 %! ## Release tags
 
 % Release tags are made in the source repository (annotated tags named
@@ -1812,7 +1802,6 @@ run_public_tag(T) :-
         snapshot_on_github(T, C, G),
         lformat(['=> ', Bundle, ': PUBLIC tag ', T, ' on github\n',
                  '     ', C, ' (snapshot of ', ~git_commit_oneline(~dstgit, ~snapshot_parent(C)), ')\n']),
-        confirm(T),
         push_ref(github, ~atom_concat([StRef, ':refs/tags/', T])),
         lformat(['=> ', Bundle, ': tag ', T, ' is on github\n'])
     ; \+ git_is_ancestor(~dstgit, C, G) ->
@@ -1821,7 +1810,6 @@ run_public_tag(T) :-
     ; lformat(['=> ', Bundle, ': PUBLIC tag ', T, ' on github\n',
                '     ', ~git_commit_oneline(~dstgit, C), '\n',
                '   This starts the release CI on github.\n']),
-      confirm(T),
       push_ref(github, ~atom_concat([StRef, ':refs/tags/', T])),
       lformat(['=> ', Bundle, ': tag ', T, ' is on github\n'])
     ).
@@ -1841,7 +1829,6 @@ run_deltag(Side, T) :-
         lformat(['   (if ', T, ' is still in the source repository, the next push puts it back)\n'])
     ; true
     ),
-    confirm(T),
     push_ref(Side, ~atom_concat(':refs/tags/', T)).
 
 % Release tags that differ between staging and github
