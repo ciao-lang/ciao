@@ -1610,6 +1610,14 @@ cmd_run(public_push_do, _Opts) :- !, public_push_pending.
 % fact) if github can move forward to the tip of staging
 public_compare(Pending) :-
     Bundle = ~srcbundle,
+    ( S0 = ~remote_master(staging), S0 = ~remote_master(github) ->
+        % (equal: no need to fetch their histories)
+        lformat(['=> ', Bundle, ': github = staging (', S0, ')\n']),
+        Pending = no
+    ; public_compare__(Bundle, Pending)
+    ).
+
+public_compare__(Bundle, Pending) :-
     ( fetch_side_history(staging), S = ~side_tip(staging) -> true
     ; lformat(['=> ', Bundle, ': staging has nothing\n']),
       Pending = no
@@ -1650,6 +1658,15 @@ public_compare_(Bundle, S, G, Pending) :-
     ).
 
 length_of(Xs) := N :- length(Xs, N).
+
+% The commit of master in the repository of Side (git ls-remote, which
+% fetches nothing); fails if it has none or cannot be reached
+remote_master(Side) := C :-
+    check_ssh(~remote_url(Side)),
+    process_call(path(git), ['ls-remote', ~remote_url(Side), 'refs/heads/master'],
+                 [stdout(line(L)), stderr(null), status(0)]),
+    append(H, [0'\t|_], L), !,
+    atom_codes(C, H).
 
 public_push_pending :-
     ( pending_public_push(~srcbundle, S) ->
