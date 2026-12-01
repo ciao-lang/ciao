@@ -12,11 +12,13 @@
    @item the references of a library to others, resolved to files as
      the dynamic loader does (macOS: @tt{@@rpath}, @tt{@@loader_path}
      against the @tt{LC_RPATH} entries of the library; Linux:
-     @tt{ldd}), and their transitive closure;
-   @item the classification of a library: a library of the operating
-     system (not copied: the base list of @tt{/usr/lib} and
+     @tt{ldd}; Windows: PE imports read by @tt{objdump}), and their
+     transitive closure;
+   @item the classification of a library: a library provided by the
+     system (the base list of @tt{/usr/lib} and
      @tt{/System} on macOS, and on Linux a list in the manner of the
-     @em{manylinux} policy), ours (under the Ciao root or a
+     @em{manylinux} policy; Windows also uses the engine DLL installed
+     with Ciao), ours (under the Ciao root or a
      workspace), or other;
    @item relocation of a copied library: its name @tt{@@rpath/Base},
      its references to the other copies as @tt{@@rpath/Base}, and a
@@ -30,9 +32,13 @@
 :- use_module(library(process), [process_call/3]).
 :- use_module(library(pathnames),
     [path_split/3, path_concat/3, path_norm/2, path_is_relative/1,
-     path_basename/2]).
-:- use_module(library(system), [file_exists/1, find_executable/2]).
-:- use_module(engine(system_info), [get_os/1]).
+     path_basename/2, path_is_basename/1]).
+:- use_module(library(system),
+    [extract_paths/2, file_exists/1, file_property/2, find_executable/2,
+     getenvstr/2]).
+:- use_module(library(compiler/nativelink/eng_defs), [get_engine_dir/2]).
+:- use_module(engine(system_info), [get_os/1, get_platform/1]).
+:- use_module(engine(stream_basic), [fixed_absolute_file_name/3]).
 :- use_module(engine(internals), [ciao_root/1, ciao_path/1]).
 
 % ---------------------------------------------------------------------------
@@ -72,9 +78,77 @@ shlib_refs(F, Refs) :-
                 atom_codes(File, FileCs)
               ) ),
             Refs).
+shlib_refs(F, Refs) :-
+    get_os('Win32'), !,
+    fixed_absolute_file_name(F, '.', Path),
+    path_split(Path, Dir, _),
+    process_call(path(objdump), ['-p', Path],
+                 [env(['LC_ALL'='C']), stdout(atmlist(Lines))]),
+    findall(Ref-File,
+            ( member(Line, Lines),
+              atom_codes(Line, Cs),
+              pe_import(Cs, Name),
+              atom_codes(Ref, Name),
+              win32_dll_key(Ref, Key),
+              \+ win32_api_set(Key),
+              win32_resolve_ref(Dir, Ref, Key, File) ),
+            Refs).
 shlib_refs(_, _) :-
     get_os(OS),
     throw(error(os_not_supported(OS), shlib_refs/2)).
+
+pe_import([C|Cs], Name) :-
+    ( C = 0'  ; C = 0'\t ), !,
+    pe_import(Cs, Name).
+pe_import("DLL Name: "||Name, Name) :-
+    Name = [_|_].
+
+% Windows resolves API set contracts when loading a PE image.
+win32_api_set(Name) :- atom_concat('api-ms-', _, Name), !.
+win32_api_set(Name) :- atom_concat('ext-ms-', _, Name).
+
+win32_resolve_ref(Dir, Ref, Key, File) :-
+    ( Key == 'libciaoengine.dll', win32_engine_dll(EngineDLL) ->
+        File = EngineDLL
+    ; path_is_basename(Ref),
+      win32_search_dll_dir(Dir, SearchDir),
+      path_concat(SearchDir, Ref, Candidate),
+      file_exists(Candidate),
+      \+ file_property(Candidate, type(directory)) ->
+        fixed_absolute_file_name(Candidate, '.', File)
+    ; File = not_found
+    ).
+
+win32_search_dll_dir(Dir, Dir).
+win32_search_dll_dir(_, Dir) :- win32_system_dir(Dir).
+win32_search_dll_dir(_, Dir) :-
+    getenvstr('PATH', Cs),
+    atom_codes(Path, Cs),
+    extract_paths(Path, Dirs),
+    member(Dir, Dirs).
+
+win32_system_dir(Dir) :-
+    getenvstr('SystemRoot', Cs),
+    atom_codes(Path, Cs),
+    fixed_absolute_file_name(Path, '.', Root),
+    ( path_concat(Root, 'System32', Dir) ; Dir = Root ).
+
+win32_engine_dll(File) :-
+    get_platform(Platform),
+    get_engine_dir(Platform, Dir),
+    path_concat(Dir, 'libciaoengine.dll', File),
+    file_exists(File).
+
+% Compare the ASCII part of Windows DLL names and paths without case.
+win32_dll_key(Name, Key) :-
+    atom_codes(Name, Cs),
+    win32_lower_codes(Cs, Lower),
+    atom_codes(Key, Lower).
+
+win32_lower_codes([], []).
+win32_lower_codes([C|Cs], [L|Ls]) :-
+    ( C >= 0'A, C =< 0'Z -> L is C + 32 ; L = C ),
+    win32_lower_codes(Cs, Ls).
 
 install_name_or_none(F, Id) :-
     ( install_name(F, Id0) -> Id = Id0 ; Id = none ).
@@ -160,8 +234,8 @@ new_libs([Ref-File|Rs], Seen, Acc0, News, Acc) :-
     new_libs(Rs, Seen, Acc1, News1, Acc).
 
 :- export(shlib_kind/2).
-% K: base (of the operating system: not copied), ours (under the Ciao
-% root or a workspace) or other
+% K: base (provided by the platform or the Windows engine), ours (under
+% the Ciao root or a workspace) or other
 shlib_kind(File, K) :-
     ( base_lib(File) -> K = base
     ; our_lib(File) -> K = ours
@@ -179,10 +253,25 @@ base_lib(File) :-
                'libresolv.so', 'libnsl.so', 'libgcc_s.so', 'libstdc++.so',
                'libcrypt.so']),
     atom_concat(B, _, Base), !.
+base_lib(File) :-
+    get_os('Win32'), !,
+    ( win32_engine_dll(EngineDLL),
+      win32_dll_key(EngineDLL, Key),
+      win32_dll_key(File, Key)
+    ; path_split(File, Dir, _),
+      win32_system_dir(SystemDir),
+      win32_dll_key(SystemDir, Key),
+      win32_dll_key(Dir, Key)
+    ), !.
 
 our_lib(File) :-
+    lib_path_key(File, FileKey),
     ( ciao_root(Dir) ; ciao_path(Dir) ),
-    atom_concat(Dir, Rest, File), atom_concat('/', _, Rest), !.
+    lib_path_key(Dir, DirKey),
+    atom_concat(DirKey, Rest, FileKey), atom_concat('/', _, Rest), !.
+
+lib_path_key(Path, Key) :-
+    ( get_os('Win32') -> win32_dll_key(Path, Key) ; Key = Path ).
 
 % ---------------------------------------------------------------------------
 :- doc(section, "Relocation").
@@ -220,6 +309,9 @@ shlib_relocate(F, _Changes, Keep) :-
     ),
     rpath_value(['$ORIGIN'|Keep], RPath),
     process_call(path(patchelf), ['--force-rpath', '--set-rpath', RPath, F], [status(0)]).
+shlib_relocate(_, _, _) :-
+    % PE imports keep their names. The loader searches beside the module.
+    get_os('Win32'), !.
 shlib_relocate(_, _, _) :-
     get_os(OS),
     throw(error(os_not_supported(OS), shlib_relocate/2)).
