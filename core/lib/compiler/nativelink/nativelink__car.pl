@@ -26,7 +26,7 @@
 :- use_module(library(lists), [member/2, append/3]).
 :- use_module(library(pathnames), [path_concat/3, path_splitext/3, path_split/3]).
 :- use_module(library(system), [file_exists/1, delete_file/1]).
-:- use_module(library(process), [process_call/3]).
+:- use_module(library(sh_process), [sh_process_call/3]).
 :- use_module(library(bundle/bundle_paths), [bundle_path/3]).
 :- use_module(engine(internals), [po_filename/2, itf_filename/2]).
 :- use_module(engine(messages_basic), [message/2]).
@@ -207,13 +207,14 @@ delete_if_exists(F) :-
 
 % The engine of the car Dir compiled for Cfg: the platform configuration
 % (config-sysdep.sh, from its meta_sh), then the native build
-% (build_car.sh)
+% (build_car.sh); sh scripts, with sh where they cannot be run by
+% themselves (e.g., Windows)
 build_engine(Dir, Cfg) :-
-    process_call(~car_script('config-sysdep/config-sysdep.sh'), [Dir, Cfg],
-                 [cwd(~bundle_path(core, '.')), status(St1)]),
+    sh_process_call(~car_script('config-sysdep/config-sysdep.sh'), [Dir, Cfg],
+                    [cwd(~bundle_path(core, '.')), status(St1)]),
     St1 == 0,
-    process_call(~car_script('build_car.sh'), [build, Dir],
-                 [env(['ENG_CFG' = Cfg]), status(St2)]),
+    sh_process_call(~car_script('build_car.sh'), [build, Dir],
+                    [env(['ENG_CFG' = Cfg]), status(St2)]),
     St2 == 0.
 
 car_script(Rel) := ~path_concat(~bundle_path(core, 'lib/compiler/nativelink/car'), Rel).
