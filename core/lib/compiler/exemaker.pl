@@ -213,7 +213,8 @@ archive_mods([Base|Bases], [m(Bundle, Rel, Module, H)|Mods], [PoName|PoFiles]) :
         fail
     ; bundle_rel(PlName, Bundle, Rel) ->
         true
-    ; message(error, ['not in a bundle, cannot be in a bytecode archive: ', PlName]),
+    ; bundle_dirs_note(Note),
+      message(error, ['not in a bundle, cannot be in a bytecode archive: ', PlName|Note]),
       fail
     ),
     defines_module(Base, Module),
@@ -610,6 +611,17 @@ bundle_rel(File, Bundle, Rel) :-
       atom_concat(CoreDir, Rel, File),
       Bundle = core
     ).
+
+% (for the error of a file in no bundle: the message items of what
+% bundle_rel/3 compared it with)
+bundle_dirs_note(Note) :-
+    findall(['\n   bundle ', B, ' at ', Dir], '$bundle_srcdir'(B, Dir), Ls),
+    ciao_root(Root),
+    append_all(Ls, Note0),
+    append(Note0, ['\n   root: ', Root], Note).
+
+append_all([], []).
+append_all([L|Ls], Xs) :- append(L, Xs0, Xs), append_all(Ls, Xs0).
 
 max_match([M], M) :- !.
 max_match([N-X|Ms], Max) :-
