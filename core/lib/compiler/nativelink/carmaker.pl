@@ -24,7 +24,7 @@
 :- use_module(library(stream_utils), [update_file/2]).
 :- use_module(library(bundle/bundle_paths),
     [bundle_path/3, bundle_path/4]).
-:- use_module(library(process), [process_call/3]).
+:- use_module(library(sh_process), [sh_process_call/3]).
 :- use_module(engine(internals), [ciao_root/1, a_filename/2]).
 :- use_module(engine(stream_basic), [absolute_file_name/2]).
 :- use_module(engine(messages_basic), [message/2]).
@@ -266,6 +266,7 @@ arch64('aarch64', 'aarch64') :- !.
 arch64(_, empty). % force error % TODO: emit error instead?
 
 get_sysconf(Args, Val) :-
-    process_call(~car_script('config-sysdep/ciao_sysconf'), Args,
-                 [stderr(stdout), stdout(string(Val0)), status(_)]),
+    % (a sh script: with sh where it cannot be run by itself, e.g., Windows)
+    sh_process_call(~car_script('config-sysdep/ciao_sysconf'), Args,
+                    [stderr(stdout), stdout(string(Val0)), status(_)]),
     atom_codes(Val, Val0).
