@@ -29,7 +29,19 @@ void srandom(unsigned seed);
 #endif
 
 
+#if defined(_WIN32) || defined(_WIN64) /* MinGW */
+/* No random() and srandom(): from rand() and srand(), whose rand()
+   gives 15 bits (RAND_MAX), two of them per value */
+static long win32_random(void) {
+  long high = rand();
+  return high * (RAND_MAX + 1L) + rand();
+}
+#define random win32_random
+#define srandom srand
+#define RANDOM_MAX ((RAND_MAX + 1L) * (RAND_MAX + 1L) - 1)
+#else
 #define RANDOM_MAX 2147483647 /* the range of random() (POSIX) */
+#endif
 
 /* This is for RANDOM in [0 1)
 #define RANDOM ((flt64_t) -random()/(-RANDOM_MAX-1))

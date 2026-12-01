@@ -9,12 +9,17 @@
 
 /* TODO: distinguish stream interface from stream implementations (file, sockets, etc.) */
 
+#if defined(_WIN32) || defined(_WIN64)
+#include <winsock2.h>
+#endif
+
 #include <ciao/eng.h>
 #include <ciao/eng_gc.h> /* ENSURE_HEAP_LST */
 #include <ciao/io_basic.h>
 #include <ciao/stream_basic.h>
 
 #include <stdio.h>
+#include <limits.h>
 #include <string.h> /* memcpy */
 #include <unistd.h>
 #include <fcntl.h>
@@ -209,31 +214,49 @@ const stream_ops_t file_stream_ops = {
 /* ------------------------------------------------------------------------- */
 /* Stream kind: sockets */
 
+#if defined(_WIN32) || defined(_WIN64)
+/* Winsock handles are independent of the CRT's file descriptors. */
+#define socket_read(s, p, n) recv((SOCKET)GetSmall((s)->label), (p), (n), 0)
+#define socket_write(s, p, n) send((SOCKET)GetSmall((s)->label), (p), (n), 0)
+#define socket_close_handle(s) closesocket((SOCKET)GetSmall((s)->label))
+#else
+#define socket_read(s, p, n) read(GetSmall((s)->label), (p), (n))
+#define socket_write(s, p, n) write(GetSmall((s)->label), (p), (n))
+#define socket_close_handle(s) close(GetSmall((s)->label))
+#endif
+
 static CFUN__PROTO(socket_getbyte, int, stream_node_t *s) {
-  unsigned char ch;
-  switch (read(TaggedToIntmach(s->label), (void *)&ch, 1)) {
+  char ch;
+  switch (socket_read(s, &ch, 1)) {
   case 0:
     /* Sticky, like feof() on a file stream: the next read past this
        point is the one that reports past-end-of-stream. */
     s->eof_seen = TRUE;
     CFUN__PROCEED(-1);
-  case 1: CFUN__PROCEED((int)ch);
-  default: IO_ERROR("read() in socket_getbyte()");
+  case 1: CFUN__PROCEED((unsigned char)ch);
+  default: IO_ERROR("socket_getbyte()");
   }
   CFUN__PROCEED(-1); /* not reached */
 }
 
 static CVOID__PROTO(socket_putbyte, stream_node_t *s, int ch) {
   char p = (char)ch;
-  if (write(TaggedToIntmach(s->label), &p, (size_t)1) < 0) {
-    IO_ERROR("write() in socket_putbyte()");
+  if (socket_write(s, &p, 1) != 1) {
+    IO_ERROR("socket_putbyte()");
   }
 }
 
 static CVOID__PROTO(socket_putbytes, stream_node_t *s,
                     const char *p, size_t n) {
-  if (n > 0 && write(TaggedToIntmach(s->label), p, n) < 0) {
-    IO_ERROR("write() in socket_putbytes()");
+  while (n > 0) {
+    /* The Winsock length argument is an int and a send may be partial. */
+    int chunk = n > INT_MAX ? INT_MAX : (int)n;
+    ssize_t written = socket_write(s, p, chunk);
+    if (written <= 0) {
+      IO_ERROR("socket_putbytes()");
+    }
+    p += written;
+    n -= written;
   }
 }
 
@@ -251,7 +274,7 @@ static int socket_flush(stream_node_t *s) {
 }
 
 static void socket_close(stream_node_t *s) {
-  close(TaggedToIntmach(s->label)); /* needs a lock here */
+  socket_close_handle(s); /* needs a lock here */
 }
 
 static long socket_tell(stream_node_t *s) {

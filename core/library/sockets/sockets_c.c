@@ -1,12 +1,9 @@
 /* Copyright (C) 1996,1997,1998,1999,2000,2001,2002 UPM-CLIP */
 
-#include <ciao/eng.h>
-#include <ciao/io_basic.h> /* RUNE_VOID */
-#include <ciao/stream_basic.h>
-#include <ciao/eng_gc.h>
-#include <ciao/eng_registry.h>
-
-#include <string.h>
+#if defined(_WIN32) || defined(_WIN64)
+#include <winsock2.h>
+#include <ws2tcpip.h>
+#else
 #include <sys/types.h>
 #include <sys/time.h>
 #include <sys/socket.h>
@@ -14,15 +11,36 @@
 #include <netinet/in.h>
 #include <netinet/tcp.h>
 #include <netdb.h>
+#endif
 
+#include <ciao/eng.h>
+#include <ciao/io_basic.h> /* RUNE_VOID */
+#include <ciao/stream_basic.h>
+#include <ciao/eng_gc.h>
+#include <ciao/eng_registry.h>
 
+#include <string.h>
 #include <stdio.h>
-void perror(const char *s);
+#include <limits.h>
 
-#include <errno.h>
-/*int errno;*/
+#if defined(_WIN32) || defined(_WIN64)
+typedef SOCKET socket_handle_t;
+#define invalid_socket INVALID_SOCKET
+#define close_socket closesocket
+#else
+typedef int socket_handle_t;
+#define invalid_socket (-1)
+#define close_socket close
+#include <unistd.h>
+#endif
 
-
+/* The stream label and listening socket ID are Ciao small integers. */
+static bool_t usable_socket(socket_handle_t socket) {
+  if (socket == invalid_socket) return FALSE;
+  if ((uintmach_t)socket <= (uintmach_t)SmiValMax) return TRUE;
+  close_socket(socket);
+  return FALSE;
+}
 /* Local atoms */
 
 tagged_t atom_stream;
@@ -43,7 +61,7 @@ tagged_t atom_unbuff;
 
 /* TODO: reuse code from stream_basic.h (e.g., update_stream, new_stream)? */
 
-void update_socket_stream(stream_node_t *s, int socket) {
+void update_socket_stream(stream_node_t *s, socket_handle_t socket) {
   s->label = MakeSmall(socket);
   /* A socket has no payload: its descriptor lives in label. */
   memset(&s->u, 0, sizeof(s->u));
@@ -55,7 +73,7 @@ void update_socket_stream(stream_node_t *s, int socket) {
   s->rune_count = 0; /* less than perfect */
 }
 
-stream_node_t *new_socket_stream(tagged_t streamname, int socket) {
+stream_node_t *new_socket_stream(tagged_t streamname, socket_handle_t socket) {
   stream_node_t *s;
 
   s = checkalloc_TYPE(stream_node_t);
@@ -76,7 +94,7 @@ stream_node_t *new_socket_stream(tagged_t streamname, int socket) {
 
 CBOOL__PROTO(prolog_connect_to_socket_type) {
   ERR__FUNCTOR("sockets:connect_to_socket_type", 4);
-  int sock;
+  socket_handle_t sock;
   int port_number;
   tagged_t host_deref;
   struct hostent *host;
@@ -122,7 +140,7 @@ CBOOL__PROTO(prolog_connect_to_socket_type) {
     //    MAJOR_FAULT("connect_to_socket/[3,4]: gethostbyname() failed");
     BUILTIN_ERROR(ERR_system_error,X(0),1);
 
-  if ((sock = socket(AF_INET, socket_type, 0)) < 0)
+  if (!usable_socket(sock = socket(AF_INET, socket_type, 0)))
     //    MAJOR_FAULT("connect_to_socket/[3,4]: socket creation failed");
     BUILTIN_ERROR(ERR_system_error,X(0),1);
 
@@ -143,9 +161,10 @@ CBOOL__PROTO(prolog_connect_to_socket_type) {
     
   if (connect(sock, 
               (struct sockaddr *)&server_inet_addr, 
-              sizeof(struct sockaddr)) < 0){
+              sizeof(struct sockaddr)) != 0){
     //    perror("connect() in prolog_connect_to_socket");
     //    MAJOR_FAULT("connect_to_socket_type/[3,4]: cannot connect()");
+    close_socket(sock);
     BUILTIN_ERROR(ERR_system_error,X(0),1);
   }
   
@@ -160,7 +179,8 @@ CBOOL__PROTO(prolog_connect_to_socket_type) {
 CBOOL__PROTO(prolog_bind_socket)
 {
   ERR__FUNCTOR("sockets:bind_socket", 3);
-  int sock, port;
+  socket_handle_t sock;
+  int port;
   struct sockaddr_in sa;
   int reuse_address = 1;
 
@@ -174,7 +194,7 @@ CBOOL__PROTO(prolog_bind_socket)
     //    USAGE_FAULT("bind_socket: 2nd argument must be a (small) number");
     BUILTIN_ERROR(ERR_type_error(integer), X(1), 2);
 
-  if ((sock = socket(AF_INET, SOCK_STREAM, 0)) < 0)
+  if (!usable_socket(sock = socket(AF_INET, SOCK_STREAM, 0)))
     //    MAJOR_FAULT("bind_socket/3: socket creation failed");
     BUILTIN_ERROR(ERR_system_error, X(0), 1);
 
@@ -190,8 +210,8 @@ CBOOL__PROTO(prolog_bind_socket)
 
  /* Specify that we may want to reuse the address  */
 
-  if (setsockopt(sock, SOL_SOCKET, SO_REUSEADDR, 
-                 (void *)&reuse_address, sizeof(int)))
+  if (setsockopt(sock, SOL_SOCKET, SO_REUSEADDR,
+                 (const char *)&reuse_address, sizeof(int)))
     // MAJOR_FAULT("connect_to_socket/[3,4]: error setting option");
     BUILTIN_ERROR(ERR_system_error, X(0), 1);
 
@@ -201,7 +221,7 @@ CBOOL__PROTO(prolog_bind_socket)
 
 
   if (IsVar(X(0))){
-    unsigned int length = sizeof(sa);
+    socklen_t length = sizeof(sa);
 
     if (getsockname(sock, (struct sockaddr *)&sa, &length) < 0)
       // MAJOR_FAULT("bind_socket: cannot get socket name");
@@ -221,21 +241,18 @@ CBOOL__PROTO(prolog_bind_socket)
 /* socket_accept(+Sock, -Stream) */
 CBOOL__PROTO(prolog_socket_accept) {
   ERR__FUNCTOR("sockets:socket_accept", 2);
-  int socket, new_s; // TODO: int for LP64?
-  struct sockaddr isa;
-  unsigned int isalen;
-  char new_s_name[32];
+  socket_handle_t socket, new_s;
+  char new_s_name[40];
   
   DEREF(X(0), X(0));
   if (!TaggedIsSmall(X(0)))
     BUILTIN_ERROR(ERR_type_error(integer), X(0), 1);
   socket = GetSmall(X(0));
 
-  isalen = sizeof(struct sockaddr);
-  if ((new_s = accept(socket, &isa, &isalen)) == -1)
+  if (!usable_socket(new_s = accept(socket, NULL, NULL)))
     BUILTIN_ERROR(ERR_system_error, X(0), 1);
 
-  sprintf(new_s_name, "<socket %d>", new_s);
+  snprintf(new_s_name, sizeof(new_s_name), "<socket %llu>", (unsigned long long)new_s);
 
   return
     cunify(Arg, 
@@ -245,30 +262,48 @@ CBOOL__PROTO(prolog_socket_accept) {
 
 /* Aux function */
 static CFUN__PROTO(stream_list, tagged_t,
-                   int max_fd, fd_set *ready_set) {
-  int this_fd;
+                   socket_handle_t max_fd, fd_set *ready_set) {
   tagged_t list = atom_nil;
-  stream_node_t *temp_stream;
-  
-  for (this_fd = max_fd; this_fd >= 0; this_fd--)       
-    if (FD_ISSET(this_fd, ready_set)){  /* stream for every fd in the set */
-      temp_stream = root_stream_ptr->forward;
-      while (
-             (GetSmall(temp_stream->label) != this_fd) && 
-             (temp_stream != root_stream_ptr)
-             )
-        temp_stream = temp_stream->forward;
-      if (temp_stream != root_stream_ptr)
-        MakeLST(list, ptr_to_stream(Arg,temp_stream), list);
+
+#if defined(_WIN32) || defined(_WIN64)
+  /* Winsock returns an array of ready handles, rather than a bitmap. */
+  (void)max_fd;
+  for (unsigned i = ready_set->fd_count; i > 0; i--) {
+    socket_handle_t this_fd = ready_set->fd_array[i - 1];
+#else
+  for (socket_handle_t this_fd = max_fd; this_fd >= 0; this_fd--) {
+    if (!FD_ISSET(this_fd, ready_set)) continue;
+#endif
+    stream_node_t *stream = root_stream_ptr->forward;
+    while (stream != root_stream_ptr) {
+#if defined(_WIN32) || defined(_WIN64)
+      if (StreamIsSocket(stream) && (socket_handle_t)GetSmall(stream->label) == this_fd) {
+#else
+      if (GetSmall(stream->label) == this_fd) {
+#endif
+        MakeLST(list, ptr_to_stream(Arg, stream), list);
+        break;
+      }
+      stream = stream->forward;
     }
+  }
   return list;
 }
 
+static bool_t add_to_ready_set(socket_handle_t socket, fd_set *ready) {
+#if defined(_WIN32) || defined(_WIN64)
+  if (ready->fd_count == FD_SETSIZE && !FD_ISSET(socket, ready)) return FALSE;
+#else
+  if (socket < 0 || socket >= FD_SETSIZE) return FALSE;
+#endif
+  FD_SET(socket, ready);
+  return TRUE;
+}
 
 /* select_socket(+Socket, -NewStream, +TO_ms, +Streams, -ReadStreams) */
 CBOOL__PROTO(prolog_select_socket) {
   ERR__FUNCTOR("sockets:select_socket", 5);
-  int 
+  socket_handle_t
     listen_sock = 0,  /* Avoid compiler complaints */
     max_fd = 0;
   struct timeval timeout, *timeoutptr;
@@ -276,8 +311,8 @@ CBOOL__PROTO(prolog_select_socket) {
   bool_t unify_result = TRUE, watch_connections;
   tagged_t car, cdr;
   stream_node_t *stream, *socket_stream;
-  char new_s_name[32]; /* "<socket %d>" */
-  int newsock, fd_to_include;
+  char new_s_name[40];
+  socket_handle_t newsock, fd_to_include;
   
   DEREF(X(0), X(0));           /* Do we have to wait for new connections? */
   watch_connections = IsInteger(X(0));
@@ -287,8 +322,10 @@ CBOOL__PROTO(prolog_select_socket) {
 
   FD_ZERO(&ready);
   if (watch_connections) {
+    if (!TaggedIsSmall(X(0))) BUILTIN_ERROR(ERR_type_error(integer), X(0), 1);
     max_fd = listen_sock = TaggedToIntmach(X(0));
-    FD_SET(max_fd, &ready);
+    if (!add_to_ready_set(listen_sock, &ready))
+      USAGE_FAULT("select_socket/5: invalid listening socket");
   }
 
   DEREF(X(2), X(2));                                   /* Get the timeout */
@@ -322,25 +359,33 @@ CBOOL__PROTO(prolog_select_socket) {
     if (!(stream = stream_to_ptr(car, 'r')))          /* Check any stream */
       USAGE_FAULT("select_socket/5: illegal stream (or stream mode) in list");
 
+#if defined(_WIN32) || defined(_WIN64)
+    if (!StreamIsSocket(stream))
+      USAGE_FAULT("select_socket/5: Winsock requires socket streams");
+#endif
     fd_to_include = GetSmall(stream->label);
-    if (fd_to_include < 0 || fd_to_include > FD_SETSIZE)
+    if (!add_to_ready_set(fd_to_include, &ready))
       USAGE_FAULT("select_socket/5: illegal stream in list or wrong file descriptor in stream");
         
-    FD_SET(fd_to_include, &ready);
     if (fd_to_include > max_fd)  max_fd = fd_to_include;
   }
 
-  if (select(max_fd+1, &ready, (fd_set *)NULL, (fd_set *)NULL, timeoutptr) < 0)
+#if defined(_WIN32) || defined(_WIN64)
+  int nfds = 0; /* Winsock ignores the first argument. */
+#else
+  int nfds = max_fd + 1;
+#endif
+  if (select(nfds, &ready, NULL, NULL, timeoutptr) < 0)
     BUILTIN_ERROR(ERR_system_error, X(0), 1);
     //MAJOR_FAULT("select_socket/5: select() call failed");
 
   if (watch_connections && FD_ISSET(listen_sock, &ready)) {
 
-    if ((newsock = accept(listen_sock, NULL, 0)) < 0)
+    if (!usable_socket(newsock = accept(listen_sock, NULL, NULL)))
       BUILTIN_ERROR(ERR_system_error, X(0), 1);
     //      MAJOR_FAULT("select_socket/5: accept() call failed");
     
-    snprintf(new_s_name, sizeof(new_s_name), "<socket %d>", newsock);
+    snprintf(new_s_name, sizeof(new_s_name), "<socket %llu>", (unsigned long long)newsock);
     socket_stream = new_socket_stream(GET_ATOM(new_s_name), newsock);
     unify_result = cunify(Arg, ptr_to_stream(Arg, socket_stream), X(1));
     FD_CLR(listen_sock,&ready);
@@ -388,12 +433,13 @@ static CFUN__PROTO(bytelist_to_atmbuf, intmach_t, intmach_t ci,
 }
 
 /* Send all bytes from buffer, returns len on success and -1 on error */
-ssize_t sendall(int sockfd, const unsigned char *buf, size_t len) {
+static ssize_t sendall(socket_handle_t sockfd, const unsigned char *buf, size_t len) {
   ssize_t bytes_sent = 0;
   ssize_t n = 0;
   while (len > 0) {
-    n = send(sockfd, buf+bytes_sent, len, 0);
-    if (n == -1) return -1;
+    int chunk = len > INT_MAX ? INT_MAX : (int)len;
+    n = send(sockfd, (const char *)buf + bytes_sent, chunk, 0);
+    if (n <= 0) return -1;
     bytes_sent += n;
     len -= n;
   }
@@ -416,7 +462,7 @@ CBOOL__PROTO(prolog_socket_send) {
   msglen = CFUN__EVAL(bytelist_to_atmbuf, 1, err__name, err__arity);
   unsigned char *buffpt = (unsigned char *)Atom_Buffer;
 
-  bytes_sent = send(GetSmall(s->label), buffpt, msglen, 0);
+  bytes_sent = send(GetSmall(s->label), (const char *)buffpt, msglen, 0);
   if (bytes_sent < 0)
     MAJOR_FAULT("socket_send/3: send() call failed");
     //BUILTIN_ERROR(ERR_system_error, X(0), 1);
@@ -506,7 +552,7 @@ CBOOL__PROTO(prolog_socket_receive) {
 
   /* bytes_read = recv(GetSmall(s->label), buffer, BUFFSIZE, 0); */
 
-  bytes_read = recvfrom(GetSmall(s->label), buffer, BUFFSIZE, 0, NULL, NULL);
+  bytes_read = recvfrom(GetSmall(s->label), (char *)buffer, BUFFSIZE, 0, NULL, NULL);
   total_bytes = bytes_read;
 
   if (bytes_read < 0)

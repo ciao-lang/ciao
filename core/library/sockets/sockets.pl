@@ -99,7 +99,8 @@ connect_to_socket(Hostname, Port, Stream):-
    + foreign_low(prolog_select_socket)
    # "Wait for data available in a list of @var{Streams} and in a
    @var{Socket}. @var{Streams} is a list of Prolog streams which will
-   be tested for reading.  @var{Socket} is a socket (i.e., an integer
+   be tested for reading (socket streams only on native Windows).
+   @var{Socket} is a socket (i.e., an integer
    denoting the O.S. port number) or a @concept{free variable}.
    @var{TO_ms} is a number denoting a timeout.  Within this timeout
    the @var{Streams} and the @var{Socket} are checked for the
@@ -167,5 +168,7 @@ shutdown_type(read_write).
 
 :- use_foreign_library(['LINUXi686', 'LINUXx86_64'], ['c']).
 :- use_foreign_library(['Solarisi686','SolarisSparc','SolarisSparc64'], [socket,nsl]).
+:- use_foreign_library('Win32i686', ws2_32).
+:- use_foreign_library('Win32x86_64', ws2_32).
 
 :- initialization(initial).
