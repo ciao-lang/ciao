@@ -64,7 +64,9 @@ $ ciao publish public sync --all
    different bundle (e.g., @tt{ciao publish pull ciao_emacs}), and
    @tt{--all} performs it on all publishable bundles (see
    @tt{ciao publish help}). @tt{public push --all} compares all bundles
-   first and asks once. With @tt{--all}, @tt{export} and @tt{status}
+   first and asks once; like @tt{push --all}, it pushes @tt{ciao} last
+   (its push starts the CI of github, which fetches the other bundles).
+   With @tt{--all}, @tt{export} and @tt{status}
    skip the bundles that no commit has changed since their last
    export (export marks in the file @tt{ciao-publish-synced} of the
    local repository, a cache like the rest of it), and @tt{sync} also
@@ -432,13 +434,16 @@ run_cmd(Cmd, Opts, Args) :-
 
 % Run on all bundles
 run_cmd_all(public_push, Opts) :- !,
-    % (compare every bundle, ask once, then push)
+    % (compare every bundle, ask once, then push, the root bundle last:
+    % its push starts the CI of github, which fetches the other bundles
+    % from github)
     retractall_fact(pending_public_push(_, _)),
     \+ (list_bundles(B),
         \+ run_cmd_one(public_push_plan, B, Opts)),
     ( pending_public_push(_, _) ->
         confirm(all),
-        \+ (pending_public_push(B, _),
+        \+ (cmd_bundle(push, B),
+            pending_public_push(B, _),
             \+ run_cmd_one(public_push_do, B, Opts))
     ; lformat(['=> nothing to push to github\n'])
     ).
