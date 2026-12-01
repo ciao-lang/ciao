@@ -64,7 +64,7 @@ $ ciao publish public sync --all
    different bundle (e.g., @tt{ciao publish pull ciao_emacs}), and
    @tt{--all} performs it on all publishable bundles (see
    @tt{ciao publish help}). @tt{public push --all} compares all bundles
-   first and asks once; like @tt{push --all}, it pushes @tt{ciao} last
+   first, then pushes; like @tt{push --all}, it pushes @tt{ciao} last
    (its push starts the CI of github, which fetches the other bundles).
    With @tt{--all}, @tt{export} and @tt{status}
    skip the bundles that no commit has changed since their last
@@ -91,7 +91,7 @@ $ ciao publish public sync --all
    @item @tt{push} checks, then pushes the local branch to staging
      (fast-forward only), and the release tags (see below).
    @item @tt{public push} moves github's @tt{master} forward to
-     staging's, after showing the range and asking for confirmation.
+     staging's, after showing the range.
    @end{itemize}
 
    @subsection{New bundles and new staging projects}
@@ -281,7 +281,7 @@ Staging (private):
   deltag [B] -- TAG
                    Delete a tag on staging
 
-Public (github, each push asks for confirmation):
+Public (github; tags and tag deletions ask for confirmation):
 
   public init      Create the github repository (or say how)
   public status    Compare staging and github
@@ -434,12 +434,11 @@ run_cmd(Cmd, Opts, Args) :-
 
 % Run on all bundles
 run_cmd_all(public_push, Opts) :- !,
-    % (compare every bundle, ask once, then push them in push order)
+    % (compare every bundle, then push them in push order)
     retractall_fact(pending_public_push(_, _)),
     \+ (list_bundles(B),
         \+ run_cmd_one(public_push_plan, B, Opts)),
     ( pending_public_push(_, _) ->
-        confirm(all),
         \+ (push_order(B),
             pending_public_push(B, _),
             \+ run_cmd_one(public_push_do, B, Opts))
@@ -1593,7 +1592,6 @@ cmd_run(public_push, _Opts) :- !,
     retractall_fact(pending_public_push(_, _)),
     public_compare(Pending),
     ( Pending = yes ->
-        confirm(~srcbundle),
         public_push_pending
     ; true
     ).
