@@ -13,6 +13,39 @@
 #if defined(FOREIGN_FILES)
 
 #if defined(_WIN32) || defined(_WIN64)
+#include <windows.h>
+#include <stdio.h>
+/* dlopen() and its companions over the Windows loader (the mode is
+   ignored); a fully qualified path also locates the DLL's own
+   dependencies, next to it (LOAD_WITH_ALTERED_SEARCH_PATH) */
+#define RTLD_LAZY 0
+#define RTLD_LOCAL 0
+static void *dlopen(const char *path, int mode) {
+  WCHAR native_path[MAXPATHLEN];
+  (void)mode;
+  if (!MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, path, -1, native_path, MAXPATHLEN))
+    return NULL;
+  for (WCHAR *p = native_path; *p != 0; p++) {
+    if (*p == L'/') *p = L'\\';
+  }
+  DWORD search = 0;
+  if ((native_path[0] != 0 && native_path[1] == L':' && native_path[2] == L'\\') ||
+      (native_path[0] == L'\\' && native_path[1] == L'\\')) {
+    search = LOAD_WITH_ALTERED_SEARCH_PATH;
+  }
+  return LoadLibraryExW(native_path, NULL, search);
+}
+static void *dlsym(void *handle, const char *name) {
+  return (void *)GetProcAddress((HMODULE)handle, name);
+}
+static int dlclose(void *handle) {
+  return FreeLibrary((HMODULE)handle) ? 0 : -1;
+}
+static char *dlerror(void) {
+  static char error[48];
+  snprintf(error, sizeof(error), "Windows error %lu", GetLastError());
+  return error;
+}
 #else
 #include <dlfcn.h>
 #endif
@@ -111,19 +144,10 @@ CBOOL__PROTO(prolog_dynlink)
 
   unload_if_present(module_name);
 
-#if defined(_WIN32) || defined(_WIN64)
-  lib_handle = NULL;
-#else
   lib_handle = dlopen(lib_name, LIB_LOADING_TYPE); /* Open the .so library */
-#endif
   if (lib_handle == NULL) {
-#if defined(_WIN32) || defined(_WIN64)
-    dynlink_failc("dynlink(%s, %s): could not load library\n %s)",
-                  lib_name, module_name, "unknown error"/*dlerror()*/);
-#else
     dynlink_failc("dynlink(%s, %s): could not load library\n %s)",
                   lib_name, module_name, dlerror());
-#endif
     return FALSE;
   }
 
@@ -132,16 +156,9 @@ CBOOL__PROTO(prolog_dynlink)
 
   strcpy(libfunction, module_name);                 /* Construct the name */
   strcat(libfunction, "_init");               /* of the init function */
-#if defined(_WIN32) || defined(_WIN64)
-  init_func = NULL;
-#else
   init_func = (void (*)(char *))dlsym(lib_handle, libfunction);
-#endif
   if (init_func == NULL){
-#if defined(_WIN32) || defined(_WIN64)
-#else
     dlclose(lib_handle);
-#endif
     dynlink_failc("dynlink(%s, %s): could not find initialization function",
                   lib_name, module_name, "");
     return FALSE;
@@ -151,16 +168,9 @@ CBOOL__PROTO(prolog_dynlink)
 
   strcpy(libfunction, module_name);             /* Construct the name */
   strcat(libfunction, "_end");                 /* of the end function */
-#if defined(_WIN32) || defined(_WIN64)
-  end_func = NULL;
-#else
   end_func = (void (*)(char *))dlsym(lib_handle, libfunction);     
-#endif
   if (end_func == NULL) {
-#if defined(_WIN32) || defined(_WIN64)
-#else
     dlclose(lib_handle);    
-#endif
     USAGE_FAULT("dynlink/2: could not find end function");
   }
 
@@ -235,10 +245,7 @@ void unload_if_present(char *module_name)
       if (debug_dynlink) fprintf(stderr, "Closing handle for %s\n",module_name);
 #endif
       (*to_remove->end_func)(to_remove->module_name);     /* JFMC / MCL */
-#if defined(_WIN32) || defined(_WIN64)
-#else
       dlclose(to_remove->handle);
-#endif
       checkdealloc_ARRAY(char,
                          strlen(to_remove->module_name)+1,
                          to_remove->module_name);
