@@ -78,6 +78,13 @@ ifeq ($(shell uname -s),Darwin)
     LIBTOOL_OPTS := -no_warning_for_no_symbols -c
 endif
 
+# Windows: the import library of the DLL, which -l$(ENG_NAME) selects
+# before ENG_A (so that what links with the engine uses the DLL, e.g.,
+# the DLLs of foreign code)
+ifeq ($(SOSUFFIX),.dll)
+    ENG_SO_IMPLIB := -Wl,--out-implib,$(ENG_SO).a
+endif
+
 # Force including all symbols from static library (needed for linking
 # dynamic libraries)
 ifeq ($(CC),clang)
@@ -121,7 +128,7 @@ endif
 $(ENG_SO): $(OBJFILES)
 	$(LD) $(LDSHARED) $(OBJFILES) \
 	      $(ENG_DEPLIBS) \
-	      -o $(ENG_SO) $(ENG_SO_INSTALL_NAME)
+	      -o $(ENG_SO) $(ENG_SO_INSTALL_NAME) $(ENG_SO_IMPLIB)
 
 # Engine as a static library
 # TODO: how deal with ENG_DEPLIBS?
