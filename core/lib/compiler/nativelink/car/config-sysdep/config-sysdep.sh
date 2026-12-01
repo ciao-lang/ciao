@@ -295,7 +295,9 @@ esac
 # Workaround bug in Darwin19/Xcode 11 (Catalina) # TODO: remove when they fix it
 OPTIM_FLAGS="-fno-stack-check $OPTIM_FLAGS"
 # Disable -Wcompound-token-split-by-macro flag (clang 12) -- see optim-comp
-if cc_test_option "-Wno-compound-token-split-by-macro"; then # TODO: needed now? (only GCC)
+# (tested by its positive form: GCC accepts any -Wno-X, then notes it
+# as unrecognized in every file with warnings)
+if cc_test_option "-Wcompound-token-split-by-macro"; then
     OPTIM_FLAGS="-Wno-compound-token-split-by-macro $OPTIM_FLAGS"
 fi
 OPTIM_FLAGS="-Wall $OPTIM_FLAGS"
