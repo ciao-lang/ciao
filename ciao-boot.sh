@@ -47,8 +47,8 @@ staging_origin=gitlab.software.imdea.org/ciao-lang/staging
 
 release_query_info() {
     case "$v__release" in
-        stable) tag=v1.25.0-m1 ;;
-        beta)   tag=v1.25.0-m1 ;;
+        stable) tag=v1.26.0 ;;
+        beta)   tag=v1.26.0 ;;
         latest) tag=master ;;
         *) tag=$v__release ;; # (a tag, e.g., snapshot/YYYY-MM-DD)
     esac
