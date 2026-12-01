@@ -724,13 +724,15 @@ static char *prefix_dup(const char *p, size_t n, const char *suffix) {
 }
 
 /* Absolute path of p, with / as separator (allocated with malloc), or
-   NULL */
+   NULL; on Windows, with the drive in lowercase, as expand_file_name()
+   writes file names (so that the root is a prefix of them) */
 static char *abs_exec_path(const char *p) {
 #if defined(_WIN32) || defined(_WIN64) /* MinGW */
   char *r = _fullpath(NULL, p, 0);
   if (r != NULL) {
     char *c;
     for (c = r; *c != '\0'; c++) if (*c == '\\') *c = '/';
+    if (r[0] >= 'A' && r[0] <= 'Z' && r[1] == ':') r[0] = r[0] - 'A' + 'a';
   }
   return r;
 #else
