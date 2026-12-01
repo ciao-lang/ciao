@@ -772,9 +772,18 @@ static void dirs_from_exec(const char *exec_path) {
   free(r);
 }
 
-/* Search path for the C headers (directories separated by ':'): hdir,
-   then each directory of srcs (eng_src_include, relative to root unless
-   absolute), whose headers are in <dir>/ciao/ */
+/* The separator of path lists (as extract_paths/2 splits them): ';' on
+   Windows, where paths start with a drive (d:/...) */
+#if defined(_WIN32) || defined(_WIN64)
+#define PATH_LIST_SEP ';'
+#else
+#define PATH_LIST_SEP ':'
+#endif
+
+/* Search path for the C headers (directories separated by
+   PATH_LIST_SEP): hdir, then each directory of srcs (eng_src_include,
+   relative to root unless absolute, separated by ':'), whose headers
+   are in <dir>/ciao/ */
 static char *headers_path(const char *hdir, const char *srcs, const char *root) {
   size_t nhdir = strlen(hdir), nroot = strlen(root);
   size_t n = nhdir + 1;
@@ -791,7 +800,7 @@ static char *headers_path(const char *hdir, const char *srcs, const char *root) 
     e = strchr(p, ':');
     if (e == NULL) e = p + strlen(p);
     if (e == p) continue;
-    *q++ = ':';
+    *q++ = PATH_LIST_SEP;
     if (*p != '/') { memcpy(q, root, nroot); q += nroot; *q++ = '/'; }
     memcpy(q, p, e-p); q += e-p;
   }
