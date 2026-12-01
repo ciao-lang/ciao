@@ -30,6 +30,7 @@ get_bundlereg_dir(Wksp, BundleRegDir) :-
 
 :- import(system, [extract_paths/2]).
 :- import(system, [c_get_env/2]).
+:- import(system, [using_windows/0]).
 
 :- export(ciao_path/1).
 :- data ciao_path/1.
@@ -51,7 +52,8 @@ get_ciaopath :-
 
 get_ciaopath_(CiaoPaths) :-
     ( c_get_env('CIAOPATH', CiaoPathList) ->
-        extract_paths(CiaoPathList, CiaoPaths0)
+        extract_paths(CiaoPathList, CiaoPaths1),
+        norm_paths(CiaoPaths1, CiaoPaths0)
     ; CiaoPaths0 = []
     ),
     ( CiaoPaths0 = [] ->
@@ -64,6 +66,21 @@ get_ciaopath_(CiaoPaths) :-
         )
     ; CiaoPaths = CiaoPaths0
     ).
+
+% On Windows, the paths as the engine writes file names and the root
+% (drive in lowercase, '/' as separator; e.g., CIAOPATH=D:\a\b is
+% d:/a/b), so that they compare with them (e.g., CIAOPATH set to
+% CIAOROOT, as ciao-boot.sh does, is the root)
+norm_paths(Ps0, Ps) :-
+    ( using_windows ->
+        norm_paths_(Ps0, Ps)
+    ; Ps = Ps0
+    ).
+
+norm_paths_([], []).
+norm_paths_([P0|Ps0], [P|Ps]) :-
+    '$expand_file_name'(P0, true, P),
+    norm_paths_(Ps0, Ps).
 
 :- export(top_ciao_path/1).
 % First path in ciao_path/1 (target directory for 'ciao get'), or else
