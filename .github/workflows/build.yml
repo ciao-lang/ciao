@@ -72,12 +72,10 @@ jobs:
     strategy:
       matrix:
         sys:
-          # Note: enable only one 'devenv' build (for docs release)
+          # (devenv, with the manuals, is built by the staging builds)
           - { os: ubuntu-latest,  arch: x86_64, inskind: minciao }
-          - { os: ubuntu-latest,  arch: x86_64, inskind: devenv }
 #          - { os: ubuntu-latest,  arch: i686,   inskind: minciao }
           - { os: macos-latest,   arch: x86_64, inskind: minciao }
-          - { os: macos-latest,   arch: x86_64, inskind: devenv-nodocs }
           - { os: windows-2025,   arch: x86_64, inskind: minciao }
 #          - { os: windows-2025,   arch: i686,   inskind: minciao }
 #       compiler:
@@ -109,14 +107,6 @@ jobs:
       - run: |
           sudo apt-get update && sudo apt-get install gcc-multilib g++-multilib libc6-i386 libc6-dev-i386
         if: (matrix.sys.os == 'ubuntu-latest' && matrix.sys.arch == 'i686')
-      # Additional setup for devenv: emacs and documentation generation
-      - run: |
-          sudo apt-get update && sudo apt-get install emacs-nox texlive-latex-base texlive-binaries ghostscript
-          sudo sed -i '/disable ghostscript format types/,+6d' /etc/ImageMagick-6/policy.xml
-        if: (matrix.sys.os == 'ubuntu-latest' && matrix.sys.inskind == 'devenv')
-      # Additional setup for devenv: Emscripten
-      - uses: mymindstorm/setup-emsdk@v14
-        if: (matrix.sys.os == 'ubuntu-latest' && matrix.sys.inskind == 'devenv')
       # Checks-out repo under $GITHUB_WORKSPACE (the tag's sources when rebuilding)
       - uses: actions/checkout@v2
         with:
@@ -137,30 +127,6 @@ jobs:
           mv Ciao-*.tar.gz $PBUNDLE
           # (keep pbundle name output)
           echo "::set-output name=pbundle::$PBUNDLE"
-      - name: Prepare release assets (docs and site)
-        if: (env.RELEASE_TAG != '' && matrix.sys.inskind == 'devenv')
-        id: prepare_release_others
-        run: |
-          VERS=$(sed -n "s/^version('\([0-9.]*\)').*/\1/p" core/Manifest/Manifest.pl)
-          cd build
-          mkdir -p pbundle
-          # cleanup doc and pack
-          PBUNDLEDOCS=ciao-"$VERS"-docs.tar.gz
-          mkdir -p doc site
-          rm -rf doc/*.cachedoc
-          tar -czf pbundle/$PBUNDLEDOCS doc
-          # cleanup site and pack
-          PBUNDLESITE=ciao-"$VERS"-site.tar.gz
-          rm -rf site/*.cachedoc
-          rm -f site/ciao/build/doc site/node_modules
-          mkdir -p site/ciao/build/doc site/node_modules site/node_modules/monaco-editor
-          for m in doc/*.html; do [ -e "$m" ] || continue; cp -R "$m" site/ciao/build/doc; done
-          cp -R ../third-party/3rd-npm/node_modules/mathjax site/node_modules
-          cp -R ../third-party/3rd-npm/node_modules/monaco-editor/min site/node_modules/monaco-editor
-          tar -czf pbundle/$PBUNDLESITE site
-          # (keep pbundledocs, pbundlesite name output)
-          echo "::set-output name=pbundledocs::$PBUNDLEDOCS"
-          echo "::set-output name=pbundlesite::$PBUNDLESITE"
       - name: Release (bin)
         uses: softprops/action-gh-release@v1
         if: (env.RELEASE_TAG != '' && matrix.sys.inskind == 'minciao')
@@ -169,16 +135,5 @@ jobs:
           prerelease: ${{ contains(env.RELEASE_TAG, '-') }}
           files: |
             ./build/pbundle/${{ steps.prepare_release_bin.outputs.pbundle }}
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      - name: Release (docs and site)
-        uses: softprops/action-gh-release@v1
-        if: (env.RELEASE_TAG != '' && matrix.sys.inskind == 'devenv')
-        with:
-          tag_name: ${{ env.RELEASE_TAG }}
-          prerelease: ${{ contains(env.RELEASE_TAG, '-') }}
-          files: |
-            ./build/pbundle/${{ steps.prepare_release_others.outputs.pbundledocs }}
-            ./build/pbundle/${{ steps.prepare_release_others.outputs.pbundlesite }}
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

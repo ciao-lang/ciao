@@ -181,10 +181,18 @@ fetch_url() {
 }
 
 # (docs)
+# Fetch the prebuilt docs of the release; fails (and fetches nothing)
+# when it has none
 fetch_urldocs() {
     normal_message "fetching docs from $urldocs"
     mkdir -p "$ciaoroot"/build
-    curl -sSfL "$urldocs" | tar -xz -C "$ciaoroot"/build -f -
+    if ! { curl -sSfL "$urldocs" -o "$ciaoroot"/build/docs.tar.gz &&
+           tar -xz -C "$ciaoroot"/build -f "$ciaoroot"/build/docs.tar.gz; }; then
+        rm -rf "$ciaoroot"/build/docs.tar.gz "$ciaoroot"/build/doc
+        normal_message "no prebuilt docs for $tag: they are generated"
+        return 1
+    fi
+    rm -f "$ciaoroot"/build/docs.tar.gz
     # Link to site dir docs (for ciao-serve) # TODO: move
     mkdir -p "$ciaoroot"/build/site/ciao/build
     ln -s ../../../doc "$ciaoroot"/build/site/ciao/build/doc
@@ -217,8 +225,15 @@ selected release at: https://$origin/ciao
 EOF
         exit 1
     fi
+    # (the builder generates the docs unless told not to: not when they
+    # were fetched, unless asked for; when the release has none, they are
+    # generated, even if an interactive answer said no)
     if [ "$v__prebuilt_docs" = yes ]; then
-        fetch_urldocs
+        if fetch_urldocs; then
+            [ "$v__with_docs" = yes ] || set -- "$@" --builder:with_docs=no
+        else
+            set -- "$@" --builder:with_docs=yes
+        fi
     fi
 
     # Boot

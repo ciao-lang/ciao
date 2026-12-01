@@ -768,6 +768,9 @@ Builder and installation:
  - CHANGED: the bootstrap build is in `build/tmpcomp/` (the bootstrap
    compiler and its engine in `stage1/`); `build-boot/` is no longer
    used and can be removed
+ - FIXED: the network installer no longer generates again the manuals
+   of `get devenv` that it fetched prebuilt, and generates them when the
+   release has none (it finished without them)
  - CHANGED: `ciao-boot.sh boot-build` brings the bootstrap up to date
    (it compiles again only what changed; it did nothing when the
    bootstrap existed) and `boot-rebuild` builds it from scratch (as
