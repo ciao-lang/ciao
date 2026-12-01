@@ -52,9 +52,18 @@ cpx_process_call_(CiaoExec, Args, Opts) :-
       member('CIAOENGINE'=CiaoEngine, Env) -> true
     ; throw(error(unknown_ciaoengine, cpx_process_call_/3))
     ),
-    append(Args, ['-C'|~rtopts], Args1),
-    append(Args1, ['-b', CiaoExec], Args2),
+    cpx_engine_args(CiaoExec, Args, Args2),
     process_call(CiaoEngine, Args2, Opts).
+
+:- export(cpx_process_command/4).
+% Obtain the native command for a .cpx when the caller owns process creation.
+cpx_process_command(CiaoExec, Args, Engine, EngineArgs) :-
+    Engine = ~eng_path(exec, ~default_eng_def),
+    cpx_engine_args(CiaoExec, Args, EngineArgs).
+
+cpx_engine_args(CiaoExec, Args, EngineArgs) :-
+    append(Args, ['-C'|~rtopts], Args1),
+    append(Args1, ['-b', CiaoExec], EngineArgs).
 
 % Runtime options for the engine (CIAORTOPTS, split into words as the
 % header does)

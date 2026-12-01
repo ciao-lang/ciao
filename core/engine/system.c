@@ -2616,12 +2616,12 @@ struct process_ {
 /* Returns: the length of quoted 'arg' (even if 'dst' is NULL) */
 static int win32_quote_arg(char *dst, const char *arg) {
   /* Count chars to quote */
-  int len = 0, n = 0;
+  int len = 0, n = 0, trailing = 0;
   bool_t force_quotes = FALSE;
   const char *p = arg;
   if (p[0] == '\0') force_quotes = TRUE;
   while (*p != '\0') {
-    if (isspace(*p) || *p == '*' || *p == '?' || *p == '{' || *p == '\'') {
+    if (isspace((unsigned char)*p) || *p == '*' || *p == '?' || *p == '{' || *p == '\'') {
       force_quotes = TRUE;
     } else if (*p == '"') {
       n++;
@@ -2632,7 +2632,8 @@ static int win32_quote_arg(char *dst, const char *arg) {
         p++;
         len++;
       }
-      if (*p == '"') n += count*2 + 1;
+      if (*p == '"') n += count;
+      if (*p == '\0') trailing = count;
       continue;
     }
     len++;
@@ -2655,6 +2656,10 @@ static int win32_quote_arg(char *dst, const char *arg) {
           count++;
           *d++ = *arg++;
         }
+        if (*arg == '\0') {
+          while (count-- > 0) *d++ = '\\';
+          break;
+        }
         if (*arg == '"') {
           while (count-- > 0) *d++ = '\\';
           *d++ = '\\';
@@ -2667,7 +2672,7 @@ static int win32_quote_arg(char *dst, const char *arg) {
   }
 
   /* Length of quoted arg */
-  return len+n+2;
+  return len+n+trailing+2;
 }
 
 /* Quote a NULL-ended array of arguments (for Win32 CreateProcess) */
@@ -2677,7 +2682,7 @@ static int win32_quote_arg(char *dst, const char *arg) {
     "Parsing C++ Command-Line Arguments"
     http://msdn2.microsoft.com/en-us/library/17w5ykft(vs.71).aspx)
  */
-static char *win32_quote_args(const char **argv) {
+char *win32_quote_args(const char **argv) {
   int i;
 
   /* Just compute length (no copy) */

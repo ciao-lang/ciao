@@ -13,7 +13,7 @@
 
 
 :- use_module(engine(stream_basic), [absolute_file_name/2]).
-:- use_module(library(system), [file_exists/1]).
+:- use_module(library(system), [file_exists/1, using_windows/0, get_tmp_dir/1]).
 :- use_module(library(system_extra), [del_file_nofail/1, file_to_line/2]).
 :- use_module(library(process), [
     process_call/3, process_send_signal/2, process_pid/2, process_join/1
@@ -33,6 +33,7 @@
 % Dependencies to builder
 
 :- use_module(ciaobld(config_common), [libcmd_path/4, cmd_path/4]).
+:- use_module(ciaobld(cpx_process), [cpx_process_call/3]).
 :- use_module(ciaobld(ciaoc_aux), [cmd_build/1]). % TODO: make sure it is weak dep
 
 % ---------------------------------------------------------------------------
@@ -43,16 +44,20 @@
 :- data actI_process/2.
 
 % ---------------------------------------------------------------------------
-% Daemon PIDs (stored at /tmp files)
+% Daemon PIDs
 
 daemon_lock_file(Daemon, PidPath) :-
     atom_concat(Daemon, '.pid', PidName),
-    path_concat('/tmp', PidName, PidPath).
+    ( using_windows -> get_tmp_dir(Dir) ; Dir = '/tmp' ),
+    path_concat(Dir, PidName, PidPath).
 
 daemon_pid(Daemon, Pid) :-
     daemon_lock_file(Daemon, LockFile),
     file_exists(LockFile),
-    file_to_line(LockFile, PidStr),
+    ( using_windows ->
+        rundaemon(['--pid', LockFile], [stdout(string(PidStr)), status(0)])
+    ; file_to_line(LockFile, PidStr)
+    ),
     number_codes(Pid, PidStr).
 
 remove_daemon_lock_file(Daemon) :-
@@ -202,11 +207,12 @@ daemon_process_call(ExecPath, ExecArgs, Opts) :-
         true
     ; throw(error(no_lock_file, daemon_process_call/3))
     ),
-    RunDaemon = ~rundaemon_exec,
-    process_call(RunDaemon, [LockFile, ExecPath|ExecArgs], []).
+    rundaemon([LockFile, ExecPath|ExecArgs], []).
 
-% Helper to run daemons
-rundaemon_exec := ~libcmd_path(core, exec, 'rundaemon').
+% Helper to run daemons (as its header would, also where there are no
+% sh headers, e.g., Windows)
+rundaemon(Args, Opts) :-
+    cpx_process_call(~libcmd_path(core, plexe, 'rundaemon'), Args, Opts).
 
 % Used as generic runtime % TODO: define a simpler one or use ciao-serve
 ciaosh_exec := ~cmd_path(core, plexe, 'ciaosh').
@@ -243,8 +249,17 @@ actmod_signal(ActRef, Signal, Msg) :-
         retractall_fact(actI_process(ActRef, _)),
         process_pid(P, Pid)
     ; daemon_pid(ActRef, Pid) ->
-        kill(Pid, Signal),
-        remove_daemon_lock_file(ActRef)
+        % TODO(1.27): on Windows, call windows_stop_daemon/2 (and
+        %   windows_daemon_pid/2 in daemon_pid/2) directly, from a library
+        %   module with them, instead of a rundaemon process for each
+        ( using_windows ->
+            daemon_lock_file(ActRef, LockFile),
+            number_codes(Signal, SignalCodes),
+            atom_codes(SignalAtom, SignalCodes),
+            rundaemon(['--stop', LockFile, SignalAtom], [])
+        ; kill(Pid, Signal),
+          remove_daemon_lock_file(ActRef)
+        )
     ; throw(error(unknown_pid(ActRef), actmod_signal/3))
     ),
     signal_msg(Signal, Pid, Msg).
