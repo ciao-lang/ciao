@@ -109,7 +109,7 @@ datime_struct(datime(Year,Month,Day,Hour,Min,Sec)) :-
 
 copy_option(overwrite).  % overwrite
 copy_option(timestamp).  % preserve time stamp
-copy_option(symlink).    % create a symbolic link (in windows a shorcut)
+copy_option(symlink).    % create a symbolic link
 copy_option(append).     % If the target file exists, append the source to it
 
 :- export(copy_options/1).

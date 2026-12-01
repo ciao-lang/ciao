@@ -25,6 +25,10 @@
 
 #if defined(_WIN32) || defined(_WIN64) /* MinGW */
 #include <windows.h> /* MoveFileEx() */
+#include <ntdef.h> /* REPARSE_DATA_BUFFER */
+#include <winioctl.h> /* FSCTL_GET_REPARSE_POINT */
+#include <wchar.h>
+int err_win_to_posix(DWORD winerr);
 #endif
 
 #if defined(_WIN32) || defined(_WIN64) /* MinGW */
@@ -730,6 +734,70 @@ CBOOL__PROTO(prolog_directory_files) {
   CBOOL__LASTUNIFY(X(2),X(1));
 }
 
+#if defined(_WIN32) || defined(_WIN64)
+/* Read the stored target, including relative and dangling links. Opening
+   the reparse point avoids resolving the link into its destination. */
+static int win32_readlink(const char *path, char *target, int capacity) {
+  WCHAR native_path[MAXPATHLEN];
+  union {
+    REPARSE_DATA_BUFFER point;
+    char bytes[MAXIMUM_REPARSE_DATA_BUFFER_SIZE];
+  } data;
+  DWORD attributes, bytes;
+  HANDLE handle;
+  BOOL ok;
+  WCHAR *name;
+  USHORT offset, length;
+  int count, i;
+
+  if (!MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, path, -1,
+                          native_path, MAXPATHLEN)) return -1;
+  attributes = GetFileAttributesW(native_path);
+  if (attributes == INVALID_FILE_ATTRIBUTES ||
+      !(attributes & FILE_ATTRIBUTE_REPARSE_POINT)) return -1;
+  handle = CreateFileW(native_path, 0,
+                      FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                      NULL, OPEN_EXISTING,
+                      FILE_FLAG_OPEN_REPARSE_POINT | FILE_FLAG_BACKUP_SEMANTICS,
+                      NULL);
+  if (handle == INVALID_HANDLE_VALUE) return -1;
+  ok = DeviceIoControl(handle, FSCTL_GET_REPARSE_POINT, NULL, 0,
+                       &data, sizeof(data), &bytes, NULL);
+  CloseHandle(handle);
+  if (!ok || bytes < FIELD_OFFSET(REPARSE_DATA_BUFFER,
+                                  SymbolicLinkReparseBuffer.PathBuffer) ||
+      data.point.ReparseTag != IO_REPARSE_TAG_SYMLINK) return -1;
+  offset = data.point.SymbolicLinkReparseBuffer.PrintNameOffset;
+  length = data.point.SymbolicLinkReparseBuffer.PrintNameLength;
+  if (length == 0) {
+    offset = data.point.SymbolicLinkReparseBuffer.SubstituteNameOffset;
+    length = data.point.SymbolicLinkReparseBuffer.SubstituteNameLength;
+  }
+  if (offset % sizeof(WCHAR) || length % sizeof(WCHAR) ||
+      FIELD_OFFSET(REPARSE_DATA_BUFFER, SymbolicLinkReparseBuffer.PathBuffer) +
+      offset + length > bytes) return -1;
+  name = data.point.SymbolicLinkReparseBuffer.PathBuffer + offset / sizeof(WCHAR);
+  count = WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS, name,
+                              length / sizeof(WCHAR), target, capacity - 1,
+                              NULL, NULL);
+  if (count == 0) return -1;
+  target[count] = 0;
+  /* Substitute names may carry an NT namespace prefix. */
+  if (strncmp(target, "\\??\\", 4) == 0 ||
+      strncmp(target, "\\\\?\\", 4) == 0) {
+    memmove(target, target + 4, count - 3);
+    if (strncmp(target, "UNC\\", 4) == 0) {
+      memmove(target + 2, target + 4, strlen(target + 4) + 1);
+      target[0] = target[1] = '\\';
+    }
+  }
+  for (i = 0; target[i]; i++) {
+    if (target[i] == '\\') target[i] = '/';
+  }
+  return strlen(target);
+}
+#endif
+
 /* file_properties(+File, Type, Linkto, ModTime, Protection, Size)
 
    ModTime: the time (in seconds since 1, Jan, 1970), since file File
@@ -759,7 +827,9 @@ CBOOL__PROTO(prolog_file_properties) {
   if (X(2) != atom_nil) { /* Link wanted */
     symlinkName[0] = (char) 0;
 #if defined(_WIN32) || defined(_WIN64)
-    /* No symlinks in MinGW */
+    if (win32_readlink(pathBuf, symlinkName, sizeof(symlinkName)) < 0) {
+      symlinkName[0] = 0;
+    }
 #else
     ssize_t len;
     if ((len=readlink(pathBuf, symlinkName, STATICMAXATOM)) > 0) {
@@ -1366,6 +1436,57 @@ CBOOL__PROTO(prolog_c_strerror) {
 #define COPYFILE_BUFSIZE 65536
 #endif
 
+#if defined(_WIN32) || defined(_WIN64)
+/* Windows needs the target's directory flag when creating a link. Resolve
+   relative targets against the link's parent, without changing the target
+   stored in the link. */
+static int win32_symlink(const char *source, const char *destination,
+                         bool_t overwrite) {
+  WCHAR target[MAXPATHLEN], link[MAXPATHLEN], resolved[MAXPATHLEN], *basename;
+  DWORD attributes, length, flags = SYMBOLIC_LINK_FLAG_ALLOW_UNPRIVILEGED_CREATE;
+  int i;
+  if (!MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, source, -1,
+                          target, MAXPATHLEN) ||
+      !MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, destination, -1,
+                          link, MAXPATHLEN)) goto error;
+  /* The stored NT target uses backslashes even when the caller uses '/'. */
+  for (i = 0; target[i]; i++) {
+    if (target[i] == '/') target[i] = '\\';
+  }
+  length = GetFullPathNameW(link, MAXPATHLEN, resolved, &basename);
+  if (length == 0) goto error;
+  if (length >= MAXPATHLEN) { errno = ENAMETOOLONG; return -1; }
+  if (basename == NULL) { errno = EISDIR; return -1; }
+  if (target[0] == '/' || target[0] == '\\' ||
+      (target[0] != 0 && target[1] == ':')) {
+    attributes = GetFileAttributesW(target);
+  } else {
+    length = basename - resolved;
+    if (length + wcslen(target) >= MAXPATHLEN) {
+      errno = ENAMETOOLONG; return -1;
+    }
+    wcscpy(basename, target);
+    attributes = GetFileAttributesW(resolved);
+  }
+  if (attributes != INVALID_FILE_ATTRIBUTES &&
+      (attributes & FILE_ATTRIBUTE_DIRECTORY)) flags |= SYMBOLIC_LINK_FLAG_DIRECTORY;
+  if (overwrite) {
+    attributes = GetFileAttributesW(link);
+    if (attributes != INVALID_FILE_ATTRIBUTES) {
+      if ((attributes & FILE_ATTRIBUTE_DIRECTORY) &&
+          (attributes & FILE_ATTRIBUTE_REPARSE_POINT)) {
+        if (!RemoveDirectoryW(link)) goto error;
+      } else if (!DeleteFileW(link)) goto error;
+    } else if (GetLastError() != ERROR_FILE_NOT_FOUND &&
+               GetLastError() != ERROR_PATH_NOT_FOUND) goto error;
+  }
+  if (CreateSymbolicLinkW(link, target, flags)) return 0;
+error:
+  errno = err_win_to_posix(GetLastError());
+  return -1;
+}
+#endif
+
 CBOOL__PROTO(prolog_c_copy_file) {
   ERR__FUNCTOR("system:c_copy_file", 3);
   char *source, *destination;
@@ -1383,8 +1504,9 @@ CBOOL__PROTO(prolog_c_copy_file) {
   copy_flag = TaggedToIntmach(X(2));
   if (copy_flag & COPY_FLAG_SYMLINK) {
 #if defined(_WIN32) || defined(_WIN64)
-#warning "TODO(MinGW): silent copy or error?"
-    SERIOUS_FAULT("TODO(MinGW): symlink not available in MinGW");
+    if (win32_symlink(source, destination, copy_flag & COPY_FLAG_OVERWRITE) == -1) {
+      CBOOL__LASTCALL(check_errno, 1);
+    }
 #else
     if (copy_flag & COPY_FLAG_OVERWRITE) {
       if(unlink(destination)==-1) {
