@@ -434,15 +434,13 @@ run_cmd(Cmd, Opts, Args) :-
 
 % Run on all bundles
 run_cmd_all(public_push, Opts) :- !,
-    % (compare every bundle, ask once, then push, the root bundle last:
-    % its push starts the CI of github, which fetches the other bundles
-    % from github)
+    % (compare every bundle, ask once, then push them in push order)
     retractall_fact(pending_public_push(_, _)),
     \+ (list_bundles(B),
         \+ run_cmd_one(public_push_plan, B, Opts)),
     ( pending_public_push(_, _) ->
         confirm(all),
-        \+ (cmd_bundle(push, B),
+        \+ (push_order(B),
             pending_public_push(B, _),
             \+ run_cmd_one(public_push_do, B, Opts))
     ; lformat(['=> nothing to push to github\n'])
@@ -462,13 +460,17 @@ run_cmd_all(Cmd, Opts) :-
             ; run_cmd_one(Cmd, B, Opts)
             )).
 
-% Bundles for Cmd with --all (nondet; push: the root bundle last, so
-% that its snapshot tags find the commits of the other bundles on
-% staging)
-cmd_bundle(push, B) :- !,
+% Bundles for Cmd with --all (nondet)
+cmd_bundle(push, B) :- !, push_order(B).
+cmd_bundle(_, B) :- list_bundles(B).
+
+% The bundles in push order (nondet), the root bundle last: what is
+% pushed after them looks for them (on staging, its snapshot tags find
+% the commits of the other bundles; on github, its push starts the CI,
+% which fetches the other bundles)
+push_order(B) :-
     Root = ~root_bundle,
     ( list_bundles(B), \+ B = Root ; B = Root ).
-cmd_bundle(_, B) :- list_bundles(B).
 
 % Run on a single bundle
 run_cmd_one(Cmd, SrcBundle, Opts) :-
