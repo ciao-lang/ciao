@@ -1,6 +1,6 @@
 # Changelog
 
-## [1.26.0] - Unreleased
+## [1.26.0] - 2026-12-1
 
 Upgrading: build from a clean state once.  From a tree built before
 1.26, use `./ciao-boot.sh emergency-clean` (a shell script that removes
