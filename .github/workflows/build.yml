@@ -93,12 +93,14 @@ jobs:
       - uses: msys2/setup-msys2@v2
         if: (matrix.sys.os == 'windows-2025')
         with:
-          msystem: ${{ fromJSON('["mingw32", "mingw64"]')[matrix.sys.arch != 'i686'] }}
+          # (x86_64: UCRT64, the environment of the Windows port, see
+          # builder/etc/windows-toolchain-packages.txt on its branch)
+          msystem: ${{ fromJSON('["mingw32", "ucrt64"]')[matrix.sys.arch != 'i686'] }}
           update: true
           install: git base-devel
       - run: |
           if [ "${{ matrix.sys.arch }}" == "x86_64" ]; then
-              pacman --noconfirm -S mingw-w64-x86_64-gcc
+              pacman --noconfirm -S mingw-w64-ucrt-x86_64-gcc
           else
               pacman --noconfirm -S mingw-w64-i686-gcc
           fi
