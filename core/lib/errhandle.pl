@@ -91,7 +91,7 @@ get_error(permission_error(open, _Stream, Culprit),
 get_error(permission_error(Operation, Object, Culprit),
     ['permission error: ', Operation,
      ' not allowed on ', Object,
-     ' with value ', Culprit|T], T) :- !.
+     ' with value ', ~~(Culprit)|T], T) :- !.
 get_error(existence_error(Type, Culprit),
     ['existence error: ', Type,
      ':', ~~(Culprit), ' does not exist'|T], T) :- !.
