@@ -26,21 +26,25 @@ clpr_entailed(X):-
 
 :- pred {C} # "Posts the constraints @var{C}, a conjunction of
    comparisons written with the ISO operators (@tt{2*X+Y =:= 10, X >= 1})
-   or with the dot ones; @tt{=} is @tt{=:=}.".
+   or with the dot ones; @tt{=} is @tt{=:=}. Any other goal is an
+   error. Only for compatibility: the packages that give blocks to
+   @tt{@{...@}} (e.g., @lib{statevars}, @lib{loops}) take it first.".
 {C} :-
     clpqr_braces(C).
 
 :- pred entailed(C) # "The store entails the constraints @var{C}: one, a
-   conjunction or a list of them, written as in @pred{@{@}/1}.".
+   conjunction or a list of them, written as in @pred{@{@}/1}. Anything
+   else is an error.".
 entailed(C) :-
+    check_conjs(C),
     clpqr_entailed(C).
 
 :- multifile dump_constraints/3.
 
 :- pred dump(Target, NewVars, Constraints) # "Same as
-   @pred{dump_constraints/3}.".
+   @pred{dump_constraints/3}, with one solution.".
 dump(Target, NewVars, Constraints) :-
-    dump_constraints(Target, NewVars, Constraints).
+    dump_constraints(Target, NewVars, Constraints), !.
 
 :- use_module(library(lists), [append/3]).
 

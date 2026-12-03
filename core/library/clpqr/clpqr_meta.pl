@@ -97,8 +97,27 @@ entailed_list(C, [D]) :-
    of comparisons written with the ISO operators (@tt{=:=} or @tt{=},
    @tt{=\\=}, @tt{<}, @tt{=<}, @tt{>}, @tt{>=}) or with the dot ones.".
 clpqr_braces(C) :-
+    check_conj(C),
     iso_dot(C, D),
     clpqr_meta(D).
+
+:- pred check_conj(C) # "@var{C} is a constraint or a conjunction of
+   them, as in @pred{clpqr_braces/1}. Raises an error otherwise: other
+   goals would fail, or be taken as entailed.".
+check_conj(C) :- var(C), !,
+    throw(error(instantiation_error, 'clpq/clpr')).
+check_conj((A, B)) :- !, check_conj(A), check_conj(B).
+check_conj(C) :- iso_dot(C, D), neg_c(D, _), !.
+check_conj(C) :-
+    throw(error(type_error(constraint, C), 'clpq/clpr')).
+
+:- pred check_conjs(C) # "As @pred{check_conj/1}, for @var{C} or the
+   elements of the list @var{C}.".
+check_conjs(C) :- nonvar(C), C = [], !.
+check_conjs(C) :- nonvar(C), C = [C1|Cs], !,
+    check_conj(C1),
+    check_conjs(Cs).
+check_conjs(C) :- check_conj(C).
 
 :- pred iso_dot(C, D) # "@var{D} is @var{C} with its ISO comparison
    operators replaced by the dot ones.".

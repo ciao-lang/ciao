@@ -142,10 +142,23 @@ ISO operators (@tt{=:=}, or @tt{=}, @tt{=\\\\=}, @tt{<}, @tt{=<},
 ?- {2*X + Y =:= 10, X - Y >= 2}.
 @end{verbatim}
 
+This syntax is only for compatibility, and it is not recommended in
+Ciao: the syntax extensions that use @tt{@{...@}} for blocks (e.g.,
+@lib{statevars}, @lib{loops} or @lib{fsyntaxplus}) take it first. In a
+module that uses them, @tt{@{X >= 2@}} is a block that calls the
+arithmetic comparison @tt{>=}, not a constraint. Use the dot operators
+instead, which are constraints also inside those blocks, or qualify it:
+@tt{clpq_meta:@{X >= 2@}} (@tt{clpr_meta} for CLP(R)) is not a block.
+With @tt{:- fun_eval(arith(true))} (e.g., in @lib{functional} or
+@lib{fsyntaxplus}) the arithmetic in its argument is evaluated, as in
+that of any other predicate.
+
 @pred{entailed/1} and @pred{dump/3} are the same as
 @pred{clpq_entailed/1} and @pred{dump_constraints/3}; both
 @pred{entailed/1} and @pred{clpq_entailed/1} accept one constraint, a
-conjunction or a list of them, written as in @pred{@{@}/1}.
+conjunction or a list of them, written as in @pred{@{@}/1}. In
+@pred{@{@}/1} and @pred{entailed/1}, what is not a constraint is an
+error (@tt{type_error(constraint, C)}).
 
 ").
 

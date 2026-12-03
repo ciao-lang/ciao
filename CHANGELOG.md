@@ -25,7 +25,9 @@ Libraries:
    other solver) is an error (`permission_error`, which gives the
    unification and the constraints of both variables)
  - NEW: `clpq`, `clpr`: `{}/1`, which posts constraints written with the
-   ISO comparison operators (`{2*X+Y =:= 10, X >= 1}`), and `entailed/1`
+   ISO comparison operators (`{2*X+Y =:= 10, X >= 1}`; only for
+   compatibility, as `statevars`, `loops`, etc. use `{...}` for blocks:
+   the dot operators are recommended), and `entailed/1`
    and `dump/3` as the standard names of `clpq_entailed/1` (or
    `clpr_entailed/1`) and `dump_constraints/3`, as proposed in PIP 0113
    (P11); `clpq_entailed/1` and `clpr_entailed/1` also accept a single
