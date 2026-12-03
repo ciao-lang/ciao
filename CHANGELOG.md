@@ -24,6 +24,14 @@ Libraries:
    one meeting one of the other (unified, or given a constraint of the
    other solver) is an error (`permission_error`, which gives the
    unification and the constraints of both variables)
+ - FIXED: `hiord`, `hiordx`, `statevars`, `loops`, `fsyntaxplus`:
+   `M:{...}` is the term `{...}` for the predicate `{}` of `M`, not a
+   block (it was a "bad module qualification" error) or a predicate
+   abstraction (`hiordx` ignored `M`, and `hiord` qualified with it the
+   first goal of the body: qualify the goals of the body instead)
+ - FIXED: `functional`, `fsyntaxplus`: a relation can be qualified when
+   arithmetic is evaluated (e.g., `arithmetic:(X > 2)`; it was a "bad
+   module qualification" error)
 
 Toplevel:
 

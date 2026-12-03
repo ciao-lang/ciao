@@ -276,6 +276,11 @@ normalize_((A|B), Mod, _Arith, '\6\Opts'(NA, NB)) :- enabled_flag(condexp, Mod),
 normalize_((A?B), Mod, _Arith, '\6\Cond'(NA,NB)) :- enabled_flag(condexp, Mod), !,
     normalize(A, Mod, NA),
     normalize(B, Mod, NB).
+normalize_(QM:T, Mod, Arith, NQM:NT) :-
+    % (QM:{...} is the term {...} for QM: not an abstraction or a block)
+    nonvar(T), ( T = {_} ; T = '\006\curly_block'(_) ), !,
+    normalize_(QM, Mod, Arith, NQM),
+    normalize_args_of(T, Mod, Arith, NT).
 normalize_('\006\curly_block'(Sents), Mod, _Arith, NrF) :-
     enabled_flag(hiord, Mod),
     !,
@@ -668,6 +673,9 @@ defunc_goal((U1 = U2), NewGoal) :-
     ), !,
     defunc_nrf(Fun, V, AddGoal, true),
     del_last_true(AddGoal, NewGoal).
+defunc_goal(QM:Goal, NewGoal) :- nonvar(Goal), Goal = '\6\AritRel'(_, Rel), !,
+    % (the relation of QM, not mapped by arith_rel_goal/3)
+    defunc_nrf_args_of(Rel, NRel, NewGoal, QM:NRel).
 defunc_goal(QM:Goal, NewGoal) :- !,
     defunc_nrf_predargs(Goal, Goal1, NewGoal, QM:Goal1),
     NewGoal \== QM:Goal.
