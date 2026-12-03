@@ -368,10 +368,12 @@ spec_expansion(F/A, M, QM, NF/A) :-
     atom_expansion(G, F, A, M, QM, NG, _),
     functor(NG,NF,A).
 
-pred_expansion({H :- B}, N, M, QM, Mode, Term) :- !,
-    pred_expansion_pa(H, B, N, M, QM, Mode, Term).
-pred_expansion((H :- B), N, M, QM, Mode, Term) :- !,
-    pred_expansion_pa(H, B, N, M, QM, Mode, Term).
+% (a qualified QM:{H :- B} is not a predicate abstraction, but the term
+% {H :- B} for the predicate {} of QM)
+pred_expansion({H :- B}, N, M, -, Mode, Term) :- !,
+    pred_expansion_pa(H, B, N, M, -, Mode, Term).
+pred_expansion((H :- B), N, M, -, Mode, Term) :- !,
+    pred_expansion_pa(H, B, N, M, -, Mode, Term).
 % For higher-order terms, all variables are shared
 pred_expansion(P, N, M, QM, Mode, 'PAEnv'(P,PA)) :-
     mexpand__missing_args(P, N, M, H, G),
