@@ -22,8 +22,18 @@ moment. Use with (lots of) caution.
 :- include(library(clpqr/clpqr_ops)).
 
 
-:- doc(bug, "clp(Q) and clp(R) cannot be used simultaneously in
-the same program, or even within the same toplevel session.").
+:- doc(bug, "With both packages, @lib{clpq} and @lib{clpr}, in one
+module (or in the toplevel), constraints must be qualified, e.g.,
+@tt{clpq_meta:(X .>. 3)} or @tt{clpr_meta:(X .>. 3)}: the unqualified
+ones mix the code of both solvers. This is not needed in modules that
+use only one of them.").
+
+:- doc(bug, "A variable cannot have constraints of both CLP(Q) and
+CLP(R) (it is an error).").
+
+:- doc(bug, "The constraints in @tt{@{...@}} are translated each time
+they are called, as by @pred{clpr_meta/1}, which is slower than the dot
+operators.").
 
 
 :- doc(appendix, "

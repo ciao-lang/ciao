@@ -32,6 +32,8 @@ Libraries:
    `clpr_entailed/1`) and `dump_constraints/3`, as proposed in PIP 0113
    (P11); `clpq_entailed/1` and `clpr_entailed/1` also accept a single
    constraint, on which they failed
+ - IMPROVED: `clpq`, `clpr`: qualified constraints with the dot operators
+   (`clpq_meta:(X .>. 3)`) are compiled, as the unqualified ones
  - FIXED: `hiord`, `hiordx`, `statevars`, `loops`, `fsyntaxplus`:
    `M:{...}` is the term `{...}` for the predicate `{}` of `M`, not a
    block (it was a "bad module qualification" error) or a predicate

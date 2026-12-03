@@ -21,8 +21,18 @@ moment. Use with (lots of) caution.
 
 :- include(library(clpqr/clpqr_ops)).
 
-:- doc(bug, "clp(Q) and clp(R) cannot be used simultaneously in
-the same program, or even within the same toplevel session.").
+:- doc(bug, "With both packages, @lib{clpq} and @lib{clpr}, in one
+module (or in the toplevel), constraints must be qualified, e.g.,
+@tt{clpq_meta:(X .>. 3)} or @tt{clpr_meta:(X .>. 3)}: the unqualified
+ones mix the code of both solvers. This is not needed in modules that
+use only one of them.").
+
+:- doc(bug, "A variable cannot have constraints of both CLP(Q) and
+CLP(R) (it is an error).").
+
+:- doc(bug, "The constraints in @tt{@{...@}} are translated each time
+they are called, as by @pred{clpq_meta/1}, which is slower than the dot
+operators.").
 
 :- doc(appendix, "
 
@@ -149,9 +159,6 @@ module that uses them, @tt{@{X >= 2@}} is a block that calls the
 arithmetic comparison @tt{>=}, not a constraint. Use the dot operators
 instead, which are constraints also inside those blocks, or qualify it:
 @tt{clpq_meta:@{X >= 2@}} (@tt{clpr_meta} for CLP(R)) is not a block.
-With @tt{:- fun_eval(arith(true))} (e.g., in @lib{functional} or
-@lib{fsyntaxplus}) the arithmetic in its argument is evaluated, as in
-that of any other predicate.
 
 @pred{entailed/1} and @pred{dump/3} are the same as
 @pred{clpq_entailed/1} and @pred{dump_constraints/3}; both
