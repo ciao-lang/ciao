@@ -2,6 +2,40 @@
 
 ## [1.26.1] - Unreleased
 
+Upgrading: recompile the modules that use `clpr` (delete their `.po` and
+`.itf` files).  The names of its attributes changed, and those modules
+are not recompiled by themselves: with the old `.po` files they can give
+wrong answers or not terminate.
+
+Engine:
+
+ - FIXED: after a query from C (e.g., `ciao_commit_call_term()` in
+   foreign code, or a call of a tabled predicate with constraints,
+   `active_tclp`), the next error of a builtin in C (e.g., a type error
+   in `is/2`) was a segmentation violation, also inside `catch/3`
+
+Libraries:
+
+ - FIXED: `clpq` and `clpr` can be used by different modules of one
+   process: once both were loaded, both solvers ran on every binding of
+   a constrained variable, which gave extra or wrong solutions (or
+   none); now each solver acts only on its own variables, and answers
+   and `dump_constraints/3` give the constraints of both; a variable of
+   one meeting one of the other (unified, or given a constraint of the
+   other solver) is an error (`permission_error`, which gives the
+   unification and the constraints of both variables)
+
+Toplevel:
+
+ - IMPROVED: the culprit of permission errors is written with its
+   operators (`lists:append/3`; before, `/(lists:append,3)`)
+
+Other bundles:
+
+ - FIXED: `tclp`: `t_clpq` and `t_clpr` can be used by different
+   modules of one process (the hooks of each solver also took the calls
+   and answers of the other, and answers were lost)
+
 ## [1.26.0] - 2026-12-01
 
 Upgrading: build from a clean state once.  From a tree built before
