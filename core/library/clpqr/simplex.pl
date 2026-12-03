@@ -46,41 +46,47 @@ solve_ineq_lt( H,  I) :-
 
 % *** entry ***
 %
-maximize( Lin) :-  sup( Lin, Lin).
+maximize( Lin) :-  sup( Lin, Sup), equate_opt( Lin, Sup).
 %
-minimize( Lin) :-  inf( Lin, Lin).
+minimize( Lin) :-  inf( Lin, Inf), equate_opt( Lin, Inf).
+
+equate_opt( Lin, Val) :- var( Lin), !, Lin = Val.
+equate_opt( Lin, Val) :-
+  normalize( Lin-Val, _, I, H),
+  solve_lin( H, I).
 
 inf( Lin, Inf) :-
   normalize( Lin, Kl, Il, Hl),
   ( Hl = [] ->
       arith_eval( Kl*Il, Inf)
-  ; get_attribute( Lin, term_wrap(_,_)) ->
-      detach_attribute( Lin),
-      var_with_def( Lin, v, Kl, Il, Hl),
-      get_attribute( Lin, eqn_var(_,_,_,Ref,_)),
-      get_attribute( Ref, p(_,De,_,_,_)),
-      ph2_inf( Lin, De, Inf)
   ;
-      get_attribute( Lin, eqn_var(_,_,_,Ref,_)),
+      opt_var( Lin, Kl, Il, Hl, Var),
+      get_attribute( Var, eqn_var(_,_,_,Ref,_)),
       get_attribute( Ref, p(_,De,_,_,_)),
-      ph2_inf( Lin, De, Inf)
+      ph2_inf( Var, De, Inf)
   ).
 
 sup( Lin, Sup) :-
   normalize( Lin, Kl, Il, Hl),
   ( Hl = [] ->
       arith_eval( Kl*Il, Sup)
-  ; get_attribute( Lin, term_wrap(_,_)) ->
-      detach_attribute( Lin),
-      var_with_def( Lin, v, Kl, Il, Hl),
-      get_attribute( Lin, eqn_var(_,_,_,Ref,_)),
-      get_attribute( Ref, p(_,De,_,_,_)),
-      ph2_sup( Lin, De, Sup)
   ;
-      get_attribute( Lin, eqn_var(_,_,_,Ref,_)),
+      opt_var( Lin, Kl, Il, Hl, Var),
+      get_attribute( Var, eqn_var(_,_,_,Ref,_)),
       get_attribute( Ref, p(_,De,_,_,_)),
-      ph2_sup( Lin, De, Sup)
+      ph2_sup( Var, De, Sup)
   ).
+
+% Var is the variable to optimize for Lin, with normal form K, I, H: Lin
+% itself, or a new one if it is an expression
+opt_var( Lin, K, I, H, Var) :- nonvar( Lin), !,
+  var_with_def( Var, v, K, I, H).
+opt_var( Lin, K, I, H, Var) :-
+  get_attribute( Lin, term_wrap(_,_)), !,
+  detach_attribute( Lin),
+  var_with_def( Lin, v, K, I, H),
+  Var = Lin.
+opt_var( Lin, _, _, _, Lin).
 
 ph2_inf( Var, De0, Inf) :-
   get_attribute( Var, eqn_var(_,_,Lin,_,_)),

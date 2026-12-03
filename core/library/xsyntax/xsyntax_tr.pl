@@ -863,6 +863,10 @@ arith_rel('.=<.'(arith,arith), clpq_meta).
 arith_rel('.<>.'(arith,arith), clpq_meta).
 arith_rel({arith}, clpq_meta).
 arith_rel(entailed(arith), clpq_meta).
+arith_rel(sup(arith,?), solver_q).
+arith_rel(inf(arith,?), solver_q).
+arith_rel(maximize(arith), solver_q).
+arith_rel(minimize(arith), solver_q).
 arith_rel('.=.'(arith,arith), clpr_meta).
 arith_rel('.>.'(arith,arith), clpr_meta).
 arith_rel('.<.'(arith,arith), clpr_meta).
@@ -871,6 +875,10 @@ arith_rel('.=<.'(arith,arith), clpr_meta).
 arith_rel('.<>.'(arith,arith), clpr_meta).
 arith_rel({arith}, clpr_meta).
 arith_rel(entailed(arith), clpr_meta).
+arith_rel(sup(arith,?), solver_r).
+arith_rel(inf(arith,?), solver_r).
+arith_rel(maximize(arith), solver_r).
+arith_rel(minimize(arith), solver_r).
 % TODO: enable only if clpfd is used
 arith_rel('#='(arith,arith), (-)).
 arith_rel('#>'(arith,arith), (-)).

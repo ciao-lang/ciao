@@ -46,6 +46,9 @@ Libraries:
    `=:=` is not evaluated apart, as in the other comparisons, and `=:=`
    is `.=.` with `fun_eval arith(clpq)` or `arith(clpr)` (`#=` with
    `arith(clpfd)`)
+ - FIXED: `clpq`, `clpr`: `sup/2`, `inf/2`, `maximize/1` and `minimize/1`
+   of an expression (e.g., `sup(2*X+Y, S)`), which failed if it was not a
+   variable
 
 Toplevel:
 
