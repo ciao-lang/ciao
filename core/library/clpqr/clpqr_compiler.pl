@@ -89,11 +89,11 @@ ctidy([C|Cs]) -->
     ),
     ctidy(Cs).
 
-ctidy(float(F), V) -->
+ctidy(float_val(F), V) -->
     % {V = F}. % exec
-    [attach_attribute(X, float(F)), X = V, true]. % exec
+    [attach_attribute(X, float_val(F)), X = V, true]. % exec
 %
-ctidy(clpr_frozen(Goals), V) -->
+ctidy(frozen(Goals), V) -->
     ctidy_nonlin(Goals, V).
 %
 ctidy(cva(Attrib), V) --> % general case

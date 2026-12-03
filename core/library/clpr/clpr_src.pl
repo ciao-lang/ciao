@@ -5,6 +5,7 @@
 :- use_module(library(clpqr/arith_extra)).
 
 :- load_compilation_module(library(clpr/expand_r)). % May be expand_real or expand_rational
+:- add_term_trans(expand_r:attr_name/2, 750).
 :- add_goal_trans(expand_r:expand/2, 750). % TODO: Right priority?
 
 % (Experimental) A better way is the following --EMM:

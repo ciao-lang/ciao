@@ -28,12 +28,39 @@ insert([H|T]) --> [H], insert(T).
 insert([]) --> [].
 
 
+% (each solver has its own attribute, they can be together)
+mixed_error(_, _) :- fail.
+
 :- else. % if(defined(clpqr__use_multi_attributes)).
 
 
 :- multifile 
     verify_attribute/2,
     combine_attributes/2.
+
+% The engine keeps one attribute per variable, for all solvers, and runs
+% these hooks for every attribute. Those of CLP(Q) and CLP(R) have
+% different names (see expand_q and expand_r), so each solver only acts
+% on its own.
+
+:- pred mixed_error(V1, M2) # "Raises the error of unifying a variable
+   of this solver, @var{V1}, and one of the other, with attribute
+   @var{M2}. Its culprit is, on a copy, the unification (the variable
+   of CLP(Q) first) followed by the constraints of both variables, if
+   any.".
+mixed_error(V1, M2) :-
+    ( arg(1, M2, V), var(V) -> V2 = V ; true ), % (not in float_val/1)
+    mixed_unification(V1, V2, E),
+    ( dump_constraints(E, E1, Cs) -> true ; E1 = (_ = _), Cs = [] ),
+    conj_list(Cs, E1, U),
+    throw(error(permission_error(unify, 'variables of CLP(Q) and CLP(R)', U),
+                'clpq/clpr')).
+
+:- pred conj_list(Gs, G, Conj) # "@var{Conj} is the conjunction of
+   @var{G} and the goals of the list @var{Gs}.".
+conj_list([], G, G).
+conj_list([G1|Gs], G, (G, Conj)) :-
+    conj_list(Gs, G1, Conj).
 
 :- multifile dump_constraints/3. % Hook in the toplevel
 
@@ -45,9 +72,12 @@ insert([]) --> [].
 % clpqr_dump_constraints/3 gives the attributes of other solvers
 % (e.g., those of CLP(FD), which uses library(attr)) as raw
 % attach_attribute/2 goals on the copy. We put them back on the copy
-% and give them instead as the goals of those solvers (their
-% attribute_goals//1), as the toplevel does when CLP(Q/R) is not
-% loaded (see answer_constraints/3 in library(toplevel/prettysols)).
+% and give them instead as the goals of those solvers: by their
+% dump_constraints/3 hooks (e.g., CLP(R) for CLP(Q)), or else by their
+% attribute_goals//1 (e.g., CLP(FD)), as the toplevel does when CLP(Q/R)
+% is not loaded (see answer_constraints/3 in
+% library(toplevel/prettysols)). With no constraints of its own, this
+% hook fails and leaves Term to them.
 % Term is acyclic (clpqr_dump_constraints/3 needs it).
 dump_constraints(Term, Copy, Constraints):-
     clpqr_dump_constraints(Term, Copy0, Cs0),
@@ -55,8 +85,11 @@ dump_constraints(Term, Copy, Constraints):-
     ( Foreign = [] ->
         Copy = Copy0,
         Constraints = Cs0
-    ; reinstall_attributes(Foreign),
-      copy_extract_attr_nc(Copy0-Own, Copy-Own1, Cs1),
+    ; Own \== [],
+      reinstall_attributes(Foreign),
+      ( dump_constraints(Copy0-Own, Copy-Own1, Cs1) -> true
+      ; copy_extract_attr_nc(Copy0-Own, Copy-Own1, Cs1)
+      ),
       copy_var_pairs(Term, Copy, Pairs, []),
       order_goals(Cs1, Pairs, Cs2),
       append(Own1, Cs2, Constraints)
@@ -115,12 +148,12 @@ strip_keys([_-G|KGs], [G|Gs]) :-
 :- endif. % if(defined(clpqr__use_multi_attributes)).
 
 
-verify_attribute(clpr_frozen(X,System,User), Value) :-
+verify_attribute(frozen(X,System,User), Value) :-
     detach_attribute(X),
     X = Value,
     '$meta_call'(System),
     '$meta_call'(User).
-verify_attribute(float(F), Term) :-
+verify_attribute(float_val(F), Term) :-
     arith_eval(F=:=Term).
 verify_attribute(term_wrap(Self,T), Const) :-
     normalize(T-Const, _, I, H),
@@ -134,55 +167,58 @@ verify_attribute(eqn_var(_Self,_,Lin,_Ref,_Nl), Const) :-
 
 % first level dispatch
 %
-combine_attributes(clpr_frozen(X,Gs,Gu), M2) :-
+combine_attributes(frozen(X,Gs,Gu), M2) :-
     combine_attributes_frz(M2, X, Gs, Gu).
-combine_attributes(float(T1),     M2) :-
+combine_attributes(float_val(T1),     M2) :-
     combine_attributes_f(M2, T1).
 combine_attributes(term_wrap(S1,T1), M2) :-
     combine_attributes_t(M2, S1, T1).
 combine_attributes(eqn_var(S,A,Lin,D,E), M2) :-
     combine_attributes_e(M2, S,A,Lin,D,E).
 
-% second level dispatch
+% second level dispatch (the last clause is for the attributes of the
+% other solver; the cuts in the others are for it)
 %
-combine_attributes_frz(clpr_frozen(X2,G2s,G2u), X1, G1s, G1u) :-
+combine_attributes_frz(frozen(X2,G2s,G2u), X1, G1s, G1u) :- !,
     detach_attribute(X1),
     X1 = X2,
     join_goals(G1s, G2s, Gs),
     join_goals(G1u, G2u, Gu),
-    update_attribute(X1, clpr_frozen(X1,Gs,Gu)).
-combine_attributes_frz(float(F), X1, G1s, G1u) :-
+    update_attribute(X1, frozen(X1,Gs,Gu)).
+combine_attributes_frz(float_val(F), X1, G1s, G1u) :- !,
     combine_attributes_frz_f(F, X1, G1s, G1u).
-combine_attributes_frz(term_wrap(X,Term), X1, G1s, G1u) :-
+combine_attributes_frz(term_wrap(X,Term), X1, G1s, G1u) :- !,
     combine_attributes_frz_t(X, Term, X1, G1s, G1u).
-combine_attributes_frz(eqn_var(X2,_,_,Ref,Ga), X1, G1s, G1u) :-
+combine_attributes_frz(eqn_var(X2,_,_,Ref,Ga), X1, G1s, G1u) :- !,
     combine_attributes_frz_e(X2, Ref, Ga, X1, G1s, G1u).
+combine_attributes_frz(M2, V1, _, _) :- other_solver_attr(M2), mixed_error(V1, M2).
 %
-combine_attributes_f(float(T2),     T1) :- arith_eval(T2=:=T1).
-combine_attributes_f(clpr_frozen(X,S,U), F) :-
+combine_attributes_f(float_val(T2),     T1) :- !, arith_eval(T2=:=T1).
+combine_attributes_f(frozen(X,S,U), F) :- !,
     combine_attributes_frz_f(F, X, S, U).
-combine_attributes_f(term_wrap(S2,T2), T1) :-
+combine_attributes_f(term_wrap(S2,T2), T1) :- !,
     normalize(T2-T1, _, I, H),
     solve_lin(H, I),
     ground_meta(S2, T1).
-combine_attributes_f(eqn_var(_,_,Lin,_,_), T1) :-
+combine_attributes_f(eqn_var(_,_,Lin,_,_), T1) :- !,
     get_attribute(Lin, I+H),
     arith_eval(I-T1, Inh),
     solve_lin(H, Inh).
+combine_attributes_f(M2, _) :- other_solver_attr(M2), mixed_error(_, M2).
 %
-combine_attributes_t(float(T2), S1, T1) :-
+combine_attributes_t(float_val(T2), S1, T1) :- !,
     normalize(T1-T2, _, I, H),
     solve_lin(H, I),
     ground_meta(S1, T2).
-combine_attributes_t(clpr_frozen(Y,G1s,G1u), X, Term) :-
+combine_attributes_t(frozen(Y,G1s,G1u), X, Term) :- !,
     combine_attributes_frz_t(X, Term, Y, G1s, G1u).
-combine_attributes_t(term_wrap(S2,T2), S1, T1) :-
+combine_attributes_t(term_wrap(S2,T2), S1, T1) :- !,
     detach_attribute(S1),                                   % unwrap
     detach_attribute(S2), normalize(T2, S2),                % unwrap
     normalize(T1-S2, _, I, H),
     solve_lin(H, I),
     S1 = S2.
-combine_attributes_t(eqn_var(S2,_,Lin,_,_), S1, T1) :-
+combine_attributes_t(eqn_var(S2,_,Lin,_,_), S1, T1) :- !,
     get_attribute(Lin, I+H),
     detach_attribute(S1),                         % unwrap
     S1 = S2,                                      % they are equal now
@@ -190,14 +226,15 @@ combine_attributes_t(eqn_var(S2,_,Lin,_,_), S1, T1) :-
     arith_eval(Tk*Ti-I, I1),
     add_linear_ff(Th, Tk, H, -1, H1),
     solve_lin(H1, I1).
+combine_attributes_t(M2, V1, _) :- other_solver_attr(M2), mixed_error(V1, M2).
 %
-combine_attributes_e(clpr_frozen(X1,G1s,G1u), X2, _, _, Ref, Ga) :-
+combine_attributes_e(frozen(X1,G1s,G1u), X2, _, _, Ref, Ga) :- !,
     combine_attributes_frz_e(X2, Ref, Ga, X1, G1s,G1u).
-combine_attributes_e(float(T2), _,  _, Lin2, _, _) :-
+combine_attributes_e(float_val(T2), _,  _, Lin2, _, _) :- !,
     get_attribute(Lin2, I+H),
     arith_eval(I-T2, Inh),
     solve_lin(H, Inh).
-combine_attributes_e(term_wrap(S2,T2), S1, _, Lin2, _, _) :-
+combine_attributes_e(term_wrap(S2,T2), S1, _, Lin2, _, _) :- !,
     get_attribute(Lin2, I+H),
     detach_attribute(S2),                         % unwrap
     S1 = S2,                                      % they are equal now
@@ -205,15 +242,16 @@ combine_attributes_e(term_wrap(S2,T2), S1, _, Lin2, _, _) :-
     arith_eval(Tk*Ti-I, I1),
     add_linear_ff(Th, Tk, H, -1, H1),
     solve_lin(H1, I1).
-combine_attributes_e(eqn_var(_M1,_T1,Lin1,_Ref1,_Nl1), _M2, _, Lin2, _, _) :-
+combine_attributes_e(eqn_var(_M1,_T1,Lin1,_Ref1,_Nl1), _M2, _, Lin2, _, _) :- !,
     get_attribute(Lin1, I1+H1),
     get_attribute(Lin2, I2+H2),
     arith_eval(I1 - I2, I),
     add_linear_ff(H1, 1, H2, -1, H),
     solve_lin(H, I).
+combine_attributes_e(M2, V1, _, _, _, _) :- other_solver_attr(M2), mixed_error(V1, M2).
 
 combine_attributes_frz_f(F, X, Gs, Gu) :-
-    update_attribute(X, float(F)),
+    update_attribute(X, float_val(F)),
     '$meta_call'(Gs),
     '$meta_call'(Gu).
 
@@ -252,7 +290,7 @@ combine_attributes_frz_e(X2, Ref, Ga, X1, G1s, G1u) :-
 
 :- multifile portray_attribute/2.
 
-portray_attribute(float(F),_) :- print(F).
+portray_attribute(float_val(F),_) :- print(F).
 portray_attribute(term_wrap(_,T), _) :-
     normalize(T, I, H),
     H = [],                   % only if ground

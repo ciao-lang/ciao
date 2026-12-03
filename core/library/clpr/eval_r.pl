@@ -61,4 +61,4 @@ arith_eval(tan(A),    V) :- !, arith_eval(A, B), tan(B, V).
 arith_eval(Exp,       Res) :- Res is Exp.
 
 as_float(Exp, Float) :-
-    var(Exp) -> get_attribute(Exp, float(Float)) ; Float is Exp.
+    var(Exp) -> get_attribute(Exp, clpr_float_val(Float)) ; Float is Exp.

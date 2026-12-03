@@ -21,3 +21,8 @@
 
 :- include(library(clpqr/clpqr_rt)).
 :- include(library(clpqr/clpqr_attr_hooks)).
+
+:- pred mixed_unification(V1, V2, E) # "@var{E} is the unification of
+   @var{V1}, a variable of CLP(Q), and @var{V2}, one of CLP(R), with
+   the variable of CLP(Q) first.".
+mixed_unification(V1, V2, (V1 = V2)).

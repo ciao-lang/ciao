@@ -398,5 +398,5 @@ normalize_trig( Trig, B, 1, Inhom, Hom) :-
 system_freeze(Var, Goal) :-
   % nonvar(Goal),                                       % assert
   term_to_meta(G,Goal),
-  attach_attribute(V, clpr_frozen(V,G,true)),
+  attach_attribute(V, frozen(V,G,true)),
   Var = V.

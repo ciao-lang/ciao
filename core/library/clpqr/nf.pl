@@ -93,11 +93,22 @@ normalize_structure(acos(A),   K, Inhom, Hom) :-
 normalize_structure(atan(A),   K, Inhom, Hom) :-
   normalize_trig(atan, A, K, Inhom, Hom).
 
-normalize_meta(clpr_frozen(V,_,_),   1, 0, [X*1]) :- eqn_var_new(v, X), X=V.
-normalize_meta(eqn_var(_,_,Lin,_,_), 1, I, H) :- get_attribute(Lin, I+H).
-normalize_meta(float(I),             1, I, []).
-normalize_meta(term_wrap(_Self,T),   K, I, H) :-
+normalize_meta(frozen(V,_,_),        1, 0, [X*1]) :- !, eqn_var_new(v, X), X=V.
+normalize_meta(eqn_var(_,_,Lin,_,_), 1, I, H) :- !, get_attribute(Lin, I+H).
+normalize_meta(float_val(I),         1, I, []) :- !.
+normalize_meta(term_wrap(_Self,T),   K, I, H) :- !,
   type(T,Tt), normalize(Tt, T, K, I, H).
+% (X=V raises the error, see mixed_error/2; V is a new variable since
+% float_val/1 does not have its own)
+normalize_meta(M,                    1, 0, [X*1]) :- other_solver_attr(M),
+  eqn_var_new(v, X), attach_attribute(V, M), X=V.
+
+% other_solver_attr(M): M is an attribute of the other solver (see
+% expand_q and expand_r)
+other_solver_attr(other_eqn_var(_,_,_,_,_)).
+other_solver_attr(other_term_wrap(_,_)).
+other_solver_attr(other_frozen(_,_,_)).
+other_solver_attr(other_float_val(_)).
 
 % like normalize, but does not see any terms, i.e., this is the runtime version
 %

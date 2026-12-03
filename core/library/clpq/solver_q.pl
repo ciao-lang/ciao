@@ -16,6 +16,7 @@
     normalize_mix/6,
     % solve
     wrap_term/2,
+    other_solver_attr/1,
     var_with_def/5,
     eqn_var_new/2,
     solve_one/2,

@@ -8,8 +8,8 @@
 % Intermediate terms produced by unmeta that have to be
 % covered by remeta and tidy_constraint
 %
-%       float/1, eqs/3,
-%       term_wrap/1, clpr_frozen/1
+%       float_val/1, eqs/3,
+%       term_wrap/1, frozen/1
 %       cva/2                           % general case
 %
 
@@ -115,12 +115,12 @@ ct_top_args( N, Copy, Dict, Term, Loc) :-
 
 % ---------------------------------- closure -----------------------------------
 
-closure( float(F), _, float(F)) :- !.
+closure( float_val(F), _, float_val(F)) :- !.
 closure( term_wrap(_,Term), Dict, term_wrap(Copy)) :- !,
   ct_top( Term, Copy, Dict, closure).
 closure( eqn_var(_,_,_,Eqs,_), Dict, irrelevant) :- !,
   dict_insert( Dict, eqs(Eqs,_,_,_), _).
-closure( clpr_frozen(_,S,U), Dict, clpr_frozen(Goals)) :- !,
+closure( frozen(_,S,U), Dict, frozen(Goals)) :- !,
   closure_nl( S, U, Dict, Goals).
 closure( Attribute,          Dict, cva(Copy)) :-    % general case, last clause
   ct_top( Attribute, Copy, Dict, closure).
@@ -301,14 +301,14 @@ remeta_rest( [X|Xs]) :-
 
 % here we (must) assume that Var is a CVA already !!!
 %
-remeta_rest( float(F), Var) :-
-  attach_attribute( X, float(F)), X=Var.
+remeta_rest( float_val(F), Var) :-
+  attach_attribute( X, float_val(F)), X=Var.
 remeta_rest( term_wrap(Exp), Var) :-
   normalize( Exp, X), X=Var.
-remeta_rest( clpr_frozen(Goals), Var) :-
+remeta_rest( frozen(Goals), Var) :-
   ( Goals = none
   ; Goals = nl(S,U),
-      attach_attribute( X, clpr_frozen(X,S,U)), X=Var
+      attach_attribute( X, frozen(X,S,U)), X=Var
   ).
 remeta_rest( cva(Attrib), Var) :-                       % general case
   attach_attribute( X, Attrib), X=Var.
@@ -438,10 +438,10 @@ tidy_constraints( [C|Cs], Dict) -->
   ),
   tidy_constraints( Cs, Dict).
 
-tidy_constraint( float(F), V, Dict) -->
+tidy_constraint( float_val(F), V, Dict) -->
   tidy_equation( V, F, Dict).
 %
-tidy_constraint( clpr_frozen(Goals), Var, Dict) -->
+tidy_constraint( frozen(Goals), Var, Dict) -->
   tidy_nonlin( Goals, Var, Dict).
 %
 tidy_constraint( cva(Attrib), V, Dict) -->              % general case

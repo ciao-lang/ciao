@@ -1,4 +1,4 @@
-:- module(expand_q, [expand/2], []).
+:- module(expand_q, [expand/2, attr_name/2], []).
 % Expansion for clp(Q).
 
 expand(Goal, Code) :-
@@ -56,3 +56,16 @@ pattern( arith_eval(-(B), A), 'arith_eval-1'(B, A)).
 pattern( arith_eval(B*rat(C,D), A), 'arith_eval*1'(B, C, D, A)).
 pattern( arith_eval(C*D+B, A), 'arith_eval+*1'(C, D, B, A)).
 pattern( arith_eval(B+C*D, A), 'arith_eval+1'(B, C, D, A)).
+
+% Names of the attributes of variables in the code shared by CLP(Q) and
+% CLP(R) (other_*: those of the other solver). They must differ, since the
+% engine runs the hooks of both solvers for every attribute.
+
+attr_name(eqn_var(A,B,C,D,E), clpq_eqn_var(A,B,C,D,E)).
+attr_name(term_wrap(A,B), clpq_term_wrap(A,B)).
+attr_name(frozen(A,B,C), clpq_frozen(A,B,C)).
+attr_name(float_val(A), clpq_float_val(A)).
+attr_name(other_eqn_var(A,B,C,D,E), clpr_eqn_var(A,B,C,D,E)).
+attr_name(other_term_wrap(A,B), clpr_term_wrap(A,B)).
+attr_name(other_frozen(A,B,C), clpr_frozen(A,B,C)).
+attr_name(other_float_val(A), clpr_float_val(A)).

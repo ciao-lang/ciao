@@ -12,7 +12,7 @@ nonzero(T) :- % = arithm. dif, T=t1-t2
 clpr_freeze(Var, Goal) :-
   nonvar(Goal),
   term_to_meta(G,Goal),
-  attach_attribute(V, clpr_frozen(V,true,G)),
+  attach_attribute(V, frozen(V,true,G)),
   Var = V.
 
 % ---------------- curried stuff 0..N
@@ -27,7 +27,7 @@ solve_generic_0(le,          I) :- arith_eval(I =< 0).
 solve_generic_0(nz(Var),     I) :- \+ arith_zero(I), Var = I.
 solve_generic_0(eq_nbs(Var), I) :-
   (float(I) ->
-      attach_attribute(Var, float(I))
+      attach_attribute(Var, float_val(I))
   ;
       Var = I
   ).

@@ -178,7 +178,7 @@ strip_dep([D|De], Fix) :-
 solve_eq_nbs([], I, Var, Type) :- !,
   guard_slack(Type, I),
   (float(I) ->
-      attach_attribute(Var, float(I))
+      attach_attribute(Var, float_val(I))
   ;
       Var = I
   ).
@@ -450,7 +450,7 @@ var_with_def(Var, Type, K, I, H) :-
 ground_meta(M, Val) :-
     (
         float(Val) ->
-        update_attribute(M, float(Val))
+        update_attribute(M, float_val(Val))
     ;
         detach_attribute(M),
         M = Val
