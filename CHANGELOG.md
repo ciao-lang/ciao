@@ -42,6 +42,10 @@ Libraries:
  - FIXED: `functional`, `fsyntaxplus`: a relation can be qualified when
    arithmetic is evaluated (e.g., `arithmetic:(X > 2)`; it was a "bad
    module qualification" error)
+ - FIXED: `functional`, `fsyntaxplus`: the arithmetic in the arguments of
+   `=:=` is not evaluated apart, as in the other comparisons, and `=:=`
+   is `.=.` with `fun_eval arith(clpq)` or `arith(clpr)` (`#=` with
+   `arith(clpfd)`)
 
 Toplevel:
 

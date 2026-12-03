@@ -259,10 +259,14 @@ normalize_(F, Mod, Arith, NrF) :-
     inner_arith(Arith, NArith),
     normalize_args_of(F, Mod, NArith, NF).
 normalize_(F, Mod, Arith, NrF) :-
-    is_arith_rel(F, Arith), !,
+    is_arith_rel(F, (-), Arith, Meta), !,
     NrF = '\6\AritRel'(Arith, NF),
-    inner_arith(Arith, NArith),
-    normalize_args_of(F, Mod, NArith, NF).
+    normalize_meta_args_of(F, Meta, Mod, Arith, NF).
+normalize_(QM:F, Mod, Arith, QM:NrF) :-
+    atom(QM), nonvar(F),
+    is_arith_rel(F, QM, Arith, Meta), !,
+    NrF = '\6\AritRel'(Arith, NF),
+    normalize_meta_args_of(F, Meta, Mod, Arith, NF).
 normalize_(F, Mod, _Arith, NrF) :-
     take_qualification(F, QM, Fun),
     nonvar(Fun),
@@ -277,8 +281,10 @@ normalize_((A?B), Mod, _Arith, '\6\Cond'(NA,NB)) :- enabled_flag(condexp, Mod), 
     normalize(A, Mod, NA),
     normalize(B, Mod, NB).
 normalize_(QM:T, Mod, Arith, NQM:NT) :-
-    % (QM:{...} is the term {...} for QM: not an abstraction or a block)
-    nonvar(T), ( T = {_} ; T = '\006\curly_block'(_) ), !,
+    % (QM:{...} is the term {...} for QM: not an abstraction or a block;
+    % a relation not in arith_rel/2 for QM is like any other predicate)
+    nonvar(T),
+    ( T = {_} ; T = '\006\curly_block'(_) ; arith_rel_meta(T, (-), _) ), !,
     normalize_(QM, Mod, Arith, NQM),
     normalize_args_of(T, Mod, Arith, NT).
 normalize_('\006\curly_block'(Sents), Mod, _Arith, NrF) :-
@@ -318,6 +324,23 @@ normalize_args_(N, T0, Mod, Arith, T1) :-
     N1 is N-1,
     normalize_(A0, Mod, Arith, A1),
     normalize_args_(N1, T0, Mod, Arith, T1).
+
+% As normalize_args_of/4, with the types of the arguments in Meta: the
+% arithmetic in those of type arith is not evaluated (see arith_rel/2)
+normalize_meta_args_of(T, Meta, Mod, Arith, NT) :-
+    functor(T, F, A),
+    functor(NT, F, A),
+    normalize_meta_args_(A, T, Meta, Mod, Arith, NT).
+
+normalize_meta_args_(0, _, _, _Mod, _Arith, _) :- !.
+normalize_meta_args_(N, T0, Meta, Mod, Arith, T1) :-
+    arg(N, T0, A0),
+    arg(N, Meta, Type),
+    arg(N, T1, A1),
+    N1 is N-1,
+    ( Type = arith -> inner_arith(Arith, NArith) ; NArith = Arith ),
+    normalize_(A0, Mod, NArith, A1),
+    normalize_meta_args_(N1, T0, Meta, Mod, Arith, T1).
 
 % ---------------------------------------------------------------------------
 
@@ -451,9 +474,14 @@ is_arith_exp(F, Arith) :-
     \+ Arith = false,
     arith_exp(F).
 
-is_arith_rel(F, Arith) :-
+is_arith_rel(F, QM, Arith, Meta) :-
     \+ Arith = false,
-    arith_rel(F).
+    arith_rel_meta(F, QM, Meta).
+
+arith_rel_meta(F, QM, Meta) :-
+    functor(F, N, A),
+    functor(Meta, N, A),
+    arith_rel(Meta, QM), !.
 
 is_inner_arith(tempfalse(_)).
 
@@ -802,25 +830,60 @@ arith_exp(sin(_)).
 arith_exp(cos(_)).
 arith_exp(atan(_)).
 
-arith_rel(_>_).
-arith_rel(_>=_).
-arith_rel(_<_).
-arith_rel(_=<_).
-arith_rel(_=\=_).
+% arith_rel(Meta, QM): types of the arguments of QM:G ((-): G with no
+% qualifier), as in meta_predicate: arith (its arithmetic is not
+% evaluated) or ? (it is)
+% TODO:[oc-merge] add arith to the types of meta_predicate, declare it in
+%   the modules of these predicates and remove this table (as the types
+%   in mexpand.pl:defunc_args of OC)
+arith_rel(arith>arith, (-)).
+arith_rel(arith>=arith, (-)).
+arith_rel(arith<arith, (-)).
+arith_rel(arith=<arith, (-)).
+arith_rel(arith=:=arith, (-)).
+arith_rel(arith=\=arith, (-)).
+arith_rel(arith>arith, arithmetic).
+arith_rel(arith>=arith, arithmetic).
+arith_rel(arith<arith, arithmetic).
+arith_rel(arith=<arith, arithmetic).
+arith_rel(arith=:=arith, arithmetic).
+arith_rel(arith=\=arith, arithmetic).
 % TODO: enable only if clpq or clpr are used
-arith_rel('.=.'(_,_)).
-arith_rel('.>.'(_,_)).
-arith_rel('.<.'(_,_)).
-arith_rel('.>=.'(_,_)).
-arith_rel('.=<.'(_,_)).
-arith_rel('.<>.'(_,_)).
+arith_rel('.=.'(arith,arith), (-)).
+arith_rel('.>.'(arith,arith), (-)).
+arith_rel('.<.'(arith,arith), (-)).
+arith_rel('.>=.'(arith,arith), (-)).
+arith_rel('.=<.'(arith,arith), (-)).
+arith_rel('.<>.'(arith,arith), (-)).
+arith_rel('.=.'(arith,arith), clpq_meta).
+arith_rel('.>.'(arith,arith), clpq_meta).
+arith_rel('.<.'(arith,arith), clpq_meta).
+arith_rel('.>=.'(arith,arith), clpq_meta).
+arith_rel('.=<.'(arith,arith), clpq_meta).
+arith_rel('.<>.'(arith,arith), clpq_meta).
+arith_rel({arith}, clpq_meta).
+arith_rel(entailed(arith), clpq_meta).
+arith_rel('.=.'(arith,arith), clpr_meta).
+arith_rel('.>.'(arith,arith), clpr_meta).
+arith_rel('.<.'(arith,arith), clpr_meta).
+arith_rel('.>=.'(arith,arith), clpr_meta).
+arith_rel('.=<.'(arith,arith), clpr_meta).
+arith_rel('.<>.'(arith,arith), clpr_meta).
+arith_rel({arith}, clpr_meta).
+arith_rel(entailed(arith), clpr_meta).
 % TODO: enable only if clpfd is used
-arith_rel('#='(_,_)).
-arith_rel('#>'(_,_)).
-arith_rel('#<'(_,_)).
-arith_rel('#>='(_,_)).
-arith_rel('#=<'(_,_)).
-arith_rel('#\='(_,_)).
+arith_rel('#='(arith,arith), (-)).
+arith_rel('#>'(arith,arith), (-)).
+arith_rel('#<'(arith,arith), (-)).
+arith_rel('#>='(arith,arith), (-)).
+arith_rel('#=<'(arith,arith), (-)).
+arith_rel('#\='(arith,arith), (-)).
+arith_rel('#='(arith,arith), clpfd_rt).
+arith_rel('#>'(arith,arith), clpfd_rt).
+arith_rel('#<'(arith,arith), clpfd_rt).
+arith_rel('#>='(arith,arith), clpfd_rt).
+arith_rel('#=<'(arith,arith), clpfd_rt).
+arith_rel('#\='(arith,arith), clpfd_rt).
 
 % Goal for arithmetic evaluation
 arith_exp_eval(true, V, NFun, Eval) :- Eval = (V is NFun). % using engine(arithmetic)
@@ -838,12 +901,14 @@ arith_rel_goal_clpqr(A>B, '.>.'(A,B)).
 arith_rel_goal_clpqr(A<B, '.<.'(A,B)).
 arith_rel_goal_clpqr(A>=B, '.>=.'(A,B)).
 arith_rel_goal_clpqr(A=<B, '.=<.'(A,B)).
+arith_rel_goal_clpqr(A=:=B, '.=.'(A,B)).
 arith_rel_goal_clpqr(A=\=B, '.<>.'(A,B)).
 
 arith_rel_goal_clpfd(A>B, '#>'(A,B)).
 arith_rel_goal_clpfd(A<B, '#<'(A,B)).
 arith_rel_goal_clpfd(A>=B, '#>='(A,B)).
 arith_rel_goal_clpfd(A=<B, '#=<'(A,B)).
+arith_rel_goal_clpfd(A=:=B, '#='(A,B)).
 arith_rel_goal_clpfd(A=\=B, '#\='(A,B)).
 
 mexp_pred_eval(N, PA, V, '$meta_exp'(pred(N),PA,V)).
