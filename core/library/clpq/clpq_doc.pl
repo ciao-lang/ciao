@@ -131,6 +131,22 @@ no
 
 @end{verbatim}
 
+@subsection{Standard names}
+
+As in SICStus, SWI, XSB and YAP, constraints can also be posted with
+@pred{@{@}/1}, which takes a conjunction of comparisons written with the
+ISO operators (@tt{=:=}, or @tt{=}, @tt{=\\\\=}, @tt{<}, @tt{=<},
+@tt{>} and @tt{>=}) or with the dot ones, e.g.:
+
+@begin{verbatim}
+?- {2*X + Y =:= 10, X - Y >= 2}.
+@end{verbatim}
+
+@pred{entailed/1} and @pred{dump/3} are the same as
+@pred{clpq_entailed/1} and @pred{dump_constraints/3}; both
+@pred{entailed/1} and @pred{clpq_entailed/1} accept one constraint, a
+conjunction or a list of them, written as in @pred{@{@}/1}.
+
 ").
 
 

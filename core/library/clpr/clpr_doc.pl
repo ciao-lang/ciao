@@ -49,4 +49,11 @@ the same program, or even within the same toplevel session.").
 
 see @ref{Meta-programming with CLP(Q)}
 
+@subsection{Standard names}
+
+As in CLP(Q) (see @ref{Standard names}), constraints can also be posted
+with @pred{@{@}/1} and the ISO comparison operators, and
+@pred{entailed/1} and @pred{dump/3} are the same as
+@pred{clpr_entailed/1} and @pred{dump_constraints/3}.
+
 ").

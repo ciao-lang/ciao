@@ -71,8 +71,47 @@ clpqr_entailed(+B)    : succeeds if the store implies B
 */
 
 
+:- pred clpqr_entailed(B) # "The store entails the constraints @var{B}:
+   one, a conjunction or a list of them, with the dot operators or the
+   ISO ones (see @pred{clpqr_braces/1}).".
 clpqr_entailed(B) :-
-    all_neg_fail(B).
+    entailed_list(B, L),
+    all_neg_fail(L).
+
+:- pred entailed_list(B, L) # "@var{L} is the list of the constraints
+   @var{B}, with the dot operators.".
+entailed_list(B, _) :- var(B), !, fail.
+entailed_list([], L) :- !, L = [].
+entailed_list([C|Cs], L) :- !,
+    entailed_list(C, L0),
+    entailed_list(Cs, L1),
+    append(L0, L1, L).
+entailed_list((C1, C2), L) :- !,
+    entailed_list(C1, L0),
+    entailed_list(C2, L1),
+    append(L0, L1, L).
+entailed_list(C, [D]) :-
+    iso_dot(C, D).
+
+:- pred clpqr_braces(C) # "Posts the constraints @var{C}, a conjunction
+   of comparisons written with the ISO operators (@tt{=:=} or @tt{=},
+   @tt{=\\=}, @tt{<}, @tt{=<}, @tt{>}, @tt{>=}) or with the dot ones.".
+clpqr_braces(C) :-
+    iso_dot(C, D),
+    clpqr_meta(D).
+
+:- pred iso_dot(C, D) # "@var{D} is @var{C} with its ISO comparison
+   operators replaced by the dot ones.".
+iso_dot(C, D) :- var(C), !, D = C.
+iso_dot((A, B), (A1, B1)) :- !, iso_dot(A, A1), iso_dot(B, B1).
+iso_dot(A =:= B, A .=. B) :- !.
+iso_dot(A = B, A .=. B) :- !.
+iso_dot(A =\= B, A .<>. B) :- !.
+iso_dot(A < B, A .<. B) :- !.
+iso_dot(A =< B, A .=<. B) :- !.
+iso_dot(A > B, A .>. B) :- !.
+iso_dot(A >= B, A .>=. B) :- !.
+iso_dot(C, C).
 
 all_neg_fail([]).
 all_neg_fail([C|_Cs]) :-

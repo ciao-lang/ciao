@@ -1,7 +1,10 @@
 :- module(clpq_meta,
     [clpq_meta/1,
      clpq_entailed/1,
-     '.=.'/2, '.<>.'/2, '.<.'/2, '.=<.'/2, '.>.'/2, '.>=.'/2]).
+     '.=.'/2, '.<>.'/2, '.<.'/2, '.=<.'/2, '.>.'/2, '.>=.'/2,
+     '{}'/1,
+     entailed/1,
+     dump/3]).
 
 :- use_package(assertions).
 
@@ -16,5 +19,25 @@ clpq_meta(X):-
     clpqr_meta(X).
 clpq_entailed(X):- 
     clpqr_entailed(X).
+
+:- pred {C} # "Posts the constraints @var{C}, a conjunction of
+   comparisons written with the ISO operators (@tt{2*X+Y =:= 10, X >= 1})
+   or with the dot ones; @tt{=} is @tt{=:=}.".
+{C} :-
+    clpqr_braces(C).
+
+:- pred entailed(C) # "The store entails the constraints @var{C}: one, a
+   conjunction or a list of them, written as in @pred{@{@}/1}.".
+entailed(C) :-
+    clpqr_entailed(C).
+
+:- multifile dump_constraints/3.
+
+:- pred dump(Target, NewVars, Constraints) # "Same as
+   @pred{dump_constraints/3}.".
+dump(Target, NewVars, Constraints) :-
+    dump_constraints(Target, NewVars, Constraints).
+
+:- use_module(library(lists), [append/3]).
 
 :- include(library(clpqr/clpqr_meta)).
