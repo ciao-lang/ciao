@@ -2513,7 +2513,9 @@ void failc(char *mesg);
 /* Exceptions (backport from optim_comp) */
 /* TODO: pass worker as argument to macros? */
 
-/* usage: goto, continue, break is forbidden inside CODE! */
+/* usage: goto, continue, break, return is forbidden inside CODE! (it
+   must reach its end, where the old handler is restored: the code that
+   called us may go on under it, e.g., a wam() below a query from C) */
 #define EXCEPTION__CATCH(CODE, HANDLER) ({ \
   SIGJMP_BUF catch_exception__handler; \
   SIGJMP_BUF *catch_exception__old_handler; \
@@ -2526,6 +2528,8 @@ void failc(char *mesg);
     HANDLER; \
   } else { \
     CODE; \
+    w = desc->worker_registers; /* (as above) */ \
+    w->misc->errhandler = catch_exception__old_handler; \
   } \
 })
 

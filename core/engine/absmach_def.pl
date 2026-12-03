@@ -1820,8 +1820,7 @@ exception_catch(Try, Catch) =>
 
 wam_def_again =>
     exception_catch(blk((
-      tk('CVOID__CALL(wam__2, desc, func)'), stmtend,
-      return
+      tk('CVOID__CALL(wam__2, desc, func)'), stmtend
     )), blk((
       vardecl(ptr(choice), tk('b')),
       %% vardecl(ptr(frame), tk('e')),
