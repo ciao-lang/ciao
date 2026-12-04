@@ -137,7 +137,7 @@ factor(list,      _, _, _, _) :- !, fail.
 factor(integer,   N, K, I, []) :- !, arith_eval(K*N, I).
 factor(float,     N, K, I, []) :- !, arith_eval(K*N, I).
 factor(atom,      A, K, 0, [A*K]).
-factor(structure, S, K, I, []) :- !, S=rat(_,_), arith_eval(K*S, I).
+factor(structure, S, K, I, H) :- !, factor_structure(S, K, I, H).
 factor(attv,      V, K, I, H) :- 
   get_attribute(V, M), !,
   normalize_meta(M, K0, I0, H0),
@@ -146,6 +146,14 @@ factor(attv,      V, K, I, H) :-
   mult_linear_factor(H0, K1, H).
 % Default case: V is a variable without local attribute (_Type is var o attv.).
 factor(_Type,     V, K, 0, [V*K]) :- eqn_var_new(v, V).
+
+% (S may be an expression to which a variable was bound)
+factor_structure(rat(N,D), K, I, []) :- !, arith_eval(K*rat(N,D), I).
+factor_structure(S, K, I, H) :-
+  normalize_structure(S, K0, I0, H0),
+  arith_eval(K*K0, K1),
+  arith_eval(K1*I0, I),
+  mult_linear_factor(H0, K1, H).
 
 factor_kk(A,Ka, B,Kb, I,H) :-
   factor_k(A,Ka, Ia,Ha),

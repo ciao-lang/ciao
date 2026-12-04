@@ -15,6 +15,15 @@ clpr_freeze(Var, Goal) :-
   attach_attribute(V, frozen(V,true,G)),
   Var = V.
 
+% X .=. Y, for the unifications given by the compiler: X and Y are free
+% or numbers, unless one was bound to an expression at run time
+equate(X, Y) :- free_or_number(X), free_or_number(Y), !, X = Y.
+equate(X, Y) :- arith_eval(0, Z), solve_generic_2(eq, Z, X, -1, Y, 1).
+
+% X .=. F, for a float F
+equate_float(X, F) :- var(X), !, attach_attribute(Y, float_val(F)), X = Y.
+equate_float(X, F) :- attach_attribute(Y, float_val(F)), equate(X, Y).
+
 % ---------------- curried stuff 0..N
 
 %

@@ -1,5 +1,6 @@
 :- module(clpr_rt, 
-    [ free_or_number/1,
+    [ equate/2,
+      equate_float/2,
       nonzero/1,
       clpr_freeze/2,
       solve_generic_0/2,
@@ -22,8 +23,9 @@
 
 :- include(library(clpqr/clpqr_rt)).
 
-% (test of the compiled qualified constraints, see clpqr_tr.pl)
-free_or_number(X) :- ( var(X) -> true ; number(X) ).
+% (for equate/2)
+free_or_number(X) :- var(X), !.
+free_or_number(X) :- number(X).
 
 :- include(library(clpqr/clpqr_attr_hooks)).
 

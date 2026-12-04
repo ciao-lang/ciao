@@ -1,5 +1,6 @@
 :- module(clpq_rt, 
-    [ free_or_number/1,
+    [ equate/2,
+      equate_float/2,
       nonzero/1,
 % RH: why it is clpr_freeze and not clpq_freeze ?
       clpr_freeze/2,
@@ -22,8 +23,10 @@
 
 :- include(library(clpqr/clpqr_rt)).
 
-% (test of the compiled qualified constraints, see clpqr_tr.pl)
-free_or_number(X) :- ( var(X) -> true ; number(X) -> true ; X = rat(_,_) ).
+% (for equate/2)
+free_or_number(X) :- var(X), !.
+free_or_number(X) :- number(X), !.
+free_or_number(rat(_,_)).
 
 :- include(library(clpqr/clpqr_attr_hooks)).
 

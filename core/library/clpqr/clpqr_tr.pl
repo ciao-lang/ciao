@@ -17,9 +17,7 @@ translate_clpqr(M:C, Code) :- !,
     constr(C, Type, Diff),
     compile_constr(Type, Diff, L, []),
     qualify_goals(L, QL),
-    list_to_conjunct(QL, Code0),
-    varsbag(Diff, Vs, []),
-    guard_code(Vs, M, C, Code0, Code).
+    list_to_conjunct(QL, Code).
 translate_clpqr(C, Code) :-
     constr(C, Type, Diff),
     compile_constr(Type, Diff, L, []),
@@ -32,20 +30,6 @@ constr(A.=<.B, .=<., A-B).
 constr(A.>.B,  .<.,  B-A).
 constr(A.>=.B, .=<., B-A).
 
-% The compiled code is only for variables that are free or numbers. If
-% some is not (e.g., it is bound to an expression), the constraint is
-% interpreted.
-guard_code([], _, _, Code, Code) :- !.
-guard_code(Vs, M, C, Code, (Test -> Code ; M:Interp)) :-
-    guard_tests(Vs, Tests),
-    list_to_conjunct(Tests, Test),
-    interp_constr(C, Interp).
-
-guard_tests([], []).
-guard_tests([V|Vs], [G|Gs]) :-
-    qualify_goal(free_or_number(V), G),
-    guard_tests(Vs, Gs).
-
 qualify_goals([], []).
 qualify_goals([G|Gs], [QG|QGs]) :-
     qualify_goal(G, QG),
@@ -55,7 +39,8 @@ qualify_goal(G, QG) :-
     functor(G, F, A),
     ( goal_module(F/A, M) -> QG = M:G ; QG = G ).
 
-rt_goal(free_or_number).
+rt_goal(equate).
+rt_goal(equate_float).
 rt_goal(nonzero).
 rt_goal(clpr_freeze).
 rt_goal(solve_generic_0).

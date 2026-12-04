@@ -24,11 +24,13 @@ solve_constr(.=.,  _, I, H) :- solve_lin(H, I).
 solve_constr(.<.,  _, I, H) :- solve_ineq_lt(H, I).
 solve_constr(.=<., _, I, H) :- solve_ineq_le(H, I).
 
+% (equate/2, not a unification, here and in ctidy/3: at run time V2 may
+% be bound to an expression)
 explicit_unifs([],      _,       _) --> [].
 explicit_unifs([V1|L1], [V2|L2], Sofar) -->
     ( {var(V1), nocontainsx(Sofar, V1)} -> % Free independent variable
         {V2 = V1}
-    ; [V2 = V1]
+    ; [equate(V2, V1)]
     ),
     explicit_unifs(L1, L2, [V1|Sofar]).
 
@@ -91,7 +93,7 @@ ctidy([C|Cs]) -->
 
 ctidy(float_val(F), V) -->
     % {V = F}. % exec
-    [attach_attribute(X, float_val(F)), X = V, true]. % exec
+    [equate_float(V, F)]. % exec
 %
 ctidy(frozen(Goals), V) -->
     ctidy_nonlin(Goals, V).

@@ -49,6 +49,11 @@ Libraries:
  - FIXED: `clpq`, `clpr`: `sup/2`, `inf/2`, `maximize/1` and `minimize/1`
    of an expression (e.g., `sup(2*X+Y, S)`), which failed if it was not a
    variable
+ - FIXED: `clpq`, `clpr`: a constraint with the dot operators on a
+   variable bound to an expression at run time gave a wrong answer
+   (`E = 1+2, X .=. E` gave `X = 1+2`), failed, or raised an error
+   (`X = A+B, X .=. 3` in `clpr`); the compiled constraints now give
+   the answers of `clpq_meta/1` (or `clpr_meta/1`)
  - CHANGED: `clpfd`: a malformed domain in `in/2` raises
    `domain_error(clpfd_domain, D)`, and unifying an FD variable with a
    non-integer `type_error(integer, T)` (both printed a message and

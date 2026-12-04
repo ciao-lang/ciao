@@ -27,9 +27,16 @@ delay_all( [V|Vs], G) :-
   system_freeze( V, G),
   delay_all( Vs, G).
 
+% (the arguments of solve_abs/2, etc., the entry points of the compiled
+% constraints, may be bound to expressions at run time)
+nl_arg( X, Y) :- var( X), !, Y = X.
+nl_arg( X, Y) :- number( X), !, Y = X.
+nl_arg( X, Y) :- normalize( X, Y).
+
 % a = abs(b)
 %
-solve_abs( A, B) :-
+solve_abs( A0, B0) :-
+  nl_arg( A0, A), nl_arg( B0, B),
   solve_abs( _Mutex, A, B, no).
 %
 solve_abs( Mux, A, B, Retry) :- var(Mux), !,
@@ -65,7 +72,8 @@ normalize_abs( B, 1, Inhom, Hom) :-
 
 % a = sign(b)
 %
-solve_sign( A, B) :-
+solve_sign( A0, B0) :-
+  nl_arg( A0, A), nl_arg( B0, B),
   solve_sign( _Mutex, A, B, no).
 %
 solve_sign( Mux, A, B, Retry) :- var(Mux), !,
@@ -102,7 +110,8 @@ normalize_sign( B, 1, Inhom, Hom) :-
 
 % a = {min,max}(b,c)
 %
-solve_mix( MIX, A, B, C) :-
+solve_mix( MIX, A0, B0, C0) :-
+  nl_arg( A0, A), nl_arg( B0, B), nl_arg( C0, C),
   solve_mix( _Mutex, MIX, A, B, C, no).
 %
 solve_mix( Mux, MIX, A, B, C, Retry) :- var( Mux), !,
@@ -170,7 +179,8 @@ normalize_mix( MIX, B, C, 1, Inhom, Hom) :-
 
 % a = b * c
 %
-solve_mult( A, B, C) :-
+solve_mult( A0, B0, C0) :-
+  nl_arg( A0, A), nl_arg( B0, B), nl_arg( C0, C),
   solve_mult( _Mutex, A, B, C, no).
 %
 solve_mult( Mux, A, B, C, Retry) :-
@@ -272,7 +282,8 @@ normalize_div( B,C, K, Inhom, Hom) :-                   % a = b/c
 
 % a = b^c
 %
-solve_pow( A, B, C) :-
+solve_pow( A0, B0, C0) :-
+  nl_arg( A0, A), nl_arg( B0, B), nl_arg( C0, C),
   solve_pow( _Mutex, A, B, C, no).
 %
 solve_pow( Mux, A, B, C, Retry) :- var(Mux), !,
@@ -352,7 +363,8 @@ normalize_pow( B, C, K, Inhom, Hom) :-
 
 % a = TRIG(b)
 %
-solve_trig( Trig, A, B) :-
+solve_trig( Trig, A0, B0) :-
+  nl_arg( A0, A), nl_arg( B0, B),
   solve_trig( _Mutex, Trig, A, B, no).
 %
 solve_trig( Mux, Trig, A, B, Retry) :- var( Mux), !,
