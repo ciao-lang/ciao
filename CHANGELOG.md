@@ -54,6 +54,12 @@ Libraries:
    (`E = 1+2, X .=. E` gave `X = 1+2`), failed, or raised an error
    (`X = A+B, X .=. 3` in `clpr`); the compiled constraints now give
    the answers of `clpq_meta/1` (or `clpr_meta/1`)
+ - CHANGED: `clpq`, `clpr`: unifying a constrained variable with a term
+   that is not a number does not evaluate the term: it fails if the
+   value of the variable is known, and otherwise raises
+   `type_error(number, T)`, as in `clpfd` (`clpr` evaluated it, e.g.,
+   `X .>. 3, X = 2+3` gave `X = 5.0`, or raised an error of `is/2`, and
+   `clpq` failed); to equate it with an expression, use `.=.`
  - CHANGED: `clpfd`: a malformed domain in `in/2` raises
    `domain_error(clpfd_domain, D)`, and unifying an FD variable with a
    non-integer `type_error(integer, T)` (both printed a message and

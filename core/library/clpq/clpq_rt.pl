@@ -23,7 +23,7 @@
 
 :- include(library(clpqr/clpqr_rt)).
 
-% (for equate/2)
+% (for equate/2 and the unification hooks)
 free_or_number(X) :- var(X), !.
 free_or_number(X) :- number(X), !.
 free_or_number(rat(_,_)).

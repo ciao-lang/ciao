@@ -153,17 +153,27 @@ verify_attribute(frozen(X,System,User), Value) :-
     X = Value,
     '$meta_call'(System),
     '$meta_call'(User).
+% A constrained variable is only unified with a number of the solver
+% (no expression is evaluated): if its value is known, as when bound,
+% anything else fails; otherwise it is a type error
 verify_attribute(float_val(F), Term) :-
+    free_or_number(Term),
     arith_eval(F=:=Term).
 verify_attribute(term_wrap(Self,T), Const) :-
+    check_number(Const),
     normalize(T-Const, _, I, H),
     solve_lin(H, I),
     ground_meta(Self, Const).
 verify_attribute(eqn_var(_Self,_,Lin,_Ref,_Nl), Const) :-
+    check_number(Const),
     get_attribute(Lin, I+H),
     arith_eval(I-Const, I1),
     % this leads to a redundant collect_equate_eqs ...
     solve_lin(H, I1).
+
+check_number(X) :- free_or_number(X), !.
+check_number(X) :-
+    throw(error(type_error(number, X), 'clpq/clpr')).
 
 % first level dispatch
 %
