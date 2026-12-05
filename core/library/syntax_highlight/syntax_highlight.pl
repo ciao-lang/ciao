@@ -80,7 +80,10 @@ emacs_htmlfontify(Lang, Input, Output) :-
     HfyEl = ~absolute_file_name(library(syntax_highlight/'emacs-htmlfontify.el')), % TODO: find asset?
     SiteFileEl = ~ciao_mode_el,
     emacs_batch_call(
+        % (-Q must come first; load-prefer-newer: use the current code
+        % of the mode even if it was edited since it was byte-compiled)
         ['-Q',
+         '--eval', '(setq load-prefer-newer t)',
          '-l', SiteFileEl,
          '-l', HfyEl,
          Lang,

@@ -108,7 +108,11 @@ emacs_update_autoloads(Dir, AutoloadEL) :-
 
 emacs_batch_byte_compile(Dir, EL_Files) :-
     emacs_batch_call(
-        ['--eval', '(setq load-path (cons "." load-path))',
+        % (load-prefer-newer: a file required while compiling another
+        % one, edited since its .elc was made, is loaded from its .el,
+        % instead of from that old .elc, with a message)
+        ['--eval', '(setq load-prefer-newer t)',
+         '--eval', '(setq load-path (cons "." load-path))',
          '-f', 'batch-byte-compile'|EL_Files],
         [cwd(Dir), status(_)]).
 
