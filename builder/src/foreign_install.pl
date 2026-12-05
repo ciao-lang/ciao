@@ -60,7 +60,7 @@
 
 % ============================================================================
 
-:- doc(section, "Third-party libraries").
+:- doc(section, "_Third-party libraries").
 
 :- use_module(library(objtraits/objtraits_rt), [obj_invoke/3]).
 :- use_module(ciaobld(foreign_config),
@@ -87,7 +87,7 @@ dep_prop(Ref, P) :-
 % The key of the library (its name)
 dep_key(_:Lib, Lib).
 
-:- doc(section, "Default options").
+:- doc(section, "_Default options").
 
 %env('CC', gcc).
 %env('CXX', 'g++').
