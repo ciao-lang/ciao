@@ -24,9 +24,9 @@ Libraries:
    one meeting one of the other (unified, or given a constraint of the
    other solver) is an error (`permission_error`, which gives the
    unification and the constraints of both variables)
- - NEW: `clpq`, `clpr`: `{}/1`, which posts constraints written with the
-   ISO comparison operators (`{2*X+Y =:= 10, X >= 1}`; only for
-   compatibility, as `statevars`, `loops`, etc. use `{...}` for blocks:
+ - NEW: `clpq`, `clpr`: `@{@}/1`, which posts constraints written with the
+   ISO comparison operators (`@{2*X+Y =:= 10, X >= 1@}`; only for
+   compatibility, as `statevars`, `loops`, etc. use `@{...@}` for blocks:
    the dot operators are recommended), and `entailed/1`
    and `dump/3` as the standard names of `clpq_entailed/1` (or
    `clpr_entailed/1`) and `dump_constraints/3`, as proposed in PIP 0113
@@ -35,7 +35,7 @@ Libraries:
  - IMPROVED: `clpq`, `clpr`: qualified constraints with the dot operators
    (`clpq_meta:(X .>. 3)`) are compiled, as the unqualified ones
  - FIXED: `hiord`, `hiordx`, `statevars`, `loops`, `fsyntaxplus`:
-   `M:{...}` is the term `{...}` for the predicate `{}` of `M`, not a
+   `M:@{...@}` is the term `@{...@}` for the predicate `@{@}` of `M`, not a
    block (it was a "bad module qualification" error) or a predicate
    abstraction (`hiordx` ignored `M`, and `hiord` qualified with it the
    first goal of the body: qualify the goals of the body instead)
@@ -458,10 +458,10 @@ Libraries:
    if its contents change (an unchanged file keeps its time)
  - NEW: `optparse`: `:- option_section(Title)` groups the options that
    follow it in the help
- - FIXED: `json`: `string_to_json/2` decodes `\uXXXX` escapes (and
-   surrogate pairs) and `\/` (they were taken as plain characters), and
+ - FIXED: `json`: `string_to_json/2` decodes `\\uXXXX` escapes (and
+   surrogate pairs) and `\\/` (they were taken as plain characters), and
    `json_to_string/2` writes control characters with hexadecimal digits
-   (e.g., code 11 was written as `\u000;`, which `JSON.parse` rejects)
+   (e.g., code 11 was written as `\\u000;`, which `JSON.parse` rejects)
  - CHANGED: `library(foreign_compilation)`: `compiler_and_opts/2` is now
    `c_compiler_and_opts/2`, with `cxx_compiler_and_opts/2` for C++
  - FIXED: `clpq` and `clpr` constraints in clauses executed by the
