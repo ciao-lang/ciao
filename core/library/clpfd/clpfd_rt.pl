@@ -622,14 +622,18 @@ for which @var{Goal} (usually a call to @pred{labeling/2}) succeeds,
 then calls @var{Goal} with @var{Var} equal to that value, giving on
 backtracking all its solutions with that value. The smallest value is
 found by branch and bound: each time @var{Goal} succeeds the search is
-restarted, with @var{Var} smaller than the value found.".
+restarted, with @var{Var} smaller than the value found. Fails if
+@var{Goal} has no solution, and raises an instantiation error if
+@var{Var} has no lower bound when @var{Goal} succeeds (e.g., when
+@var{Goal} does not label it).".
 :- meta_predicate(minimize(:, ?)).
 minimize(Goal, Var):-
     fd_optim:fd_minimize(Goal, ~wrapper_ctx(Var, 'clpfd_rt:minimize'/2-2)).
 
 :- export(maximize/2).
 :- pred maximize(Goal, Var) # "Like @pred{minimize/2}, for the
-greatest value of @var{Var}.".
+greatest value of @var{Var} (an instantiation error is raised if it
+has no upper bound when @var{Goal} succeeds).".
 :- meta_predicate(maximize(:, ?)).
 maximize(Goal, Var):-
     fd_optim:fd_maximize(Goal, ~wrapper_ctx(Var, 'clpfd_rt:maximize'/2-2)).

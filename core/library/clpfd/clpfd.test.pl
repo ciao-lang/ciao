@@ -245,6 +245,42 @@ label_atom(E) :- err(label([a]), E).
 indomain_unbounded(E) :- err(indomain(_), E).
 
 % ---------------------------------------------------------------------------
+% Optimization
+
+:- test optim(G, T, L)
+   : (G = (X in -5..9, minimize(labeling([], [X]), X)), T = X)
+   => (L = [-5]) # "A negative minimum.".
+:- test optim(G, T, L)
+   : (G = (X in 3..200000, maximize(labeling([down], [X]), X)), T = X)
+   => (L = [200000]) # "A maximum above 99999.".
+:- test optim(G, T, L)
+   : (G = (X in -9.. -2, maximize(labeling([], [X]), X)), T = X)
+   => (L = [-2]) # "A negative maximum.".
+:- test optim(G, T, L)
+   : (G = (domain([X,Y], 0, 2), X #>= 1,
+           minimize(labeling([], [X,Y]), X)), T = X-Y)
+   => (L = [1-0,1-1,1-2]) # "All the solutions with the optimal value.".
+:- test optim(G, T, L)
+   : (G = (X in 0..3, minimize((X #> 5, labeling([], [X])), X)), T = X)
+   => (L = []) # "No solution.".
+:- test optim(G, T, L)
+   : (G = (X in 1..5, minimize(member(X, [4,2,3,2]), X)), T = X)
+   => (L = [2,2]) # "A goal that ends with a unification.".
+:- pred optim(G, T, L) # "@var{L} has the instances of @var{T} for
+   the solutions of @var{G}.".
+optim(G, T, L) :- findall(T, G, L).
+
+:- test optim_unbounded(E) => (E = error(instantiation_error,
+                                         'clpfd_rt:minimize'/2-2))
+   # "minimize/2 with a variable without a lower bound.".
+optim_unbounded(E) :- err(minimize(true, _), E).
+
+:- test optim_unbounded_max(E) => (E = error(instantiation_error,
+                                             'clpfd_rt:maximize'/2-2))
+   # "maximize/2 with a variable without an upper bound.".
+optim_unbounded_max(E) :- err((X in 0..sup, maximize(true, X)), E).
+
+% ---------------------------------------------------------------------------
 % Expressions
 
 :- test bound_before(L)

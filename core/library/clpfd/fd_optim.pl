@@ -33,7 +33,7 @@
 
 :- use_module(library(clpfd/fd_term), [in/2, min/2, max/2]).
 :- use_module(library(clpfd/fd_constraints), ['a=t'/2]).
-%:- use_module(library(clpfd/fd_range), [default/1, min/2, max/2]).
+:- use_module(library(clpfd/fd_utils), [clpfd_error/2]).
 
 :- meta_predicate(fd_minimize(:, ?)).
 :- meta_predicate(fd_minimize_(:, ?, ?)).
@@ -48,7 +48,9 @@ value of @var{X} at the end of the last call of @var{Goal}. When a
 failure occurs (either because there are no remaining choice-points
 for @var{Goal} or because the added constraint is inconsistent with
 the rest of the store) the last solution is recomputed since it is
-optimal.".
+optimal. Fails if @var{Goal} has no solution, and raises an
+instantiation error if @var{X} has no lower bound when @var{Goal}
+succeeds.".
 
 fd_minimize(Goal, Var) :-
     new_cur_obj(J),
@@ -61,8 +63,7 @@ fd_minimize(Goal, Var) :-
     del_cur_obj(J).
                             
 fd_minimize_(_Goal, _Var, I):-
-    set_cur_obj(I, 99999), % TODO: 99999 arbitrary? take from limits?
-    % set_cur_obj(I, ~(fd_range:max(~(fd_range:default)))),
+    set_cur_obj(I, none),
     fail.
 :- if((defined(optim_comp), backend(js_backend))).
 % TODO: the two versions are equivalent, but the JS-backend has
@@ -70,35 +71,39 @@ fd_minimize_(_Goal, _Var, I):-
 fd_minimize_(Goal, Var, I):-
     repeat,
     get_cur_obj(I, Obj),
-    Obj_ is Obj - 1,
-    ( 
-        fd_term:in(Var, 0..Obj_), call(Goal) ->
-        fd_term:min(Var, Min),
+    % (min/2 is in the condition: the unifications that Goal ends
+    % with are only checked against the domains at the next call)
+    ( smaller(Obj, Var), call(Goal), fd_term:min(Var, Min) ->
+        obj_bound(Min, 'clpfd_rt:minimize'/2-2),
         set_cur_obj(I, Min),
         fail
-    ; 
-        true
+    ; true
     ),
     !, % (cuts 'repeat')
+    Obj \== none,
     fd_constraints:'a=t'(Var, Obj),
     call(Goal).
 :- else.
 fd_minimize_(Goal, Var, I):-
     repeat,
     get_cur_obj(I, Obj),
-    Obj_ is Obj - 1,
-    ( Var in  0..Obj_, call(Goal) -> % TODO: 0.. arbitrary?
-        fd_term:min(Var, Min),
+    % (min/2 is in the condition: the unifications that Goal ends
+    % with are only checked against the domains at the next call)
+    ( smaller(Obj, Var), call(Goal), fd_term:min(Var, Min) ->
+        obj_bound(Min, 'clpfd_rt:minimize'/2-2),
         set_cur_obj(I, Min),
         fail
     ; !, % (cuts 'repeat')
+      Obj \== none,
       fd_constraints:'a=t'(Var, Obj),
       call(Goal)
     ).
 :- endif.
 
 :- pred fd_maximize(Goal, Var) # "This predicate is similar to
-   @pred{fd_maximize(Goal, Var)} but @var{X} is maximized.".
+   @pred{fd_minimize(Goal, Var)} but @var{X} is maximized (an
+   instantiation error is raised if @var{X} has no upper bound when
+   @var{Goal} succeeds).".
 
 :- meta_predicate(fd_maximize(:, ?)).
 :- meta_predicate(fd_maximize_(:, ?, ?)).
@@ -114,8 +119,7 @@ fd_maximize(Goal, Var) :-
     del_cur_obj(J).
                             
 fd_maximize_(_Goal, _Var, I):-
-    set_cur_obj(I, 0), % TODO: 0.. arbitrary? take from limits?
-    % set_cur_obj(I, ~(fd_range:min(~(fd_range:default)))),
+    set_cur_obj(I, none),
     fail.
 :- if((defined(optim_comp), backend(js_backend))).
 % TODO: the two versions are equivalent, but the JS-backend has
@@ -123,30 +127,58 @@ fd_maximize_(_Goal, _Var, I):-
 fd_maximize_(Goal, Var, I):-
     repeat,
     get_cur_obj(I, Obj),
-    Obj_ is Obj + 1,
-    ( fd_term:in(Var,Obj_..99999), call(Goal) -> % TODO: 99999 arbitrary?
-        fd_term:max(Var, Min),
-        set_cur_obj(I, Min),
+    % (max/2 is in the condition: the unifications that Goal ends
+    % with are only checked against the domains at the next call)
+    ( greater(Obj, Var), call(Goal), fd_term:max(Var, Max) ->
+        obj_bound(Max, 'clpfd_rt:maximize'/2-2),
+        set_cur_obj(I, Max),
         fail
     ; true
     ),
     !, % (cuts 'repeat')
+    Obj \== none,
     fd_constraints:'a=t'(Var, Obj),
     call(Goal).
 :- else.
 fd_maximize_(Goal, Var, I):-
     repeat,
     get_cur_obj(I, Obj),
-    Obj_ is Obj + 1,
-    ( Var in Obj_..99999, call(Goal) -> % TODO: 99999 arbitrary?
-        fd_term:max(Var, Max),
+    % (max/2 is in the condition: the unifications that Goal ends
+    % with are only checked against the domains at the next call)
+    ( greater(Obj, Var), call(Goal), fd_term:max(Var, Max) ->
+        obj_bound(Max, 'clpfd_rt:maximize'/2-2),
         set_cur_obj(I, Max),
         fail
     ; !, % (cuts 'repeat')
+      Obj \== none,
       fd_constraints:'a=t'(Var, Obj),
       call(Goal)
     ).
 :- endif.
+
+:- pred smaller(Obj, Var) # "Constrains @var{Var} to be smaller than
+   the best value found, @var{Obj}, if any (@var{Obj} = @tt{none}
+   before the first solution).".
+smaller(none, _) :- !.
+smaller(Best, Var) :-
+    Bound is Best - 1,
+    fd_term:in(Var, inf..Bound).
+
+:- pred greater(Obj, Var) # "Like @pred{smaller/2}, for a greater
+   value.".
+greater(none, _) :- !.
+greater(Best, Var) :-
+    Bound is Best + 1,
+    fd_term:in(Var, Bound..sup).
+
+:- pred obj_bound(B, Ctx) # "Raises an instantiation error, with
+   context @var{Ctx}, unless the bound @var{B} of the variable to
+   optimize is an integer (it is @tt{inf} or @tt{sup} if the goal left
+   it unbounded).".
+obj_bound(B, _) :-
+    integer(B), !.
+obj_bound(_, Ctx) :-
+    clpfd_error(instantiation_error, Ctx).
 
 % ---------------------------------------------------------------------------
 % Global non-backtrackable variables

@@ -102,6 +102,10 @@ Libraries:
    out), which also decides how `ff`, `ffc`, `min` and `max` break ties
    (thanks to Paula Corral); `minimize/2` and `maximize/2` are
    documented
+ - FIXED: `clpfd`: `minimize/2` and `maximize/2` find the optimum
+   whatever its value (they only searched from 0 to 99999), raise an
+   instantiation error if the variable is left unbounded, and no longer
+   loop when the goal ends with a unification that the bound rejects
  - IMPROVED: `clpfd`: the attribute goals of FD variables, as given by
    `copy_term/3` and in the answers of the toplevel, include the
    constraints posted on them, not only their domains, so that calling
