@@ -10,6 +10,7 @@
 %%
 %% Modified by:
 %%  * Remy Haemmerle
+%%  * Paula Corral (variable orders)
 %%
 %% This program is free software; you can redistribute it and/or
 %% modify it under the terms of the GNU General Public License
@@ -44,7 +45,7 @@
 :- use_module(library(clpfd/fd_constraints)).
 
 :- use_module(library(hiordlib), [maplist/3]).
-:- use_module(library(lists), [length/2, member/2, nth/3, reverse/2]).
+:- use_module(library(lists), [append/3, length/2, member/2, nth/3, reverse/2]).
 :- use_module(library(random)).
 :- use_module(library(random_utils), [member_rand/2]).
 
@@ -54,7 +55,8 @@
 labeling(Options, Vars, Ctx) :-
     options_list(Options),
     finite_domains(Vars, Ctx),
-    label_(Options, Options, default(leftmost), default(up), default(step), [], upto_ground, Vars).
+    label_(Options, Options, default(leftmost), default(up), default(step),
+           default(forward), [], upto_ground, Vars).
 
 :- pred options_list(?Options) # "@var{Options} is a list.".
 options_list(Options) :- options_list_(Options, Options).
@@ -80,30 +82,32 @@ finite_domains([X|Xs], Ctx) :-
     ; finite_domains(Xs, Ctx)
     ).
 
-label_([O|Os], Options, Selection, Order, Choice, Optim, Consistency, Vars) :-
+label_([O|Os], Options, Selection, Order, Choice, VarOrder, Optim, Consistency, Vars) :-
     (   var(O)-> clpfd_error(instantiation_error, 'clpfd_rt:labeling'/2-1)
     ;   override(selection, Selection, O, Options, S1) ->
-        label_(Os, Options, S1, Order, Choice, Optim, Consistency, Vars)
+        label_(Os, Options, S1, Order, Choice, VarOrder, Optim, Consistency, Vars)
     ;   override(order, Order, O, Options, O1) ->
-        label_(Os, Options, Selection, O1, Choice, Optim, Consistency, Vars)
+        label_(Os, Options, Selection, O1, Choice, VarOrder, Optim, Consistency, Vars)
     ;   override(choice, Choice, O, Options, C1) ->
-        label_(Os, Options, Selection, Order, C1, Optim, Consistency, Vars)
+        label_(Os, Options, Selection, Order, C1, VarOrder, Optim, Consistency, Vars)
+    ;   override(var_order, VarOrder, O, Options, V1) ->
+        label_(Os, Options, Selection, Order, Choice, V1, Optim, Consistency, Vars)
 %        ;   optimisation(O) ->
-%            label_(Os, Options, Selection, Order, Choice, [O|Optim], Consistency, Vars)
+%            label_(Os, Options, Selection, Order, Choice, VarOrder, [O|Optim], Consistency, Vars)
     ;   consistency(O, O1) ->
-        label_(Os, Options, Selection, Order, Choice, Optim, O1, Vars)
+        label_(Os, Options, Selection, Order, Choice, VarOrder, Optim, O1, Vars)
     ;   clpfd_error(domain_error(labeling_option, O), 'clpfd_rt:labeling'/2-1)
     ).
-label_([], _Options, Selection, Order, Choice, Optim0, Consistency, Vars) :-
+label_([], _Options, Selection, Order, Choice, VarOrder, Optim0, Consistency, Vars) :-
 %        maplist(arg(1), [Selection,Order,Choice], [S,O,C]),
-    maplist((''(X, Y) :- arg(1, X, Y)), [Selection,Order,Choice], [S,O,C]),
+    maplist((''(X, Y) :- arg(1, X, Y)), [Selection,Order,Choice,VarOrder], [S,O,C,V]),
     (   Optim0 == [] ->
-        label__(Vars, S, O, C, Consistency)
+        order_vars(V, Vars, Vars1),
+        label__(Vars1, S, O, C, Consistency)
     ;   
         % TODO: Optimization not implemented
         clpfd_error(not_implemented, 'clpfd_rt:labeling'/2-1)
     ).
-
 
 label__([], _, _, _, Consistency) :- !,
     (   Consistency = upto_in(I0,I) -> I0 = I
@@ -217,6 +221,40 @@ seed(Seed) :-
     ; var(Seed) -> clpfd_error(instantiation_error, 'clpfd_rt:labeling'/2-1)
     ; clpfd_error(type_error(integer, Seed), 'clpfd_rt:labeling'/2-1)
     ).
+
+var_order(forward).
+var_order(backward).
+var_order(inout).
+
+:- pred order_vars(+VarOrder, +Vars, -Vars1) # "@var{Vars1} is the list
+   @var{Vars} rearranged as the variable order @var{VarOrder} says.".
+order_vars(forward, Vars, Vars).
+order_vars(backward, Vars, Vars1) :-
+    reverse(Vars, Vars1).
+order_vars(inout, Vars, Vars1) :-
+    inout(Vars, Vars1).
+
+:- pred inout(+L, -R) # "@var{R} is the list @var{L} from its middle
+   out: the middle element (of a list of odd length), then the elements
+   of the first half from the last, each followed by the element of
+   the second half at the same distance from the middle.".
+inout(L, R) :-
+    length(L, N),
+    H is N // 2,
+    length(L1, H),
+    append(L1, L2, L),
+    reverse(L1, R1),
+    (   N mod 2 =:= 1 ->
+        L2 = [M|L3], R = [M|R0],
+        interleave(R1, L3, R0)
+    ;   interleave(R1, L2, R)
+    ).
+
+:- pred interleave(+L1, +L2, -R) # "@var{R} takes the elements of the
+   lists @var{L1} and @var{L2}, of the same length, in turns.".
+interleave([], [], []).
+interleave([X|Xs], [Y|Ys], [X,Y|R]) :-
+    interleave(Xs, Ys, R).
 
 consistency(upto_in(I), upto_in(1, I)).
 consistency(upto_in, upto_in).

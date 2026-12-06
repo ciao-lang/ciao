@@ -11,7 +11,7 @@
 :- use_module(library(aggregates), [findall/3]).
 :- use_module(library(sort), [sort/2]).
 :- use_module(library(between), [between/3]).
-:- use_module(library(lists), [length/2, member/2]).
+:- use_module(library(lists), [length/2, member/2, nth/3]).
 :- use_module(library(attr/attr_rt), [copy_term/3]).
 
 % ---------------------------------------------------------------------------
@@ -177,6 +177,33 @@ label_random(Opts, L) :-
     findall([X,Y], labeling(Opts, [X,Y]), L0),
     sort(L0, L).
 
+:- test label_var_order(Opts, Order) : (Opts = [forward], Order = [1,2,3])
+   + not_fails # "forward labels the variables as given.".
+:- test label_var_order(Opts, Order) : (Opts = [backward], Order = [3,2,1])
+   + not_fails # "backward labels them from the last.".
+:- test label_var_order(Opts, Order) : (Opts = [inout], Order = [3,2,4,1,5])
+   + not_fails # "inout, an odd number of variables.".
+:- test label_var_order(Opts, Order) : (Opts = [inout], Order = [2,3,1,4])
+   + not_fails # "inout, an even number of variables.".
+:- test label_var_order(Opts, Order) : (Opts = [inout], Order = [1])
+   + not_fails # "inout, one variable.".
+:- test label_var_order(Opts, Order) : (Opts = [inout], Order = [])
+   + not_fails # "inout, no variables.".
+:- test label_var_order(Opts, Order) : (Opts = [ff, backward], Order = [3,2,1])
+   + not_fails # "ff breaks ties in the variable order.".
+:- pred label_var_order(Opts, Order)
+   # "Labeling with @var{Opts} labels the variables in the order of the
+   positions @var{Order}: it gives the solutions of labeling them
+   rearranged that way, in the same order.".
+label_var_order(Opts, Order) :-
+    length(Order, N), length(Vs, N), domain(Vs, 1, 2),
+    findall(Vs, labeling(Opts, Vs), L),
+    findall(Vs, (positions(Order, Vs, Ws), labeling([], Ws)), L1),
+    L == L1.
+
+positions([], _, []).
+positions([I|Is], Vs, [W|Ws]) :- nth(I, Vs, W), positions(Is, Vs, Ws).
+
 :- test label_err(Opts, E) : (Opts = [foo])
    => (E = error(domain_error(labeling_option, foo), 'clpfd_rt:labeling'/2-1))
    # "An unknown option.".
@@ -196,6 +223,10 @@ label_random(Opts, L) :-
    => (E = error(domain_error(nonrepeating_labeling_options, [ff, ff]),
                  'clpfd_rt:labeling'/2-1))
    # "A repeated option.".
+:- test label_err(Opts, E) : (Opts = [forward, inout])
+   => (E = error(domain_error(consistent_labeling_options, [forward, inout]),
+                 'clpfd_rt:labeling'/2-1))
+   # "Two variable orders.".
 label_err(Opts, E) :- X in 1..3, err(labeling(Opts, [X]), E).
 
 :- test label_unbounded(E) => (E = error(instantiation_error,

@@ -97,6 +97,11 @@ Libraries:
    `#<==` and `#<==>`, with `#=>`, `#<=` and `#<=>` as synonyms and the
    priorities of SICStus and SWI; the six relations and `in/2` can be
    reified (e.g., `(X #= 1) #<==> B`)
+ - NEW: `clpfd`: labeling options for the order of the variables,
+   `forward` (the default), `backward` and `inout` (from the middle
+   out), which also decides how `ff`, `ffc`, `min` and `max` break ties
+   (thanks to Paula Corral); `minimize/2` and `maximize/2` are
+   documented
  - IMPROVED: `clpfd`: the attribute goals of FD variables, as given by
    `copy_term/3` and in the answers of the toplevel, include the
    constraints posted on them, not only their domains, so that calling

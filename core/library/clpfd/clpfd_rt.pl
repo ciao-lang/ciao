@@ -569,6 +569,14 @@ order, @tt{down} in descending order, and @tt{random_value(Seed)} in
 random order, after seeding the random generator with the integer
 @var{Seed}.
 
+@item Variable order: before labeling, the list of variables is
+@tt{forward} (the default) as given, @tt{backward} reversed, or
+@tt{inout} from its middle out: e.g., @tt{[X1,X2,X3,X4,X5]} is labeled
+as @tt{[X3,X2,X4,X1,X5]}, and @tt{[X1,X2,X3,X4]} as
+@tt{[X2,X3,X1,X4]}. The variable selection then works on that list:
+it is the order of @tt{leftmost}, and the order in which @tt{ff},
+@tt{ffc}, @tt{min} and @tt{max} break ties.
+
 @item Branching: @tt{step} (the default) chooses between giving the
 selected variable its first value and excluding that value from its
 domain, @tt{enum} chooses among all the values of the variable, and
@@ -609,11 +617,19 @@ labeling(Options, Vars):-
 :- use_module(library(clpfd/fd_optim), [fd_minimize/2, fd_maximize/2]).
 
 :- export(minimize/2).
+:- pred minimize(Goal, Var) # "Finds the smallest value of @var{Var}
+for which @var{Goal} (usually a call to @pred{labeling/2}) succeeds,
+then calls @var{Goal} with @var{Var} equal to that value, giving on
+backtracking all its solutions with that value. The smallest value is
+found by branch and bound: each time @var{Goal} succeeds the search is
+restarted, with @var{Var} smaller than the value found.".
 :- meta_predicate(minimize(:, ?)).
 minimize(Goal, Var):-
     fd_optim:fd_minimize(Goal, ~wrapper_ctx(Var, 'clpfd_rt:minimize'/2-2)).
 
 :- export(maximize/2).
+:- pred maximize(Goal, Var) # "Like @pred{minimize/2}, for the
+greatest value of @var{Var}.".
 :- meta_predicate(maximize(:, ?)).
 maximize(Goal, Var):-
     fd_optim:fd_maximize(Goal, ~wrapper_ctx(Var, 'clpfd_rt:maximize'/2-2)).
