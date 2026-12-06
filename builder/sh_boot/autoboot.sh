@@ -246,7 +246,7 @@ autoboot_build_stage2() { # bootengdir builddir
 # before into the cache of that stage's build directory (see
 # internals:update_cache_dir/0), kept while that ciaoc is the same (see
 # stage_update_cache), until the cars of two consecutive stages are
-# equal (see car_compare in build_car.sh), at most 3 steps: step 1
+# equal (see car_compare), at most 3 steps: step 1
 # compares stage 2 with stage 1 (the seed's car; equal when
 # nothing changed since it was promoted), step 2 stage 3 with stage 2
 # (equal when the compiler emits the same code as the seed), step 3
@@ -265,7 +265,7 @@ autoboot_build_stages() { # bootengdir builddir
     local n
     local next
     autoboot_build_stage2 "$bootengdir" "$builddir" || return 1
-    if build_car compare "`dirname "$boot_ciaoc"`" "`get_stage2dir "$builddir"`"; then
+    if car_compare "`dirname "$boot_ciaoc"`" "`get_stage2dir "$builddir"`"; then
         boot_normal_message "stage 2 is equal to stage 1 (stage F: stage 1)"
         autoboot_copy_stageF "$builddir" 1 "$bootengdir" "$boot_ciaoc"
         return
@@ -278,7 +278,7 @@ autoboot_build_stages() { # bootengdir builddir
         cur=`get_stagedir "$builddir" $next`
         stage_update_cache "$builddir" $n "$prev" "$prev/ciaoc.sta" || return 1
         stage_car $next "$prev" "$prev/ciaoc.sta" "$cur" || return 1
-        if build_car compare "$prev" "$cur"; then
+        if car_compare "$prev" "$cur"; then
             boot_normal_message "stage $next is equal to stage $n (stage F: stage $n)"
             autoboot_copy_stageF "$builddir" $n "$prev"
             return
@@ -312,6 +312,17 @@ stage_native() { # engcar
     build_boot_engine "$1"
 }
 
+# Compare the cars of two stages (succeeds if equal): what ciaoc --car
+# writes in them (for the engine, its C and headers and its boot
+# archive, and ciaoc), the files of the bootstrap (autoboot_seed_files),
+# not what the native build adds (missing in either: not equal)
+car_compare() { # car1 car2
+    local f
+    for f in $autoboot_seed_files; do
+        cmp -s "$1/$f" "$2/$f" || return 1
+    done
+}
+
 # The cache of stage N in 'builddir', into which the ciaoc 'ciaoc' on
 # the engine car 'engcar' compiles: kept when its stamp is that of this
 # ciaoc (the same compiler, engine included, see stage_stamp), else made
@@ -330,14 +341,16 @@ stage_update_cache() { # builddir N engcar ciaoc
 }
 
 # The stamp of the ciaoc 'ciaoc' on the engine car 'engcar': checksums
-# of 'ciaoc' and of the files of the car that car_compare compares (see
-# build_car.sh), except the programs in the car (.sta)
+# of 'ciaoc' and of the files that the stage made in the car
+# (autoboot_seed_files), except its programs (.sta)
 stage_stamp() { # engcar ciaoc
+    local f
+    local files=
     [ -f "$2" ] || return 1
-    ( cd "$1" && find . \( -name objs -o -name cfg -o -name no_src_links \) -prune -o \
-          -type f ! -name eng_static_mod.c ! -name version.auto.c ! -name version.auto.h \
-          ! -name 'configure.*.h' ! -name '*.sta' -print | \
-          LC_ALL=C sort | xargs cksum ) | cksum || return 1
+    for f in $autoboot_seed_files; do
+        case "$f" in *.sta) ;; *) files="$files $f" ;; esac
+    done
+    ( cd "$1" && cksum $files ) | cksum || return 1
     cksum < "$2"
 }
 
@@ -415,8 +428,7 @@ autoboot_copy_stageF() { # builddir N stagecar [ciaoc]
     local fcar=`get_stageFdir "$1"`
     local ciaoc="${4:-$3/ciaoc.sta}"
     if [ -d "$fcar" ]; then
-        if diff -rq "$3" "$fcar" 2>&1 | grep -v "^Only in $fcar: [^/]*\.sta\$" | grep . > /dev/null || \
-           ! cmp -s "$ciaoc" "$fcar/ciaoc.sta"; then
+        if ! stage_copy_same "$1" "$2"; then
             build_car delete "$fcar" || return 1
         fi
     fi
@@ -438,6 +450,16 @@ stage_seed_cache() { # builddir N M
     [ x"`ls -A "$to/cache"`" = x"" ] || return 0
     [ x"`ls -A "$from/cache"`" = x"" ] && return 0
     cp -p "$from/cache"/* "$to/cache/"
+}
+
+# Whether stage F in 'builddir' is a copy of stage N (see
+# autoboot_copy_stageF): their stamps are the same (the files of the
+# bootstrap and the ciaoc, see stage_stamp; that of stage N is of this
+# boot, and that of stage F of when it was copied, as only its programs,
+# which are not stamped, are added to it); what the C compiler makes
+# from those files is taken to be the same
+stage_copy_same() { # builddir N
+    cmp -s "`get_stagebuilddir "$1" "$2"`/cache.stamp" "`get_stagebuilddir "$1" F`/cache.stamp"
 }
 
 # Remove stage N (N >= 1, or F) in 'builddir': its car, its cache, and

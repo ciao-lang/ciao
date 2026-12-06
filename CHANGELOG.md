@@ -117,6 +117,15 @@ Toplevel:
  - IMPROVED: the culprit of permission errors is written with its
    operators (`lists:append/3`; before, `/(lists:append,3)`)
 
+Builder and installation:
+
+ - FIXED: the boot (e.g., `./ciao-boot.sh configure` from new sources)
+   failed where `diff` has no `-x` option, e.g., in Alpine Linux (the
+   `diff` of BusyBox): each stage of the compiler seemed to differ from
+   the one before, and the boot stopped with "the compiler does not
+   reach a fixpoint"; the stages are now compared with `cmp`, only on
+   the files of the bootstrap (thanks to Manuel Hermenegildo)
+
 Ciao emacs mode:
 
  - FIXED: Emacs 31 warned that the files of the mode (and others that

@@ -882,19 +882,6 @@ car_delete() { # cardir
     rm -rf "$1"
 }
 
-# Compare two cars (succeeds if equal): what ciaoc --car writes (for
-# an engine, its C and headers, its boot archive, its programs), not
-# what the native build adds (objs/, cfg/, no_src_links,
-# src/eng_static_mod.c, src/version.auto.c, include/ciao/version.auto.h,
-# include/ciao/configure.<cfg>.h)
-car_compare() { # car1 car2
-    car_check "$1" "car_compare"
-    car_check "$2" "car_compare"
-    diff -rq -x objs -x cfg -x no_src_links \
-         -x eng_static_mod.c -x version.auto.c -x version.auto.h -x 'configure.*.h' \
-         "$1" "$2" > /dev/null 2>&1
-}
-
 # Copy the car 'src' to 'dst' (which must not exist)
 car_copy() { # src dst
     car_check "$1" "not copied"
@@ -977,7 +964,6 @@ case "$1" in
     delete) shift; car_delete "$@" ;;
     copy) shift; car_copy "$@" ;;
     move) shift; car_move "$@" ;;
-    compare) shift; car_compare "$@" ;;
     exists_exec) shift; car_exists_exec "$@" ;;
     run_exec_boot) shift; car_run_exec_boot "$@" ;;
     *)
