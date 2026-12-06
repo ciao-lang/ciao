@@ -9,7 +9,7 @@ cache_dir=$ciaoroot/build/oc-cache
 cache_bin_dir=$cache_dir/bin
 # temporary compiler steps
 tmpcomp_dir=$cache_dir/tmpcomp
-# build_car.sh, for cars (build, clean, compare, copy, delete, move)
+# build_car.sh, for cars (build, clean, copy, delete, move)
 car_sh_dir=$ciaoroot/core/lib/compiler/nativelink/car
 
 # ---------------------------------------------------------------------------

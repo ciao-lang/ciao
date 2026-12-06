@@ -119,6 +119,13 @@ update_bootstrap() {
     fi
 }
 
+# Compare the cars 'car1' and 'car2' of two steps (succeeds if equal):
+# all of them, what --bootstrap writes and the bootstrap keeps (they are
+# never built, see car_run, so there is nothing to leave out)
+car_compare() { # car1 car2
+    diff -rq "$1" "$2" > /dev/null 2>&1
+}
+
 compmessage[1]="Step 1 (changes in the compiler, emulator or the bytecode format made visible)"
 compmessage[2]="Step 2 (changes in the emulator or the bytecode format made visible)"
 compmessage[3]="Step 3 (the compiler must reach a fixpoint now)"
@@ -152,7 +159,7 @@ build_comp() {
             return 1
         fi
 
-        if "$car_sh_dir"/build_car.sh compare "${compb[${i}]}.car" "${compb[${i2}]}.car"; then
+        if car_compare "${compb[${i}]}.car" "${compb[${i2}]}.car"; then
             echo > ${ok_file}
             echo ${i} > ${ok_step_file}
             "$car_sh_dir"/build_car.sh delete "${compcb}.car"
@@ -228,7 +235,7 @@ stepinc_aux() {
         return 1
     fi
 
-    if "$car_sh_dir"/build_car.sh compare "${compincb}.car" "${compcb}.car"; then
+    if car_compare "${compincb}.car" "${compcb}.car"; then
         ok_message "Fixpoint found (incremental compilation seems to work)"
         return 0
     else
