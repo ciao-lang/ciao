@@ -116,6 +116,33 @@ is equivalent to:
 @end{verbatim}
 
 See files distributed at @tt{markdown/examples/} for more examples.
+
+@section{Documenting predicates}
+
+A doccomment that starts with the head of a predicate followed by
+@tt{:} documents that predicate. For example:
+
+```
+%! app(Xs, Ys, Zs): Zs is Xs followed by Ys.
+```
+
+@noindent
+is equivalent to:
+
+@begin{verbatim}
+:- doc(app(Xs, Ys, Zs), \"Zs is Xs followed by Ys.\").
+@end{verbatim}
+
+@noindent
+and, if the head gives modes or properties of the arguments, as in
+@tt{%! app(+Xs, +Ys, -Zs): ...}, to a @tt{:- pred} assertion with
+that comment.
+
+The head has to be at the start of a line, after an empty line or at
+the start of the comment, and the name has to be followed immediately
+by @tt{(}. A name that is not a plain identifier, such as an operator,
+is quoted, as in @tt{%! '-'(X): Text}. Other text followed by @tt{:},
+as in @tt{The domain list: ...}, is not taken as a head.
 ").
 
 :- doc(bug, "The column number of the line of multiline @tt{/*...*/}
