@@ -636,6 +636,12 @@ void print_syserror(char *s) {
 
 /* ------------------------------------------------------------------------- */
 
+/* Reading past the end of the current input (the culprit is that
+   stream, as current_input/1 gives it) */
+#define PAST_EOF_ERROR_CURRENT_INPUT() \
+  BUILTIN_ERROR(ERR_permission_error(input, past_end_of_stream), \
+                CFUN__EVAL(ptr_to_stream_noalias, Input_Stream_Ptr), 0)
+
 CWAIT__PROTO(get) {
   ERR__FUNCTOR("io_basic:get_code", 1);
   c_rune_t r;
@@ -643,7 +649,7 @@ CWAIT__PROTO(get) {
   r = CFUN__EVAL(readrune,Input_Stream_Ptr,GET,address_get);
   CheckWait(r, address_get, Input_Stream_Ptr);
   if (r == RUNE_PAST_EOF) {
-    BUILTIN_ERROR(ERR_permission_error(access, past_end_of_stream),atom_nil,0);
+    PAST_EOF_ERROR_CURRENT_INPUT();
   }
 
   CWAIT__LASTUNIFY(X(0),MakeSmall(r));
@@ -665,7 +671,7 @@ CWAIT__PROTO(get2) {
   r = CFUN__EVAL(readrune,s,GET,address_get2);
   CheckWait(r, address_get2, s);
   if (r == RUNE_PAST_EOF) {
-    BUILTIN_ERROR(ERR_permission_error(access, past_end_of_stream),X(0),1);
+    BUILTIN_ERROR(ERR_permission_error(input, past_end_of_stream),X(0),1);
   }
 
   CWAIT__LASTUNIFY(X(1),MakeSmall(r));
@@ -680,7 +686,7 @@ CWAIT__PROTO(get1) {
   r = CFUN__EVAL(readrune,Input_Stream_Ptr,GET1,address_get1); /* skip whitespace */
   CheckWait(r, address_get1, Input_Stream_Ptr);
   if (r == RUNE_PAST_EOF) {
-    BUILTIN_ERROR(ERR_permission_error(access, past_end_of_stream),atom_nil,0);
+    PAST_EOF_ERROR_CURRENT_INPUT();
   }
 
   CWAIT__LASTUNIFY(X(0),MakeSmall(r));
@@ -702,7 +708,7 @@ CWAIT__PROTO(get12) {
   r = CFUN__EVAL(readrune,s,GET1,address_get12); /* skip whitespace */
   CheckWait(r, address_get12, s);
   if (r == RUNE_PAST_EOF) {
-    BUILTIN_ERROR(ERR_permission_error(access, past_end_of_stream),X(0),1);
+    BUILTIN_ERROR(ERR_permission_error(input, past_end_of_stream),X(0),1);
   }
 
   CWAIT__LASTUNIFY(X(1),MakeSmall(r));
@@ -717,7 +723,7 @@ CWAIT__PROTO(peek) {
   r = CFUN__EVAL(readrune,Input_Stream_Ptr,PEEK,address_peek);
   CheckWait(r, address_peek, Input_Stream_Ptr);
   if (r == RUNE_PAST_EOF) {
-    BUILTIN_ERROR(ERR_permission_error(access, past_end_of_stream),atom_nil,0);
+    PAST_EOF_ERROR_CURRENT_INPUT();
   }
 
   CWAIT__LASTUNIFY(X(0),MakeSmall(r));
@@ -739,7 +745,7 @@ CWAIT__PROTO(peek2) {
   r = CFUN__EVAL(readrune,s,PEEK,address_peek2);
   CheckWait(r, address_peek2, s);
   if (r == RUNE_PAST_EOF) {
-    BUILTIN_ERROR(ERR_permission_error(access, past_end_of_stream),X(0),1);
+    BUILTIN_ERROR(ERR_permission_error(input, past_end_of_stream),X(0),1);
   }
 
   CWAIT__LASTUNIFY(X(1),MakeSmall(r));
@@ -833,7 +839,7 @@ CWAIT__PROTO(getct) {
   r = CFUN__EVAL(readrune_mb,Input_Stream_Ptr,GET,address_getct,&typ);
   CheckWait(r, address_getct, Input_Stream_Ptr);
   if (r == RUNE_PAST_EOF) {
-    BUILTIN_ERROR(ERR_permission_error(access, past_end_of_stream),atom_nil,0);
+    PAST_EOF_ERROR_CURRENT_INPUT();
   }
   CWAIT__UNIFY(X(0),MakeSmall(r));
   CWAIT__LASTUNIFY(X(1),MakeSmall(typ));
@@ -846,7 +852,7 @@ CWAIT__PROTO(getct1) {
   r = CFUN__EVAL(readrune_mb,Input_Stream_Ptr,GET1,address_getct1,&typ);
   CheckWait(r, address_getct1, Input_Stream_Ptr);
   if (r == RUNE_PAST_EOF) {
-    BUILTIN_ERROR(ERR_permission_error(access, past_end_of_stream),atom_nil,0);
+    PAST_EOF_ERROR_CURRENT_INPUT();
   }
   CWAIT__UNIFY(X(0),MakeSmall(r));
   CWAIT__LASTUNIFY(X(1),MakeSmall(typ));
@@ -956,7 +962,7 @@ CWAIT__PROTO(skip) {
     r1 = CFUN__EVAL(readrune,Input_Stream_Ptr,r,address_skip);
     CheckWait(r1, address_skip, Input_Stream_Ptr);
     if (r1 == RUNE_PAST_EOF) {
-      BUILTIN_ERROR(ERR_permission_error(access, past_end_of_stream),atom_nil,0);
+      PAST_EOF_ERROR_CURRENT_INPUT();
     }
   }
 
@@ -983,7 +989,7 @@ CWAIT__PROTO(skip2) {
     r1 = CFUN__EVAL(readrune,s,r,address_skip2);
     CheckWait(r1, address_skip2, s);
     if (r1 == RUNE_PAST_EOF) {
-      BUILTIN_ERROR(ERR_permission_error(access, past_end_of_stream),X(0),1);
+      BUILTIN_ERROR(ERR_permission_error(input, past_end_of_stream),X(0),1);
     }
   }
 
@@ -1046,7 +1052,7 @@ CWAIT__PROTO(get_byte1) {
   i = CFUN__EVAL(readbyte,Input_Stream_Ptr,GET,address_get_byte1);
   CheckWait(i, address_get_byte1, Input_Stream_Ptr);
   if (i == BYTE_PAST_EOF) {
-    BUILTIN_ERROR(ERR_permission_error(access, past_end_of_stream),atom_nil,0);
+    PAST_EOF_ERROR_CURRENT_INPUT();
   }
 
   CWAIT__LASTUNIFY(X(0),MakeSmall(i));
@@ -1067,7 +1073,7 @@ CWAIT__PROTO(get_byte2) {
   i = CFUN__EVAL(readbyte,s,GET,address_get_byte2);
   CheckWait(i, address_get_byte2, s);
   if (i == BYTE_PAST_EOF) {
-    BUILTIN_ERROR(ERR_permission_error(access, past_end_of_stream),X(0),1);
+    BUILTIN_ERROR(ERR_permission_error(input, past_end_of_stream),X(0),1);
   }
 
   CWAIT__LASTUNIFY(X(1),MakeSmall(i));
@@ -1082,7 +1088,7 @@ CWAIT__PROTO(peek_byte1) {
   i = CFUN__EVAL(readbyte,Input_Stream_Ptr,PEEK,address_peek_byte1);
   CheckWait(i, address_peek_byte1, Input_Stream_Ptr);
   if (i == BYTE_PAST_EOF) {
-    BUILTIN_ERROR(ERR_permission_error(access, past_end_of_stream),atom_nil,0);
+    PAST_EOF_ERROR_CURRENT_INPUT();
   }
 
   CWAIT__LASTUNIFY(X(0),MakeSmall(i));
@@ -1103,7 +1109,7 @@ CWAIT__PROTO(peek_byte2) {
   i = CFUN__EVAL(readbyte,s,PEEK,address_peek_byte2);
   CheckWait(i, address_peek_byte2, s);
   if (i == BYTE_PAST_EOF) {
-    BUILTIN_ERROR(ERR_permission_error(access, past_end_of_stream),X(0),1);
+    BUILTIN_ERROR(ERR_permission_error(input, past_end_of_stream),X(0),1);
   }
 
   CWAIT__LASTUNIFY(X(1),MakeSmall(i));
@@ -1559,7 +1565,7 @@ CBOOL__PROTO(prolog_fast_read_in_c) {
   case FR_OK:
     CBOOL__LASTUNIFY(X(0),term);
   case FR_PAST_EOF:
-    BUILTIN_ERROR(ERR_permission_error(access, past_end_of_stream),atom_nil,0);
+    PAST_EOF_ERROR_CURRENT_INPUT();
   case FR_IOERR:
     IO_ERROR("getc() in fast_read()");
   default:
@@ -1826,13 +1832,13 @@ CBOOL__PROTO(raw_copy_stdout) {
   }
 
   if ((i = CFUN__EVAL(s->ops->getbyte, s)) < -1) {
-    BUILTIN_ERROR(ERR_permission_error(access, past_end_of_stream),atom_nil,0);
+    BUILTIN_ERROR(ERR_permission_error(input, past_end_of_stream),X(0),1);
   }
   
   while (i != EOF) {
     CVOID__CALL(writebyte, i, Output_Stream_Ptr);
     if ((i = CFUN__EVAL(s->ops->getbyte, s)) < -1) {
-      BUILTIN_ERROR(ERR_permission_error(access, past_end_of_stream),atom_nil,0);
+      BUILTIN_ERROR(ERR_permission_error(input, past_end_of_stream),X(0),1);
     }
   }
   CBOOL__PROCEED;

@@ -43,23 +43,18 @@ absolute_file_name(Path, ExpandedPath) :-
 :- export(set_input/1). 
 set_input(S) :-
     chk_resolve_stream_alias(S, S2, set_input/1),
-    fix_err(stream_basic:set_input(S2), set_input_err).
-
-set_input_err(permission_error(access, stream, S), permission_error(input, stream, S)).
+    stream_basic:set_input(S2).
 
 :- export(set_output/1).
 set_output(S) :-
     chk_resolve_stream_alias(S, S2, set_output/1),
-    fix_err(stream_basic:set_output(S2), set_output_err).
-
-set_output_err(permission_error(modify, stream, S), permission_error(output, stream, S)).
+    stream_basic:set_output(S2).
 
 :- export(flush_output/1).
 flush_output(S) :-
     chk_resolve_stream_alias(S, S2, flush_output/1),
     fix_err(stream_basic:flush_output(S2), flush_output_err).
 
-flush_output_err(permission_error(modify, stream, S), permission_error(output, stream, S)).
 % TODO: check, must be raised when stream is an input stream (JF)
 flush_output_err(domain_error(stream_or_alias, S), permission_error(output, stream, S)).
 
@@ -117,15 +112,12 @@ peek_code(S,A) :-
 :- export(put_code/2). 
 put_code(S,A) :-
     chk_resolve_stream_alias_type(output, S, S2, text, put_code/2),
-    fix_err(io_basic:put_code(S2,A), out_err_fix).
-
-% TODO: permission_error(modify, stream, S) is valid for set_stream_type/2, set_stream_eof_action/2
-out_err_fix(permission_error(modify, stream, S), permission_error(output, stream, S)).
+    io_basic:put_code(S2,A).
 
 :- export(nl/1). 
 nl(S) :-
     chk_resolve_stream_alias_type(output, S, S2, text, nl/1),
-    fix_err(io_basic:nl(S2), out_err_fix).
+    io_basic:nl(S2).
 
 :- export(tab/2).
 tab(S,A) :-
@@ -165,7 +157,7 @@ put_byte(S,A) :-
     chk_nonvar(A, put_byte/2),
     chk_domain_if_nonvar(byte, A, put_byte/2),
     chk_resolve_stream_alias_type(output, S, S2, binary, put_byte/2),
-    fix_err(io_basic:put_byte(S2,A), out_err_fix).
+    io_basic:put_byte(S2,A).
 
 :- export(display/2). 
 display(S,A) :-
@@ -212,7 +204,7 @@ put_char(A) :-
 put_char(S,A) :-
     chk_domain_nonvar(character, A, put_char/2),
     chk_resolve_stream_alias_type(output, S, S2, text, put_char/2),
-    fix_err(iso_char:put_char(S2,A), out_err_fix).
+    iso_char:put_char(S2,A).
 
 :- export(read/1).
 read(A) :-
@@ -230,16 +222,7 @@ read_term(A, B) :-
 :- export(read_term/3).
 read_term(S,A,B) :-
     chk_resolve_stream_alias_type(input, S, S2, text, read_term/3),
-    fix_err(read:read_term(S2,A,B), read_term_fix(S2)).
-
-% read_term_fix(permission_error(access, past_end_of_stream, S), permission_error(input, past_end_of_stream, S1)) :- ensure_no_alias(S, S1). % TODO: rename before?
-% read_term_fix(permission_error(access, stream, S), permission_error(input, stream, S1))  :- ensure_no_alias(S, S1). % TODO: rename before?
-read_term_fix(ActualS, permission_error(access, past_end_of_stream, S0), permission_error(input, past_end_of_stream, S)) :- fix_nil_stream(ActualS, S0, S).
-read_term_fix(_, permission_error(access, stream, S), permission_error(input, stream, S)).
-
-% TODO: read_term/3 uses set_input internally and forgets about the actual stream, thus the error is meaningless, resolve the alias instead
-fix_nil_stream(ActualS, [], S) :- !, S = ActualS.
-fix_nil_stream(_, S, S).
+    read:read_term(S2,A,B).
 
 :- export(write_term/2).
 write_term(A, B) :-
@@ -258,7 +241,7 @@ write(A) :-
 :- export(write/2). 
 write(S,A) :-
     chk_resolve_stream_alias_type(output, S, S2, text, write/2),
-    fix_err(write:write(S2,A), out_err_fix).
+    write:write(S2,A).
 
 :- export(writeq/2). 
 writeq(S,A) :-
@@ -355,11 +338,9 @@ stream_type_to_perm(binary, binary_stream).
 fix_eof(Stream, Eof, Pred, Code) :-
     user_stream(Stream, input, Stream1),
     stream_property(Stream1, eof_action(Action)),
-    catch(fix_err(Pred(Stream, Code), fix_access_err), 
-          error(permission_error(access, past_end_of_stream, _ErrStream), ImplDef), % TODO: fixme, Ciao should throw 'input' instead of 'access'
+    catch(Pred(Stream, Code),
+          error(permission_error(input, past_end_of_stream, _), ImplDef),
           handle_fix_eof(Action, Eof, Pred, Stream, ImplDef, Code)).
-
-fix_access_err(permission_error(access, stream, S), permission_error(input, stream, S)).
 
 :- meta_predicate handle_fix_eof(?, ?, pred(2), ?, ?, ?).    
 handle_fix_eof(Action, Eof, Pred, Stream, ImplDef, Code) :-

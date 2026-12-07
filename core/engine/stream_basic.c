@@ -925,12 +925,12 @@ stream_node_t *stream_to_ptr_check(tagged_t t,
 
     if (mode=='r') {
       if (n->streammode=='w'||n->streammode=='a') {
-        *errcode = ERR_permission_error(access,stream);  
+        *errcode = ERR_permission_error(input, stream);
         return NULL;
       }
     } else if (mode=='w') {
       if (n->streammode=='r') {
-        *errcode = ERR_permission_error(modify,stream); 
+        *errcode = ERR_permission_error(output, stream);
         return NULL;
       }
     }
@@ -1290,7 +1290,7 @@ CBOOL__PROTO(prolog_current_input) {
   if (CFUN__EVAL(is_var_or_alias_or_stream, X(0))) {
     CBOOL__LASTUNIFY(CFUN__EVAL(ptr_to_stream_noalias,Input_Stream_Ptr), X(0));
   } else {
-    BUILTIN_ERROR(ERR_domain_error(stream_or_alias), X(0), 1);
+    BUILTIN_ERROR(ERR_domain_error(stream), X(0), 1);
   }
 }
 
@@ -1318,7 +1318,7 @@ CBOOL__PROTO(prolog_current_output) {
   if (CFUN__EVAL(is_var_or_alias_or_stream, X(0))) {
     CBOOL__LASTUNIFY(CFUN__EVAL(ptr_to_stream_noalias,Output_Stream_Ptr), X(0));
   } else {
-    BUILTIN_ERROR(ERR_domain_error(stream_or_alias), X(0), 1);
+    BUILTIN_ERROR(ERR_domain_error(stream), X(0), 1);
   }
 }
 

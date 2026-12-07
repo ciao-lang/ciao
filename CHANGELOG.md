@@ -31,6 +31,16 @@ Engine:
    `domain_error(open_option_list, Options)`), a non-list is
    `type_error(list, Options)`; `open/3,4` with a wrong mode give the
    error about the mode (it was `domain_error(source_sink, File)`)
+ - CHANGED: the I/O predicates give the ISO permission errors: reading
+   from an output stream is `permission_error(input, stream, S)`,
+   writing to an input stream `permission_error(output, stream, S)`,
+   reading past the end of a stream `permission_error(input,
+   past_end_of_stream, S)` (they were `access` and `modify`); in the
+   forms without a stream argument (e.g., `get_code/1`) S is the current
+   input (it was `[]`)
+ - CHANGED: `current_input/1` and `current_output/1` with an argument
+   that is not a stream give `domain_error(stream, X)`, as ISO says (it
+   was `domain_error(stream_or_alias, X)`)
 
 Libraries:
 
