@@ -61,35 +61,99 @@ open_internal(FileName, Mode, S, Opts, N) :-
     atom(FileName),
     nonvar(Mode),
     io_mode(Mode), !,
-    ( var(Opts) ->
-        throw(error(instantiation_error, open/N-4))
-    ; codif_opts(Opts, '', Codif) ->
-        sub_atom(Mode, 0, 1, M),
-        atom_concat(M, Codif, MCodif),
-        ( integer(FileName) -> AbsoluteFileName=FileName
-        ; absolute_file_name(FileName, '', '', '.', AbsoluteFileName, _, _)
-        ),
-        '$open'(AbsoluteFileName, MCodif, S)
-    ;
-      throw(error(domain_error(open_option_list, Opts), open/N-4))
-    ).
+    open_opts(Opts, Opts, N, '', Codif, open_props(0, 0, default, []), Props),
+    Props = open_props(Type, EofAction, Reposition, Aliases),
+    sub_atom(Mode, 0, 1, M),
+    atom_concat(M, Codif, MCodif),
+    ( integer(FileName) -> AbsoluteFileName=FileName
+    ; absolute_file_name(FileName, '', '', '.', AbsoluteFileName, _, _)
+    ),
+    '$open'(AbsoluteFileName, MCodif, S),
+    open_set_props(S, Type, EofAction, Reposition, Aliases, N).
 open_internal(_, _, S, _, N) :- nonvar(S), !,
     throw(error(uninstantiation_error(S), open/N-3)).
 open_internal(FileName, _, _, _, N) :- var(FileName), !,
     throw(error(instantiation_error, open/N-1)).
-open_internal(FileName, _, _, _, N) :- nonvar(FileName), !,
-    throw(error(domain_error(source_sink, FileName), open/N-1)).
 open_internal(_, Mode, _, _, N) :- var(Mode), !,
     throw(error(instantiation_error, open/N-2)).
-open_internal(_, Mode, _, _, N) :- atom(Mode), !,
-    throw(error(domain_error(io_mode, Mode), open/N-2)).
-open_internal(_, Mode, _, _, N) :- nonvar(Mode), \+ atom(Mode), !,
+open_internal(_, Mode, _, _, N) :- \+ atom(Mode), !,
     throw(error(type_error(atom, Mode), open/N-2)).
+open_internal(_, Mode, _, _, N) :- \+ io_mode(Mode), !,
+    throw(error(domain_error(io_mode, Mode), open/N-2)).
+open_internal(FileName, _, _, _, N) :-
+    throw(error(domain_error(source_sink, FileName), open/N-1)).
 
-codif_opts([], Codif, Codif).
-codif_opts([Opt|Opts], InCodif, OutCodif):-
-    codif_opt(Opt, InCodif, Codif),
-    codif_opts(Opts, Codif, OutCodif).
+% Check the options Opts (all of them: AllOpts) of open/N: the codes
+% for the lock options (Codif), and the stream properties (open_props/4:
+% type and eof_action as in '$stream_props'/4, reposition true,
+% false or default, and the aliases)
+open_opts(Opts, _, N, _, _, _, _) :- var(Opts), !,
+    throw(error(instantiation_error, open/N-4)).
+open_opts([], _, _, Codif, Codif, Props, Props) :- !.
+open_opts([Opt|Opts], AllOpts, N, Codif0, Codif, Props0, Props) :- !,
+    ( var(Opt) ->
+        throw(error(instantiation_error, open/N-4))
+    ; open_iso_opt(Opt, Props0, Props1, N) ->
+        Codif1 = Codif0
+    ; codif_opt(Opt, Codif0, Codif1) ->
+        Props1 = Props0
+    ; throw(error(domain_error(stream_option, Opt), open/N-4))
+    ),
+    open_opts(Opts, AllOpts, N, Codif1, Codif, Props1, Props).
+open_opts(_, AllOpts, N, _, _, _, _) :-
+    throw(error(type_error(list, AllOpts), open/N-4)).
+
+open_iso_opt(type(T), open_props(_, E, R, As), open_props(T1, E, R, As), _) :-
+    open_type(T, T1).
+open_iso_opt(eof_action(E), open_props(T, _, R, As), open_props(T, E1, R, As), _) :-
+    open_eof_action(E, E1).
+open_iso_opt(reposition(R), open_props(T, E, _, As), open_props(T, E, R, As), _) :-
+    ( R == true ; R == false ), !.
+open_iso_opt(alias(A), open_props(T, E, R, As), open_props(T, E, R, [A|As]), N) :-
+    atom(A),
+    ( '$stream_alias_taken'(A) ->
+        throw(error(permission_error(open, source_sink, alias(A)), open/N-4))
+    ; true
+    ).
+
+open_type(T, _) :- var(T), !, fail.
+open_type(text, 0).
+open_type(binary, 1).
+
+open_eof_action(E, _) :- var(E), !, fail.
+open_eof_action(error, 0).
+open_eof_action(eof_code, 1).
+open_eof_action(reset, 2).
+
+'$stream_alias_taken'(A) :- current_stream(_, _, A), !.
+'$stream_alias_taken'(user).
+'$stream_alias_taken'(user_input).
+'$stream_alias_taken'(user_output).
+'$stream_alias_taken'(user_error).
+
+% Set the properties of the stream S just opened.  Asking for
+% reposition(true) on a stream that cannot be repositioned closes it
+% and raises an error; without the option, the stream is
+% repositionable if its device is.
+open_set_props(S, Type, EofAction, Reposition, Aliases, N) :-
+    ( stream_is_repositionable(S) -> Device = 1 ; Device = 0 ),
+    ( Reposition == true, Device == 0 ->
+        close(S),
+        throw(error(permission_error(open, source_sink, reposition(true)), open/N-4))
+    ; Reposition == false -> R = 0
+    ; R = Device
+    ),
+    '$stream_set_props'(S, Type, EofAction, R),
+    open_add_aliases(Aliases, S, N).
+
+open_add_aliases([], _, _).
+open_add_aliases([A|As], S, N) :-
+    ( '$stream_add_alias'(S, A) -> true
+    ; % (taken meanwhile, or given twice)
+      close(S),
+      throw(error(permission_error(open, source_sink, alias(A)), open/N-4))
+    ),
+    open_add_aliases(As, S, N).
 
 codif_opt(V, _, _) :- var(V), !, fail.
 codif_opt(lock, _, b) :- !.
@@ -101,8 +165,6 @@ codif_opt(lock(Mode), _, Codif) :- !,
 codif_opt(lock_nb(Mode), _, Codif) :- !,
     open_lock_mode(Mode, M),
     atom_concat(l,M,Codif).
-codif_opt(_Opt, _Codif, _Codif) :- fail. % (caller will throw exception)
-    % message(warning, ['Open option ',Opt,' not yet implemented']).
 
 open_lock_mode(read, r).
 open_lock_mode(shared, r).
@@ -420,6 +482,25 @@ pipe_writer(In, Out) :- '$pipe_writer'(In, Out).
 :- impl_defined(stream_set_position/5).
 :- endif.
 
+:- doc(hide, '$stream_props'/4).
+:- doc(hide, '$stream_set_props'/4).
+:- doc(hide, '$stream_add_alias'/2).
+:- doc(hide, '$stream_alias'/3).
+% The properties of a stream, as small integers: type 0 (text) or 1
+% (binary), eof_action 0 (error), 1 (eof_code) or 2 (reset), reposition
+% 0 or 1; its aliases (alias/1 option of open/4).
+:- if(defined(optim_comp)).
+:- '$props'('$stream_props'/4, [impnat=cbool(prolog_stream_props)]).
+:- '$props'('$stream_set_props'/4, [impnat=cbool(prolog_stream_set_props)]).
+:- '$props'('$stream_add_alias'/2, [impnat=cbool(prolog_stream_add_alias)]).
+:- '$props'('$stream_alias'/3, [impnat=cbool(prolog_stream_alias)]).
+:- else.
+:- impl_defined('$stream_props'/4).
+:- impl_defined('$stream_set_props'/4).
+:- impl_defined('$stream_add_alias'/2).
+:- impl_defined('$stream_alias'/3).
+:- endif.
+
 :- export(stream_is_repositionable/1).
 :- doc(stream_is_repositionable(Stream), "@var{Stream} can be
    repositioned (it is not a terminal and its file can be seeked).").
@@ -711,6 +792,21 @@ sourcename(S) :- struct(S).
 
    @begin{description}
 
+   @item{@tt{type(Type)}} @tt{text} (the default) or @tt{binary}
+     (see @pred{stream_property/2}).
+
+   @item{@tt{alias(Alias)}} The atom @var{Alias} names the stream until
+     it is closed, wherever a stream is expected.  An alias names at
+     most one stream; a stream may have several.
+
+   @item{@tt{eof_action(Action)}} What reading past the end of the
+     stream does: @tt{error} (the default), @tt{eof_code} or @tt{reset}.
+
+   @item{@tt{reposition(Bool)}} With @tt{true}, the stream must be
+     repositionable (see @pred{set_stream_position/2}), else it is not
+     opened; with @tt{false}, it is not.  Without the option, the stream
+     is repositionable if its file can be.
+
    @item{@tt{lock}} Try to set an advisory lock for the file.  If the
      open mode is @tt{read}, the lock is a read (shared) lock, else it
      is a write (exclusive) lock.  If the lock cannot be acquired, the
@@ -742,10 +838,27 @@ open_option_list(L) :- list(open_option, L).
 :- prop open_option(O) + regtype
     # "@var{O} is an option for @pred{open/4}.".
 
+open_option(type(Type)) :- stream_type(Type).
+open_option(alias(Alias)) :- atm(Alias).
+open_option(eof_action(Action)) :- eof_action(Action).
+open_option(reposition(Bool)) :- bool(Bool).
 open_option(lock).
 open_option(lock_nb).
 open_option(lock(Lock_Mode)) :- lock_mode(Lock_Mode).
 open_option(lock_nb(Lock_Mode)) :- lock_mode(Lock_Mode).
+
+:- prop stream_type(T) + regtype.
+stream_type(text).
+stream_type(binary).
+
+:- prop eof_action(A) + regtype.
+eof_action(error).
+eof_action(eof_code).
+eof_action(reset).
+
+:- prop bool(B) + regtype.
+bool(true).
+bool(false).
 
 :- prop lock_mode(M) + regtype.
 lock_mode(read).

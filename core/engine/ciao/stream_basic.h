@@ -29,6 +29,14 @@ extern stream_node_t *root_stream_ptr; /* Shared & locked */
 /* (initialization) */
 void init_streams(void);
 
+/* eof_action/1 of a stream (its eof_action field) */
+#define EOF_ACTION_ERROR 0
+#define EOF_ACTION_EOF_CODE 1
+#define EOF_ACTION_RESET 2
+
+/* The stream with alias 'atom' (an alias(A) option of open/4), or NULL */
+stream_node_t *alias_to_stream(tagged_t atom);
+
 /* ------------------------------------------------------------------------- */
 /* Stream kinds.
 

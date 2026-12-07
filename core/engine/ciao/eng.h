@@ -997,6 +997,12 @@ struct stream_node_ {
   /* Between the first and the last byte of a rune being read (see
      readrune_mb() and pipe_stream_ops) */
   unsigned int in_rune:1;
+  /* Properties set by open/4: type(binary) (text if 0),
+     eof_action (one of EOF_ACTION_*, see stream_basic.h), and
+     reposition(true) */
+  unsigned int binary:1;
+  unsigned int eof_action:2;
+  unsigned int reposition:1;
   /* unsigned int socket_is_unbuffered:1; -- Not used (DCG) */
   c_rune_t previous_rune; /* To correctly count lines in Mac, Win, Unix (DCG) */
   intmach_t last_nl_pos;

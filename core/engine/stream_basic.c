@@ -67,6 +67,66 @@ tagged_t atom_user_output; /* "user_output" */
 tagged_t atom_user_error; /* "user_error" */
 #endif
 
+/* The aliases given with alias(A) in open/4: A names at most one
+   stream, a stream may have several (newest first) */
+
+typedef struct stream_alias_ stream_alias_t;
+struct stream_alias_ {
+  tagged_t atom;
+  stream_node_t *stream;
+  stream_alias_t *next;
+};
+
+static stream_alias_t *stream_aliases = NULL; /* Shared and _locked_ (stream_list_l) */
+
+/* The standard stream named 'atom' (user_input, user_output or
+   user_error), or NULL */
+static stream_node_t *std_alias_to_stream(tagged_t atom) {
+  if (atom == atom_user_input) return stream_user_input;
+  if (atom == atom_user_output) return stream_user_output;
+  if (atom == atom_user_error) return stream_user_error;
+  return NULL;
+}
+
+/* (with stream_list_l held) */
+static stream_node_t *lookup_alias(tagged_t atom) {
+  stream_alias_t *a;
+  for (a = stream_aliases; a != NULL; a = a->next) {
+    if (a->atom == atom) return a->stream;
+  }
+  return NULL;
+}
+
+stream_node_t *alias_to_stream(tagged_t atom) {
+  stream_node_t *n = std_alias_to_stream(atom);
+  if (n == NULL) {
+    Wait_Acquire_lock(stream_list_l);
+    n = lookup_alias(atom);
+    Release_lock(stream_list_l);
+  }
+  return n;
+}
+
+static inline bool_t is_std_stream(stream_node_t *n) {
+  return (n == stream_user_input ||
+          n == stream_user_output ||
+          n == stream_user_error);
+}
+
+/* (with stream_list_l held) */
+static void remove_stream_aliases(stream_node_t *stream) {
+  stream_alias_t **p = &stream_aliases;
+  while (*p != NULL) {
+    stream_alias_t *a = *p;
+    if (a->stream == stream) {
+      *p = a->next;
+      checkdealloc_TYPE(stream_alias_t, a);
+    } else {
+      p = &a->next;
+    }
+  }
+}
+
 /* --------------------------------------------------------------------------- */
 /* Initialize the streams library (only once) */
 
@@ -91,6 +151,9 @@ void init_streams(void) {
   stream_user_input = new_stream(ERRORTAG, "r", stdin);
   stream_user_output = new_stream(ERRORTAG, "a", stdout);
   stream_user_error = new_stream(ERRORTAG, "a", stderr);
+  stream_user_input->eof_action = EOF_ACTION_RESET;
+  stream_user_output->eof_action = EOF_ACTION_RESET;
+  stream_user_error->eof_action = EOF_ACTION_RESET;
 
 #if !defined(OPTIM_COMP)
   /* initialize the table of streams aliases */
@@ -631,6 +694,9 @@ static void init_stream_common(stream_node_t *s,
   s->eof_seen = FALSE;
   s->in_rune = FALSE;
   s->buffered = FALSE;
+  s->binary = FALSE;
+  s->eof_action = EOF_ACTION_ERROR;
+  s->reposition = FALSE;
   /* The payload members overlap; the kind's constructor fills in the
      one it uses. */
   memset(&s->u, 0, sizeof(s->u));
@@ -726,12 +792,7 @@ CBOOL__PROTO(is_var_or_alias_or_stream, tagged_t cell) {
 #if defined(OPTIM_COMP)
   CBOOL__LASTTEST(
                   IsVar(cell) || 
-                  (TaggedIsATM(cell) &&
-                   (cell == atom_user_input ||
-                    cell == atom_user_output ||
-                    cell == atom_user_error
-                    )
-                   ) ||
+                  (TaggedIsATM(cell) && alias_to_stream(cell) != NULL) ||
                   (TaggedIsSTR(cell) &&
                    TaggedToHeadfunctor(cell) == functor_Dstream));
 #else
@@ -740,9 +801,7 @@ CBOOL__PROTO(is_var_or_alias_or_stream, tagged_t cell) {
     return TRUE;
   } else if (TaggedIsATM(cell)) {
     /* a stream alias */
-    return (cell == atom_user_input ||
-            cell == atom_user_output ||
-            cell == atom_user_error);
+    return alias_to_stream(cell) != NULL;
   } else {
     /* a Dstream functor */
     return (TaggedIsSTR(cell) && TaggedToHeadfunctor(cell) == functor_Dstream);
@@ -795,16 +854,12 @@ stream_node_t *stream_to_ptr(tagged_t t, int mode) {
 
     /* TODO: optimize */
     if (TaggedIsATM(t)) {
-      if (mode=='y')
-        n = NULL;
-      else if (t==atom_user)
+      if (t==atom_user)
         n = (mode=='r' ? stream_user_input : stream_user_output);
-      else if (t==atom_user_input)
-        n = stream_user_input;
-      else if (t==atom_user_output)
-        n = stream_user_output;
-      else if (t==atom_user_error)
-        n = stream_user_error;
+      else
+        n = alias_to_stream(t);
+      if (mode=='y' && is_std_stream(n))
+        n = NULL;
     } else if (TaggedIsSTR(t) && (TaggedToHeadfunctor(t) == functor_Dstream)) {
       tagged_t x1;
       tagged_t x2;
@@ -844,13 +899,7 @@ stream_node_t *stream_to_ptr_check(tagged_t t,
     if (TaggedIsATM(t)) {
       if (t==atom_user) {
         n = (mode=='r' ? stream_user_input : stream_user_output);
-      } else if (t==atom_user_input) {
-        n = stream_user_input;
-      } else if (t==atom_user_output) {
-        n = stream_user_output;
-      } else if (t==atom_user_error) {
-        n = stream_user_error;
-      } else {
+      } else if ((n = alias_to_stream(t)) == NULL) {
         *errcode = ERR_domain_error(stream_or_alias);
         return NULL;
       }
@@ -1180,6 +1229,7 @@ CWAIT__PROTO(prolog_close) {
   stream->label = ERRORTAG;
   stream->backward->forward = stream->forward;
   stream->forward->backward = stream->backward;
+  remove_stream_aliases(stream);
 
   /* now ensure that no choicepoints point at the stream */
   {
@@ -1509,6 +1559,106 @@ CBOOL__PROTO(stream_is_repositionable) {
     CBOOL__FAIL;
   }
   CBOOL__PROCEED;
+}
+
+/*----------------------------------------------------------------*/
+/* Stream properties and aliases (see open/4 and stream_property/2
+   in engine(stream_basic)), as small integers: binary 0/1, eof_action
+   EOF_ACTION_*, reposition 0/1 */
+
+/* '$stream_props'(Stream, Binary, EofAction, Reposition) */
+CBOOL__PROTO(prolog_stream_props) {
+  ERR__FUNCTOR("stream_basic:$stream_props", 4);
+  int errcode;
+  stream_node_t *stream;
+
+  stream = stream_to_ptr_check(X(0), 'x', &errcode);
+  if (!stream) {
+    BUILTIN_ERROR(errcode,X(0),1);
+  }
+  CBOOL__UnifyCons(MakeSmall(stream->binary),X(1));
+  CBOOL__UnifyCons(MakeSmall(stream->eof_action),X(2));
+  CBOOL__LASTUNIFY(MakeSmall(stream->reposition),X(3));
+}
+
+/* '$stream_set_props'(Stream, Binary, EofAction, Reposition) */
+CBOOL__PROTO(prolog_stream_set_props) {
+  ERR__FUNCTOR("stream_basic:$stream_set_props", 4);
+  int errcode;
+  stream_node_t *stream;
+
+  stream = stream_to_ptr_check(X(0), 'x', &errcode);
+  if (!stream) {
+    BUILTIN_ERROR(errcode,X(0),1);
+  }
+  DEREF(X(1),X(1));
+  DEREF(X(2),X(2));
+  DEREF(X(3),X(3));
+  stream->binary = (GetSmall(X(1)) != 0);
+  stream->eof_action = GetSmall(X(2));
+  stream->reposition = (GetSmall(X(3)) != 0);
+  CBOOL__PROCEED;
+}
+
+/* '$stream_add_alias'(Stream, Alias): fails if Alias names a stream
+   already (user, user_input, user_output and user_error always do) */
+CBOOL__PROTO(prolog_stream_add_alias) {
+  ERR__FUNCTOR("stream_basic:$stream_add_alias", 2);
+  int errcode;
+  stream_node_t *stream;
+  stream_alias_t *a;
+  tagged_t atom;
+
+  stream = stream_to_ptr_check(X(0), 'x', &errcode);
+  if (!stream) {
+    BUILTIN_ERROR(errcode,X(0),1);
+  }
+  DEREF(atom,X(1));
+  CBOOL__TEST(TaggedIsATM(atom) && atom != atom_user &&
+              std_alias_to_stream(atom) == NULL);
+  Wait_Acquire_lock(stream_list_l);
+  if (lookup_alias(atom) != NULL) {
+    Release_lock(stream_list_l);
+    CBOOL__FAIL;
+  }
+  a = checkalloc_TYPE(stream_alias_t);
+  a->atom = atom;
+  a->stream = stream;
+  a->next = stream_aliases;
+  stream_aliases = a;
+  Release_lock(stream_list_l);
+  CBOOL__PROCEED;
+}
+
+/* '$stream_alias'(Stream, I, Alias): Alias is the I-th alias of
+   Stream (from 0); fails if it has fewer */
+CBOOL__PROTO(prolog_stream_alias) {
+  ERR__FUNCTOR("stream_basic:$stream_alias", 3);
+  int errcode;
+  stream_node_t *stream;
+  stream_alias_t *a;
+  intmach_t i;
+  tagged_t atom = ERRORTAG;
+
+  stream = stream_to_ptr_check(X(0), 'x', &errcode);
+  if (!stream) {
+    BUILTIN_ERROR(errcode,X(0),1);
+  }
+  DEREF(X(1),X(1));
+  i = GetSmall(X(1));
+  Wait_Acquire_lock(stream_list_l);
+  for (a = stream_aliases; a != NULL; a = a->next) {
+    if (a->stream == stream) {
+      if (i == 0) {
+        atom = a->atom;
+        break;
+      }
+      i--;
+    }
+  }
+  Release_lock(stream_list_l);
+  CBOOL__TEST(atom != ERRORTAG);
+  CBOOL__LASTUNIFY(atom,X(2));
 }
 
 /*----------------------------------------------------------------*/
