@@ -389,7 +389,8 @@ format(_, Control, _) :-
 format(Stream, Control, Arguments) :-
     current_output(Curr),
     set_output(Stream),
-    (   format1(Control, Arguments) -> OK=yes
+    (   catch(format1(Control, Arguments), E, (set_output(Curr), throw(E))) ->
+        OK=yes
     ;   OK=no
     ),
     set_output(Curr),

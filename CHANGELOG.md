@@ -48,6 +48,11 @@ Engine:
    `type_error(in_byte, 300)`, `get_char(1)` `type_error(in_character,
    1)`; before, they read and then failed); `put_code/2` and
    `put_byte/2` report an unbound argument before a wrong stream
+ - FIXED: `write/2`, `writeq/2`, `print/2`, `printq/2`,
+   `write_canonical/2`, `write_term/3`, `portray_clause/2` and
+   `format/3` restore the current output when the write raises an
+   exception (e.g., a wrong write option); `write/2` and the others
+   also when it fails
 
 Libraries:
 

@@ -58,11 +58,28 @@ write_quick(Term) :- atomic(Term), display(Term).
       type for default options.".
 
 write_term(Stream, Term, OptList) :-
+    write_to(Stream, write_term(OptList), Term, write_term/3-1).
+
+% Write Term to Stream with the writer W (see write_with/2), as the
+% current output for that write; the current output is restored also
+% when the write fails or raises an exception.  Where: the culprit of
+% an error in Stream.
+write_to(Stream, W, Term, Where) :-
     current_output(Curr),
-    catch(set_output(Stream),
-          error(ErrT, _), throw(error(ErrT,write_term/3-1))),
-    write_term_internal(Term, OptList, 3),
-    set_output(Curr).
+    catch(set_output(Stream), error(ErrT, _), throw(error(ErrT, Where))),
+    ( catch(write_with(W, Term), E, (set_output(Curr), throw(E))) ->
+        set_output(Curr)
+    ; set_output(Curr),
+      fail
+    ).
+
+write_with(write_term(OptList), Term) :- write_term_internal(Term, OptList, 3).
+write_with(write_canonical, Term) :- write_canonical(Term).
+write_with(print, Term) :- print(Term).
+write_with(printq, Term) :- printq(Term).
+write_with(write, Term) :- write(Term).
+write_with(writeq, Term) :- writeq(Term).
+write_with(portray_clause, Term) :- portray_clause(Term).
 
 
 :- pred write_term(?Term, +OptList): term * list(write_option) + iso
@@ -187,11 +204,7 @@ ignore_ops_flag(false).
       changed.".
 
 write_canonical(Stream, Term) :-
-    current_output(Curr),
-    catch(set_output(Stream),
-          error(ErrT, _), throw(error(ErrT,write_canonical/2-1))),
-    write_canonical(Term),
-    set_output(Curr).
+    write_to(Stream, write_canonical, Term, write_canonical/2-1).
 
 
 :- pred write_canonical(?Term) : term + iso
@@ -208,11 +221,7 @@ write_canonical(Term) :-
        [numbervars(true), portrayed(true)])}.".
 
 print(Stream, Term) :-
-    current_output(Curr),
-    catch(set_output(Stream),
-          error(ErrT, _), throw(error(ErrT,print/2-1))),
-    print(Term),
-    set_output(Curr).
+    write_to(Stream, print, Term, print/2-1).
 
 :- pred print(?Term): term
     # "Behaves like @tt{current_output(S), print(S,Term)}.".
@@ -226,11 +235,7 @@ print(Term) :-
        [quoted(true), numbervars(true), portrayed(true)])}.".
 
 printq(Stream, Term) :-
-    current_output(Curr),
-    catch(set_output(Stream),
-          error(ErrT, _), throw(error(ErrT,printq/2-1))),
-    printq(Term),
-    set_output(Curr).
+    write_to(Stream, printq, Term, printq/2-1).
 
 :- pred printq(?Term): term
     # "Behaves like @tt{current_output(S), printq(S,Term)}.".
@@ -243,11 +248,7 @@ printq(Term) :-
     # "Behaves like @tt{write_term(Stream, Term, [numbervars(true)])}.".
 
 write(Stream, Term) :-
-    current_output(Curr),
-    catch(set_output(Stream),
-          error(ErrT, _), throw(error(ErrT,write/2-1))),
-    write(Term),
-    set_output(Curr).
+    write_to(Stream, write, Term, write/2-1).
 
 :- trust pred write(?Term): term + (iso, is_det)
     # "Behaves like @tt{current_output(S), write(S,Term)}.".
@@ -263,11 +264,7 @@ write(Term) :-
       numbervars(true)])}.".
 
 writeq(Stream, Term) :-
-    current_output(Curr),
-    catch(set_output(Stream),
-          error(ErrT, _), throw(error(ErrT,writeq/2-1))),
-    writeq(Term),
-    set_output(Curr).
+    write_to(Stream, writeq, Term, writeq/2-1).
 
 :- trust pred writeq(?Term): term + (iso, is_det)
     # "Behaves like @tt{current_output(S), writeq(S,Term)}.".
@@ -748,10 +745,7 @@ portray_clause(_).
  predicate is used by @tt{listing/0}.". 
 
 portray_clause(Stream, Clause) :-
-    current_output(Curr),
-    set_output(Stream),
-    portray_clause(Clause),
-    set_output(Curr).
+    write_to(Stream, portray_clause, Clause, portray_clause/2-1).
 
 portray_clause1(:-(Command)) :-
     functor(Command, Key, 1),
