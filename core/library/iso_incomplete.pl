@@ -275,35 +275,6 @@ portray_clause(S,A) :-
     chk_resolve_stream_alias_type(output, S, S2, text, portray_clause/2),
     write:portray_clause(S2,A).
 
-:- export(current_op/3).
-current_op(S,A,B) :- 
-    chk_domain_if_nonvar(atom, B, current_op/3),
-    chk_domain_if_nonvar(operator_specifier, A, current_op/3),
-    chk_domain_if_nonvar(operator_priority, S, current_op/3),
-    operators:current_op(S,A,B).
-
-:- export(op/3).
-op(S,A,B) :-
-    chk_domain_nonvar(operator_priority, S, op/3),
-    chk_ops(B),
-    chk_domain_nonvar(operator_specifier, A, op/3),
-    operators:op(S,A,B).
-
-chk_ops(B) :-
-    ( atom(B) -> true
-    ; chk_ops_list(B)
-    ).
-
-chk_ops_list(Xs) :- var(Xs), !, throw(error(instantiation_error, op/3)).
-chk_ops_list([]) :- !.
-chk_ops_list([X|Xs]) :- !,
-    chk_nonvar(X, op/3),
-    ( X = ',' -> throw(error(permission_error(modify,operator,','), op/3))
-    ; ( atom(X) -> true ; throw(error(type_error(atom,X), op/3)) )
-    ),
-    chk_ops_list(Xs).
-chk_ops_list(Xs) :- throw(error(type_error(list, Xs), op/3)).
-
 chk_resolve_stream_alias(S, S2, Where) :-
     chk_domain_nonvar(stream_or_alias, S, Where),
     resolve_stream_alias(S, S2, Where).

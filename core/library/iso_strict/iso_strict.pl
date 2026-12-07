@@ -39,6 +39,7 @@
 :- use_module(library(system)). % TODO: refine imports to ISO subset
 
 :- use_module(library(iso_incomplete)).
+:- use_module(library(operators), [op/3, current_op/3]).
 
 % IO predicates
 :- use_module(engine(stream_basic), [

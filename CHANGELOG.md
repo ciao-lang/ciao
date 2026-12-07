@@ -69,6 +69,16 @@ Engine:
 
 Libraries:
 
+ - CHANGED: `op/3` and `current_op/3` give the ISO errors, in the ISO
+   order: e.g., `op(max, xfy, ++)` is `type_error(integer, max)` (it was
+   a domain error), `op(100, 200, [a])` `type_error(atom, 200)`,
+   `op(100, xfx, [a|_])` an instantiation error; `current_op/3` checks
+   its arguments (`current_op(1201, _, _)` is
+   `domain_error(operator_priority, 1201)`, `current_op(_, _, 5)`
+   `type_error(atom, 5)`; they failed)
+ - FIXED: `op/3` with `','` in a list of operators (e.g., `op(100, xfx,
+   [a, ','])`) redefined `','`; it is `permission_error(modify,
+   operator, ',')`, as for `','` alone
  - FIXED: `clpq` and `clpr` can be used by different modules of one
    process: once both were loaded, both solvers ran on every binding of
    a constrained variable, which gave extra or wrong solutions (or

@@ -32,45 +32,56 @@
 :- pred op(+int,+operator_specifier,+atm_or_atm_list) + (iso, native).
 
 
-op(X, Y, ','):- 
-    (X \= 1000 ; Y \= xfy), 
-    throw(error(permission_error(modify, operator, ','), op/3)). 
+% (the errors in the order ISO lists them: instantiation, then types,
+% then domains; ',' cannot be redefined, but declaring it again as it
+% is (1000, xfy) is allowed)
 op(Prec, Ass, Ops) :-
-    nonvar(Ass),
-    integer(Prec), 0=<Prec, Prec=<1200,
-    op_ass(Ass, Left, Prec, Right, Type),
-    op_atoms(Ops, Atoms), !,
+    ( var(Prec) -> throw(error(instantiation_error, op/3-1)) ; true ),
+    ( var(Ass) -> throw(error(instantiation_error, op/3-2)) ; true ),
+    ops_nonvar(Ops),
+    ( integer(Prec) -> true ; throw(error(type_error(integer, Prec), op/3-1)) ),
+    ( atom(Ass) -> true ; throw(error(type_error(atom, Ass), op/3-2)) ),
+    op_atoms(Ops, Atoms),
+    ( 0 =< Prec, Prec =< 1200 -> true
+    ; throw(error(domain_error(operator_priority, Prec), op/3-1))
+    ),
+    ( op_ass(Ass, Left, Prec, Right, Type) -> true
+    ; throw(error(domain_error(operator_specifier, Ass), op/3-2))
+    ),
+    ( member_comma(Atoms), \+ (Prec == 1000, Ass == xfy) ->
+        throw(error(permission_error(modify, operator, ','), op/3-3))
+    ; true
+    ),
     do_ops(Atoms, Left, Prec, Right, Type).
-op(Prec, _, _) :- var(Prec), !,
-    throw(error(instantiation_error, op/3-1)).
-op(Prec, _, _) :-
-    (\+ integer(Prec) ; Prec < 0 ; Prec > 1200), !,
-    throw(error(domain_error(operator_priority, Prec), op/3-1)).
-op(_, Ass, _) :- var(Ass), !,
-    throw(error(instantiation_error, op/3-2)).
-op(_, Ass, _) :-
-    \+ operator_specifier(Ass), !,
-    throw(error(domain_error(operator_specifier, Ass), op/3-2)).
-op(_, _, Ops) :- var(Ops), !,
+
+% Ops (an atom or a list of atoms) has no unbound part
+ops_nonvar(Ops) :- var(Ops), !,
     throw(error(instantiation_error, op/3-3)).
-op(_, _, Ops) :-
-    error_in_ops(Ops).
+ops_nonvar([X|Xs]) :- !,
+    ( var(X) -> throw(error(instantiation_error, op/3-3)) ; true ),
+    ops_nonvar_tail(Xs).
+ops_nonvar(_).
 
-error_in_ops([X|Xs]) :-
-    ( var(X) ->
-          throw(error(instantiation_error, op/3-3))
-    ; atom(X) ->
-          error_in_ops(Xs)
-    ; throw(error(type_error(atom,X), op/3-3))
-    ).
-error_in_ops(X) :-
-    throw(error(type_error(list,X), op/3-3)).
+ops_nonvar_tail(Xs) :- var(Xs), !,
+    throw(error(instantiation_error, op/3-3)).
+ops_nonvar_tail([X|Xs]) :- !,
+    ( var(X) -> throw(error(instantiation_error, op/3-3)) ; true ),
+    ops_nonvar_tail(Xs).
+ops_nonvar_tail(_).
 
-op_atoms(X, [X]) :- atom(X).
-op_atoms(Ops, Atoms) :- op_atoms_(Ops, Atoms).
+% The atoms of Ops (Ops has no unbound part)
+op_atoms(X, Atoms) :- atom(X), X \== [], !, Atoms = [X].
+op_atoms(Ops, Atoms) :- op_atoms_(Ops, Ops, Atoms).
 
-op_atoms_([], []) :- !.
-op_atoms_([X|Xs], [X|Ys]) :- !, atom(X), op_atoms_(Xs, Ys).
+op_atoms_([], _, Atoms) :- !, Atoms = [].
+op_atoms_([X|Xs], Ops, Atoms) :- !,
+    ( atom(X) -> true ; throw(error(type_error(atom, X), op/3-3)) ),
+    Atoms = [X|Atoms1],
+    op_atoms_(Xs, Ops, Atoms1).
+op_atoms_(_, Ops, _) :-
+    throw(error(type_error(list, Ops), op/3-3)).
+
+member_comma([X|Xs]) :- ( X == ',' -> true ; member_comma(Xs) ).
 
 do_ops([], _, _, _, _).
 do_ops([X|Xs], Left, Prec, Right, Type) :-
@@ -91,6 +102,19 @@ do_ops([X|Xs], Left, Prec, Right, Type) :-
 :- pred current_op(?int,?operator_specifier,?atm) + (iso, native).
 
 current_op(Prec, Ass, Op) :-
+    ( var(Prec) -> true
+    ; integer(Prec), 0 =< Prec, Prec =< 1200 -> true
+    ; throw(error(domain_error(operator_priority, Prec), current_op/3-1))
+    ),
+    ( var(Ass) -> true
+    ; \+ atom(Ass) -> throw(error(type_error(atom, Ass), current_op/3-2))
+    ; op_ass(Ass, _, 1, _, _) -> true
+    ; throw(error(domain_error(operator_specifier, Ass), current_op/3-2))
+    ),
+    ( var(Op) -> true
+    ; atom(Op) -> true
+    ; throw(error(type_error(atom, Op), current_op/3-3))
+    ),
     current_fact(current_op(Op,Left,Prec,Right,Type)),
     op_ass(Ass, Left, Prec, Right, Type).
 
