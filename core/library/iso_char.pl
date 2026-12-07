@@ -114,7 +114,17 @@ char_codes([Char|Chars],[C|Cs]) :-
     char_code(Char, C),
     char_codes(Chars, Cs).
 
-get_char(C)   :- get_code(B), code_to_char_or_eof(B,C).
+get_char(C) :-
+    check_in_character(C, get_char/1-1),
+    get_code(B),
+    code_to_char_or_eof(B,C).
+
+% (checked before reading, as ISO says)
+check_in_character(C, _) :- var(C), !.
+check_in_character(end_of_file, _) :- !.
+check_in_character(C, _) :- one_char_atom(C), !.
+check_in_character(C, Where) :-
+    throw(error(type_error(in_character, C), Where)).
 
 code_to_char_or_eof(-1, C) :- !, C = end_of_file.
 code_to_char_or_eof(B, C) :- char_code(C, B).
@@ -125,17 +135,26 @@ code_to_char_or_eof(B, C) :- char_code(C, B).
    with the next character to be input from the target
    @var{Stream}.").
 
-get_char(S,C) :- get_code(S,B), code_to_char_or_eof(B,C).
+get_char(S,C) :-
+    check_in_character(C, get_char/2-2),
+    get_code(S,B),
+    code_to_char_or_eof(B,C).
 
 :- pred peek_char(?atm) + iso # "Similar to @pred{peek_code/1},
    but using char instead of code.".
 
-peek_char(C)   :- peek_code(B), code_to_char_or_eof(B,C).
+peek_char(C) :-
+    check_in_character(C, peek_char/1-1),
+    peek_code(B),
+    code_to_char_or_eof(B,C).
 
 :- pred peek_char(@stream, ?atm) + iso # "Similar to
    @pred{peek_code/2}, but using char instead of code.".
 
-peek_char(S,C) :- peek_code(S,B), code_to_char_or_eof(B,C).
+peek_char(S,C) :-
+    check_in_character(C, peek_char/2-2),
+    peek_code(S,B),
+    code_to_char_or_eof(B,C).
 
 :- pred put_char(+atm) + iso # "Similar to @pred{put_code/1},
    but using char instead of code.".

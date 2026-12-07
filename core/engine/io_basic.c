@@ -101,6 +101,47 @@ int writemb(int fildes, c_rune_t c);
   } \
 })
 
+/* The argument that receives a code (get_code, peek_code), checked
+   before reading: a variable, -1 or a character code */
+#define CheckInCode(X,ArgNo) ({ \
+  if (!IsVar((X))) { \
+    Sw_NUM_Large_Other((X), { \
+      c_rune_t c_ = GetSmall((X)); \
+      if (c_ != -1 && !isValidRune(c_)) { \
+        BUILTIN_ERROR(ERR_representation_error(in_character_code), (X), (ArgNo)); \
+      } \
+    }, { /* bigint */ \
+      BUILTIN_ERROR(ERR_representation_error(in_character_code), (X), (ArgNo)); \
+    }, { \
+      BUILTIN_ERROR(ERR_type_error(integer), (X), (ArgNo)); \
+    }); \
+  } \
+})
+
+/* The argument that receives a byte (get_byte, peek_byte), checked
+   before reading: a variable, -1 or a byte */
+#define CheckInByte(X,ArgNo) ({ \
+  if (!IsVar((X)) && \
+      (!TaggedIsSmall((X)) || GetSmall((X)) < -1 || GetSmall((X)) > 255)) { \
+    BUILTIN_ERROR(ERR_type_error(in_byte), (X), (ArgNo)); \
+  } \
+})
+
+/* The order of the errors of the output predicates with a stream
+   argument, as ISO lists them: an unbound stream, then an unbound
+   argument, before the other checks of the stream; the type and
+   representation of the argument after them */
+#define CheckStreamNonvar(X) ({ \
+  if (IsVar((X))) { \
+    BUILTIN_ERROR(ERR_instantiation_error, (X), 1); \
+  } \
+})
+#define CheckArgNonvar(X,ArgNo) ({ \
+  if (IsVar((X))) { \
+    BUILTIN_ERROR(ERR_instantiation_error, (X), (ArgNo)); \
+  } \
+})
+
 /* UTF8 Support */
 #if defined(USE_MULTIBYTES)
 
@@ -646,6 +687,8 @@ CWAIT__PROTO(get) {
   ERR__FUNCTOR("io_basic:get_code", 1);
   c_rune_t r;
 
+  DEREF(X(0), X(0));
+  CheckInCode(X(0), 1);
   r = CFUN__EVAL(readrune,Input_Stream_Ptr,GET,address_get);
   CheckWait(r, address_get, Input_Stream_Ptr);
   if (r == RUNE_PAST_EOF) {
@@ -662,11 +705,13 @@ CWAIT__PROTO(get2) {
   c_rune_t r;
   int errcode;
   stream_node_t *s;
-  
+
   s = stream_to_ptr_check(X(0), 'r', &errcode);
   if (!s) {
     BUILTIN_ERROR(errcode,X(0),1);
   }
+  DEREF(X(1), X(1));
+  CheckInCode(X(1), 2);
 
   r = CFUN__EVAL(readrune,s,GET,address_get2);
   CheckWait(r, address_get2, s);
@@ -720,6 +765,8 @@ CWAIT__PROTO(peek) {
   ERR__FUNCTOR("io_basic:peek_code", 1);
   c_rune_t r;
 
+  DEREF(X(0), X(0));
+  CheckInCode(X(0), 1);
   r = CFUN__EVAL(readrune,Input_Stream_Ptr,PEEK,address_peek);
   CheckWait(r, address_peek, Input_Stream_Ptr);
   if (r == RUNE_PAST_EOF) {
@@ -736,11 +783,13 @@ CWAIT__PROTO(peek2) {
   c_rune_t r;
   int errcode;
   stream_node_t *s;
-  
+
   s = stream_to_ptr_check(X(0), 'r', &errcode);
   if (!s) {
     BUILTIN_ERROR(errcode,X(0),1);
   }
+  DEREF(X(1), X(1));
+  CheckInCode(X(1), 2);
 
   r = CFUN__EVAL(readrune,s,PEEK,address_peek2);
   CheckWait(r, address_peek2, s);
@@ -902,13 +951,16 @@ CBOOL__PROTO(put2) {
   int errcode;
   stream_node_t *s;
 
+  DEREF(X(0), X(0));
+  CheckStreamNonvar(X(0));
+  DEREF(X(1), X(1));
+  CheckArgNonvar(X(1), 2);
   s = stream_to_ptr_check(X(0), 'w', &errcode);
   if (!s) {
     BUILTIN_ERROR(errcode,X(0),1);
   }
-
-  DEREF(X(1), X(1));
   CheckGetRune(X(1),r,2);
+
   CVOID__CALL(writerune, r, s);
 
   CBOOL__PROCEED;
@@ -1049,6 +1101,8 @@ CWAIT__PROTO(get_byte1) {
   ERR__FUNCTOR("io_basic:get_byte", 1);
   int i;
 
+  DEREF(X(0), X(0));
+  CheckInByte(X(0), 1);
   i = CFUN__EVAL(readbyte,Input_Stream_Ptr,GET,address_get_byte1);
   CheckWait(i, address_get_byte1, Input_Stream_Ptr);
   if (i == BYTE_PAST_EOF) {
@@ -1064,11 +1118,13 @@ CWAIT__PROTO(get_byte2) {
   ERR__FUNCTOR("io_basic:get_byte", 2);
   int i, errcode;
   stream_node_t *s;
-  
+
   s = stream_to_ptr_check(X(0), 'r', &errcode);
   if (!s) {
     BUILTIN_ERROR(errcode,X(0),1);
   }
+  DEREF(X(1), X(1));
+  CheckInByte(X(1), 2);
 
   i = CFUN__EVAL(readbyte,s,GET,address_get_byte2);
   CheckWait(i, address_get_byte2, s);
@@ -1085,6 +1141,8 @@ CWAIT__PROTO(peek_byte1) {
   ERR__FUNCTOR("io_basic:peek_byte", 1);
   int i;
 
+  DEREF(X(0), X(0));
+  CheckInByte(X(0), 1);
   i = CFUN__EVAL(readbyte,Input_Stream_Ptr,PEEK,address_peek_byte1);
   CheckWait(i, address_peek_byte1, Input_Stream_Ptr);
   if (i == BYTE_PAST_EOF) {
@@ -1100,11 +1158,13 @@ CWAIT__PROTO(peek_byte2) {
   ERR__FUNCTOR("io_basic:peek_byte", 2);
   int i, errcode;
   stream_node_t *s;
-  
+
   s = stream_to_ptr_check(X(0), 'r', &errcode);
   if (!s) {
     BUILTIN_ERROR(errcode,X(0),1);
   }
+  DEREF(X(1), X(1));
+  CheckInByte(X(1), 2);
 
   i = CFUN__EVAL(readbyte,s,PEEK,address_peek_byte2);
   CheckWait(i, address_peek_byte2, s);
@@ -1137,13 +1197,16 @@ CBOOL__PROTO(put_byte2) {
   int errcode;
   stream_node_t *s;
 
+  DEREF(X(0), X(0));
+  CheckStreamNonvar(X(0));
+  DEREF(X(1),X(1));
+  CheckArgNonvar(X(1), 2);
   s = stream_to_ptr_check(X(0), 'w', &errcode);
   if (!s) {
     BUILTIN_ERROR(errcode,X(0),1);
   }
+  CheckGetByte(X(1),i,2);
 
-  DEREF(X(1),X(1));
-  CheckGetByte(X(1),i,2);;
   CVOID__CALL(writerune, i, s);
 
   CBOOL__PROCEED;

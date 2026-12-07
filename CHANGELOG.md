@@ -41,6 +41,13 @@ Engine:
  - CHANGED: `current_input/1` and `current_output/1` with an argument
    that is not a stream give `domain_error(stream, X)`, as ISO says (it
    was `domain_error(stream_or_alias, X)`)
+ - CHANGED: `get_code/1,2`, `peek_code/1,2`, `get_byte/1,2`,
+   `peek_byte/1,2`, `get_char/1,2` and `peek_char/1,2` check the
+   argument that receives the input before reading, as ISO says (e.g.,
+   `get_code(p)` is `type_error(integer, p)`, `get_byte(300)`
+   `type_error(in_byte, 300)`, `get_char(1)` `type_error(in_character,
+   1)`; before, they read and then failed); `put_code/2` and
+   `put_byte/2` report an unbound argument before a wrong stream
 
 Libraries:
 
