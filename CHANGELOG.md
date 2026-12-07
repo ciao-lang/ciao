@@ -18,6 +18,9 @@ Engine:
    in every predicate that takes a stream), `eof_action/1` (`error`, the
    default, `eof_code` or `reset`) and `reposition/1`; before, they were
    only in the `iso_strict` package
+ - NEW: `stream_property/2`, `close/2` (with `force/1`) and
+   `set_stream_position/2`, as ISO says, in `engine(stream_basic)`;
+   before, they were only in the `iso_strict` package
  - CHANGED: `open/4` gives the ISO errors for its options: an unknown
    option is `domain_error(stream_option, Option)` (it was
    `domain_error(open_option_list, Options)`), a non-list is

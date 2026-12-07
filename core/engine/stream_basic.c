@@ -1630,35 +1630,35 @@ CBOOL__PROTO(prolog_stream_add_alias) {
   CBOOL__PROCEED;
 }
 
-/* '$stream_alias'(Stream, I, Alias): Alias is the I-th alias of
-   Stream (from 0); fails if it has fewer */
-CBOOL__PROTO(prolog_stream_alias) {
-  ERR__FUNCTOR("stream_basic:$stream_alias", 3);
+/* '$stream_next_alias'(Stream, Prev, Next): Next is the alias of
+   Stream after its alias Prev ([] for the first); fails if none */
+CBOOL__PROTO(prolog_stream_next_alias) {
+  ERR__FUNCTOR("stream_basic:$stream_next_alias", 3);
   int errcode;
   stream_node_t *stream;
   stream_alias_t *a;
-  intmach_t i;
-  tagged_t atom = ERRORTAG;
+  tagged_t prev;
+  tagged_t next = ERRORTAG;
+  bool_t found = FALSE;
 
   stream = stream_to_ptr_check(X(0), 'x', &errcode);
   if (!stream) {
     BUILTIN_ERROR(errcode,X(0),1);
   }
-  DEREF(X(1),X(1));
-  i = GetSmall(X(1));
+  DEREF(prev,X(1));
+  if (prev == atom_nil) found = TRUE;
   Wait_Acquire_lock(stream_list_l);
   for (a = stream_aliases; a != NULL; a = a->next) {
-    if (a->stream == stream) {
-      if (i == 0) {
-        atom = a->atom;
-        break;
-      }
-      i--;
+    if (a->stream != stream) continue;
+    if (found) {
+      next = a->atom;
+      break;
     }
+    if (a->atom == prev) found = TRUE;
   }
   Release_lock(stream_list_l);
-  CBOOL__TEST(atom != ERRORTAG);
-  CBOOL__LASTUNIFY(atom,X(2));
+  CBOOL__TEST(next != ERRORTAG);
+  CBOOL__LASTUNIFY(next,X(2));
 }
 
 /*----------------------------------------------------------------*/

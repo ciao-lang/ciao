@@ -116,14 +116,17 @@ open_iso_opt(alias(A), open_props(T, E, R, As), open_props(T, E, R, [A|As]), N) 
     ; true
     ).
 
-open_type(T, _) :- var(T), !, fail.
-open_type(text, 0).
-open_type(binary, 1).
+open_type(T, Code) :- nonvar(T), type_code(T, Code).
 
-open_eof_action(E, _) :- var(E), !, fail.
-open_eof_action(error, 0).
-open_eof_action(eof_code, 1).
-open_eof_action(reset, 2).
+open_eof_action(E, Code) :- nonvar(E), eof_action_code(E, Code).
+
+% (as in '$stream_props'/4)
+type_code(text, 0).
+type_code(binary, 1).
+
+eof_action_code(error, 0).
+eof_action_code(eof_code, 1).
+eof_action_code(reset, 2).
 
 '$stream_alias_taken'(A) :- current_stream(_, _, A), !.
 '$stream_alias_taken'(user).
@@ -367,6 +370,164 @@ pipe_writer(In, Out) :- '$pipe_writer'(In, Out).
 :- endif.
 
 % ---------------------------------------------------------------------------
+:- export(close/2).
+:- doc(close(Stream, Options), "Close the stream @var{Stream}, with
+   the options @var{Options} (see @pred{close_option/1}).").
+
+:- pred close(+stream, +list(close_option)) + iso.
+
+close(S, Opts) :-
+    close_opts(Opts, Opts, false, Force),
+    check_stream(S, close/2-1),
+    ( Force == true ->
+        % (an error while closing is ignored: the stream is closed)
+        catch(close(S), _, true)
+    ; close(S)
+    ).
+
+close_opts(Opts, _, _, _) :- var(Opts), !,
+    throw(error(instantiation_error, close/2-2)).
+close_opts([], _, Force, Force) :- !.
+close_opts([Opt|Opts], AllOpts, _, Force) :- !,
+    ( var(Opt) ->
+        throw(error(instantiation_error, close/2-2))
+    ; Opt = force(Force1), ( Force1 == true ; Force1 == false ) ->
+        true
+    ; throw(error(domain_error(close_option, Opt), close/2-2))
+    ),
+    close_opts(Opts, AllOpts, Force1, Force).
+close_opts(_, AllOpts, _, _) :-
+    throw(error(type_error(list, AllOpts), close/2-2)).
+
+:- export(close_option/1).
+:- prop close_option(O) + regtype
+   # "@var{O} is an option of @pred{close/2}: @tt{force(true)} closes
+   the stream even if an error is raised while closing it (which is
+   then ignored); @tt{force(false)}, the default, does not.".
+
+close_option(force(true)).
+close_option(force(false)).
+
+% The stream or alias S exists (else the instantiation, domain or
+% existence error of PredArg)
+check_stream(S, PredArg) :-
+    catch('$stream_props'(S, _, _, _), error(E, _), throw(error(E, PredArg))).
+
+% ---------------------------------------------------------------------------
+:- export(stream_property/2).
+:- doc(stream_property(Stream, Property), "@var{Property} is a
+   property of the open stream @var{Stream} (see
+   @pred{stream_prop/1}).  Without @var{Stream}, it enumerates the
+   open streams, the standard ones as @tt{user_input}, @tt{user_output}
+   and @tt{user_error} (as @pred{current_input/1} gives them).").
+
+:- pred stream_property(?stream, ?stream_prop) + iso.
+
+stream_property(S, P) :-
+    ( var(S) -> true
+    ; stream_or_alias_term(S) -> true
+    ; throw(error(domain_error(stream, S), stream_property/2-1))
+    ),
+    ( var(P) -> true
+    ; stream_prop_term(P) -> true
+    ; throw(error(domain_error(stream_property, P), stream_property/2-2))
+    ),
+    ( var(S) -> open_stream(S) ; check_stream(S, stream_property/2-1) ),
+    stream_property_(S, P).
+
+stream_or_alias_term(S) :- functor(S, '$stream', 2), !.
+stream_or_alias_term(S) :- atom(S), alias_names_stream(S).
+
+alias_names_stream(A) :- std_stream_alias(A), !.
+alias_names_stream(A) :- current_stream(_, _, A), !.
+
+open_stream(user_input).
+open_stream(user_output).
+open_stream(user_error).
+open_stream(S) :- current_stream(_, _, S).
+
+stream_prop_term(P) :- functor(P, N, A), stream_prop_name(N, A), !.
+
+stream_prop_name(file_name, 1).
+stream_prop_name(mode, 1).
+stream_prop_name(input, 0).
+stream_prop_name(output, 0).
+stream_prop_name(alias, 1).
+stream_prop_name(position, 1).
+stream_prop_name(end_of_stream, 1).
+stream_prop_name(eof_action, 1).
+stream_prop_name(reposition, 1).
+stream_prop_name(type, 1).
+
+stream_property_(S, P) :-
+    stream_mode(S, Mode),
+    '$stream_props'(S, Type, EofAction, Reposition),
+    ( P = file_name(F), current_stream(F, _, S), atom(F), F \== []
+    ; P = mode(Mode)
+    ; P = input, ( Mode = read ; Mode = socket )
+    ; P = output, ( Mode = write ; Mode = append ; Mode = socket )
+    ; P = alias(A), stream_alias_of(S, A)
+    ; P = position('$stream_position'(CharNo, LineNo, LinePos, ByteNo)),
+      character_count(S, CharNo),
+      line_count(S, LineNo),
+      line_position(S, LinePos),
+      stream_byte_position(S, ByteNo)
+    ; P = end_of_stream(E), '$stream_eos'(S, E0), stream_eos(E0, E)
+    ; P = eof_action(E), eof_action_code(E, EofAction)
+    ; P = reposition(R), ( Reposition == 1 -> R = true ; R = false )
+    ; P = type(T), type_code(T, Type)
+    ).
+
+stream_mode(user_input, M) :- !, M = read.
+stream_mode(user_output, M) :- !, M = append.
+stream_mode(user_error, M) :- !, M = append.
+stream_mode(S, M) :- current_stream(_, M0, S), !, M = M0.
+
+stream_alias_of(S, A) :- std_stream_alias(S), !, A = S.
+stream_alias_of(S, A) :- stream_alias_after(S, [], A).
+
+std_stream_alias(user_input).
+std_stream_alias(user_output).
+std_stream_alias(user_error).
+
+% A is an alias of S after Prev
+stream_alias_after(S, Prev, A) :-
+    '$stream_next_alias'(S, Prev, A0),
+    ( A = A0
+    ; stream_alias_after(S, A0, A)
+    ).
+
+stream_eos(0, not).
+stream_eos(1, at).
+stream_eos(2, past).
+
+:- export(stream_prop/1).
+:- prop stream_prop(P) + regtype
+   # "@var{P} is a property of a stream (see @pred{stream_property/2}):
+   @begin{itemize}
+   @item @tt{file_name(F)}: the absolute name of its file
+   @item @tt{mode(M)}: the mode it was opened with (see @pred{io_mode/1})
+   @item @tt{input}, @tt{output}: the direction(s) it is open in
+   @item @tt{alias(A)}: one of its aliases (see @pred{open/4})
+   @item @tt{position(P)}: its position, for @pred{set_stream_position/2}
+   @item @tt{end_of_stream(E)}: @tt{not}, @tt{at} (a read or a peek
+     has seen the end) or @tt{past} (a read went past it)
+   @item @tt{eof_action(A)}, @tt{reposition(B)}, @tt{type(T)}: as given
+     to @pred{open/4}
+   @end{itemize}".
+
+stream_prop(file_name(F)) :- atm(F).
+stream_prop(mode(M)) :- io_mode(M).
+stream_prop(input).
+stream_prop(output).
+stream_prop(alias(A)) :- atm(A).
+stream_prop(position(_)).
+stream_prop(end_of_stream(E)) :- stream_eos(_, E).
+stream_prop(eof_action(A)) :- eof_action(A).
+stream_prop(reposition(B)) :- bool(B).
+stream_prop(type(T)) :- stream_type(T).
+
+% ---------------------------------------------------------------------------
 :- export(set_input/1).
 :- doc(set_input(Stream), "Set the current input stream to
    @var{Stream}.  A notion of @index{current input stream} is maintained
@@ -482,10 +643,43 @@ pipe_writer(In, Out) :- '$pipe_writer'(In, Out).
 :- impl_defined(stream_set_position/5).
 :- endif.
 
+:- export(set_stream_position/2).
+:- doc(set_stream_position(Stream, Position), "Set the position of
+   @var{Stream} to @var{Position}, a position that
+   @pred{stream_property/2} gave for it.  The stream must be
+   repositionable (see @pred{open/4}).").
+
+:- pred set_stream_position(+stream, +term) + iso.
+
+set_stream_position(S, Pos) :-
+    ( var(S) -> throw(error(instantiation_error, set_stream_position/2-1))
+    ; var(Pos) -> throw(error(instantiation_error, set_stream_position/2-2))
+    ; true
+    ),
+    check_stream(S, set_stream_position/2-1),
+    ( Pos = '$stream_position'(CharNo, LineNo, LinePos, ByteNo),
+      integer(CharNo), integer(LineNo), integer(LinePos), integer(ByteNo) ->
+        true
+    ; throw(error(domain_error(stream_position, Pos), set_stream_position/2-2))
+    ),
+    '$stream_props'(S, _, _, Reposition),
+    ( Reposition == 1,
+      stream_set_position(S, CharNo, LineNo, LinePos, ByteNo) ->
+        true
+    ; throw(error(permission_error(reposition, stream, S), set_stream_position/2-1))
+    ).
+
+:- doc(hide, '$stream_eos'/2).
+:- if(defined(optim_comp)).
+:- '$props'('$stream_eos'/2, [impnat=cbool(prolog_stream_eos)]).
+:- else.
+:- impl_defined('$stream_eos'/2).
+:- endif.
+
 :- doc(hide, '$stream_props'/4).
 :- doc(hide, '$stream_set_props'/4).
 :- doc(hide, '$stream_add_alias'/2).
-:- doc(hide, '$stream_alias'/3).
+:- doc(hide, '$stream_next_alias'/3).
 % The properties of a stream, as small integers: type 0 (text) or 1
 % (binary), eof_action 0 (error), 1 (eof_code) or 2 (reset), reposition
 % 0 or 1; its aliases (alias/1 option of open/4).
@@ -493,12 +687,12 @@ pipe_writer(In, Out) :- '$pipe_writer'(In, Out).
 :- '$props'('$stream_props'/4, [impnat=cbool(prolog_stream_props)]).
 :- '$props'('$stream_set_props'/4, [impnat=cbool(prolog_stream_set_props)]).
 :- '$props'('$stream_add_alias'/2, [impnat=cbool(prolog_stream_add_alias)]).
-:- '$props'('$stream_alias'/3, [impnat=cbool(prolog_stream_alias)]).
+:- '$props'('$stream_next_alias'/3, [impnat=cbool(prolog_stream_next_alias)]).
 :- else.
 :- impl_defined('$stream_props'/4).
 :- impl_defined('$stream_set_props'/4).
 :- impl_defined('$stream_add_alias'/2).
-:- impl_defined('$stream_alias'/3).
+:- impl_defined('$stream_next_alias'/3).
 :- endif.
 
 :- export(stream_is_repositionable/1).

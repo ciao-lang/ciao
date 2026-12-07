@@ -216,6 +216,7 @@ close(S) :-
     chk_nonvar(S, close/1),
     iso_incomplete:close(S, []).
 
+:- redefining(close/2).
 :- export(close/2).
 :- pred close(@stream_or_alias,@close_options). 
 close(S, Opts) :-
@@ -238,6 +239,7 @@ close_options([O|Os]):-
     close_option(O),
     close_options(Os).
 
+:- redefining(close_option/1).
 :- export(close_option/1).
 :- prop close_option(O) + regtype 
    # "@var{O} is an option for close/2: @includedef{close_option/1}.".
@@ -261,6 +263,7 @@ get_close_opts(Opts0, _Force0, Force) :-
 
 % ---------------------------------------------------------------------------
 
+:- redefining(stream_property/2).
 :- export(stream_property/2).
 :- pred stream_property(?stream, ?stream_property).
 
@@ -398,6 +401,7 @@ end_of_stream_t(not).
 %     rune_count
 %     and use fseek
 
+:- redefining(set_stream_position/2).
 :- export(set_stream_position/2).
 set_stream_position(Stream, Pos) :-
     chk_resolve_stream_alias(Stream, S2, set_stream_position/2),

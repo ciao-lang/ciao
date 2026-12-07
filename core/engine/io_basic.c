@@ -1145,8 +1145,6 @@ CBOOL__PROTO(put_byte2) {
 
 /*----------------------------------------------------------------*/
 
-// TODO: set dopeek=FALSE for end_of_stream(_) property
-
 /* Return RUNE_EOF if we are 'at'-end-of-stream, RUNE_PAST_EOF if we
    are 'past'-end-of-stream or 0 otherwise. If 'dopeek' then a byte
    will be peeked (if possible) to determine if the stream has data. */
@@ -1193,6 +1191,24 @@ CBOOL__PROTO(at_end_of_stream1) {
   }
 
   return CFUN__EVAL(stream_end_of_stream, s, TRUE) < 0;
+}
+
+/* '$stream_eos'(Stream, E): the end_of_stream property of the stream
+   (see stream_property/2 in engine(stream_basic)): 0 (not), 1 (at) or
+   2 (past).  It does not peek, so it never waits nor reads: 'at' only
+   once a read or a peek has seen the end. */
+CBOOL__PROTO(prolog_stream_eos) {
+  ERR__FUNCTOR("stream_basic:$stream_eos", 2);
+  int errcode;
+  stream_node_t *s;
+  int r;
+
+  s = stream_to_ptr_check(X(0), 'x', &errcode);
+  if (!s) {
+    BUILTIN_ERROR(errcode,X(0),1);
+  }
+  r = CFUN__EVAL(stream_end_of_stream, s, FALSE);
+  CBOOL__LASTUNIFY(MakeSmall(r == RUNE_EOF ? 1 : r == RUNE_PAST_EOF ? 2 : 0), X(1));
 }
 
 /*----------------------------------------------------------------*/
