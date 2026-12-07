@@ -30,6 +30,13 @@ extern stream_node_t *root_stream_ptr; /* Shared & locked */
 void init_streams(void);
 
 /* eof_action/1 of a stream (its eof_action field) */
+/* The type of a stream: text that also allows byte I/O (the default:
+   no type option), text, or binary (type(text) and type(binary): ISO,
+   the other kind of I/O is an error) */
+#define STREAM_TYPE_TEXT_BYTES 0
+#define STREAM_TYPE_TEXT 1
+#define STREAM_TYPE_BINARY 2
+
 #define EOF_ACTION_ERROR 0
 #define EOF_ACTION_EOF_CODE 1
 #define EOF_ACTION_RESET 2

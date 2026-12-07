@@ -42,7 +42,7 @@
 
 % IO predicates
 :- use_module(engine(stream_basic), [
-    open/3, open/4, close/1, close/2,
+    close/1, close/2,
     stream_property/2, set_stream_position/2,
     % TODO: ISO?
     character_count/2, line_count/2, line_position/2,

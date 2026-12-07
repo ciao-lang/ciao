@@ -997,10 +997,10 @@ struct stream_node_ {
   /* Between the first and the last byte of a rune being read (see
      readrune_mb() and pipe_stream_ops) */
   unsigned int in_rune:1;
-  /* Properties set by open/4: type(binary) (text if 0),
-     eof_action (one of EOF_ACTION_*, see stream_basic.h), and
+  /* Properties set by open/4: the type (one of STREAM_TYPE_*, see
+     stream_basic.h), eof_action (one of EOF_ACTION_*), and
      reposition(true) */
-  unsigned int binary:1;
+  unsigned int type:2;
   unsigned int eof_action:2;
   unsigned int reposition:1;
   /* unsigned int socket_is_unbuffered:1; -- Not used (DCG) */

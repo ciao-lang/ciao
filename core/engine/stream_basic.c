@@ -694,7 +694,7 @@ static void init_stream_common(stream_node_t *s,
   s->eof_seen = FALSE;
   s->in_rune = FALSE;
   s->buffered = FALSE;
-  s->binary = FALSE;
+  s->type = STREAM_TYPE_TEXT_BYTES;
   s->eof_action = EOF_ACTION_ERROR;
   s->reposition = FALSE;
   /* The payload members overlap; the kind's constructor fills in the
@@ -1563,10 +1563,10 @@ CBOOL__PROTO(stream_is_repositionable) {
 
 /*----------------------------------------------------------------*/
 /* Stream properties and aliases (see open/4 and stream_property/2
-   in engine(stream_basic)), as small integers: binary 0/1, eof_action
-   EOF_ACTION_*, reposition 0/1 */
+   in engine(stream_basic)), as small integers: type STREAM_TYPE_*,
+   eof_action EOF_ACTION_*, reposition 0/1 */
 
-/* '$stream_props'(Stream, Binary, EofAction, Reposition) */
+/* '$stream_props'(Stream, Type, EofAction, Reposition) */
 CBOOL__PROTO(prolog_stream_props) {
   ERR__FUNCTOR("stream_basic:$stream_props", 4);
   int errcode;
@@ -1576,12 +1576,12 @@ CBOOL__PROTO(prolog_stream_props) {
   if (!stream) {
     BUILTIN_ERROR(errcode,X(0),1);
   }
-  CBOOL__UnifyCons(MakeSmall(stream->binary),X(1));
+  CBOOL__UnifyCons(MakeSmall(stream->type),X(1));
   CBOOL__UnifyCons(MakeSmall(stream->eof_action),X(2));
   CBOOL__LASTUNIFY(MakeSmall(stream->reposition),X(3));
 }
 
-/* '$stream_set_props'(Stream, Binary, EofAction, Reposition) */
+/* '$stream_set_props'(Stream, Type, EofAction, Reposition) */
 CBOOL__PROTO(prolog_stream_set_props) {
   ERR__FUNCTOR("stream_basic:$stream_set_props", 4);
   int errcode;
@@ -1594,7 +1594,7 @@ CBOOL__PROTO(prolog_stream_set_props) {
   DEREF(X(1),X(1));
   DEREF(X(2),X(2));
   DEREF(X(3),X(3));
-  stream->binary = (GetSmall(X(1)) != 0);
+  stream->type = GetSmall(X(1));
   stream->eof_action = GetSmall(X(2));
   stream->reposition = (GetSmall(X(3)) != 0);
   CBOOL__PROCEED;

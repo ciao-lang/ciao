@@ -37,8 +37,15 @@ absolute_file_name(Path, ExpandedPath) :-
     fixed_absolute_file_name(Path, '.', ExpandedPath).
 
 % ---------------------------------------------------------------------------
-% (open/3,4, close/1,2, stream_property/2 and set_stream_position/2 are
-% those of engine(stream_basic))
+% (close/1,2, stream_property/2 and set_stream_position/2 are those of
+% engine(stream_basic); open/3,4 too, but a stream opened with no type
+% option is an enforced text stream, as ISO says)
+
+:- export(open/3).
+open(File, Mode, S) :- '$open_text'(File, Mode, S, [], 3).
+
+:- export(open/4).
+open(File, Mode, S, Opts) :- '$open_text'(File, Mode, S, Opts, 4).
 
 :- export(set_input/1). 
 set_input(S) :-
@@ -315,15 +322,26 @@ chk_resolve_stream_alias_type(Mode, S, S2, Type, Where) :-
     chk_resolve_stream_alias(S, S2, Where),
     chk_stream_type(Mode, S2, Type, Where).
 
+% (byte I/O on a text stream: only with bytes(true), and never on the
+% standard streams, which are text streams under ISO)
 chk_stream_type(Op, Stream0, Type, Culprit) :-
     user_stream(Stream0, Op, Stream),
     stream_property(Stream, Op), !,
     stream_property(Stream, type(Type0)),
     ( Type0 = Type -> true
+    ; Type == binary,
+      stream_property(Stream, bytes(true)),
+      \+ std_stream(Stream) -> true
     ; stream_type_to_perm(Type0, Perm),
       throw(error(permission_error(Op, Perm, Stream), Culprit))
-    ).  
+    ).
 chk_stream_type(_Op, _Stream, _Type, _Culprit). % TODO: mode mismatch, checked later
+
+std_stream(S) :- stream_property(S, alias(A)), std_alias(A), !.
+
+std_alias(user_input).
+std_alias(user_output).
+std_alias(user_error).
 
 % (user is user_input or user_output, as the direction Op)
 user_stream(user, input, S) :- !, S = user_input.

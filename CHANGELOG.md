@@ -48,6 +48,19 @@ Engine:
    `type_error(in_byte, 300)`, `get_char(1)` `type_error(in_character,
    1)`; before, they read and then failed); `put_code/2` and
    `put_byte/2` report an unbound argument before a wrong stream
+ - CHANGED: a stream opened with `type(text)` or `type(binary)` is an
+   ISO text or binary stream: byte input/output on a text one, and
+   character input/output on a binary one (including `read/1,2`,
+   `write/1,2` and `display/1,2`), give `permission_error(input|output,
+   text_stream|binary_stream, S)`.  A stream opened with no type is a
+   text stream that also allows byte input/output, as before (also the
+   standard streams)
+ - NEW: the `open/4` option and stream property `bytes(Bool)` (whether
+   byte input/output is allowed on the stream), and `set_stream/2`, to
+   change `type/1` and `bytes/1` of an open stream (also of the
+   standard streams)
+ - NEW: in the `iso_strict` package, a stream opened with no type is a
+   text stream (`type(text)`), as ISO says
  - FIXED: `write/2`, `writeq/2`, `print/2`, `printq/2`,
    `write_canonical/2`, `write_term/3`, `portray_clause/2` and
    `format/3` restore the current output when the write raises an

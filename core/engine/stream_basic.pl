@@ -51,18 +51,28 @@
 :- pred open(+sourcename, +io_mode, ?stream, +open_option_list) + native.
 
 open(FileName, Mode, S) :-
-    open_internal(FileName, Mode, S, [], 3).
+    open_internal(FileName, Mode, S, [], 3, 0).
 
 open(FileName, Mode, S, Opts) :-
-    open_internal(FileName, Mode, S, Opts, 4).
+    open_internal(FileName, Mode, S, Opts, 4, 0).
 
-open_internal(FileName, Mode, S, Opts, N) :-
+:- export('$open_text'/5).
+% open/N (Opts: [] for open/3) where a stream opened with no type nor
+% bytes option is an enforced text stream (type(text)), as ISO says;
+% for the iso_strict package
+'$open_text'(FileName, Mode, S, Opts, N) :-
+    open_internal(FileName, Mode, S, Opts, N, 1).
+
+% (DefType: the type code, as in '$stream_props'/4, of a stream opened
+% with no type nor bytes option)
+open_internal(FileName, Mode, S, Opts, N, DefType) :-
     var(S),
     atom(FileName),
     nonvar(Mode),
     io_mode(Mode), !,
-    open_opts(Opts, Opts, N, '', Codif, open_props(0, 0, default, []), Props),
-    Props = open_props(Type, EofAction, Reposition, Aliases),
+    open_opts(Opts, Opts, N, '', Codif, open_props(default, default, 0, default, []), Props),
+    Props = open_props(TypeOpt, BytesOpt, EofAction, Reposition, Aliases),
+    open_type_code(TypeOpt, BytesOpt, DefType, Type, N),
     sub_atom(Mode, 0, 1, M),
     atom_concat(M, Codif, MCodif),
     ( integer(FileName) -> AbsoluteFileName=FileName
@@ -70,23 +80,24 @@ open_internal(FileName, Mode, S, Opts, N) :-
     ),
     '$open'(AbsoluteFileName, MCodif, S),
     open_set_props(S, Type, EofAction, Reposition, Aliases, N).
-open_internal(_, _, S, _, N) :- nonvar(S), !,
+open_internal(_, _, S, _, N, _) :- nonvar(S), !,
     throw(error(uninstantiation_error(S), open/N-3)).
-open_internal(FileName, _, _, _, N) :- var(FileName), !,
+open_internal(FileName, _, _, _, N, _) :- var(FileName), !,
     throw(error(instantiation_error, open/N-1)).
-open_internal(_, Mode, _, _, N) :- var(Mode), !,
+open_internal(_, Mode, _, _, N, _) :- var(Mode), !,
     throw(error(instantiation_error, open/N-2)).
-open_internal(_, Mode, _, _, N) :- \+ atom(Mode), !,
+open_internal(_, Mode, _, _, N, _) :- \+ atom(Mode), !,
     throw(error(type_error(atom, Mode), open/N-2)).
-open_internal(_, Mode, _, _, N) :- \+ io_mode(Mode), !,
+open_internal(_, Mode, _, _, N, _) :- \+ io_mode(Mode), !,
     throw(error(domain_error(io_mode, Mode), open/N-2)).
-open_internal(FileName, _, _, _, N) :-
+open_internal(FileName, _, _, _, N, _) :-
     throw(error(domain_error(source_sink, FileName), open/N-1)).
 
 % Check the options Opts (all of them: AllOpts) of open/N: the codes
-% for the lock options (Codif), and the stream properties (open_props/4:
-% type and eof_action as in '$stream_props'/4, reposition true,
-% false or default, and the aliases)
+% for the lock options (Codif), and the stream properties (open_props/5:
+% the type and bytes options given (or default), eof_action as in
+% '$stream_props'/4, reposition true, false or default, and the
+% aliases)
 open_opts(Opts, _, N, _, _, _, _) :- var(Opts), !,
     throw(error(instantiation_error, open/N-4)).
 open_opts([], _, _, Codif, Codif, Props, Props) :- !.
@@ -103,26 +114,41 @@ open_opts([Opt|Opts], AllOpts, N, Codif0, Codif, Props0, Props) :- !,
 open_opts(_, AllOpts, N, _, _, _, _) :-
     throw(error(type_error(list, AllOpts), open/N-4)).
 
-open_iso_opt(type(T), open_props(_, E, R, As), open_props(T1, E, R, As), _) :-
-    open_type(T, T1).
-open_iso_opt(eof_action(E), open_props(T, _, R, As), open_props(T, E1, R, As), _) :-
+open_iso_opt(type(T), open_props(_, B, E, R, As), open_props(T, B, E, R, As), _) :-
+    nonvar(T), stream_type(T), !.
+open_iso_opt(bytes(B), open_props(T, _, E, R, As), open_props(T, B, E, R, As), _) :-
+    ( B == true ; B == false ), !.
+open_iso_opt(eof_action(E), open_props(T, B, _, R, As), open_props(T, B, E1, R, As), _) :-
     open_eof_action(E, E1).
-open_iso_opt(reposition(R), open_props(T, E, _, As), open_props(T, E, R, As), _) :-
+open_iso_opt(reposition(R), open_props(T, B, E, _, As), open_props(T, B, E, R, As), _) :-
     ( R == true ; R == false ), !.
-open_iso_opt(alias(A), open_props(T, E, R, As), open_props(T, E, R, [A|As]), N) :-
+open_iso_opt(alias(A), open_props(T, B, E, R, As), open_props(T, B, E, R, [A|As]), N) :-
     atom(A),
     ( '$stream_alias_taken'(A) ->
         throw(error(permission_error(open, source_sink, alias(A)), open/N-4))
     ; true
     ).
 
-open_type(T, Code) :- nonvar(T), type_code(T, Code).
+% The type code of a stream opened with the type and bytes options
+% TypeOpt and BytesOpt (default if not given)
+open_type_code(default, default, DefType, Type, _) :- !, Type = DefType.
+open_type_code(binary, false, _, _, N) :- !,
+    throw(error(domain_error(stream_option, bytes(false)), open/N-4)).
+open_type_code(TypeOpt, BytesOpt, _, Type, _) :-
+    ( TypeOpt == default -> T = text ; T = TypeOpt ),
+    ( BytesOpt == default -> B = false ; B = BytesOpt ),
+    ( type_code(T, B, Type0) -> Type = Type0
+    ; type_code(T, _, Type) % (binary: bytes(true) always)
+    ).
 
 open_eof_action(E, Code) :- nonvar(E), eof_action_code(E, Code).
 
-% (as in '$stream_props'/4)
-type_code(text, 0).
-type_code(binary, 1).
+% The type code (as in '$stream_props'/4, STREAM_TYPE_* in C) of the
+% type and bytes properties (for each type, the first is the one that
+% type(T) alone gives)
+type_code(text, false, 1).
+type_code(text, true, 0).
+type_code(binary, true, 2).
 
 eof_action_code(error, 0).
 eof_action_code(eof_code, 1).
@@ -456,6 +482,7 @@ stream_prop_name(end_of_stream, 1).
 stream_prop_name(eof_action, 1).
 stream_prop_name(reposition, 1).
 stream_prop_name(type, 1).
+stream_prop_name(bytes, 1).
 
 stream_property_(S, P) :-
     % (a standard stream, also given as a stream term, by its alias)
@@ -475,7 +502,8 @@ stream_property_(S, P) :-
     ; P = end_of_stream(E), '$stream_eos'(S, E0), stream_eos(E0, E)
     ; P = eof_action(E), eof_action_code(E, EofAction)
     ; P = reposition(R), ( Reposition == 1 -> R = true ; R = false )
-    ; P = type(T), type_code(T, Type)
+    ; P = type(T), type_code(T, _, Type)
+    ; P = bytes(B), type_code(_, B, Type)
     ).
 
 stream_mode(user_input, M) :- !, M = read.
@@ -513,7 +541,12 @@ stream_eos(2, past).
    @item @tt{end_of_stream(E)}: @tt{not}, @tt{at} (a read or a peek
      has seen the end) or @tt{past} (a read went past it)
    @item @tt{eof_action(A)}, @tt{reposition(B)}, @tt{type(T)}: as given
-     to @pred{open/4}
+     to @pred{open/4} (@tt{type(text)} also for a stream opened with no
+     type)
+   @item @tt{bytes(B)}: whether byte input/output is allowed on it
+     (@tt{true} for binary streams and for streams opened with no type,
+     @tt{false} for those opened with @tt{type(text)}; see
+     @pred{open/4})
    @end{itemize}".
 
 stream_prop(file_name(F)) :- atm(F).
@@ -526,6 +559,7 @@ stream_prop(end_of_stream(E)) :- stream_eos(_, E).
 stream_prop(eof_action(A)) :- eof_action(A).
 stream_prop(reposition(B)) :- bool(B).
 stream_prop(type(T)) :- stream_type(T).
+stream_prop(bytes(B)) :- bool(B).
 
 % ---------------------------------------------------------------------------
 :- export(set_input/1).
@@ -670,6 +704,37 @@ set_stream_position(S, Pos) :-
         true
     ; throw(error(permission_error(reposition, stream, S), set_stream_position/2-1))
     ).
+
+:- export(set_stream/2).
+:- doc(set_stream(Stream, Property), "Change the property
+   @var{Property} of @var{Stream} (see @pred{stream_property/2}):
+   @tt{type(T)} makes it a text or a binary stream as @pred{open/4}
+   does, and @tt{bytes(B)} allows (@tt{true}) or forbids (@tt{false})
+   byte input/output on a text stream.  The standard streams can be
+   changed too (e.g., @tt{set_stream(user_output, type(binary))}).").
+
+:- pred set_stream(+stream, +term).
+
+set_stream(S, P) :-
+    ( var(S) -> throw(error(instantiation_error, set_stream/2-1))
+    ; var(P) -> throw(error(instantiation_error, set_stream/2-2))
+    ; true
+    ),
+    check_stream(S, set_stream/2-1),
+    '$stream_props'(S, Type0, EofAction, Reposition),
+    ( set_stream_type(P, Type0, Type) -> true
+    ; throw(error(domain_error(stream_option, P), set_stream/2-2))
+    ),
+    '$stream_set_props'(S, Type, EofAction, Reposition).
+
+% (Type0 to Type, codes as in '$stream_props'/4)
+set_stream_type(type(text), _, 1).
+set_stream_type(type(binary), _, 2).
+set_stream_type(bytes(true), Type0, Type) :-
+    ( Type0 == 1 -> Type = 0 ; Type = Type0 ).
+set_stream_type(bytes(false), Type0, Type) :-
+    Type0 \== 2,
+    Type = 1.
 
 :- doc(hide, '$stream_eos'/2).
 :- if(defined(optim_comp)).
@@ -991,8 +1056,19 @@ sourcename(S) :- struct(S).
 
    @begin{description}
 
-   @item{@tt{type(Type)}} @tt{text} (the default) or @tt{binary}
-     (see @pred{stream_property/2}).
+   @item{@tt{type(Type)}} @tt{text} or @tt{binary}: the stream is a
+     text stream (only character input/output, e.g.,
+     @pred{get_code/2}) or a binary one (only byte input/output, e.g.,
+     @pred{get_byte/2}); the other kind is a permission error.  With no
+     type option, the stream is a text stream that also allows byte
+     input/output (on the same bytes: characters are read and written
+     in UTF-8); @pred{stream_property/2} gives @tt{type(text)} and
+     @tt{bytes(true)} for it.
+
+   @item{@tt{bytes(Bool)}} With @tt{true}, a text stream also allows
+     byte input/output; with @tt{false}, it does not (as with
+     @tt{type(text)}).  @tt{bytes(false)} with @tt{type(binary)} is a
+     domain error.
 
    @item{@tt{alias(Alias)}} The atom @var{Alias} names the stream until
      it is closed, wherever a stream is expected.  An alias names at
@@ -1038,6 +1114,7 @@ open_option_list(L) :- list(open_option, L).
     # "@var{O} is an option for @pred{open/4}.".
 
 open_option(type(Type)) :- stream_type(Type).
+open_option(bytes(Bool)) :- bool(Bool).
 open_option(alias(Alias)) :- atm(Alias).
 open_option(eof_action(Action)) :- eof_action(Action).
 open_option(reposition(Bool)) :- bool(Bool).

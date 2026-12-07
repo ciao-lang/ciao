@@ -677,6 +677,22 @@ void print_syserror(char *s) {
 
 /* ------------------------------------------------------------------------- */
 
+/* Character I/O on a binary stream, and byte I/O on a text stream
+   whose type is enforced (type(text)), are permission errors (Dir:
+   input or output); Culprit is the stream as given (the current one,
+   as current_input/1 gives it, for the forms without a stream) */
+#define CheckTextStream(S,Dir,Culprit,ArgNo) do { \
+  if ((S)->type == STREAM_TYPE_BINARY) { \
+    BUILTIN_ERROR(ERR_permission_error(Dir, binary_stream), (Culprit), (ArgNo)); \
+  } \
+} while (0)
+#define CheckByteStream(S,Dir,Culprit,ArgNo) do { \
+  if ((S)->type == STREAM_TYPE_TEXT) { \
+    BUILTIN_ERROR(ERR_permission_error(Dir, text_stream), (Culprit), (ArgNo)); \
+  } \
+} while (0)
+#define CURRENT_STREAM(S) CFUN__EVAL(ptr_to_stream_noalias, (S))
+
 /* Reading past the end of the current input (the culprit is that
    stream, as current_input/1 gives it) */
 #define PAST_EOF_ERROR_CURRENT_INPUT() \
@@ -689,6 +705,7 @@ CWAIT__PROTO(get) {
 
   DEREF(X(0), X(0));
   CheckInCode(X(0), 1);
+  CheckTextStream(Input_Stream_Ptr, input, CURRENT_STREAM(Input_Stream_Ptr), 0);
   r = CFUN__EVAL(readrune,Input_Stream_Ptr,GET,address_get);
   CheckWait(r, address_get, Input_Stream_Ptr);
   if (r == RUNE_PAST_EOF) {
@@ -713,6 +730,7 @@ CWAIT__PROTO(get2) {
   DEREF(X(1), X(1));
   CheckInCode(X(1), 2);
 
+  CheckTextStream(s, input, X(0), 1);
   r = CFUN__EVAL(readrune,s,GET,address_get2);
   CheckWait(r, address_get2, s);
   if (r == RUNE_PAST_EOF) {
@@ -728,6 +746,7 @@ CWAIT__PROTO(get1) {
   ERR__FUNCTOR("io_basic:get1_code", 1);
   c_rune_t r;
   
+  CheckTextStream(Input_Stream_Ptr, input, CURRENT_STREAM(Input_Stream_Ptr), 0);
   r = CFUN__EVAL(readrune,Input_Stream_Ptr,GET1,address_get1); /* skip whitespace */
   CheckWait(r, address_get1, Input_Stream_Ptr);
   if (r == RUNE_PAST_EOF) {
@@ -750,6 +769,7 @@ CWAIT__PROTO(get12) {
     BUILTIN_ERROR(errcode,X(0),1);
   }
 
+  CheckTextStream(s, input, X(0), 1);
   r = CFUN__EVAL(readrune,s,GET1,address_get12); /* skip whitespace */
   CheckWait(r, address_get12, s);
   if (r == RUNE_PAST_EOF) {
@@ -767,6 +787,7 @@ CWAIT__PROTO(peek) {
 
   DEREF(X(0), X(0));
   CheckInCode(X(0), 1);
+  CheckTextStream(Input_Stream_Ptr, input, CURRENT_STREAM(Input_Stream_Ptr), 0);
   r = CFUN__EVAL(readrune,Input_Stream_Ptr,PEEK,address_peek);
   CheckWait(r, address_peek, Input_Stream_Ptr);
   if (r == RUNE_PAST_EOF) {
@@ -791,6 +812,7 @@ CWAIT__PROTO(peek2) {
   DEREF(X(1), X(1));
   CheckInCode(X(1), 2);
 
+  CheckTextStream(s, input, X(0), 1);
   r = CFUN__EVAL(readrune,s,PEEK,address_peek2);
   CheckWait(r, address_peek2, s);
   if (r == RUNE_PAST_EOF) {
@@ -885,6 +907,7 @@ CWAIT__PROTO(getct) {
   ERR__FUNCTOR("io_basic:getct", 2);
   c_rune_t r;
   int typ;
+  CheckTextStream(Input_Stream_Ptr, input, CURRENT_STREAM(Input_Stream_Ptr), 0);
   r = CFUN__EVAL(readrune_mb,Input_Stream_Ptr,GET,address_getct,&typ);
   CheckWait(r, address_getct, Input_Stream_Ptr);
   if (r == RUNE_PAST_EOF) {
@@ -898,6 +921,7 @@ CWAIT__PROTO(getct1) {
   ERR__FUNCTOR("io_basic:getct1", 2);
   c_rune_t r;
   int typ;
+  CheckTextStream(Input_Stream_Ptr, input, CURRENT_STREAM(Input_Stream_Ptr), 0);
   r = CFUN__EVAL(readrune_mb,Input_Stream_Ptr,GET1,address_getct1,&typ);
   CheckWait(r, address_getct1, Input_Stream_Ptr);
   if (r == RUNE_PAST_EOF) {
@@ -910,6 +934,8 @@ CWAIT__PROTO(getct1) {
 /* ------------------------------------------------------------------------- */
 
 CBOOL__PROTO(nl) {
+  ERR__FUNCTOR("io_basic:nl", 0);
+  CheckTextStream(Output_Stream_Ptr, output, CURRENT_STREAM(Output_Stream_Ptr), 0);
   CVOID__CALL(writerune, '\n',Output_Stream_Ptr);
   CBOOL__PROCEED;
 }
@@ -926,6 +952,7 @@ CBOOL__PROTO(nl1) {
     BUILTIN_ERROR(errcode,X(0),1);
   }
 
+  CheckTextStream(s, output, X(0), 1);
   CVOID__CALL(writerune, '\n',s);
   CBOOL__PROCEED;
 }
@@ -938,6 +965,7 @@ CBOOL__PROTO(put) {
 
   DEREF(X(0), X(0));
   CheckGetRune(X(0),r,1);
+  CheckTextStream(Output_Stream_Ptr, output, CURRENT_STREAM(Output_Stream_Ptr), 0);
   CVOID__CALL(writerune, r, Output_Stream_Ptr);
 
   CBOOL__PROCEED;
@@ -961,6 +989,7 @@ CBOOL__PROTO(put2) {
   }
   CheckGetRune(X(1),r,2);
 
+  CheckTextStream(s, output, X(0), 1);
   CVOID__CALL(writerune, r, s);
 
   CBOOL__PROCEED;
@@ -976,6 +1005,7 @@ CBOOL__PROTO(tab) {
     ERROR_IN_ARG(X(0),1,ERR_type_error(integer));
   }
 
+  CheckTextStream(Output_Stream_Ptr, output, CURRENT_STREAM(Output_Stream_Ptr), 0);
   CVOID__CALL(writerunen, ' ', TaggedToIntmach(X(0)), Output_Stream_Ptr);
   CBOOL__PROCEED;
 }
@@ -997,6 +1027,7 @@ CBOOL__PROTO(tab2) {
     ERROR_IN_ARG(X(1),2,ERR_type_error(integer));
   }
 
+  CheckTextStream(s, output, X(0), 1);
   CVOID__CALL(writerunen, ' ', TaggedToIntmach(X(1)), s);
   CBOOL__PROCEED;
 }
@@ -1010,6 +1041,7 @@ CWAIT__PROTO(skip) {
   DEREF(X(0),X(0));
   CheckGetRune(X(0),r,1);
 
+  CheckTextStream(Input_Stream_Ptr, input, CURRENT_STREAM(Input_Stream_Ptr), 0);
   for (r1=r+1; r1!=r;) {
     r1 = CFUN__EVAL(readrune,Input_Stream_Ptr,r,address_skip);
     CheckWait(r1, address_skip, Input_Stream_Ptr);
@@ -1037,6 +1069,7 @@ CWAIT__PROTO(skip2) {
   DEREF(X(1),X(1));
   CheckGetRune(X(1),r,2);
 
+  CheckTextStream(s, input, X(0), 1);
   for (r1=r+1; r1!=r;) {
     r1 = CFUN__EVAL(readrune,s,r,address_skip2);
     CheckWait(r1, address_skip2, s);
@@ -1054,6 +1087,7 @@ CWAIT__PROTO(skip_line) {
   ERR__FUNCTOR("io_basic:skip_line", 0);
   int r;
 
+  CheckTextStream(Input_Stream_Ptr, input, CURRENT_STREAM(Input_Stream_Ptr), 0);
   for (r=0; r!=0xa && r!=0xd && r>=0;) {
     r = CFUN__EVAL(readrune,Input_Stream_Ptr,SKIPLN,address_skip_line);
   }
@@ -1081,6 +1115,7 @@ CWAIT__PROTO(skip_line1) {
     BUILTIN_ERROR(errcode,X(0),1);
   }
 
+  CheckTextStream(s, input, X(0), 1);
   for (r=0; r!=0xa && r!=0xd && r>=0;) {
     r = CFUN__EVAL(readrune,s,SKIPLN,address_skip_line1);
   }
@@ -1103,6 +1138,7 @@ CWAIT__PROTO(get_byte1) {
 
   DEREF(X(0), X(0));
   CheckInByte(X(0), 1);
+  CheckByteStream(Input_Stream_Ptr, input, CURRENT_STREAM(Input_Stream_Ptr), 0);
   i = CFUN__EVAL(readbyte,Input_Stream_Ptr,GET,address_get_byte1);
   CheckWait(i, address_get_byte1, Input_Stream_Ptr);
   if (i == BYTE_PAST_EOF) {
@@ -1126,6 +1162,7 @@ CWAIT__PROTO(get_byte2) {
   DEREF(X(1), X(1));
   CheckInByte(X(1), 2);
 
+  CheckByteStream(s, input, X(0), 1);
   i = CFUN__EVAL(readbyte,s,GET,address_get_byte2);
   CheckWait(i, address_get_byte2, s);
   if (i == BYTE_PAST_EOF) {
@@ -1143,6 +1180,7 @@ CWAIT__PROTO(peek_byte1) {
 
   DEREF(X(0), X(0));
   CheckInByte(X(0), 1);
+  CheckByteStream(Input_Stream_Ptr, input, CURRENT_STREAM(Input_Stream_Ptr), 0);
   i = CFUN__EVAL(readbyte,Input_Stream_Ptr,PEEK,address_peek_byte1);
   CheckWait(i, address_peek_byte1, Input_Stream_Ptr);
   if (i == BYTE_PAST_EOF) {
@@ -1166,6 +1204,7 @@ CWAIT__PROTO(peek_byte2) {
   DEREF(X(1), X(1));
   CheckInByte(X(1), 2);
 
+  CheckByteStream(s, input, X(0), 1);
   i = CFUN__EVAL(readbyte,s,PEEK,address_peek_byte2);
   CheckWait(i, address_peek_byte2, s);
   if (i == BYTE_PAST_EOF) {
@@ -1184,6 +1223,7 @@ CBOOL__PROTO(put_byte1) {
 
   DEREF(X(0),X(0));
   CheckGetByte(X(0),i,1);;
+  CheckByteStream(Output_Stream_Ptr, output, CURRENT_STREAM(Output_Stream_Ptr), 0);
   CVOID__CALL(writebyte,i,Output_Stream_Ptr);
 
   CBOOL__PROCEED;
@@ -1207,6 +1247,7 @@ CBOOL__PROTO(put_byte2) {
   }
   CheckGetByte(X(1),i,2);
 
+  CheckByteStream(s, output, X(0), 1);
   CVOID__CALL(writerune, i, s);
 
   CBOOL__PROCEED;
@@ -1476,6 +1517,8 @@ CVOID__PROTO(display_term, tagged_t term, stream_node_t *stream, bool_t quoted) 
 }
 
 CBOOL__PROTO(prolog_display) {
+  ERR__FUNCTOR("io_basic:display", 1);
+  CheckTextStream(Output_Stream_Ptr, output, CURRENT_STREAM(Output_Stream_Ptr), 0);
   DerefDisplayTerm(X(0),Output_Stream_Ptr,FALSE);
   CBOOL__PROCEED;
 }
@@ -1490,11 +1533,14 @@ CBOOL__PROTO(prolog_display2) {
     BUILTIN_ERROR(errcode,X(0),1);
   }
 
+  CheckTextStream(stream, output, X(0), 1);
   DerefDisplayTerm(X(1),stream,FALSE);
   CBOOL__PROCEED;
 }
 
 CBOOL__PROTO(prolog_displayq) {
+  ERR__FUNCTOR("io_basic:displayq", 1);
+  CheckTextStream(Output_Stream_Ptr, output, CURRENT_STREAM(Output_Stream_Ptr), 0);
   DerefDisplayTerm(X(0),Output_Stream_Ptr,TRUE);
   CBOOL__PROCEED;
 }
@@ -1509,6 +1555,7 @@ CBOOL__PROTO(prolog_displayq2) {
     BUILTIN_ERROR(errcode,X(0),1);
   }
 
+  CheckTextStream(stream, output, X(0), 1);
   DerefDisplayTerm(X(1),stream,TRUE);
   CBOOL__PROCEED;
 }
