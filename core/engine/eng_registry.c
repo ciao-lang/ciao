@@ -1030,6 +1030,7 @@ CBOOL__PROTO(prolog_stream_props);
 CBOOL__PROTO(prolog_stream_set_props);
 CBOOL__PROTO(prolog_stream_add_alias);
 CBOOL__PROTO(prolog_stream_next_alias);
+CBOOL__PROTO(prolog_stream_std_alias);
 CBOOL__PROTO(prolog_stream_eos);
 CBOOL__PROTO(flush_output);
 CBOOL__PROTO(flush_output1);
@@ -1700,6 +1701,7 @@ void init_once(void) {
   define_c_mod_predicate("stream_basic","$stream_set_props",4,prolog_stream_set_props);
   define_c_mod_predicate("stream_basic","$stream_add_alias",2,prolog_stream_add_alias);
   define_c_mod_predicate("stream_basic","$stream_next_alias",3,prolog_stream_next_alias);
+  define_c_mod_predicate("stream_basic","$stream_std_alias",2,prolog_stream_std_alias);
   define_c_mod_predicate("stream_basic","$stream_eos",2,prolog_stream_eos);
   define_c_mod_predicate("stream_basic","current_input",1,prolog_current_input);
   define_c_mod_predicate("stream_basic","set_input",1,prolog_set_input);

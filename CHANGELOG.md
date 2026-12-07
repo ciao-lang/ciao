@@ -21,6 +21,11 @@ Engine:
  - NEW: `stream_property/2`, `close/2` (with `force/1`) and
    `set_stream_position/2`, as ISO says, in `engine(stream_basic)`;
    before, they were only in the `iso_strict` package
+ - CHANGED: `current_input/1` and `current_output/1` give the standard
+   streams as stream terms, as ISO says, not as the atoms `user_input`
+   and `user_output` (an alias can still be given wherever a stream is
+   expected); so `current_output(user_output)` fails: use
+   `current_output(S), stream_property(S, alias(user_output))`
  - CHANGED: `open/4` gives the ISO errors for its options: an unknown
    option is `domain_error(stream_option, Option)` (it was
    `domain_error(open_option_list, Options)`), a non-list is

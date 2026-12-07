@@ -1278,17 +1278,17 @@ CBOOL__PROTO(prolog_pipe) {
 
 /* ------------------------------------------------------------------------- */
 
-/* ISO Behavior (MCL): current_input and current_output shall unify its
-   argument with the current input (re. output) stream, _not_ stream_alias.
-   This is a bit relaxed here: we allow also for stream aliases to be passed
-   in and out without raising an exception.  Same goes for current_output */ 
+/* current_input/1 and current_output/1 unify their argument with the
+   current stream as a stream term, also for the standard streams, as
+   ISO says.  An alias is accepted without an error (it does not unify
+   with the term). */
 
 CBOOL__PROTO(prolog_current_input) {
   ERR__FUNCTOR("stream_basic:current_input", 1);
   DEREF(X(0), X(0));
 
   if (CFUN__EVAL(is_var_or_alias_or_stream, X(0))) {
-    CBOOL__LASTUNIFY(CFUN__EVAL(ptr_to_stream,Input_Stream_Ptr), X(0));
+    CBOOL__LASTUNIFY(CFUN__EVAL(ptr_to_stream_noalias,Input_Stream_Ptr), X(0));
   } else {
     BUILTIN_ERROR(ERR_domain_error(stream_or_alias), X(0), 1);
   }
@@ -1316,7 +1316,7 @@ CBOOL__PROTO(prolog_current_output) {
   DEREF(X(0), X(0));
 
   if (CFUN__EVAL(is_var_or_alias_or_stream, X(0))) {
-    CBOOL__LASTUNIFY(CFUN__EVAL(ptr_to_stream,Output_Stream_Ptr), X(0));
+    CBOOL__LASTUNIFY(CFUN__EVAL(ptr_to_stream_noalias,Output_Stream_Ptr), X(0));
   } else {
     BUILTIN_ERROR(ERR_domain_error(stream_or_alias), X(0), 1);
   }
@@ -1437,7 +1437,7 @@ CBOOL__PROTO(prolog_stream_code) {
          s = s->backward)
       ;
     if (s != root_stream_ptr && s->label == X(1)) {
-      CBOOL__LASTUNIFY(CFUN__EVAL(ptr_to_stream,s),X(0));
+      CBOOL__LASTUNIFY(CFUN__EVAL(ptr_to_stream_noalias,s),X(0));
     } else {
       CBOOL__FAIL;
     }
@@ -1628,6 +1628,35 @@ CBOOL__PROTO(prolog_stream_add_alias) {
   stream_aliases = a;
   Release_lock(stream_list_l);
   CBOOL__PROCEED;
+}
+
+/* '$stream_std_alias'(Stream, Alias): Stream (a stream term or an
+   alias) is the standard stream Alias (user_input, user_output or
+   user_error); with Stream unbound, its stream term */
+CBOOL__PROTO(prolog_stream_std_alias) {
+  ERR__FUNCTOR("stream_basic:$stream_std_alias", 2);
+  int errcode;
+  stream_node_t *stream;
+
+  DEREF(X(0),X(0));
+  if (IsVar(X(0))) {
+    DEREF(X(1),X(1));
+    stream = TaggedIsATM(X(1)) ? std_alias_to_stream(X(1)) : NULL;
+    CBOOL__TEST(stream != NULL);
+    CBOOL__LASTUNIFY(CFUN__EVAL(ptr_to_stream_noalias,stream),X(0));
+  }
+  stream = stream_to_ptr_check(X(0), 'x', &errcode);
+  if (!stream) {
+    BUILTIN_ERROR(errcode,X(0),1);
+  }
+  if (stream == stream_user_input) {
+    CBOOL__LASTUNIFY(atom_user_input,X(1));
+  } else if (stream == stream_user_output) {
+    CBOOL__LASTUNIFY(atom_user_output,X(1));
+  } else if (stream == stream_user_error) {
+    CBOOL__LASTUNIFY(atom_user_error,X(1));
+  }
+  CBOOL__FAIL;
 }
 
 /* '$stream_next_alias'(Stream, Prev, Next): Next is the alias of

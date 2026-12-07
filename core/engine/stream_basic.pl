@@ -418,8 +418,8 @@ check_stream(S, PredArg) :-
 :- doc(stream_property(Stream, Property), "@var{Property} is a
    property of the open stream @var{Stream} (see
    @pred{stream_prop/1}).  Without @var{Stream}, it enumerates the
-   open streams, the standard ones as @tt{user_input}, @tt{user_output}
-   and @tt{user_error} (as @pred{current_input/1} gives them).").
+   open streams, as stream terms (also the standard ones, whose aliases
+   are @tt{user_input}, @tt{user_output} and @tt{user_error}).").
 
 :- pred stream_property(?stream, ?stream_prop) + iso.
 
@@ -441,9 +441,7 @@ stream_or_alias_term(S) :- atom(S), alias_names_stream(S).
 alias_names_stream(A) :- std_stream_alias(A), !.
 alias_names_stream(A) :- current_stream(_, _, A), !.
 
-open_stream(user_input).
-open_stream(user_output).
-open_stream(user_error).
+open_stream(S) :- std_stream_alias(A), '$stream_std_alias'(S, A).
 open_stream(S) :- current_stream(_, _, S).
 
 stream_prop_term(P) :- functor(P, N, A), stream_prop_name(N, A), !.
@@ -460,13 +458,15 @@ stream_prop_name(reposition, 1).
 stream_prop_name(type, 1).
 
 stream_property_(S, P) :-
-    stream_mode(S, Mode),
+    % (a standard stream, also given as a stream term, by its alias)
+    ( '$stream_std_alias'(S, Std) -> K = Std ; K = S ),
+    stream_mode(K, Mode),
     '$stream_props'(S, Type, EofAction, Reposition),
     ( P = file_name(F), current_stream(F, _, S), atom(F), F \== []
     ; P = mode(Mode)
     ; P = input, ( Mode = read ; Mode = socket )
     ; P = output, ( Mode = write ; Mode = append ; Mode = socket )
-    ; P = alias(A), stream_alias_of(S, A)
+    ; P = alias(A), stream_alias_of(K, A)
     ; P = position('$stream_position'(CharNo, LineNo, LinePos, ByteNo)),
       character_count(S, CharNo),
       line_count(S, LineNo),
@@ -545,9 +545,11 @@ stream_prop(type(T)) :- stream_type(T).
 % ---------------------------------------------------------------------------
 :- export(current_input/1).
 :- doc(current_input(Stream), "Unify @var{Stream} with the
-   @concept{current input stream}.  In addition to the ISO behavior,
-   stream aliases are allowed.  This is useful for most applications
-   checking whether a stream is the standard input or output.").
+   @concept{current input stream}, as a stream term (also the standard
+   input, whose alias is @tt{user_input}).  An alias given as
+   @var{Stream} raises no error, but it does not unify with the stream
+   term: to check whether the current input is the standard one, use
+   @tt{current_input(S), stream_property(S, alias(user_input))}.").
 
 :- trust pred current_input(?stream) + (iso, native).
 :- if(defined(optim_comp)).
@@ -680,6 +682,7 @@ set_stream_position(S, Pos) :-
 :- doc(hide, '$stream_set_props'/4).
 :- doc(hide, '$stream_add_alias'/2).
 :- doc(hide, '$stream_next_alias'/3).
+:- doc(hide, '$stream_std_alias'/2).
 % The properties of a stream, as small integers: type 0 (text) or 1
 % (binary), eof_action 0 (error), 1 (eof_code) or 2 (reset), reposition
 % 0 or 1; its aliases (alias/1 option of open/4).
@@ -688,11 +691,13 @@ set_stream_position(S, Pos) :-
 :- '$props'('$stream_set_props'/4, [impnat=cbool(prolog_stream_set_props)]).
 :- '$props'('$stream_add_alias'/2, [impnat=cbool(prolog_stream_add_alias)]).
 :- '$props'('$stream_next_alias'/3, [impnat=cbool(prolog_stream_next_alias)]).
+:- '$props'('$stream_std_alias'/2, [impnat=cbool(prolog_stream_std_alias)]).
 :- else.
 :- impl_defined('$stream_props'/4).
 :- impl_defined('$stream_set_props'/4).
 :- impl_defined('$stream_add_alias'/2).
 :- impl_defined('$stream_next_alias'/3).
+:- impl_defined('$stream_std_alias'/2).
 :- endif.
 
 :- export(stream_is_repositionable/1).

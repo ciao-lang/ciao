@@ -37,385 +37,8 @@ absolute_file_name(Path, ExpandedPath) :-
     fixed_absolute_file_name(Path, '.', ExpandedPath).
 
 % ---------------------------------------------------------------------------
-% (Extended stream properties)
-
-% Stream aliases (one stream per alias)
-:- data '$alias_stream'/2.
-% Inverse index (from stream to aliases)
-:- data '$stream_alias'/2.
-
-:- data '$stream_type'/2. % Stream type
-:- data '$stream_eof_action'/2. % Stream eof_action
-:- data '$stream_reposition'/2. % Stream reposition
-
-set_aliases([], _).
-set_aliases([Alias|Aliases], Stream) :-
-    set_alias(Alias, Stream),
-    set_aliases(Aliases, Stream).
-
-set_alias(Alias, Stream) :-
-    % Remove alias 
-    ( retract_fact('$alias_stream'(Alias,S)),
-      retract_fact('$stream_alias'(S,Alias)),
-        fail
-    ; true
-    ),
-    % Assert (two indices)
-    asserta_fact('$alias_stream'(Alias, Stream)),
-    asserta_fact('$stream_alias'(Stream, Alias)).
-
-% Remove aliases associated to Stream
-remove_aliases(Stream) :-
-    ( retract_fact('$stream_alias'(Stream, Alias)),
-      retract_fact('$alias_stream'(Alias, _)),
-        fail
-    ; true
-    ).
-
-% alias_stream(?Alias,?Stream): Stream is the stream associated to Alias
-alias_stream(Alias, Stream) :- nonvar(Alias), !,
-    '$alias_stream'(Alias, Stream).
-alias_stream(Alias, Stream) :- % (nondet)
-    '$stream_alias'(Stream, Alias).
-
-set_stream_type(Stream, Type) :-
-    ( Type = text -> true ; set_fact('$stream_type'(Stream, Type)) ).
-
-get_stream_type(Stream, Type) :-
-    ( '$stream_type'(Stream, Type0) -> true ; Type0 = text ),
-    Type = Type0.
-
-get_stream_eof_action(Stream, Action) :-
-    ( '$stream_eof_action'(Stream, Action0) -> true ; Action0 = eof_code ),
-    Action = Action0.
-
-set_eof_action(Stream,EofAction) :-
-    set_fact('$stream_eof_action'(Stream, EofAction)) .
-
-set_reposition(Stream, Reposition) :-
-    set_fact('$stream_reposition'(Stream, Reposition)).
-
-remove_stream_data(S) :-
-    remove_aliases(S),
-    retractall_fact('$stream_type'(S,_)),
-    retractall_fact('$stream_eof_action'(S,_)),
-    retractall_fact('$stream_reposition'(S,_)).
-
-% ---------------------------------------------------------------------------
-
-:- export(open/3).
-:- pred open(+sourcename, +io_mode, ?stream).
-
-open(File, Mode, Stream) :-
-    chk_domain_nonvar(io_mode, Mode, open/3),
-    stream_basic:open(File, Mode, Stream).
-
-% ---------------------------------------------------------------------------
-% TODO: argument order changed!
-
-:- export(open/4).
-:- pred open(+sourcename, +io_mode, ?stream, +open_option_list).
-
-open(File, Mode, Stream, Opts) :-
-    chk_nonvar(File, open/4),
-    chk_domain_nonvar(io_mode, Mode, open/4),
-    get_open_opts(Opts, OtherOpts, text, Type, Aliases, error, EofAction, default, ReqReposition),
-    stream_basic:open(File, Mode, Stream, OtherOpts),
-    set_stream_type(Stream, Type),
-    set_aliases(Aliases, Stream),
-    set_eof_action(Stream, EofAction),
-    set_open_reposition(Stream, ReqReposition).
-
-% Record the repositionability of the just-opened Stream. An explicit
-% reposition(false) makes the stream non-repositionable; reposition(true)
-% requires a repositionable device (otherwise close it and raise a
-% permission error, ISO 7.10.2.11); an unspecified option follows the
-% device capability.
-set_open_reposition(Stream, ReqReposition) :-
-    ( stream_is_repositionable(Stream) -> DeviceRepos = true ; DeviceRepos = false ),
-    ( ReqReposition == true, DeviceRepos == false ->
-        remove_stream_data(Stream),
-        stream_basic:close(Stream),
-        throw(error(permission_error(open, source_sink, reposition(true)), open/4))
-    ; ReqReposition == false ->
-        Repos = false   % explicit reposition(false): not repositionable
-    ; Repos = DeviceRepos % reposition(true) on a capable device, or unspecified
-    ),
-    set_reposition(Stream, Repos).
-
-% TODO:[JF] what should we do with repeated options?
-
-% Get (and check) open options
-get_open_opts(Opts, _, _, _, _, _, _, _, _) :- var(Opts), !, throw(error(instantiation_error, open/4)).
-get_open_opts([], [], Type, Type, [], EofAction, EofAction, Reposition, Reposition) :- !.
-get_open_opts(Opts0, OtherOpts, Type0, Type, Aliases, EofAction0, EofAction, Reposition0, Reposition) :-
-    ( Opts0 = [Opt|Opts] -> true
-    ; throw(error(type_error(list, Opts0), open/4))
-    ),
-    chk_nonvar(Opt, open/4),
-    ( Opt = alias(Alias) ->
-        check_alias(Alias),
-        OtherOpts = OtherOpts0,
-        Type1 = Type0,
-        Aliases = [Alias|Aliases0],
-        EofAction1 = EofAction0,
-        Reposition1 = Reposition0
-    ; Opt = type(Type1), nonvar(Type1), stream_type_t(Type1) ->
-        OtherOpts = OtherOpts0,
-        Aliases = Aliases0,
-        EofAction1 = EofAction0,
-        Reposition1 = Reposition0
-    ; Opt = eof_action(EofAction1), nonvar(EofAction1), eof_action_t(EofAction1) ->
-        OtherOpts = OtherOpts0,
-        Type1 = Type0,
-        Aliases = Aliases0,
-        Reposition1 = Reposition0
-    ; Opt = reposition(Reposition1) ->
-        OtherOpts = OtherOpts0,
-        Type1 = Type0,
-        Aliases = Aliases0,
-        EofAction1 = EofAction0
-    ; ( open_option(Opt) -> true % other Ciao options % TODO: fix
-      ; throw(error(domain_error(stream_option, Opt), open/4))
-      ),
-      OtherOpts = [Opt|OtherOpts0],
-      Type1 = Type0,
-      Aliases = Aliases0,
-      EofAction1 = EofAction0,
-      Reposition1 = Reposition0
-    ),
-    get_open_opts(Opts, OtherOpts0, Type1, Type, Aliases0, EofAction1, EofAction, Reposition1, Reposition).
-
-:- import(stream_basic, [open_option/1]).
-
-% Alias must be an atom and it cannot be reused
-check_alias(Alias) :-
-    chk_domain(atom, Alias, 'stream_basic:$open'/4-4),
-    ( '$alias_stream'(Alias, _) ->
-        % reusing alias not allowed
-        throw(error(permission_error(open, source_sink, alias(Alias)), 'stream_basic:$open'/4-4))
-    ; true
-    ).
-
-stream_type_t(binary).
-stream_type_t(text).
-
-eof_action_t(eof_code).
-eof_action_t(reset).
-eof_action_t(error).
-
-% ---------------------------------------------------------------------------
-
-:- prop stream_or_alias/1 + regtype.
-stream_or_alias(X) :- atom(X). % TODO: complete
-stream_or_alias(X) :- stream(X). % TODO: complete
-
-:- export(close/1).
-:- pred close(@stream_or_alias). 
-close(S) :-
-    chk_nonvar(S, close/1),
-    iso_incomplete:close(S, []).
-
-:- redefining(close/2).
-:- export(close/2).
-:- pred close(@stream_or_alias,@close_options). 
-close(S, Opts) :-
-    get_close_opts(Opts, false, Force),
-    chk_resolve_stream_alias(S, S2, close/2),
-    remove_stream_data(S2),
-    ( Force == true ->
-        % force(true): an error raised while closing is ignored, the
-        % stream is closed anyway (ISO 8.11.6.1)
-        catch(stream_basic:close(S2), _, true)
-    ; stream_basic:close(S2)
-    ).
-    
-:- export(close_options/1).
-:- prop close_options(L) + regtype
-   # "@var{L} is a list of @prop{close_option/1}.".
-
-close_options([]).
-close_options([O|Os]):-
-    close_option(O),
-    close_options(Os).
-
-:- redefining(close_option/1).
-:- export(close_option/1).
-:- prop close_option(O) + regtype 
-   # "@var{O} is an option for close/2: @includedef{close_option/1}.".
-
-close_option(force(true)).
-close_option(force(false)).
-
-% Get (and check) close options
-get_close_opts(Opts, _, _) :- var(Opts), !, throw(error(instantiation_error, close/2)).
-get_close_opts([], Force0, Force) :- !, Force=Force0.
-get_close_opts(Opts0, _Force0, Force) :-
-    ( Opts0 = [Opt|Opts] -> true
-    ; throw(error(type_error(list, Opts0), close/2))
-    ),
-    chk_nonvar(Opt, open/4),
-    ( Opt = force(Force1), atom(Force1), ( Force1 = true ; Force1 = false ) ->
-        true
-    ; throw(error(domain_error(close_option, Opt), close/2))
-    ),
-    get_close_opts(Opts, Force1, Force).
-
-% ---------------------------------------------------------------------------
-
-:- redefining(stream_property/2).
-:- export(stream_property/2).
-:- pred stream_property(?stream, ?stream_property).
-
-:- doc(bug, "stream_property/2 not complete w.r.t. iso standard.").
-
-stream_property(S, P) :- 
-    nonvar(S),
-    ( S=user_output,S1=S
-    ; S=user_input,S1=S
-    ; S=user_error,S1=S
-    ; get_stream(user_output, S),S1=user_output
-    ; get_stream(user_input, S),S1=user_input
-    ; get_stream(user_error, S),S1=user_error
-    ), !,
-    usr_stream_property(S1, P).
-stream_property(S, P) :- 
-    var(S),
-    ( get_stream(user_output, S)
-    ; get_stream(user_input, S)
-    ; get_stream(user_error, S)
-    ),
-    stream_property(S, P).
-stream_property(S, P) :-
-    chk_domain_if_nonvar(stream, S, stream_property/2),
-    chk_domain_if_nonvar(stream_property, P, stream_property/2),
-    current_stream(File, Mode, S), % TODO: segfault with get_stream(user_output, S), current_stream(A,B,S).
-    ( P = file_name(File), is_file_name(File)
-    ; P = mode(Mode)
-    ; P = alias(Alias), alias_stream(Alias, S)
-    ; P = type(Type), get_stream_type(S, Type)
-    ; P = end_of_stream(EOS), stream_state(S, EOS)
-    ; P = input, Mode = read
-    ; P = output, \+ Mode = read
-    ; P = reposition(R), stream_reposition_prop(S, R)
-    ; P = position(Pos), stream_position_prop(S, Pos)
-    ).
-
-% (current_stream/3 gives a descriptor (an integer) for a pipe and []
-% for a memory stream)
-is_file_name(File) :- atom(File), File \== [].
-
-stream_reposition_prop(S, R) :-
-    ( '$stream_reposition'(S, true) -> R = true ; R = false ).
-
-% The position property is reported whenever the stream tracks a position,
-% independently of whether the stream can be repositioned.
-stream_position_prop(S, '$stream_position'(CharNo, LineNo, LinePos, ByteNo)) :-
-    character_count(S, CharNo),
-    line_count(S, LineNo),
-    line_position(S, LinePos),
-    stream_byte_position(S, ByteNo).
-
-% TODO: special cases, fix
-usr_stream_property(user_output, P) :- 
-    % TODO: fix get_stream/2 segfault, make this unnecessary
-    ( P = output
-    ; P = alias(user_output)
-    ; P = eof_action(reset)
-    ; P = mode(append)
-    ; P = type(text)
-    ; P = reposition(false)
-    ).
-usr_stream_property(user_input, P) :- 
-    ( P = input
-    ; P = alias(user_input)
-    ; P = eof_action(reset)
-    ; P = mode(read)
-    ; P = type(text)
-    ; P = reposition(false)
-    ).
-usr_stream_property(user_error, P) :- 
-    ( P = error
-    ; P = alias(user_error)
-    ; P = eof_action(reset)
-    ; P = mode(append)
-    ; P = type(text)
-    ; P = reposition(false)
-    ).
-
-% TODO: check (JF)
-stream_state(Stream, EOS) :-
-    % TODO: if it is an output stream EOS = not    
-    ( io_basic:at_end_of_stream(Stream) ->
-      catch(io_basic:peek_code(Stream, Code),
-            error(permission_error(access, past_end_of_stream, _), _),
-            true), 
-      ( Code == -1 ->
-          EOS = at  
-      ; EOS = past  
-      )
-    ; EOS = not
-    ).
-
-:- export(stream_property/1).
-:- prop stream_property(P) + regtype
-   # "@var{P} is a valid stream property: @includedef{stream_property/1}".  
-
-stream_property(input).
-stream_property(output).
-stream_property(file_name(File)) :- atm(File).
-stream_property(mode(Mode)) :- atm(Mode).
-stream_property(type(Type)) :- atm(Type).
-stream_property(alias(Alias)) :- atm(Alias).
-stream_property(end_of_stream(EOS)) :- end_of_stream_t(EOS).
-
-is_stream_property(input).
-is_stream_property(output).
-is_stream_property(file_name(_)).
-is_stream_property(mode(_)).
-is_stream_property(type(_)).
-is_stream_property(alias(_)).
-is_stream_property(end_of_stream(_)).
-is_stream_property(position(_)).
-is_stream_property(reposition(_)).
-
-:- prop end_of_stream_t(Type) + regtype
-   # "@var{Type} depends on the current position of the stream in the file:
-      @begin{itemize}
-      @item @tt{not}: not all the characters have been read
-      @item @tt{at}: located just before the @tt{end_of_file} and
-      @item @tt{past}: all the characters have already been read and @tt{end_of_file}
-      @end{itemize}".
-
-end_of_stream_t(at).
-end_of_stream_t(past).
-end_of_stream_t(not).
-
-%----------------------------------------------------------------------------
-
-% TODO: implement. This only covers some exception handling.
-%
-%   use a '$pos' term and encode all relevant info (see stream_basic.c)
-%     last_nl_pos
-%     nl_count
-%     rune_count
-%     and use fseek
-
-:- redefining(set_stream_position/2).
-:- export(set_stream_position/2).
-set_stream_position(Stream, Pos) :-
-    chk_resolve_stream_alias(Stream, S2, set_stream_position/2),
-    chk_domain_nonvar(stream_position, Pos, set_stream_position/2),
-    ( stream_is_open(S2) -> true
-    ; throw(error(existence_error(stream, Stream), set_stream_position/2))
-    ),
-    ( '$stream_reposition'(S2, true) -> true
-    ; throw(error(permission_error(reposition, stream, Stream), set_stream_position/2))
-    ),
-    Pos = '$stream_position'(CharNo, LineNo, LinePos, ByteNo),
-    ( stream_set_position(S2, CharNo, LineNo, LinePos, ByteNo) -> true
-    ; throw(error(permission_error(reposition, stream, Stream), set_stream_position/2))
-    ).
+% (open/3,4, close/1,2, stream_property/2 and set_stream_position/2 are
+% those of engine(stream_basic))
 
 :- export(set_input/1). 
 set_input(S) :-
@@ -446,12 +69,7 @@ flush_output_err(domain_error(stream_or_alias, S), permission_error(output, stre
 current_input(S) :-
     chk_domain_if_nonvar(stream, S, current_input/1),
     stream_basic:current_input(S0),
-    ensure_no_alias(S0, S1), % TODO: it should return a stream, not an alias
-    unif_stream(S, S1).
-
-stream_is_open(S) :- stream_alias(S), !. % user_input/output/error
-stream_is_open(user) :- !.
-stream_is_open(S) :- current_stream(_, _, S), !.
+    unif_stream(S, S0).
 
 % TODO:[JF] resolve S if output, so that we accept stream_alias on results
 unif_stream(S, S1) :-
@@ -463,11 +81,7 @@ unif_stream(S, S1) :-
 current_output(S) :-
     chk_domain_if_nonvar(stream, S, current_output/1),
     stream_basic:current_output(S0),
-    ensure_no_alias(S0, S1), % TODO: it should return a stream, not an alias
-    unif_stream(S, S1).
-
-ensure_no_alias(S0, S) :-
-    ( atom(S0) -> get_stream(S0, S) ; S = S0 ).
+    unif_stream(S, S0).
 
 :- export(at_end_of_stream/1).
 at_end_of_stream(S) :-
@@ -709,7 +323,7 @@ resolve_stream_alias(Alias, Stream, Where) :- atom(Alias), !,
     ; Alias = user_output -> Stream = Alias
     ; Alias = user_error -> Stream = Alias
     ; Alias = user -> Stream = Alias
-    ; '$alias_stream'(Alias, Stream0) -> Stream = Stream0
+    ; current_stream(_, _, Alias) -> Stream = Alias
     ; throw(error(existence_error(stream, Alias), Where))
     ).
 resolve_stream_alias(Stream, Stream, _Where).
@@ -718,14 +332,20 @@ chk_resolve_stream_alias_type(Mode, S, S2, Type, Where) :-
     chk_resolve_stream_alias(S, S2, Where),
     chk_stream_type(Mode, S2, Type, Where).
 
-chk_stream_type(Op, Stream, Type, Culprit) :- 
+chk_stream_type(Op, Stream0, Type, Culprit) :-
+    user_stream(Stream0, Op, Stream),
     stream_property(Stream, Op), !,
-    get_stream_type(Stream, Type0),
+    stream_property(Stream, type(Type0)),
     ( Type0 = Type -> true
     ; stream_type_to_perm(Type0, Perm),
       throw(error(permission_error(Op, Perm, Stream), Culprit))
     ).  
 chk_stream_type(_Op, _Stream, _Type, _Culprit). % TODO: mode mismatch, checked later
+
+% (user is user_input or user_output, as the direction Op)
+user_stream(user, input, S) :- !, S = user_input.
+user_stream(user, output, S) :- !, S = user_output.
+user_stream(S, _, S).
 
 stream_type_to_perm(text, text_stream).
 stream_type_to_perm(binary, binary_stream).
@@ -733,7 +353,8 @@ stream_type_to_perm(binary, binary_stream).
 % TODO: very slow! this must be implemented in stream_basic.c
 :- meta_predicate fix_eof(?, ?, pred(2), ?).
 fix_eof(Stream, Eof, Pred, Code) :-
-    get_stream_eof_action(Stream, Action),
+    user_stream(Stream, input, Stream1),
+    stream_property(Stream1, eof_action(Action)),
     catch(fix_err(Pred(Stream, Code), fix_access_err), 
           error(permission_error(access, past_end_of_stream, _ErrStream), ImplDef), % TODO: fixme, Ciao should throw 'input' instead of 'access'
           handle_fix_eof(Action, Eof, Pred, Stream, ImplDef, Code)).
@@ -792,11 +413,8 @@ chk_domain(Ty, X, Where) :-
 
 % types representing domains
 is_dom(stream, true).
-is_dom(stream_property, true).
-is_dom(stream_position, true).
 is_dom(operator_specifier, atom).
 is_dom(operator_priority, integer).
-is_dom(io_mode, atom).
 
 % representation checks
 is_rep(character_code, integer).
@@ -804,7 +422,7 @@ is_rep(in_character_code, integer).
 
 % (instantiation checks)
 check_ty(stream, X) :- nonvar(X), stream(X).
-check_ty(stream_or_alias, X) :- nonvar(X), stream_or_alias(X).
+check_ty(stream_or_alias, X) :- nonvar(X), ( atom(X) ; stream(X) ).
 check_ty(integer, X) :- integer(X).
 check_ty(atom, X) :- atom(X).
 check_ty(byte, X) :- is_byte(X).
@@ -815,10 +433,6 @@ check_ty(character_code, X) :- is_character_code(X).
 check_ty(in_character_code, X) :- is_in_character_code(X).
 check_ty(operator_specifier, X) :- nonvar(X), is_operator_specifier(X).
 check_ty(operator_priority, X) :- is_operator_priority(X).
-check_ty(stream_property, X) :- nonvar(X), is_stream_property(X).
-check_ty(stream_position, X) :- nonvar(X), X = '$stream_position'(C,L,LP,B),
-    integer(C), integer(L), integer(LP), integer(B).
-check_ty(io_mode, X) :- nonvar(X), io_mode(X).
 
 % Common types:
 %
