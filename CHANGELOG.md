@@ -118,6 +118,12 @@ Engine:
 
 Libraries:
 
+ - CHANGED: `clause/2`, `asserta/1`, `assertz/1`, `assert/1` and
+   `retract/1` raise the ISO errors: `instantiation_error` for a
+   variable head (`clause/2` and `retract/1` failed, `clause/2` with
+   a message), and `type_error(callable, X)` for a head or a body goal
+   X that is not callable (they failed, or raised `type_error(clause,
+   _)`)
  - CHANGED: JSON (`library(pillow/json)`): a `\u` escape is its code (a
    surrogate pair one code; it was the bytes of its UTF-8), and an
    unpaired surrogate is kept as its code (it was an error);

@@ -188,15 +188,61 @@ dynamic_clauses(CL, Head, Body, Goal) :-
     ).
 :- else.
 dynamic_clauses(Clause, Root, Ptr0, Goal) :-
+    check_var_head(Clause, Goal),
     term_to_meta(CL, Clause),
     ( canonical_clause(CL, Head, Body0),
       wellformed_body(Body0, +, Body) ->
         dynamic1(Head, Goal),
         '$compile_term'([Head|Body], Ptr0), 
         '$current_clauses'(Head, Root)
-    ; throw(error(type_error(clause, CL), Goal-1))
+    ; clause_error(CL, Goal)
     ).
 :- endif.
+
+% (ISO errors: the clause as the meta-expansion gives it: a variable,
+% or a clause with a variable head, arrives as it is; another term
+% that is not callable, wrapped as '$:'(T))
+
+% Clause is a variable or has a variable head
+check_var_head(Clause, Goal) :-
+    ( var(Clause) -> throw(error(instantiation_error, Goal-1))
+    ; Clause = (H :- _), var(H) -> throw(error(instantiation_error, Goal-1))
+    ; true
+    ).
+
+% The error of clause CL (expanded) that is not well formed: its head
+% or a goal of its body not callable (the first one), else
+% type_error(clause, CL)
+clause_error(CL, Goal) :-
+    ( CL = (H :- B) -> true ; H = CL, B = true ),
+    ( \+ callable(H) -> throw(error(type_error(callable, H), Goal-1))
+    ; body_culprit(B, X) -> throw(error(type_error(callable, X), Goal-1))
+    ; throw(error(type_error(clause, CL), Goal-1))
+    ).
+
+% X is the first goal of body B (expanded: control constructs may be
+% qualified with basiccontrol) that is not callable
+body_culprit(B, _) :- var(B), !, fail.
+body_culprit(B, X) :- body_control(B, A1, A2), !,
+    ( body_culprit(A1, X) -> true ; body_culprit(A2, X) ).
+body_culprit(B, X) :- unary_control(B, A1), !,
+    body_culprit(A1, X).
+body_culprit(B, B) :- \+ callable(B).
+
+body_control(G, A1, A2) :-
+    functor(G, F, 2), binary_control(F), !,
+    arg(1, G, A1), arg(2, G, A2).
+
+binary_control(',').
+binary_control(';').
+binary_control('->').
+binary_control('basiccontrol:,').
+binary_control('basiccontrol:;').
+binary_control('basiccontrol:->').
+
+unary_control(G, A1) :-
+    functor(G, F, 1), ( F = '\\+' ; F = 'basiccontrol:\\+' ), !,
+    arg(1, G, A1).
 
 canonical_clause((H :- B), H, B) :- !,
     functor(H, F, _),
@@ -259,8 +305,11 @@ retract(CL) :-
     '$erase_nb'(Head, Body).
 :- else.
 retract(Clause) :-
+    check_var_head(Clause, retract/1),
     term_to_meta(CL, Clause),
-    canonical_clause(CL, Head, Body), 
+    ( canonical_clause(CL, Head, Body) -> true
+    ; clause_error(CL, retract/1)
+    ),
     dynamic1(Head, retract/1),
     '$current_clauses'(Head, Root), 
     '$current_instance'(Head, Body, Root, Ptr, no_block),
@@ -384,8 +433,10 @@ clause(Head, Body) :-
     '$current_nb'(Head, Body).
 :- else.
 clause(HEAD, Body) :-
+    ( var(HEAD) -> throw(error(instantiation_error, clause/2-1)) ; true ),
     term_to_meta(Head, HEAD),
-    nonvar(Head),
+    ( callable(Head) -> true ; throw(error(type_error(callable, Head), clause/2-1)) ),
+    ( nonvar(Body), \+ callable(Body) -> throw(error(type_error(callable, Body), clause/2-2)) ; true ),
     dynamic1(Head, clause/2),
     '$current_clauses'(Head, Root),
     '$current_instance'(Head, Body, Root, _, no_block),
