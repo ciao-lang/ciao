@@ -297,9 +297,10 @@ git_rev_list_args(GitDir, Args) := Ids :-
 %
 % A reader (`git cat-file --batch`) returns objects without starting a
 % process per object; a tree writer (`git mktree --batch -z`) creates
-% trees.  Both talk through pipes, one request at a time.  Names and
-% contents are kept as bytes (atoms whose codes are bytes) and written
-% back as bytes.
+% trees.  Both talk through pipes, one request at a time.  Objects are
+% bytes; the text in commits, tags and tree names is decoded from UTF-8
+% when read and encoded when written (an invalid byte is read as 0xDC00
+% plus the byte and written back as it was, see string_bytes/2).
 
 :- export(git_reader_open/3).
 % Reader of the objects of GitDir (Env: extra environment, e.g.,
@@ -338,19 +339,20 @@ read_bytes(N, S, [B|Bs]) :- get_byte(S, B), N1 is N - 1, read_bytes(N1, S, Bs).
 
 :- export(git_read_commit/3).
 % Commit Id as commit(Tree, Parents, Meta, Message): Meta as in
-% git_commit_meta/3, Message the bytes of the message
+% git_commit_meta/3, Message its text
 git_read_commit(R, Id) := commit(Tree, Parents, Meta, Msg) :-
     git_read_object(R, Id, commit, Bytes),
-    append(Headers, "\n\n"||Msg, Bytes),
+    string_bytes(Cs, Bytes),
+    append(Headers, "\n\n"||Msg, Cs),
     !,
-    commit_headers(~byte_lines(Headers), Tree, Parents, Author, Committer),
+    commit_headers(~text_lines(Headers), Tree, Parents, Author, Committer),
     Author = ident(AN, AE, AD),
     Committer = ident(CN, CE, CD),
     Meta = meta(AN, AE, AD, CN, CE, CD).
 
-byte_lines(Bs, Ls) :-
-    ( append(L, "\n"||Bs1, Bs) -> Ls = [L|Ls1], byte_lines(Bs1, Ls1)
-    ; Ls = [Bs]
+text_lines(Cs, Ls) :-
+    ( append(L, "\n"||Cs1, Cs) -> Ls = [L|Ls1], text_lines(Cs1, Ls1)
+    ; Ls = [Cs]
     ).
 
 commit_headers([], _, [], _, _).
@@ -382,11 +384,12 @@ git_read_tree(R, Id) := Es :-
 tree_entries([]) := [] :- !.
 tree_entries(Bs) := [te(Mode, Type, Id, Name)| ~tree_entries(Bs3)] :-
     append(ModeCs, " "||Bs1, Bs),
-    append(NameCs, [0|Bs2], Bs1),
+    append(NameBs, [0|Bs2], Bs1),
     !,
     length(Sha, 20),
     append(Sha, Bs3, Bs2),
     atom_codes(Mode, ModeCs),
+    string_bytes(NameCs, NameBs),
     atom_codes(Name, NameCs),
     atom_codes(Id, ~hex_bytes(Sha)),
     Type = ~mode_type(Mode).
@@ -402,14 +405,15 @@ hex_digit(D) := C :- ( D < 10 -> C is 0'0 + D ; C is 0'a + D - 10 ).
 
 :- export(git_read_tag/3).
 % Annotated tag object Id as tagobj(Object, Name, Tagger, Message):
-% Tagger is the raw "Name <email> seconds tz" (atom), Message the bytes
+% Tagger is the raw "Name <email> seconds tz" (atom), Message the text
 % of the message without a signature block (a signature would not be
 % valid for a re-created tag)
 git_read_tag(R, Id) := tagobj(Object, Name, Tagger, Msg) :-
     git_read_object(R, Id, tag, Bytes),
-    append(Headers, "\n\n"||Msg0, Bytes),
+    string_bytes(Cs, Bytes),
+    append(Headers, "\n\n"||Msg0, Cs),
     !,
-    tag_headers(~byte_lines(Headers), Object, Name, Tagger),
+    tag_headers(~text_lines(Headers), Object, Name, Tagger),
     Msg = ~strip_signature(Msg0).
 
 tag_headers([], _, _, _).
@@ -514,12 +518,17 @@ write_tree_entries([te(Mode, Type, Id, Name)|Es], S) :-
     put_atom_bytes(Mode, S), put_byte(S, 0' ),
     put_atom_bytes(Type, S), put_byte(S, 0' ),
     put_atom_bytes(Id, S), put_byte(S, 0'\t),
-    put_atom_bytes(Name, S), put_byte(S, 0),
+    put_atom_utf8(Name, S), put_byte(S, 0),
     write_tree_entries(Es, S).
 
 put_atom_bytes(A, S) :-
     atom_codes(A, Cs),
     put_bytes(Cs, S).
+
+put_atom_utf8(A, S) :-
+    atom_codes(A, Cs),
+    string_bytes(Cs, Bs),
+    put_bytes(Bs, S).
 
 put_bytes([], _).
 put_bytes([C|Cs], S) :- put_byte(S, C), put_bytes(Cs, S).

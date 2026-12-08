@@ -1218,7 +1218,7 @@ range_without_attributes(Start, Local) :-
     \+ uses_export_attributes(Src2),
     \+ git_changes_in(~srcgit, ~atom_concat([Src1, '..', Src2]), ~attributes_pathspec).
 
-% Src-commit annotation in the message bytes Msg
+% Src-commit annotation in the message Msg
 msg_src_id(Msg) := Id :-
     append(_, "\n"||"Src-commit: "||Rest, Msg),
     !,
