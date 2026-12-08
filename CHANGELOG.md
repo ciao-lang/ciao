@@ -89,7 +89,10 @@ Engine:
    `atom_codes('€', [8364])`, and `put_code(8364)` writes E2 82 AC (it
    was a representation error).  A byte that is not valid UTF-8 reads
    as 0xDC00 plus the byte, and writing that code gives the byte back,
-   so any file can be copied with `get_code/2` and `put_code/2`
+   so any file can be copied with `get_code/2` and `put_code/2`; such
+   escaped bytes written next to each other may form a character (e.g.,
+   joining atoms with `atom_concat/3`), see the note on character codes
+   in `io_basic`
  - CHANGED: `put_byte/2` does not count characters (as `put_byte/1`)
  - CHANGED: the foreign interface type `string` is a list of character
    codes, passed to C in UTF-8 (it was a byte per element; a code above

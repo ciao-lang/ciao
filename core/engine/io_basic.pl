@@ -14,7 +14,32 @@
 
    From the @concept{ISO-Prolog} predicates for character
    input/output, only the @tt{_code} versions are provided, the
-   @tt{_char} versions are given by @lib{library(iso_char)}.").
+   @tt{_char} versions are given by @lib{library(iso_char)}.
+
+   @begin{note}
+   @bf{Character codes and UTF-8.} A character code is a Unicode code
+   point, and text is read and written in UTF-8 (on streams, and in
+   atom names, which hold UTF-8).  A byte that is not part of valid
+   UTF-8 (a stray continuation byte, a truncated or overlong sequence,
+   an encoded surrogate, a byte of Latin-1 text) reads as the code
+   0xDC00 plus the byte (0xDC80..0xDCFF, low surrogates, which valid
+   UTF-8 never encodes), and writing that code gives the byte back.  So
+   any bytes decode and encode again to themselves: a file copied with
+   @pred{get_code/2} and @pred{put_code/2} is unchanged, whatever it
+   holds.  The other choices are to replace such a byte with U+FFFD,
+   which loses it, or to raise an error, which makes such files
+   unreadable as text.
+
+   The price of the lossless mapping: a code 0xDC80..0xDCFF given
+   explicitly (not read) is written as a byte too, and escaped bytes
+   written next to each other may form a character.  E.g.,
+   @tt{atom_codes(A, [0xDCE2,0xDC82,0xDCAC])} gives @tt{A = '€'} (the
+   bytes E2 82 AC), whose codes are @tt{[8364]}; and joining the atom
+   of the escaped byte E2 and that of the escaped bytes 82 AC with
+   @pred{atom_concat/3} gives @tt{'€'}, of length 1, not 3.  Taking
+   parts of an atom (@pred{sub_atom/5}, @pred{atom_concat/3} with the
+   whole atom given) always agrees with its characters.
+   @end{note}").
 
 % NOTE: These are operations that new stream types should implement
 

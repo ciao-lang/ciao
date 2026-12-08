@@ -9,7 +9,11 @@
    allow conversions between constants (atomic terms, i.e., atoms or
    numbers) and their string representation (character code
    lists). Note that sometimes strings are more suitable to handle
-   sequences of characters.").
+   sequences of characters.
+
+   Character codes are Unicode code points, and atom names hold UTF-8;
+   a byte that is not part of valid UTF-8 is the code 0xDC00 plus the
+   byte (see the note on character codes in @lib{io_basic}).").
 
 :- use_module(engine(basiccontrol)).
 :- use_module(engine(term_typing)).
@@ -190,7 +194,10 @@ atom_number(A, B, N) :-
 % ---------------------------------------------------------------------------
 :- export(atom_concat/3).
 :- doc(atom_concat(Atom_1,Atom_2,Atom_12), "@var{Atom_12} is the
-   result of concatenating @var{Atom_1} followed by @var{Atom_2}.").
+   result of concatenating @var{Atom_1} followed by @var{Atom_2}.
+   Given @var{Atom_12}, the atom is split at each character.  Joining
+   atoms that hold bytes that are not valid UTF-8 may form a character
+   (see the note on character codes in @lib{io_basic}).").
 
 :- trust pred atom_concat(+atm,+atm,?atm) => atm * atm * atm + eval
    # "Concatenate two atoms.".
