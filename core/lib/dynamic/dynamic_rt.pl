@@ -25,7 +25,7 @@
 :- use_module(engine(atomic_basic)).
 :- use_module(engine(system_info)).
 :- use_module(engine(internals)).
-:- use_module(engine(runtime_control), [current_prolog_flag/2]).
+:- use_module(engine(runtime_control), [current_prolog_flag/2, module_split/3]).
 
 % ---------------------------------------------------------------------------
 
@@ -310,7 +310,7 @@ retract(Clause) :-
     ( canonical_clause(CL, Head, Body) -> true
     ; clause_error(CL, retract/1)
     ),
-    dynamic1(Head, retract/1),
+    retract_dynamic(Head),
     '$current_clauses'(Head, Root), 
     '$current_instance'(Head, Body, Root, Ptr, no_block),
     '$erase'(Ptr),
@@ -437,7 +437,7 @@ clause(HEAD, Body) :-
     term_to_meta(Head, HEAD),
     ( callable(Head) -> true ; throw(error(type_error(callable, Head), clause/2-1)) ),
     ( nonvar(Body), \+ callable(Body) -> throw(error(type_error(callable, Body), clause/2-2)) ; true ),
-    dynamic1(Head, clause/2),
+    clause_dynamic(Head),
     '$current_clauses'(Head, Root),
     '$current_instance'(Head, Body, Root, _, no_block),
     '$unlock_predicate'(Root).
@@ -617,6 +617,24 @@ data(F/A, Mod) :-
     var(F), !,
     new_atom(F),
     data(F/A, Mod).
+
+% (for clause/2: the procedure of Head is dynamic; it fails if there is
+% no such procedure (which is not defined, unlike in dynamic1/2);
+% reading the clauses of a static procedure is
+% permission_error(access, private_procedure, F/A), F not qualified)
+clause_dynamic(Head) :-
+    '$predicate_property'(Head, _, Prop), !,
+    ( Prop/\2 =:= 2 -> true % dynamic, xref rt_exp.c
+    ; functor(Head, QF, A),
+      ( module_split(QF, _, F) -> true ; F = QF ),
+      throw(error(permission_error(access, private_procedure, F/A), clause/2))
+    ).
+
+% (for retract/1: as dynamic1/2, but it fails if there is no such
+% procedure, which is not defined)
+retract_dynamic(Head) :-
+    '$predicate_property'(Head, _, _), !,
+    dynamic1(Head, retract/1).
 
 dynamic1(F, Goal) :-
     '$predicate_property'(F, _, Prop), !,

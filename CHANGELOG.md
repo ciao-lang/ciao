@@ -124,6 +124,14 @@ Libraries:
    a message), and `type_error(callable, X)` for a head or a body goal
    X that is not callable (they failed, or raised `type_error(clause,
    _)`)
+ - CHANGED: `clause/2` on a static procedure raises the ISO
+   `permission_error(access, private_procedure, F/A)` (it raised
+   `permission_error(modify, static_procedure, 'M:F'/A)`)
+ - FIXED: `clause/2` and `retract/1` on a procedure that does not exist
+   fail and leave it undefined (they made it dynamic: a later call
+   failed instead of raising `existence_error`, and
+   `current_predicate/1` found it); `retractall/1` still creates it, as
+   ISO says
  - CHANGED: JSON (`library(pillow/json)`): a `\u` escape is its code (a
    surrogate pair one code; it was the bytes of its UTF-8), and an
    unpaired surrogate is kept as its code (it was an error);
