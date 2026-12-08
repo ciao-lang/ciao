@@ -7,6 +7,11 @@ Upgrading: recompile the modules that use `clpr` (delete their `.po` and
 are not recompiled by themselves: with the old `.po` files they can give
 wrong answers or not terminate.
 
+Character codes are Unicode code points (they were the bytes of UTF-8,
+see Engine): code that took code lists, `get_code/2` or `atom_length/2`
+as bytes must use `string_bytes/2`, `atom_bytes/2` or the byte
+input/output instead.
+
 Engine:
 
  - FIXED: after a query from C (e.g., `ciao_commit_call_term()` in
@@ -73,9 +78,32 @@ Engine:
    encodes again to itself; a code that has no encoding (a surrogate,
    above 0x10FFFF) is `representation_error(character_code)` (it was
    encoded, or failed)
+ - CHANGED: character codes are Unicode code points, as ISO says (they
+   were the bytes of UTF-8): the character input/output
+   (`get_code/2`, `peek_code/2`, `put_code/2`, `get_char/2`, ...) reads
+   and writes UTF-8; `atom_codes/2`, `atom_chars/2`, `char_code/2`,
+   `name/2`, `number_codes/2`, `atom_length/2`, `sub_atom/5` and
+   `atom_concat/3` take atoms by characters; a string in the source is a
+   list of code points; `line_position/2` and `character_count/2` count
+   characters.  E.g., `atom_length('é€', 2)` (it was 5),
+   `atom_codes('€', [8364])`, and `put_code(8364)` writes E2 82 AC (it
+   was a representation error).  A byte that is not valid UTF-8 reads
+   as 0xDC00 plus the byte, and writing that code gives the byte back,
+   so any file can be copied with `get_code/2` and `put_code/2`
+ - CHANGED: `put_byte/2` does not count characters (as `put_byte/1`)
+ - CHANGED: the foreign interface type `string` is a list of character
+   codes, passed to C in UTF-8 (it was a byte per element; a code above
+   255 was rejected); `c_uint8_list` checks bytes, with the new
+   `ciao_is_byte_list()`
+ - CHANGED: the `.po` and `.itf` version is 70 (every module is compiled
+   again), and that of `.asr` 1.3.4
 
 Libraries:
 
+ - CHANGED: `format_to_string/3` and `sformat/3` give code points;
+   `writeq/1` writes each character of a string literally if
+   `printable_char/1` accepts it (any code point, not only those below
+   256); `pg_code_url/4` takes code points and encodes their UTF-8
  - CHANGED: `op/3` and `current_op/3` give the ISO errors, in the ISO
    order: e.g., `op(max, xfy, ++)` is `type_error(integer, max)` (it was
    a domain error), `op(100, 200, [a])` `type_error(atom, 200)`,

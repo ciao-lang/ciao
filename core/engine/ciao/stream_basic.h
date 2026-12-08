@@ -98,6 +98,53 @@ static inline bool_t pipe_has_input(stream_node_t *s) {
 }
 
 /* ------------------------------------------------------------------------- */
+/* Bytes given back to a stream (pending in stream_node_t): a stack of
+   up to 4 bytes, the next one in the low byte, then the end of the
+   stream if it was peeked.  A peek gives back what it read, and so
+   does a read of a character that took bytes after it (the end of an
+   invalid sequence, see rune_utf8_decode()) or that waits for the rest
+   of it (a memory pipe).  Bytes are given back in the reverse order
+   of reading; the end of the stream only when there are none. */
+
+#define StreamHasPending(S) ((S)->pending_len > 0 || (S)->pending_eof)
+
+/* Give back B (a byte, or -1 for the end of the stream) */
+#define StreamPushBack(S, B) do { \
+  int b_ = (B); \
+  if (b_ < 0) { \
+    (S)->pending_eof = TRUE; \
+  } else { \
+    if ((S)->pending_len == 4) SERIOUS_FAULT("stream pushback overflow"); \
+    (S)->pending = ((S)->pending << 8) | (uintmach_t)b_; \
+    (S)->pending_len++; \
+  } \
+} while (0)
+
+/* Give back BUF[I..N-1] (bytes read in that order) */
+#define StreamPushBackBytes(S, BUF, I, N) do { \
+  for (int k_ = (N) - 1; k_ >= (I); k_--) StreamPushBack((S), (BUF)[k_]); \
+} while (0)
+
+/* Take the next byte given back (StreamHasPending(S) must hold): a
+   byte, or -1 for the end of the stream */
+#define StreamPopPending(S) ({ \
+  int b_; \
+  if ((S)->pending_len > 0) { \
+    b_ = (int)((S)->pending & 0xFF); \
+    (S)->pending >>= 8; \
+    (S)->pending_len--; \
+  } else { \
+    (S)->pending_eof = FALSE; \
+    b_ = -1; \
+  } \
+  b_; \
+})
+
+#define StreamClearPending(S) do { \
+  (S)->pending = 0; (S)->pending_len = 0; (S)->pending_eof = FALSE; \
+} while (0)
+
+/* ------------------------------------------------------------------------- */
 /* Memory buffers (see membuf_t in eng.h) */
 
 membuf_t *membuf_new(void);
@@ -109,6 +156,10 @@ bool_t membuf_append(membuf_t *b, const char *p, size_t n);
 /* operations on streams */
 
 stream_node_t *new_stream(tagged_t name, char *mode, FILE *file);
+/* Set the fields common to every stream kind (for the constructors of
+   other kinds, e.g., sockets) */
+void init_stream_common(stream_node_t *s, tagged_t streamname,
+                        char streammode, const stream_ops_t *ops);
 /* A stream over 'b' in mode 'r' or 'w'; takes its own reference. */
 stream_node_t *new_membuf_stream(membuf_t *b, char mode);
 /* The reader ('r') or a writer ('w') end of the memory pipe over 'b'

@@ -26,12 +26,12 @@ pg_code_url(PGLoc, Code, Opts, URL) :- openpg:pg_code_url(PGLoc, Code, Opts, URL
 :- test pg_code_url(L, C, O, U) : (L = ciaolang, C = "á€", O = [])
    => (U = "https://ciao-lang.org/playground/?code=%C3%A1%E2%82%AC&ext=.pl")
    + not_fails
-   # "Text read from a source file is UTF-8, and each byte is encoded.".
+   # "Each byte of the UTF-8 of a character is encoded.".
 
 :- test pg_code_url(L, C, O, U) : (L = ciaolang, C = [8364], O = [])
    => (U = "https://ciao-lang.org/playground/?code=%E2%82%AC&ext=.pl")
    + not_fails
-   # "A code above 255 is encoded as the UTF-8 of that code point.".
+   # "A list of codes, as the text in the source.".
 
 :- test pg_code_url(L, C, O, U) : (L = local, C = "", O = [ext('.md')])
    => (U = "http://localhost:8001/playground/?code=&ext=.md")

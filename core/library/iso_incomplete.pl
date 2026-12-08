@@ -470,16 +470,11 @@ fix_err_(E, ErrTr) :-
     ).
 
 % ---------------------------------------------------------------------------
-%! # UTF-8 (code-point) aware atom/char predicates
+%! # Atom/char predicates
 %
-% The engine's atom_codes/2, atom_length/2 (and library(iso_char)'s
-% char_code/2, atom_chars/2, char_codes/2, which build on them) count and
-% index in BYTES. Under ISO an atom's "characters" are code points, so
-% these versions reason in code points, mapping to/from the underlying
-% UTF-8 byte string with string_bytes/2 (engine io_basic; the identity on
-% ASCII) and the byte-based engine predicate atomic_basic:atom_codes/2.
-% The char predicates are otherwise identical to the library(iso_char)
-% ones; only the atom_codes/2 and atom_length/2 they rest on differ.
+% Versions of the atom and char predicates with the ISO errors; atoms are
+% taken by characters (code points), as the engine's atom_codes/2 and
+% atom_length/2 do.
 
 :- redefining(atom_codes/2).
 :- redefining(atom_length/2).
@@ -489,26 +484,11 @@ fix_err_(E, ErrTr) :-
 
 :- export(atom_codes/2).
 atom_codes(Atom, Codes) :-
-    ( nonvar(Atom) ->
-        atomic_basic:atom_codes(Atom, Bs),
-        string_bytes(Codes, Bs)
-    ; string_bytes(Codes, Bs) ->
-        atomic_basic:atom_codes(Atom, Bs)
-    ; % var Codes, or a malformed code list: let the engine raise the
-      % corresponding ISO error (instantiation_error, type_error, ...).
-      atomic_basic:atom_codes(Atom, Codes)
-    ).
+    atomic_basic:atom_codes(Atom, Codes).
 
 :- export(atom_length/2).
 atom_length(Atom, Length) :-
-    ( \+ atom(Atom) ->
-        atomic_basic:atom_length(Atom, Length) % instantiation/type errors
-    ; nonvar(Length), \+ integer(Length) ->
-        throw(error(type_error(integer, Length), atom_length/2-2))
-    ; integer(Length), Length < 0 ->
-        throw(error(domain_error(not_less_than_zero, Length), atom_length/2-2))
-    ; atomic_basic:atom_codes(Atom, Bs), string_bytes(Cps, Bs), length(Cps, Length)
-    ).
+    atomic_basic:atom_length(Atom, Length).
 
 :- export(char_code/2).
 char_code(Char, Code) :-

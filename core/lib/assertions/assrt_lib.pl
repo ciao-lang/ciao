@@ -94,7 +94,7 @@ library @lib{compiler/c_itf}.
    the @tt{.asr} files incompatible, since this forces recomputation
    of all such files.".
 
-asr_version('1.3.3').
+asr_version('1.3.4').
 
 %% ---------------------------------------------------------------------------
 :- pred check_code_and_assrt_syntax(in(I)) :: filename

@@ -339,7 +339,8 @@ position movement to @var{N}, where @var{N} defaults to @key{SPC}.
 :- use_module(library(streams)).
 :- use_module(library(write)).
 :- use_module(library(port_reify), [once_port_reify/2, port_call/1]).
-:- use_module(engine(io_basic), ['$format_print_float'/3, '$format_print_integer'/3]).
+:- use_module(engine(io_basic), ['$format_print_float'/3, '$format_print_integer'/3,
+    string_bytes/2]).
 
 %% FOR TEMPORARILY PARTIALLY DOCUMENTING:
 :- use_module(library(assertions/doc_props)).
@@ -598,9 +599,10 @@ putn_list(N, [C|Chars]) :-
 format_to_string(Format, Args, String) :-
     open_buf_write(S),
     once_port_reify(format(S, Format, Args), P),
-    buf_stream_contents(S, String0),
+    buf_stream_contents(S, Bytes),
     close(S),
     port_call(P),
+    string_bytes(String0, Bytes), % (the stream has UTF-8)
     String = String0.
 
 :- pred sformat(String, Format, Arguments) 

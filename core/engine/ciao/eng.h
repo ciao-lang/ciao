@@ -982,11 +982,10 @@ struct stream_node_ {
   /* The direction of the stream: 'r', 'w', 'a', or 's' for sockets
      (which are bidirectional).  The kind of stream is given by ops. */
   char streammode;
-  /* pending_rune used from peek'ing. Valid values are:
-   *  - a valid rune
-   *  - RUNE_EOF
-   *  - RUNE_VOID (indicates no pending char) */
-  c_rune_t pending_rune;
+  /* The bytes given back to the stream, read again before any other
+     (see StreamPushBack() in stream_basic.h): up to 4, the next one
+     in the low byte */
+  uintmach_t pending;
   unsigned int isatty:1;
   /* A regular file that is not a standard stream: print_string() does
      not flush it after each string (see update_stream()). */
@@ -994,9 +993,10 @@ struct stream_node_ {
   /* Sticky end-of-stream, for kinds with no feof() of their own
      (sockets and memory streams).  File streams use feof(). */
   unsigned int eof_seen:1;
-  /* Between the first and the last byte of a rune being read (see
-     readrune_mb() and pipe_stream_ops) */
-  unsigned int in_rune:1;
+  /* the number of bytes in pending (0..4), and whether the end of
+     the stream comes after them (it was peeked) */
+  unsigned int pending_len:3;
+  unsigned int pending_eof:1;
   /* Properties set by open/4: the type (one of STREAM_TYPE_*, see
      stream_basic.h), eof_action (one of EOF_ACTION_*), and
      reposition(true) */
@@ -1865,11 +1865,18 @@ extern stream_node_t *root_stream_ptr;
  /* Information about atoms */
 
 typedef struct atom_ atom_t;
+/* The flags are 32-bit words of bitfields: the first one is full (with
+   index), and on 64-bit the second one fills the padding before the
+   next field (8-byte aligned), so up to 32 more flag bits fit there
+   before the struct grows (on 32-bit the second word adds 4 bytes). */
 struct atom_ {        
   unsigned int has_squote:1;
   unsigned int has_dquote:1;
   unsigned int has_special:1;
   unsigned int index:29;
+  /* the name has only bytes below 0x80: its byte offsets are character
+     offsets */
+  unsigned int is_ascii:1;
                                /* support for locking on atom names. MCL. */
 #if defined(USE_THREADS)                    /* Do not waste space otherwise */
   LOCK atom_lock_l;                      /* May be held for a long time */

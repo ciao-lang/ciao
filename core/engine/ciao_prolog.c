@@ -29,7 +29,8 @@
 #include <ciao/stream_basic.h> /* membuf_append */
 #include <ciao/eng_start.h>
 #include <ciao/eng_profile.h>
-#include <ciao/atomic_basic.h>
+#include <ciao/atomic_basic.h> /* utf8_to_list */
+#include <ciao/io_basic.h> /* isValidRune, rune.h */
 #include <ciao/eng_bignum.h>
 #include <ciao/eng_gc.h>
 #include <ciao/basiccontrol.h>
@@ -807,22 +808,27 @@ ciao_bool ciao_boot_lib(ciao_ctx ctx, int *status) {
 
 /* ------------------------------------------------------------------------- */
 
-ciao_bool ciao_is_char_code_list(ciao_ctx ctx, ciao_term term) {
-  tagged_t cdr, car;
-
-  cdr = ciao_unref(ctx, term);
-  DEREF(cdr, cdr);
-
-  while (cdr != atom_nil) {
-    if (IsVar(cdr)) break;
-    if (!TaggedIsLST(cdr)) break;
-    DerefCar(car,cdr);
-    if (IsVar(car)) break;
-    if (!TaggedIsSmall(car) || (car<TaggedZero) || (car>=MakeSmall(256))) break;
-    DerefCdr(cdr,cdr);
-  }
-  return cdr == atom_nil;
+/* A list whose elements are integers that pass the test ElemOk(I) */
+#define TEMPLATE(Name, ElemOk) \
+ciao_bool Name(ciao_ctx ctx, ciao_term term) { \
+  tagged_t cdr, car; \
+  cdr = ciao_unref(ctx, term); \
+  DEREF(cdr, cdr); \
+  while (cdr != atom_nil) { \
+    if (IsVar(cdr)) break; \
+    if (!TaggedIsLST(cdr)) break; \
+    DerefCar(car,cdr); \
+    if (IsVar(car)) break; \
+    if (!TaggedIsSmall(car) || !ElemOk(GetSmall(car))) break; \
+    DerefCdr(cdr,cdr); \
+  } \
+  return cdr == atom_nil; \
 }
+#define IsByte(I) ((I) >= 0 && (I) <= 255)
+TEMPLATE(ciao_is_char_code_list, isValidRune)
+TEMPLATE(ciao_is_byte_list, IsByte)
+#undef IsByte
+#undef TEMPLATE
 
 ciao_bool ciao_is_int_list(ciao_ctx ctx, ciao_term term) {
   tagged_t cdr, car;
@@ -923,20 +929,41 @@ TEMPLATE(ciao_mk_c_double_list, double, BoxFloat(*s), 8)
 
 /* ------------------------------------------------------------------------- */
 
+/* The UTF-8 of the list of character codes LIST (see
+   ciao_is_char_code_list()), NUL-terminated */
 char *ciao_list_to_str(ciao_ctx ctx, ciao_term list) {
   char *string;
-  size_t length;
-  length = ciao_list_length(ctx, list);
+  size_t length = 0, i = 0;
+  unsigned char buf[4];
+  tagged_t car, cdr0, cdr;
+  cdr0 = ciao_unref(ctx, list);
+  DEREF(cdr0, cdr0);
+  for (cdr = cdr0; cdr != atom_nil; ) {
+    DerefCar(car,cdr);
+    length += rune_utf8_encode(GetSmall(car), buf);
+    DerefCdr(cdr,cdr);
+  }
   string = (char *)ciao_malloc(sizeof(char) * (length + 1));
-  ciao_get_c_uint8_array_l(ctx, list, length, (unsigned char *)string);
+  for (cdr = cdr0; cdr != atom_nil; ) {
+    DerefCar(car,cdr);
+    i += rune_utf8_encode(GetSmall(car), (unsigned char *)string + i);
+    DerefCdr(cdr,cdr);
+  }
   string[length] = 0;
   return string;
 }
 
+/* The list of the character codes of STRING, in UTF-8 (see
+   rune_utf8_decode()) */
 ciao_term ciao_str_to_list(ciao_ctx ctx, const char *string) {
   size_t length;
+  tagged_t l;
   length = strlen(string);
-  return ciao_mk_c_uint8_list(ctx, (unsigned char *)string, length);
+  WITH_WORKER(ctx->worker_registers, {
+    ciao_ensure_heap(ctx, utf8_rune_count(string, length) * 2);
+    l = CFUN__EVAL(utf8_to_list, string, length);
+  });
+  return ciao_ref(ctx, l);
 }
 
 /* ------------------------------------------------------------------------- */

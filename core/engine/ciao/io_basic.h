@@ -42,40 +42,15 @@ CVOID__PROTO(print_string, stream_node_t *stream, char *p);
 #define RUNE_PAST_EOF -2
 #define RUNE_VOID -100
 
-#define RUNE_ERROR 0xFFFD /* Unicode Replacement character */
 
 /* --------------------------------------------------------------------------- */
 
-#if defined(USE_MULTIBYTES)
-
-#define RUNE_SURROGATE_MIN  0x00d800
-#define RUNE_SURROGATE_MAX  0x00dfff
-#define RUNE_MAX            0x10ffff
-
-#define C_MB_LEN_MAX        4
-
-static inline bool_t isValidRune(c_rune_t rune) {
-  uint32_t r = (uint32_t)rune; /* force unsigned */
-  return (r < RUNE_SURROGATE_MIN || RUNE_SURROGATE_MAX < r || r <= RUNE_MAX);
+/* A code that is a character: one that has an encoding (see
+   rune_utf8_encode()) */
+static inline bool_t isValidRune(c_rune_t r) {
+  return r >= 0 && r <= 0x10FFFF &&
+    (r < 0xD800 || r > 0xDFFF || rune_is_byte_escape(r));
 }
-
-#else /* !defined(USE_MULTIBYTES) */
-
-#define RUNE_MAX 0xff
-
-static inline bool_t isValidRune(c_rune_t rune) {
-  uint32_t r = (uint32_t)rune; /* force unsigned */
-  return (r <= RUNE_MAX);
-}
-
-#endif
-
-#if defined(USE_MULTIBYTES)
-int c_mbtorune(c_rune_t *pr, const char *s);
-int c_runetomb(char * s, c_rune_t r);
-int c_mblen(const char *s);
-int c_mbstrlen(const char * s);
-#endif
 
 /* Own version of getc() that normalizes EOF (<0) to -1 */
 #if (EOF == -1)

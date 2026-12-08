@@ -22,7 +22,7 @@ void qread_set_source(intmach_t file_len, const unsigned char *mem, size_t mem_l
    than it cannot run here (e.g., an instruction or the format of the
    reader changed); 67: the bootstrap compiler */
 #define BYTECODE_VERSION_MIN 67
-#define BYTECODE_VERSION_MAX 69
+#define BYTECODE_VERSION_MAX 70
 
 /* Exit status when the program cannot be assembled from its parts
    (bytecode of another version here; see internals:exit_unassembled/0

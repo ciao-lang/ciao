@@ -134,14 +134,13 @@ read_tokens(1, Ch0, Dict, [Atom|Tokens]) :-     % small letter: atom
     read_name(Typ, Ch, S0, NextCh, NextTyp),
     atom_token(S, Atom),
     read_tokens(NextTyp, NextCh, Dict, Tokens).
-read_tokens(2, Ch0, Dict, [var(Var,S2)|Tokens]) :- % capital letter: variable
+read_tokens(2, Ch0, Dict, [var(Var,S)|Tokens]) :- % capital letter: variable
     S = [Ch0|S0],
     getct(Ch, Typ),
     read_name(Typ, Ch, S0, NextCh, NextTyp),
-    string_bytes(S, S2),
-    ( S2 = "_" ->                            % anonymous variable
+    ( S = "_" ->                             % anonymous variable
         true
-    ; dic_lookup(Dict, S2, Node),            % lookup/enter in dictionary
+    ; dic_lookup(Dict, S, Node),            % lookup/enter in dictionary
       check_singleton(Node, Var)
     ),
     read_tokens(NextTyp, NextCh, Dict, Tokens).
@@ -317,8 +316,11 @@ read_quoted_end(NextTyp, NextCh, Quote, [], Dict, S, Tokens) :-
 quoted_token(0'', S, Tokens, Tokens0) :-
     atom_token(S, Token), Tokens = [Token|Tokens0].
 quoted_token(0'", S, Tokens, Tokens0) :-
-    string_bytes(S, S2),
-    Tokens = [string(S2)|Tokens0].
+    % (an escape sequence may give a code that is not a character)
+    ( catch(string_bytes(S, _), error(representation_error(_), _), fail) ->
+        Tokens = [string(S)|Tokens0]
+    ; Tokens = [badatom(S)|Tokens0]
+    ).
 
 escape_sequence(0, _, _, Chars, Chars, Typ, Ch) :- !,
     getct(Ch, Typ).                     % continuation escape sequence
@@ -538,11 +540,10 @@ token_start_e(0'e, Typ, Ch, Dict, [Atom|Tokens]) :-
     read_name(Typ, Ch, S0, NextCh, NextTyp),
     atom_token([0'e|S0], Atom),
     read_tokens(NextTyp, NextCh, Dict, Tokens).
-token_start_e(0'E, Typ, Ch, Dict, [var(Var,S2)|Tokens]) :-
+token_start_e(0'E, Typ, Ch, Dict, [var(Var,S)|Tokens]) :-
     S = [0'E|S0],
     read_name(Typ, Ch, S0, NextCh, NextTyp),
-    string_bytes(S, S2),
-    dic_lookup(Dict, S2, Node),
+    dic_lookup(Dict, S, Node),
     check_singleton(Node, Var),
     read_tokens(NextTyp, NextCh, Dict, Tokens).
 
@@ -562,18 +563,17 @@ token_start_sign(Sign, Typ, Ch, Dict, [Atom|Tokens]) :-
 read_inf_or_nan(Ch, Typ, Char0, Num, Dict, Tokens) :- !,
     S = [Char0|S0],
     read_name(Typ, Ch, S0, NextCh, NextTyp),
-    string_bytes(S, S2),
-    ( S2 = "Nan" ->
+    ( S = "Nan" ->
         number_codes(Num,10,"0.Nan"), % Num is 0/0
         Tokens = Tokens0
-    ; S2 = "Inf" ->
+    ; S = "Inf" ->
         number_codes(Num,10,"0.Inf"), % Num is 1/0
         Tokens = Tokens0
     ; % none, read as a 0+'.'+variable
       Num = 0,
-      dic_lookup(Dict, S2, Node),
+      dic_lookup(Dict, S, Node),
       check_singleton(Node, Var),
-      Tokens = [atom(.),var(Var,S2)|Tokens0]
+      Tokens = [atom(.),var(Var,S)|Tokens0]
     ),
     read_tokens(NextTyp, NextCh, Dict, Tokens0).
 
@@ -650,8 +650,7 @@ atom_token(String, atom(Atom)) :-
     %    is deactivated (the following assumes dynamic atom size is
     %    activated).
     %  - escaped sequence in the atom produces non valid character_code
-    string_bytes(String, Bytes),
-    catch(atom_codes(Atom, Bytes),
+    catch(atom_codes(Atom, String),
           error(representation_error(character_code), _),
           fail), !.
 atom_token(String, badatom(String)).
@@ -748,8 +747,7 @@ read_doccomment(Style, MarkCh, DocToken, Cont) :-
     line_position(InStream, Col),
     get_doccomment_token(Style, Col, MarkCh, Chars, DocToken),
     getct(NextCh1, NextTyp1),
-    read_doccomment_(NextTyp1, NextCh1, Style, Chars0, Cont),
-    string_bytes(Chars0, Chars).
+    read_doccomment_(NextTyp1, NextCh1, Style, Chars, Cont).
 
 % In '%' comments, a space is added to the first line to help in
 % processing of layout-sensitive code.

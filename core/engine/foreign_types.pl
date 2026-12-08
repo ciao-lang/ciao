@@ -326,7 +326,7 @@
 :- ttr_def(in_c_uint8_list, [
     ctype_decl  = pointer(unsigned+char),
     ctype_call  = pointer(unsigned+char),
-    check       = ciao_is_char_code_list,
+    check       = ciao_is_byte_list,
     exception   = usage_fault("foreign interface: list length or data inconsistency."),
     to_c        = ciao_get_c_uint8_array,
     compound    = yes ]).

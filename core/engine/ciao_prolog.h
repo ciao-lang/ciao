@@ -291,6 +291,7 @@ void ciao_raise_exception(ciao_term exception);
 /* Other data checks and conversions */
 
 ciao_bool ciao_is_char_code_list(ciao_ctx ctx, ciao_term term);
+ciao_bool ciao_is_byte_list(ciao_ctx ctx, ciao_term term);
 ciao_bool ciao_is_int_list(ciao_ctx ctx, ciao_term term);
 ciao_bool ciao_is_num_list(ciao_ctx ctx, ciao_term term);
 int ciao_list_length(ciao_ctx ctx, ciao_term term);

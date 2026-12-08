@@ -84,6 +84,65 @@ static inline bool_t str_to_flt64(char *AtBuf, int base, flt64_t *rnum) {
  /* FLOAT :== [minus]{digit}.{digit}[exp[sign]{digit}] */
  /* ATOM :== {char} */
 
+/* --------------------------------------------------------------------------- */
+/* Characters in UTF-8 (atom names, Atom_Buffer; see rune.h) */
+
+/* The number of runes in the N bytes at S */
+intmach_t utf8_rune_count(const char *s, intmach_t n) {
+  intmach_t i = 0, count = 0;
+  c_rune_t r;
+  while (i < n) {
+    i += rune_utf8_decode((const unsigned char *)s+i, n-i, &r);
+    count++;
+  }
+  return count;
+}
+
+/* The list of the runes in the N bytes at S (heap for utf8_rune_count
+   cells ensured by the caller) */
+CFUN__PROTO(utf8_to_list, tagged_t, const char *s, intmach_t n) {
+  tagged_t l = atom_nil;
+  tagged_t *last = NULL;
+  intmach_t i = 0;
+  c_rune_t r;
+  while (i < n) {
+    tagged_t cell;
+    i += rune_utf8_decode((const unsigned char *)s+i, n-i, &r);
+    MakeLST(cell, MakeSmall(r), atom_nil);
+    if (last == NULL) l = cell; else *last = cell;
+    last = G->heap_top - 1; /* (the cdr of cell) */
+  }
+  CFUN__PROCEED(l);
+}
+
+/* The number of characters in the name of the atom A */
+#define AtomRuneLen(A) (TaggedToAtom((A))->is_ascii ? GetAtomLen((A)) : \
+                        utf8_rune_count(GetString((A)), GetAtomLen((A))))
+
+/* The offset in the N bytes at S of the character K (from 0; K at most
+   the number of characters) */
+static intmach_t utf8_offset(const char *s, intmach_t n, intmach_t k) {
+  intmach_t i = 0;
+  c_rune_t r;
+  while (k > 0) {
+    i += rune_utf8_decode((const unsigned char *)s+i, n-i, &r);
+    k--;
+  }
+  return i;
+}
+
+/* The offset in the name of the atom A of its character K */
+#define AtomRuneOffset(A, K) (TaggedToAtom((A))->is_ascii ? (K) : \
+                              utf8_offset(GetString((A)), GetAtomLen((A)), (K)))
+
+/* Whether the byte offset I in the N bytes at S starts a character */
+static bool_t utf8_is_boundary(const char *s, intmach_t n, intmach_t i) {
+  intmach_t j = 0;
+  c_rune_t r;
+  while (j < i) j += rune_utf8_decode((const unsigned char *)s+j, n-j, &r);
+  return j == i;
+}
+
 /* Map an ISO single-character escape (the character after a backslash,
    e.g. the 'n' in 0'\n) to its character code, or -1 if it is not a
    recognized single-char escape (hex/octal escapes are not handled). */
@@ -183,11 +242,15 @@ CBOOL__PROTO(string_to_number,
           }
           CBOOL__FAIL; /* hex/octal/multi-char escapes: not handled here */
         }
-        if (cc!=0 && *(s+2)=='\0' && isValidRune(cc)) {
-          *strnum = MakeSmall(sign ? -cc : cc);
-          CBOOL__PROCEED;
+        if (cc!=0) { /* (a character, in UTF-8) */
+          c_rune_t r;
+          int k = rune_utf8_decode((const unsigned char *)s+1, strlen(s+1), &r);
+          if (*(s+1+k)=='\0') {
+            *strnum = MakeSmall(sign ? -r : r);
+            CBOOL__PROCEED;
+          }
         }
-        CBOOL__FAIL; /* multibyte / malformed: not handled here */
+        CBOOL__FAIL; /* malformed */
       }
     }
   }
@@ -275,7 +338,8 @@ static CBOOL__PROTO(prolog_constant_codes,
    */
   ERR__FUNCTOR("atomic_basic:$constant_codes", 3);
   char *s;
-  int i, base;
+  intmach_t i;
+  int base, k;
   c_rune_t rune;
   tagged_t car, cdr;
 
@@ -285,15 +349,15 @@ static CBOOL__PROTO(prolog_constant_codes,
     DEREF(X(2),X(2));
   }
 
-  /* Construct a character string from the input list */
+  /* Construct a character string (UTF-8) from the input list */
   cdr = X(ci);
   s = Atom_Buffer;
-  for (i=0; cdr!=atom_nil; i++) {
+  for (i=0; cdr!=atom_nil; i+=k) {
     if (IsVar(cdr)) goto construct_list;
     if (!TaggedIsLST(cdr)) {
       BUILTIN_ERROR(ERR_type_error(list),X(ci),ci+1);
     }
-    ENSURE_ATOM_BUFFER(i, { s = Atom_Buffer+i; });
+    ENSURE_ATOM_BUFFER(i+3, { s = Atom_Buffer+i; });
     DerefCar(car,cdr);
     if (IsVar(car)) goto construct_list;
     if (!TaggedIsSmall(car)) {
@@ -306,13 +370,14 @@ static CBOOL__PROTO(prolog_constant_codes,
     if (!isValidRune(rune)) {
       BUILTIN_ERROR(ERR_representation_error(character_code), car, ci+1);
     }
-    *s++ = rune;
+    k = rune_utf8_encode(rune, (unsigned char *)s);
+    s += k;
     DerefCdr(cdr,cdr);
   }
   ENSURE_ATOM_BUFFER(i, { s = Atom_Buffer+i; });
   *s++ = '\0';
 
-  /* s contains now the string of character codes, and i its size */
+  /* Atom_Buffer contains now the string, and i its size */
 
   // TODO: add some limit? (JFMC)
   // #if !defined(USE_DYNAMIC_ATOM_SIZE)
@@ -404,16 +469,8 @@ static CBOOL__PROTO(prolog_constant_codes,
   }
 
   i = strlen(s);
-  s += i;
-
-  ENSURE_HEAP_LST(i, ci+1);
-  cdr = atom_nil;
-  while (i>0) {
-    i--;
-    s--;
-    MakeLST(cdr,MakeSmall(*((unsigned char *)s)),cdr);
-  }
-  CBOOL__LASTUNIFY(cdr,X(ci));
+  ENSURE_HEAP_LST(utf8_rune_count(s, i), ci+1);
+  CBOOL__LASTUNIFY(CFUN__EVAL(utf8_to_list, s, i),X(ci));
 }
 
 /* --------------------------------------------------------------------------- */
@@ -480,34 +537,6 @@ static CFUN__PROTO(bytes_to_list, tagged_t, const char *s, intmach_t n) {
   while (n > 0) {
     n--;
     MakeLST(l, MakeSmall((unsigned char)s[n]), l);
-  }
-  CFUN__PROCEED(l);
-}
-
-/* The number of runes in the N bytes at S */
-static intmach_t utf8_rune_count(const char *s, intmach_t n) {
-  intmach_t i = 0, count = 0;
-  c_rune_t r;
-  while (i < n) {
-    i += rune_utf8_decode((const unsigned char *)s+i, n-i, &r);
-    count++;
-  }
-  return count;
-}
-
-/* The list of the runes in the N bytes at S (heap for utf8_rune_count
-   cells ensured by the caller) */
-static CFUN__PROTO(utf8_to_list, tagged_t, const char *s, intmach_t n) {
-  tagged_t l = atom_nil;
-  tagged_t *last = NULL;
-  intmach_t i = 0;
-  c_rune_t r;
-  while (i < n) {
-    tagged_t cell;
-    i += rune_utf8_decode((const unsigned char *)s+i, n-i, &r);
-    MakeLST(cell, MakeSmall(r), atom_nil);
-    if (last == NULL) l = cell; else *last = cell;
-    last = G->heap_top - 1; /* (the cdr of cell) */
   }
   CFUN__PROCEED(l);
 }
@@ -592,14 +621,14 @@ CBOOL__PROTO(prolog_atom_length) {
     BUILTIN_ERROR(ERR_type_error(integer),X(1),2);
   }
 
-  CBOOL__LASTUNIFY(MakeSmall(GetAtomLen(X(0))),X(1));
+  CBOOL__LASTUNIFY(MakeSmall(AtomRuneLen(X(0))),X(1));
 }
 
 /* sub_atom(Atom, Before, Lenght, Sub_atom) */
 CBOOL__PROTO(prolog_sub_atom) {
   ERR__FUNCTOR("atomic_basic:sub_atom", 4);
   char *s, *s1;
-  int l, b, atom_length;
+  intmach_t l, b, atom_length, bo, eo;
 
   DEREF(X(0),X(0));
   if (!TaggedIsATM(X(0))) {
@@ -615,7 +644,7 @@ CBOOL__PROTO(prolog_sub_atom) {
   }
 
   s = GetString(X(0));
-  l = GetAtomLen(X(0));
+  l = AtomRuneLen(X(0));
 
   b = TaggedToIntmach(X(1));
   CBOOL__TEST(b >= 0 && b <= l);
@@ -623,13 +652,15 @@ CBOOL__PROTO(prolog_sub_atom) {
   atom_length = TaggedToIntmach(X(2));
   CBOOL__TEST(atom_length >= 0 && atom_length+b <= l);
 
-  s += b;
+  /* (offsets in bytes) */
+  bo = AtomRuneOffset(X(0), b);
+  eo = AtomRuneOffset(X(0), b+atom_length);
 
-  GET_ATOM_BUFFER(s1, atom_length+1);
+  GET_ATOM_BUFFER(s1, eo-bo+1);
 
-  strncpy(s1, s, atom_length);
+  memcpy(s1, s+bo, eo-bo);
 
-  *(s1+atom_length) = '\0';
+  *(s1+eo-bo) = '\0';
 
   CBOOL__LASTUNIFY(GET_ATOM(Atom_Buffer),X(3));
 }
@@ -684,6 +715,10 @@ CBOOL__PROTO(prolog_atom_concat) {
         CBOOL__TEST(*s1 == *s2);
       }
       CBOOL__TEST(*s1 == 0);
+      /* (the rest starts a character of X(2)) */
+      CBOOL__TEST(TaggedToAtom(X(2))->is_ascii ||
+                  utf8_is_boundary(GetString(X(2)), GetAtomLen(X(2)),
+                                   GetAtomLen(X(0))));
 
       GET_ATOM_BUFFER(s, new_atom_length);
 
@@ -707,6 +742,9 @@ CBOOL__PROTO(prolog_atom_concat) {
       s = s2+new_atom_length;
 
       CBOOL__TEST(strcmp(s1, s) == 0); /* fail if different */
+      /* (X(1) starts a character of X(2)) */
+      CBOOL__TEST(TaggedToAtom(X(2))->is_ascii ||
+                  utf8_is_boundary(s2, GetAtomLen(X(2)), new_atom_length));
 
       GET_ATOM_BUFFER(s, new_atom_length+1);
 
@@ -731,19 +769,25 @@ CBOOL__PROTO(prolog_atom_concat) {
   }
 }
 
-/* Nondet support for atom_concat/3 */
+/* Nondet support for atom_concat/3 (X(3): the byte offset of the
+   split, at each character of X(2) and at its end) */
 CBOOL__PROTO(nd_atom_concat) {
   intmach_t i = GetSmall(X(3));
+  intmach_t n;
+  int k;
   char *s, *s1, *s2;
-
-#if defined(OPTIM_COMP)
-  w->choice->x[3] = SmallAdd(w->choice->x[3], 1);
-#else
-  w->choice->x[3] += MakeSmallDiff(1);
-#endif
+  c_rune_t r;
 
   s2 = GetString(X(2));
-  if (i == strlen(s2)) {
+  n = GetAtomLen(X(2));
+  k = (i < n) ? rune_utf8_decode((const unsigned char *)s2+i, n-i, &r) : 0;
+#if defined(OPTIM_COMP)
+  w->choice->x[3] = SmallAdd(w->choice->x[3], k);
+#else
+  w->choice->x[3] += MakeSmallDiff(k);
+#endif
+
+  if (i == n) {
     // pop choice point now (we may fail if X(0) and X(1) share)
     CVOID__CALL(pop_choicept);
   }

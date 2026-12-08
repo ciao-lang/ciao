@@ -10,4 +10,7 @@
 CVOID__PROTO(number_to_string, tagged_t term, int base);
 CBOOL__PROTO(string_to_number, char *str, int base, bool_t allow_radix, tagged_t *strnum, int liveregs);
 
+intmach_t utf8_rune_count(const char *s, intmach_t n);
+CFUN__PROTO(utf8_to_list, tagged_t, const char *s, intmach_t n);
+
 #endif /* _CIAO_ATOMIC_BASIC_H */

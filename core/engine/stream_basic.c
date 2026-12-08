@@ -439,10 +439,9 @@ const stream_ops_t mem_stream_ops = {
    The bytes already read are dropped when they are more than half of
    the buffer, by moving the rest to its start: fewer bytes are moved
    than were read since the last move (amortized O(1) per byte read),
-   and the buffer holds at most about twice what is unread.  This is
-   not done while a rune is being read (in_rune), so that readrune_mb()
-   can give back the bytes of a rune it could not complete (moving the
-   cursor back). */
+   and the buffer holds at most about twice what is unread.  (A read
+   that waits in the middle of a character gives its bytes back to the
+   stream, see StreamPushBack(), not to the buffer.) */
 
 static CFUN__PROTO(pipe_getbyte, int, stream_node_t *s) {
   membuf_t *b = StreamMembuf(s);
@@ -456,7 +455,7 @@ static CFUN__PROTO(pipe_getbyte, int, stream_node_t *s) {
     s->eof_seen = TRUE;
     CFUN__PROCEED(-1); /* EOF */
   }
-  if (pos > b->len - pos && !s->in_rune) {
+  if (pos > b->len - pos) {
     memmove(b->data, b->data + pos, b->len - pos);
     b->len -= pos;
     pos = 0;
@@ -517,9 +516,8 @@ void tty_reset(void) {
   b->len = 0;
   b->eof_mark = 0;
   StreamMempos(s) = 0;
-  s->pending_rune = RUNE_VOID;
+  StreamClearPending(s);
   s->eof_seen = FALSE;
-  s->in_rune = FALSE;
 }
 
 /* (the memory pipe whose reader end is X(0), or NULL after raising an
@@ -682,17 +680,16 @@ stream_node_t *insert_new_stream(stream_node_t *new_stream) {
 }
 
 /* Fields common to every stream kind. */
-static void init_stream_common(stream_node_t *s,
+void init_stream_common(stream_node_t *s,
                                tagged_t streamname,
                                char streammode,
                                const stream_ops_t *ops) {
   s->streamname = streamname;
   s->streammode = streammode;
   s->ops = ops;
-  s->pending_rune = RUNE_VOID;
+  StreamClearPending(s);
   s->previous_rune = RUNE_VOID;
   s->eof_seen = FALSE;
-  s->in_rune = FALSE;
   s->buffered = FALSE;
   s->type = STREAM_TYPE_TEXT_BYTES;
   s->eof_action = EOF_ACTION_ERROR;
@@ -1537,7 +1534,7 @@ CBOOL__PROTO(stream_set_position) {
   stream->rune_count = charno;
   stream->nl_count = lineno;
   stream->last_nl_pos = charno - linepos;
-  stream->pending_rune = RUNE_VOID;
+  StreamClearPending(stream);
   CBOOL__PROCEED;
 }
 

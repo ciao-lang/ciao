@@ -59,7 +59,6 @@ tagged_t atom_buff;
 tagged_t atom_unbuff;
 */
 
-/* TODO: reuse code from stream_basic.h (e.g., update_stream, new_stream)? */
 
 void update_socket_stream(stream_node_t *s, socket_handle_t socket) {
   s->label = MakeSmall(socket);
@@ -77,12 +76,7 @@ stream_node_t *new_socket_stream(tagged_t streamname, socket_handle_t socket) {
   stream_node_t *s;
 
   s = checkalloc_TYPE(stream_node_t);
-  s->streamname = streamname;
-  s->streammode = 's';
-  s->ops = &socket_stream_ops;
-  s->pending_rune = RUNE_VOID;
-  s->previous_rune = RUNE_VOID;
-  s->eof_seen = FALSE;
+  init_stream_common(s, streamname, 's', &socket_stream_ops);
   update_socket_stream(s,socket);
 
   return insert_new_stream(s);

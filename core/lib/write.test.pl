@@ -5,21 +5,12 @@
 :- doc(module, "Regression tests for the @pred{writeq/2} @rightarrow
    @pred{read/2} round trip when the @flag{write_strings} flag is on.
 
-   Code lists hold bytes, but a stream is read back as UTF-8. A byte
-   above @tt{0x7F} therefore survives the round trip only if it is
-   written as part of a well-formed sequence: written on its own, or
-   separated from the rest of its sequence by the closing quote, the
-   reader decodes it as @tt{U+FFFD} and the term usually fails to parse
-   altogether.
-
-   This used to happen to every character whose encoding contains the
-   byte @tt{0xA0} or @tt{0x85} (@tt{U+03A0}, @tt{U+2260}, @tt{U+2205},
-   @tt{U+2605}, ...), because those two are the only bytes above
-   @tt{0x7F} that @pred{printable_char/1} rejects, and rejecting one
-   made the writer close the string and continue with the
-   @tt{\"...\"||[...]} form, cutting a sequence in half. The decision is
-   now taken per character rather than per byte, by
-   @tt{printable_unit/3}.").
+   Codes are characters.  A code that @pred{printable_char/1} accepts
+   is written literally inside the string; any other (layout other
+   than tab, newline and space, and the codes @tt{0xDC80}..@tt{0xDCFF}
+   of bytes that are not valid UTF-8) is written outside it, in the
+   @tt{\"...\"||[...]} form.  Either way the term reads back
+   unchanged.").
 
 :- use_module(library(write), [writeq/2, write/2]).
 :- use_module(library(read), [read/2]).
@@ -56,59 +47,56 @@ read_from_file(File, Term) :-
     close(S).
 
 % ---------------------------------------------------------------------------
-:- doc(section, "Well-formed sequences are written literally").
+:- doc(section, "Characters are written literally").
 
 :- test roundtrip(Cs) : (Cs = "plain ASCII text") + not_fails
    # "ASCII text.".
 
-:- test roundtrip(Cs) : (Cs = [0'c,0'h,0' ,0xCE,0xA0,0' ,0'e]) + not_fails
-   # "U+03A0 GREEK CAPITAL LETTER PI (CE A0): the A0 must not split the string.".
+:- test roundtrip(Cs) : (Cs = [0'c,0'h,0' ,0x3A0,0' ,0'e]) + not_fails
+   # "U+03A0 GREEK CAPITAL LETTER PI.".
 
-:- test roundtrip(Cs) : (Cs = [0'c,0'h,0' ,0xE2,0x89,0xA0,0' ,0'e]) + not_fails
-   # "U+2260 NOT EQUAL TO (E2 89 A0).".
+:- test roundtrip(Cs) : (Cs = [0'c,0'h,0' ,0x2260,0' ,0'e]) + not_fails
+   # "U+2260 NOT EQUAL TO.".
 
-:- test roundtrip(Cs) : (Cs = [0'c,0'h,0' ,0xE2,0x88,0x85,0' ,0'e]) + not_fails
-   # "U+2205 EMPTY SET (E2 88 85): the 85 must not split the string.".
+:- test roundtrip(Cs) : (Cs = [0'A,0x1F600,0'B]) + not_fails
+   # "U+1F600, four bytes in UTF-8.".
 
-:- test roundtrip(Cs) : (Cs = [0'c,0'h,0' ,0xE2,0x89,0xA4,0' ,0'e]) + not_fails
-   # "U+2264 LESS-THAN OR EQUAL TO (E2 89 A4), which never had the bug.".
-
-:- test roundtrip(Cs) : (Cs = [0'A,0xF0,0x9F,0x98,0x80,0'B]) + not_fails
-   # "U+1F600, a four-byte sequence.".
+:- test roundtrip(Cs) : (Cs = "é€") + not_fails
+   # "Characters written literally in the source.".
 
 % ---------------------------------------------------------------------------
-:- doc(section, "Malformed sequences are written outside the string").
+:- doc(section, "Other codes are written outside the string").
 
 :- test roundtrip(Cs) : (Cs = [0'A,0xA0,0'B]) + not_fails
-   # "A stray A0 is not valid UTF-8.".
+   # "U+00A0 NO-BREAK SPACE (layout).".
 
 :- test roundtrip(Cs) : (Cs = [0'A,0x85,0'B]) + not_fails
-   # "A stray 85 is not valid UTF-8.".
+   # "U+0085 NEXT LINE (layout).".
 
-:- test roundtrip(Cs) : (Cs = [0'A,0xCE,0'B]) + not_fails
-   # "A lead byte with no continuation byte after it.".
+:- test roundtrip(Cs) : (Cs = [0'A,0xDCE9,0'B]) + not_fails
+   # "The code of the byte E9 that is not valid UTF-8.".
 
-:- test roundtrip(Cs) : (Cs = [0'A,0xE9,0'B]) + not_fails
-   # "A Latin-1 accented byte, which is not valid UTF-8 on its own.".
+:- test roundtrip(Cs) : (Cs = [0'A,0xDCE2,0xDC82,0xDCAC,0'B]) + not_fails
+   # "Codes of bytes that would form a character if written raw.".
 
-:- test roundtrip(Cs) : (Cs = [0'A,0xC0,0x80,0'B]) + not_fails
-   # "An overlong encoding of NUL, which the reader rejects.".
+:- test roundtrip(Cs) : (Cs = [0'A,0,0'B]) + not_fails
+   # "NUL.".
 
 % ---------------------------------------------------------------------------
 :- doc(section, "Exhaustive sweeps").
 
-:- test all_lone_bytes + not_fails
-   # "Every byte value between two ASCII letters.".
+:- test all_codes_below_800 + not_fails
+   # "Every code below 0x800 (one and two bytes in UTF-8) between two
+      ASCII letters.".
 
-all_lone_bytes :-
-    \+ ( between(0, 255, B), \+ roundtrip([0'A,B,0'B]) ).
+all_codes_below_800 :-
+    \+ ( between(0, 0x7FF, C), \+ roundtrip([0'A,C,0'B]) ).
 
-:- test all_two_byte_seqs + not_fails
-   # "Every well-formed two-byte UTF-8 sequence.".
+:- test all_byte_codes + not_fails
+   # "Every code of a byte that is not valid UTF-8.".
 
-all_two_byte_seqs :-
-    \+ ( between(0xC2, 0xDF, B1), between(0x80, 0xBF, B2),
-         \+ roundtrip([0'A,B1,B2,0'B]) ).
+all_byte_codes :-
+    \+ ( between(0xDC80, 0xDCFF, C), \+ roundtrip([0'A,C,0'B]) ).
 
 % ---------------------------------------------------------------------------
 :- doc(section, "format_to_string/3 agrees with writeq/2").
@@ -139,8 +127,9 @@ read_codes(S, Cs) :-
 :- test same_in_format_to_string(Cs) : (Cs = "plain ASCII text") + not_fails
    # "ASCII text.".
 
-:- test same_in_format_to_string(Cs) : (Cs = [0'c,0'h,0' ,0xCE,0xA0,0' ,0'e]) + not_fails
+:- test same_in_format_to_string(Cs) : (Cs = [0'c,0'h,0' ,0x3A0,0' ,0'e]) + not_fails
    # "U+03A0, written literally by both.".
 
-:- test same_in_format_to_string(Cs) : (Cs = [0'A,0xCE,0'B]) + not_fails
-   # "A malformed sequence, written outside the string by both.".
+:- test same_in_format_to_string(Cs) : (Cs = [0'A,0xDCE9,0'B]) + not_fails
+   # "The code of a byte that is not valid UTF-8, written outside the
+      string by both.".

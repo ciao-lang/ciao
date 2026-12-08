@@ -318,44 +318,20 @@ printable_char(9).  % TAB
 printable_char(10). % NEWLINE
 printable_char(32). % SPACE
 printable_char(B) :-
-    integer(B), B > 32, B < 256, code_class(B, C), C > 0. % Not layout
+    integer(B), B > 32, B =< 0x10FFFF,
+    \+ (B >= 0xD800, B =< 0xDFFF), % (code_class/2 rejects surrogates)
+    code_class(B, C), C > 0, C < 7. % Not layout, not a byte that is not UTF-8
 
 %   printable_unit(Codes, Unit, Rest)
 %
 %   Unit is the prefix of Codes making up one character that can be
 %   written literally between double quotes, and Rest is what follows.
-%
-%   Codes are bytes, but a stream is read back as UTF-8: a byte >= 0x80
-%   only survives the round trip as part of a well-formed sequence,
-%   since rune_decode/3 (see engine(io_basic)) turns anything else into
-%   U+FFFD. Such bytes must therefore be written outside the string,
-%   using the "..."||[...] form, even when printable_char/1 accepts
-%   them individually.
+%   Other codes (layout other than tab, newline and space, the codes
+%   of bytes that are not valid UTF-8, see engine(io_basic)) are
+%   written outside the string, using the "..."||[...] form.
 
-printable_unit([C|Cs], Unit, Rest) :-
-    integer(C),
-    ( C =< 0x7F ->
-        printable_char(C), Unit = [C], Rest = Cs
-    ; utf8_seq(C, Cs, Unit, Rest)
-    ).
-
-%   One well-formed UTF-8 sequence. Mirrors rune_decode_/4 in
-%   engine(io_basic), overlong-encoding checks included, so that the
-%   writer only emits raw what the reader will decode back unchanged.
-
-utf8_seq(B1, _, _, _) :- B1 =< 0xBF, !, fail. % continuation byte, no lead
-utf8_seq(B1, Bs, [B1,B2], Bs0) :- B1 =< 0xDF, !, % 2 bytes
-    Bs = [B2|Bs0], B2/\0xC0 =:= 0x80,
-    R is ((B1/\0x1F)<<6)\/(B2/\0x3F),
-    R >= 0x80.
-utf8_seq(B1, Bs, [B1,B2,B3], Bs0) :- B1 =< 0xEF, !, % 3 bytes
-    Bs = [B2,B3|Bs0], B2/\0xC0 =:= 0x80, B3/\0xC0 =:= 0x80,
-    R is ((B1/\0xF)<<12)\/((B2/\0x3F)<<6)\/(B3/\0x3F),
-    R >= 0x800.
-utf8_seq(B1, Bs, [B1,B2,B3,B4], Bs0) :- B1 =< 0xF7, !, % 4 bytes
-    Bs = [B2,B3,B4|Bs0], B2/\0xC0 =:= 0x80, B3/\0xC0 =:= 0x80, B4/\0xC0 =:= 0x80,
-    R is ((B1/\0x7)<<18)\/((B2/\0x3F)<<12)\/((B3/\0x3F)<<6)\/(B4/\0x3F),
-    R >= 0x10000.
+printable_unit([C|Cs], [C], Cs) :-
+    printable_char(C).
 
 %   write_out(Term, Options, Prio, PrePrio, Depth, Lpar, Ci, Co)
 %   writes out a Term given Options

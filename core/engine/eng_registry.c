@@ -571,6 +571,7 @@ static void classify_atom(atom_t *s) {
   s->has_dquote = FALSE;        /* TRUE if symbolchars only */
   s->has_squote = FALSE;        /* TRUE if ! ; [] {} OR contains a "'" */
   s->has_special = FALSE;       /* TRUE if needs quoting */
+  s->is_ascii = TRUE;
 
   cp = (const unsigned char *)s->name;
   c_rune_t r;
@@ -583,6 +584,7 @@ static void classify_atom(atom_t *s) {
   int typ0 = typ; /* save typ for first rune */
 
   while (r != 0) {
+    if (r > 0x7F) s->is_ascii = FALSE;
     if (r=='\'') {
       s->has_squote = s->has_special = TRUE;
     } else if (typ == RUNETY_LOWERCASE ||

@@ -31,70 +31,6 @@ static inline int get_rune_class(c_rune_t c) {
   return (c <= 0x7F ? rune_lowtbl[c] : rune_lookup_class(c));
 }
 
-/* Get next rune R and code class TYP from char pointer CP.  CP is
-   moved to the next rune. Invalid encoding moves the pointer 1 byte
-   and assigns TYP=RUNETY_INVALID. */
-#define NextRune(CP, R, TYP) ({ \
-  R=CP[0]; \
-  if (R <= 0x7F) { /* fast case */ \
-    CP++; TYP=rune_lowtbl[R]; \
-  } else { \
-    CP=next_rune_((unsigned char)R, CP, &R, &TYP); \
-  } \
-})
-
-#define NextRuneByte(X,I) ({ \
-  X=(unsigned char)cp[I]; if (((X)&0xC0)!=0x80) goto invalid;       \
-})
-
-/* Rune range          | UTF8 byte sequence (base 2)
-   --------------------+--------------------------------------
-   0000 0000-0000 007F | 0xxxxxxx
-   0000 0080-0000 07FF | 110xxxxx 10xxxxxx
-   0000 0800-0000 FFFF | 1110xxxx 10xxxxxx 10xxxxxx
-   0001 0000-0010 FFFF | 11110xxx 10xxxxxx 10xxxxxx 10xxxxxx
-*/
-
-/* (private) */
-/* Continue get next rune (assume b0>=0x80) and code class.
-   return next cp */
-static inline 
-const unsigned char *next_rune_(unsigned char b0,
-                                const unsigned char *cp,
-                                c_rune_t *r, int *typ) {
-  unsigned char b1,b2,b3;
-  c_rune_t r_;
-  if (b0 <= 0xBF) { /* 1 byte, invalid */
-    goto invalid;
-  } else if (b0 <= 0xDF) { /* 2 bytes */
-    NextRuneByte(b1, 1);
-    r_ = ((b0&0x1F)<<6)|(b1&0x3F);
-    if (r_ < 0x80) goto invalid;
-    cp+=2;
-  } else if (b0 <= 0xEF) { /* 3 bytes */
-    NextRuneByte(b1, 1);
-    NextRuneByte(b2, 2);
-    r_ = ((b0&0xF)<<12)|((b1&0x3F)<<6)|(b2&0x3F);
-    if (r_ < 0x800) goto invalid;
-    cp+=3;
-  } else if (b0 <= 0xF7) { /* % 4 bytes */
-    NextRuneByte(b1, 1);
-    NextRuneByte(b2, 2);
-    NextRuneByte(b3, 3);
-    r_ = ((b0&0x7)<<18)|((b1&0x3F)<<12)|((b2&0x3F)<<6)|(b3&0x3F);
-    if (r_ < 0x10000) goto invalid;
-    cp+=4;
-  } else { /* invalid */
-    goto invalid;
-  }
-  *r = r_;
-  *typ = rune_lookup_class(r_);
-  return cp;
- invalid:
-  *r = b0; *typ = RUNETY_INVALID; cp++;
-  return cp+1;
-}
-
 /* --------------------------------------------------------------------------- */
 /* UTF-8 with the bytes that are not valid UTF-8 kept: such a byte B
    (0x80..0xFF) is the rune RUNE_BYTE_ESCAPE+B (a lone low surrogate,
@@ -103,6 +39,20 @@ const unsigned char *next_rune_(unsigned char b0,
    (as Python's surrogateescape). */
 
 #define RUNE_BYTE_ESCAPE 0xDC00
+
+/* R is the rune of a byte that is not valid UTF-8 */
+static inline int rune_is_byte_escape(c_rune_t r) {
+  return r >= RUNE_BYTE_ESCAPE + 0x80 && r <= RUNE_BYTE_ESCAPE + 0xFF;
+}
+
+/* The length of the sequence that the byte B0 starts (1 for a byte
+   that cannot start one) */
+static inline int rune_utf8_len(unsigned char b0) {
+  if (b0 >= 0xC2 && b0 <= 0xDF) return 2;
+  if (b0 >= 0xE0 && b0 <= 0xEF) return 3;
+  if (b0 >= 0xF0 && b0 <= 0xF4) return 4;
+  return 1;
+}
 
 /* Decode the rune at CP (N > 0 bytes available) into *R; returns the
    number of bytes it takes (1 for a byte that is not valid UTF-8:
@@ -113,11 +63,9 @@ static inline int rune_utf8_decode(const unsigned char *cp, size_t n, c_rune_t *
   c_rune_t r_;
   int len;
   if (b0 <= 0x7F) { *r = b0; return 1; }
-  if (b0 >= 0xC2 && b0 <= 0xDF) { len = 2; r_ = b0 & 0x1F; }
-  else if (b0 >= 0xE0 && b0 <= 0xEF) { len = 3; r_ = b0 & 0x0F; }
-  else if (b0 >= 0xF0 && b0 <= 0xF4) { len = 4; r_ = b0 & 0x07; }
-  else goto escape;
-  if ((size_t)len > n) goto escape;
+  len = rune_utf8_len(b0);
+  if (len == 1 || (size_t)len > n) goto escape;
+  r_ = b0 & (0x7F >> len);
   for (int i = 1; i < len; i++) {
     if ((cp[i] & 0xC0) != 0x80) goto escape;
     r_ = (r_ << 6) | (cp[i] & 0x3F);
@@ -140,7 +88,7 @@ static inline int rune_utf8_encode(c_rune_t r, unsigned char *buf) {
   if (r <= 0x7FF) {
     buf[0] = 0xC0 | (r >> 6); buf[1] = 0x80 | (r & 0x3F); return 2;
   }
-  if (r >= RUNE_BYTE_ESCAPE + 0x80 && r <= RUNE_BYTE_ESCAPE + 0xFF) {
+  if (rune_is_byte_escape(r)) {
     buf[0] = r - RUNE_BYTE_ESCAPE; return 1;
   }
   if (r >= 0xD800 && r <= 0xDFFF) return 0;
@@ -154,6 +102,21 @@ static inline int rune_utf8_encode(c_rune_t r, unsigned char *buf) {
   }
   return 0;
 }
+
+/* Get the next rune R and its class TYP from the NUL-terminated
+   string at CP (in UTF-8, see rune_utf8_decode()), and move CP past
+   it.  The rune of a byte that is not valid UTF-8 has the class
+   RUNETY_INVALID.  (The terminator is not a continuation byte, so no
+   decoding reads past it.) */
+#define NextRune(CP, R, TYP) ({ \
+  R=CP[0]; \
+  if (R <= 0x7F) { /* fast case */ \
+    CP++; TYP=rune_lowtbl[R]; \
+  } else { \
+    CP += rune_utf8_decode(CP, 4, &R); \
+    TYP = rune_is_byte_escape(R) ? RUNETY_INVALID : rune_lookup_class(R); \
+  } \
+})
 
 #endif /* _CIAO_RUNE_H */
 

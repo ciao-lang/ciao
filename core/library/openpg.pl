@@ -93,11 +93,10 @@ openpg(PGLoc, Path) :-
    The values of the options can be given as atoms or strings (or a
    number for the page), and are passed as they are, as the fields of
    the same names of the URL, so that it is the playground that checks
-   them. @var{Code} (and the name) are strings of UTF-8 bytes, as read from a
-   source file or a stream; a code above 255 is taken as a Unicode code
-   point. Every byte outside the unreserved characters of RFC 3986
-   (letters, digits, and @tt{-._~}) is percent-encoded, so that the URL
-   can also be pasted as it is into, e.g., a Markdown link.".
+   them. @var{Code} (and the name) are strings of characters, and the
+   URL has their UTF-8: every byte outside the unreserved characters of
+   RFC 3986 (letters, digits, and @tt{-._~}) is percent-encoded, so that
+   the URL can also be pasted as it is into, e.g., a Markdown link.".
 
 pg_code_url(PGLoc, Code, Opts, URL) :-
     ( pg_url(PGLoc, Base) -> true
@@ -132,21 +131,19 @@ text_codes(T, Cs) :- atom(T), !, atom_codes(T, Cs).
 text_codes(N, Cs) :- number(N), !, number_codes(N, Cs).
 text_codes(Cs, Cs).
 
-percent_encode([], S, S).
-percent_encode([C|Cs], S, S0) :-
-    C > 255,
-    !,
-    string_bytes([C], Bs),
-    percent_encode(Bs, S, S1),
-    percent_encode(Cs, S1, S0).
-percent_encode([B|Bs], S, S0) :-
+percent_encode(Cs, S, S0) :-
+    string_bytes(Cs, Bs),
+    percent_encode_bytes(Bs, S, S0).
+
+percent_encode_bytes([], S, S).
+percent_encode_bytes([B|Bs], S, S0) :-
     ( unreserved(B) ->
         S = [B|S1]
     ; S = [0'%, H, L|S1],
       hex_digit(B >> 4, H),
       hex_digit(B /\ 15, L)
     ),
-    percent_encode(Bs, S1, S0).
+    percent_encode_bytes(Bs, S1, S0).
 
 unreserved(C) :- C >= 0'a, C =< 0'z, !.
 unreserved(C) :- C >= 0'A, C =< 0'Z, !.
