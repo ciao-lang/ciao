@@ -102,7 +102,18 @@ Engine:
    codes, passed to C in UTF-8 (it was a byte per element; a code above
    255 was rejected); `c_uint8_list` checks bytes, with the new
    `ciao_is_byte_list()`
- - CHANGED: the `.po` and `.itf` version is 70 (every module is compiled
+ - CHANGED: `fast_write/1` writes the format version `D`: counted names
+   and string records (a run of character codes in a list, in UTF-8,
+   0 included; it was a byte per code 1..255), variable-length
+   integers, a table of the atoms of each term, and a header with the
+   number of variables and of heap cells; `fast_read/1` reads `D` and
+   the previous `C`
+ - FIXED: `fast_write/1` and `fast_read/1`: an arity above 255 was
+   written as a byte (`f/300` was read back as `f/44`), more than 1024
+   variables overwrote the C stack, and a large term was read past the
+   heap (1,000,000 integers read back as a longer list, 10,000,000
+   crashed)
+ - CHANGED: the `.po` and `.itf` version is 71 (every module is compiled
    again), and that of `.asr` 1.3.4
 
 Libraries:

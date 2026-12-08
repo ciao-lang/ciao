@@ -1204,14 +1204,36 @@ CBOOL__PROTO(prolog_displayq2) {
 /* ------------------------------------------------------------------------- */
 /* fastrw */
 
-/* TODO: this code needs serious changes (JF)          */
-/*  - see arithmetic.c for code that keep roots for GC */
-/*  - do not limit number of variables */
-/*  - recode to do better tail recursion */
-/*  - single calls to readbyte() can be very slow (specially for sockets) */
+/* The format of fast_write/1, version 'D': the version byte, a header
+   of three integers (B, the atoms of the table that come from earlier
+   terms of a session, 0 as there are no sessions yet; V, the number of
+   variables; H, an upper bound of the heap cells of the term), then
+   the term:
 
-#define FASTRW_VERSION  'C'
-#define FASTRW_MAX_VARS 1024
+     'A' n bytes        a new atom, the next number of the table
+     'a' k              the atom number k of the table
+     ']'                []
+     'S' a name args    a structure of arity a (name: 'A' or 'a')
+     '[' head tail      a list cell
+     '"' n bytes tail   list elements, the UTF-8 of their codes (see
+                        FW_IN_STRING)
+     'i' v              a small integer
+     'I' n text         a big integer (decimal)
+     'F' n text         a float (decimal)
+     '_' k              the variable number k (as they first appear)
+
+   Every integer of the format is a variable-length signed integer: a
+   first byte with the sign, a continuation bit and 6 bits, then a
+   continuation bit and 7 bits per byte, low bits first (as in the ql
+   files of the bytecode).  The reader reserves H cells at once and
+   fails if the term needs more.
+
+   Version 'C' is still read: NUL-terminated names and numbers, a
+   string record a byte per code 1..255, the arity a byte, no header
+   (at most FASTRW_MAX_VARS variables). */
+#define FASTRW_VERSION  'D'
+#define FASTRW_VERSION_C 'C'
+#define FASTRW_MAX_VARS 1024 /* (version 'C') */
 
 #define SPACE_FACTOR 64  /* kludge to ensure more heap space before reading */
 #if defined(OPTIM_COMP)
@@ -1273,6 +1295,7 @@ static inline CFUN__PROTO(fr_getbyte, int, fr_src_t *src) {
 
 static CFUN__PROTO(fast_read_aux, int, fr_src_t *src, tagged_t *out,
                    tagged_t *vars, int *lastvar);
+static CFUN__PROTO(fast_read_d, int, fr_src_t *src, tagged_t *out);
 
 /* OPA */
 CBOOL__PROTO(prolog_fast_read_in_c) {
@@ -1284,8 +1307,6 @@ CBOOL__PROTO(prolog_fast_read_in_c) {
   /* MCL, JC: Changed getc() to readbyte() because of wrong assumptions when
      using sockets (i.e., streamfile = NULL.  */
 
-  TEST_HEAP_OVERFLOW(G->heap_top, SPACE_FACTOR*kCells*sizeof(tagged_t)+CONTPAD, 1);
-
   src.s = Input_Stream_Ptr;
   src.f = NULL;
 #if defined(FASTRW_UNLOCKED)
@@ -1296,6 +1317,9 @@ CBOOL__PROTO(prolog_fast_read_in_c) {
 #endif
   i = CFUN__EVAL(fr_getbyte, &src);
   if (i == FASTRW_VERSION) {
+    st = CFUN__EVAL(fast_read_d, &src, &term);
+  } else if (i == FASTRW_VERSION_C) {
+    TEST_HEAP_OVERFLOW(G->heap_top, SPACE_FACTOR*kCells*sizeof(tagged_t)+CONTPAD, 1);
     st = CFUN__EVAL(fast_read_aux, &src, &term, vars, &lastvar);
   } else if (i == BYTE_PAST_EOF) {
     st = FR_PAST_EOF;
@@ -1413,6 +1437,221 @@ static CFUN__PROTO(fast_read_aux, int, fr_src_t *src, tagged_t *out,
   }
 }
 
+/* The reader of version 'D' (see FASTRW_VERSION).  The names, string
+   records and numbers are read into buf, never into Atom_Buffer: its
+   growth moves the heap margins (UpdateHeapMargins()), and then a
+   number could make the heap grow (and the GC run) while the term is
+   being built.  The term is built in the H cells reserved before it
+   (fails past limit), so that the GC never runs during it. */
+
+typedef struct {
+  fr_src_t *src;
+  tagged_t *limit; /* the end of the cells reserved for the term */
+  tagged_t *vars; /* the variables (numbered as they first appear) */
+  intmach_t nvars, lastvar;
+  tagged_t *atoms; /* the atom table */
+  intmach_t natoms, atoms_size;
+  char *buf; /* the last bytes read, with a NUL after them */
+  intmach_t buf_size;
+} fr_d_t;
+
+/* The cells that the number text of N bytes may take (a blob, with
+   room to spare: 9 digits are less than 30 bits); also counted by
+   the writer, from the same text */
+#define FR_TEXT_CELLS(N) (4 + (N)/9)
+/* The cells of a small integer that is not small in the reader (a
+   bignum of one word) */
+#define FR_INT_CELLS 4
+/* (a small integer in every reader: those of 32-bit builds have 26
+   bits; the writer counts FR_INT_CELLS for any other) */
+#define FR_SMALL_EVERYWHERE(I) ((I) >= -((intmach_t)1 << 25) && (I) < ((intmach_t)1 << 25))
+
+/* (fails if the term needs more than the cells reserved for it) */
+#define FR_ALLOC(D, N) ({ \
+  if ((N) < 0 || (N) > (D)->limit - G->heap_top) CFUN__PROCEED(FR_FAIL); \
+})
+
+#define FR_D_CALL(EXPR) ({ \
+  int st_ = (EXPR); \
+  if (st_ != FR_OK) CFUN__PROCEED(st_); \
+})
+
+/* An integer of the format (see FASTRW_VERSION) */
+static CFUN__PROTO(fr_int, int, fr_d_t *d, intmach_t *out) {
+  fr_src_t *src = d->src;
+  int j, k;
+  uintmach_t u, s;
+  FR_READ(j);
+  s = j & 0x80;
+  u = j & 0x3f;
+  if (j & 0x40) {
+    k = 6;
+    FR_READ(j);
+    while (j & 0x80) {
+      if (k >= 8*(int)sizeof(uintmach_t)) CFUN__PROCEED(FR_FAIL);
+      u |= (uintmach_t)(j & 0x7f) << k;
+      k += 7;
+      FR_READ(j);
+    }
+    if (k >= 8*(int)sizeof(uintmach_t)) CFUN__PROCEED(FR_FAIL);
+    u |= (uintmach_t)j << k;
+  }
+  *out = s ? -(intmach_t)u : (intmach_t)u;
+  CFUN__PROCEED(FR_OK);
+}
+
+/* The next N bytes, in d->buf */
+static CFUN__PROTO(fr_bytes, int, fr_d_t *d, intmach_t n) {
+  fr_src_t *src = d->src;
+  intmach_t i;
+  int j;
+  if (n < 0 || n > (intmach_t)1 << 30) CFUN__PROCEED(FR_FAIL);
+  if (n + 1 > d->buf_size) {
+    intmach_t size = d->buf_size;
+    while (n + 1 > size) size *= 2;
+    d->buf = checkrealloc_ARRAY(char, d->buf_size, size, d->buf);
+    d->buf_size = size;
+  }
+  for (i = 0; i < n; i++) {
+    FR_READ(j);
+    d->buf[i] = j;
+  }
+  d->buf[n] = 0;
+  CFUN__PROCEED(FR_OK);
+}
+
+/* The atom that starts with Tag ('A' or 'a') */
+static CFUN__PROTO(fr_atom, int, fr_d_t *d, int tag, tagged_t *out) {
+  intmach_t n;
+  FR_D_CALL(CFUN__EVAL(fr_int, d, &n));
+  if (tag == 'a') {
+    if (n < 0 || n >= d->natoms) CFUN__PROCEED(FR_FAIL);
+    *out = d->atoms[n];
+    CFUN__PROCEED(FR_OK);
+  }
+  FR_D_CALL(CFUN__EVAL(fr_bytes, d, n));
+  if (memchr(d->buf, 0, n) != NULL) CFUN__PROCEED(FR_FAIL); /* (no NUL in atoms yet) */
+  if (d->natoms == d->atoms_size) {
+    intmach_t size = 2*d->atoms_size;
+    d->atoms = checkrealloc_ARRAY(tagged_t, d->atoms_size, size, d->atoms);
+    d->atoms_size = size;
+  }
+  *out = d->atoms[d->natoms++] = GET_ATOM(d->buf);
+  CFUN__PROCEED(FR_OK);
+}
+
+/* The term at *out (loops on the tail of lists and the last argument
+   of structures) */
+static CFUN__PROTO(fr_term, int, fr_d_t *d, tagged_t *out) {
+  fr_src_t *src = d->src;
+  int k;
+  intmach_t n, i;
+  tagged_t *h;
+  for (;;) {
+    FR_READ(k);
+    switch (k) {
+    case ']':
+      *out = atom_nil;
+      CFUN__PROCEED(FR_OK);
+    case 'A':
+    case 'a':
+      CFUN__LASTCALL(fr_atom, d, k, out);
+    case '[':
+      FR_ALLOC(d, 2);
+      h = G->heap_top;
+      G->heap_top += 2;
+      *out = Tagp(LST,h);
+      FR_D_CALL(CFUN__EVAL(fr_term, d, h));
+      out = h+1;
+      continue;
+    case '"':
+      FR_D_CALL(CFUN__EVAL(fr_int, d, &n));
+      FR_D_CALL(CFUN__EVAL(fr_bytes, d, n));
+      if (n == 0) continue;
+      FR_ALLOC(d, 2*utf8_rune_count(d->buf, n));
+      *out = CFUN__EVAL(utf8_to_list, d->buf, n);
+      out = G->heap_top - 1; /* (the cdr of the last cell) */
+      continue;
+    case 'S':
+      FR_D_CALL(CFUN__EVAL(fr_int, d, &n));
+      if (n < 1 || n >= MAXARITY1) CFUN__PROCEED(FR_FAIL);
+      FR_READ(k);
+      if (k != 'A' && k != 'a') CFUN__PROCEED(FR_FAIL);
+      {
+        tagged_t name;
+        FR_D_CALL(CFUN__EVAL(fr_atom, d, k, &name));
+        FR_ALLOC(d, 1+n);
+        h = G->heap_top;
+        G->heap_top += 1+n;
+        *h = SetArity(name, n);
+        *out = Tagp(STR,h);
+      }
+      for (i = 1; i < n; i++) {
+        FR_D_CALL(CFUN__EVAL(fr_term, d, h+i));
+      }
+      out = h+n;
+      continue;
+    case 'i':
+      FR_D_CALL(CFUN__EVAL(fr_int, d, &n));
+      if (!FR_SMALL_EVERYWHERE(n)) FR_ALLOC(d, FR_INT_CELLS);
+      *out = IntmachToTagged(n);
+      CFUN__PROCEED(FR_OK);
+    case 'I':
+    case 'F':
+      FR_D_CALL(CFUN__EVAL(fr_int, d, &n));
+      FR_D_CALL(CFUN__EVAL(fr_bytes, d, n));
+      FR_ALLOC(d, FR_TEXT_CELLS(n));
+      if (!CBOOL__SUCCEED(string_to_number, d->buf, 10, TRUE, out, 1)) CFUN__PROCEED(FR_FAIL);
+      CFUN__PROCEED(FR_OK);
+    case '_':
+      FR_D_CALL(CFUN__EVAL(fr_int, d, &n));
+      if (n >= 0 && n < d->lastvar) {
+        *out = d->vars[n];
+      } else if (n == d->lastvar && n < d->nvars) {
+        FR_ALLOC(d, 1);
+        h = G->heap_top++;
+        *out = d->vars[d->lastvar++] = *h = Tagp(HVA,h);
+      } else {
+        CFUN__PROCEED(FR_FAIL);
+      }
+      CFUN__PROCEED(FR_OK);
+    default:
+      CFUN__PROCEED(FR_FAIL);
+    }
+  }
+}
+
+/* A term of version 'D', after its version byte */
+static CFUN__PROTO(fast_read_d, int, fr_src_t *src, tagged_t *out) {
+  fr_d_t d;
+  intmach_t b, v, h;
+  int st;
+  d.src = src;
+  d.vars = NULL; d.nvars = 0; d.lastvar = 0;
+  d.natoms = 0;
+  d.atoms_size = 64; /* (never 0: checkrealloc() needs a block) */
+  d.atoms = checkalloc_ARRAY(tagged_t, d.atoms_size);
+  d.buf_size = 256;
+  d.buf = checkalloc_ARRAY(char, d.buf_size);
+  if ((st = CFUN__EVAL(fr_int, &d, &b)) != FR_OK ||
+      (st = CFUN__EVAL(fr_int, &d, &v)) != FR_OK ||
+      (st = CFUN__EVAL(fr_int, &d, &h)) != FR_OK) goto end;
+  if (b != 0 || v < 0 || h < v || h > ((intmach_t)1 << 40)) { /* (no sessions yet) */
+    st = FR_FAIL;
+    goto end;
+  }
+  TEST_HEAP_OVERFLOW(G->heap_top, h*sizeof(tagged_t)+CONTPAD, 1);
+  d.limit = G->heap_top + h;
+  d.nvars = v;
+  if (v > 0) d.vars = checkalloc_ARRAY(tagged_t, v);
+  st = CFUN__EVAL(fr_term, &d, out);
+ end:
+  checkdealloc_ARRAY(char, d.buf_size, d.buf);
+  if (d.vars != NULL) checkdealloc_ARRAY(tagged_t, d.nvars, d.vars);
+  checkdealloc_ARRAY(tagged_t, d.atoms_size, d.atoms);
+  CFUN__PROCEED(st);
+}
+
 /* Where fast_write/1 sends its bytes: a stream, or (if hash is not
    NULL) the 64-bit FNV-1a hash of the bytes, see '$fast_write_hash'/2 */
 typedef struct fw_sink {
@@ -1429,34 +1668,264 @@ static inline CVOID__PROTO(fw_byte, fw_sink_t *o, int c) {
   }
 }
 
-static inline CVOID__PROTO(fast_write_string, fw_sink_t *o, const char * s) {
-  for (;*s; s++) {
-    CVOID__CALL(fw_byte, o, *s);
+static inline CVOID__PROTO(fw_bytes, fw_sink_t *o, const char *s, intmach_t n) {
+  for (intmach_t i = 0; i < n; i++) {
+    CVOID__CALL(fw_byte, o, s[i]);
   }
 }
 
-static CVOID__PROTO(fast_write_number,
-                    fw_sink_t *o,
-                    tagged_t term) {
-  CVOID__CALL(number_to_string,term, 10);
-  CVOID__CALL(fast_write_string, o, Atom_Buffer);
+/* An integer of the format (see FASTRW_VERSION) */
+static CVOID__PROTO(fw_int, fw_sink_t *o, intmach_t i) {
+  uintmach_t u;
+  int s;
+  if (i < 0) { u = -(uintmach_t)i; s = 0x80; } else { u = i; s = 0; }
+  if (u < 0x40) {
+    CVOID__CALL(fw_byte, o, s | u);
+    return;
+  }
+  CVOID__CALL(fw_byte, o, s | 0x40 | (u & 0x3f));
+  u >>= 6;
+  while (u >= 0x80) {
+    CVOID__CALL(fw_byte, o, 0x80 | (u & 0x7f));
+    u >>= 7;
+  }
+  CVOID__CALL(fw_byte, o, u);
 }
 
-static CVOID__PROTO(prolog_fast_write_in_c_aux,
-                    fw_sink_t *o,
-                    tagged_t in,
-                    tagged_t *vars, 
-                    int *lastvar);
+/* A table from tagged words (atoms, variables) to their numbers, by
+   open addressing (0 is no key) */
+typedef struct {
+  tagged_t *keys;
+  intmach_t *vals;
+  intmach_t size; /* (a power of 2) */
+  intmach_t count;
+} fw_table_t;
+
+static void fw_table_init(fw_table_t *t) {
+  t->size = 64;
+  t->count = 0;
+  t->keys = checkalloc_ARRAY(tagged_t, t->size);
+  t->vals = checkalloc_ARRAY(intmach_t, t->size);
+  memset(t->keys, 0, t->size * sizeof(tagged_t));
+}
+
+static void fw_table_free(fw_table_t *t) {
+  checkdealloc_ARRAY(tagged_t, t->size, t->keys);
+  checkdealloc_ARRAY(intmach_t, t->size, t->vals);
+}
+
+static inline intmach_t fw_table_slot(fw_table_t *t, tagged_t k) {
+  intmach_t i = (intmach_t)(((uint64_t)k * UINT64_C(0x9E3779B97F4A7C15)) >> 32) & (t->size - 1);
+  while (t->keys[i] != 0 && t->keys[i] != k) i = (i + 1) & (t->size - 1);
+  return i;
+}
+
+/* The number of K, or -1 */
+static intmach_t fw_table_get(fw_table_t *t, tagged_t k) {
+  intmach_t i = fw_table_slot(t, k);
+  return (t->keys[i] == 0 ? -1 : t->vals[i]);
+}
+
+/* K gets the next number (pre: K is not in the table) */
+static intmach_t fw_table_add(fw_table_t *t, tagged_t k) {
+  if (2*(t->count + 1) > t->size) {
+    fw_table_t t1;
+    t1.size = 2*t->size;
+    t1.count = t->count;
+    t1.keys = checkalloc_ARRAY(tagged_t, t1.size);
+    t1.vals = checkalloc_ARRAY(intmach_t, t1.size);
+    memset(t1.keys, 0, t1.size * sizeof(tagged_t));
+    for (intmach_t j = 0; j < t->size; j++) {
+      if (t->keys[j] != 0) {
+        intmach_t i = fw_table_slot(&t1, t->keys[j]);
+        t1.keys[i] = t->keys[j];
+        t1.vals[i] = t->vals[j];
+      }
+    }
+    fw_table_free(t);
+    *t = t1;
+  }
+  intmach_t i = fw_table_slot(t, k);
+  t->keys[i] = k;
+  return t->vals[i] = t->count++;
+}
+
+/* The code B goes in a string record: a run of list elements, written
+   as the UTF-8 of their codes.  A surrogate does not: an escaped byte
+   (RUNE_BYTE_ESCAPE+B, written as the byte B) would form a character
+   with its neighbours when read */
+#define FW_IN_STRING(B) ((B) >= 0 && (B) <= 0x10FFFF && !((B) >= 0xD800 && (B) <= 0xDFFF))
+#define FW_IS_STRING_CODE(T) (TaggedIsSmall((T)) && FW_IN_STRING(GetSmall((T))))
+
+typedef struct {
+  fw_sink_t *o;
+  fw_table_t atoms;
+  fw_table_t vars;
+  intmach_t cells; /* the heap cells of the term, for the reader */
+} fw_d_t;
+
+/* (the text of a number that is not small, in Atom_Buffer, and its
+   length) */
+static CFUN__PROTO(fw_number_text, intmach_t, tagged_t t) {
+  CVOID__CALL(number_to_string, t, 10);
+  CFUN__PROCEED(strlen(Atom_Buffer));
+}
+
+/* Count the cells of the term and number its variables (in the order
+   in which fw_term/2 writes them) */
+static CVOID__PROTO(fw_count, fw_d_t *d, tagged_t in) {
+  tagged_t t;
+  intmach_t i, a;
+  for (;;) {
+    switch (TagOf(in)) {
+    case LST:
+      d->cells += 2;
+      DerefCar(t,in);
+      CVOID__CALL(fw_count, d, t);
+      DerefCdr(in,in);
+      continue;
+#if !defined(OPTIM_COMP)
+    case UBV:
+#endif
+    case SVA:
+    case HVA:
+    case CVA:
+      if (fw_table_get(&d->vars, in) < 0) {
+        fw_table_add(&d->vars, in);
+        d->cells += 1;
+      }
+      return;
+    case STR:
+      if (!STRIsLarge(in)) {
+        a = Arity(TaggedToHeadfunctor(in));
+        d->cells += 1 + a;
+        for (i = 1; i < a; i++) {
+          DerefArg(t,in,i);
+          CVOID__CALL(fw_count, d, t);
+        }
+        DerefArg(in,in,a);
+        continue;
+      }
+      d->cells += FR_TEXT_CELLS(CFUN__EVAL(fw_number_text, in));
+      return;
+    case NUM:
+      if (!FR_SMALL_EVERYWHERE(GetSmall(in))) d->cells += FR_INT_CELLS;
+      return;
+    default: /* ATM */
+      return;
+    }
+  }
+}
+
+static CVOID__PROTO(fw_atom, fw_d_t *d, tagged_t atom) {
+  intmach_t k = fw_table_get(&d->atoms, atom);
+  if (k >= 0) {
+    CVOID__CALL(fw_byte, d->o, 'a');
+    CVOID__CALL(fw_int, d->o, k);
+  } else {
+    fw_table_add(&d->atoms, atom);
+    CVOID__CALL(fw_byte, d->o, 'A');
+    CVOID__CALL(fw_int, d->o, GetAtomLen(atom));
+    CVOID__CALL(fw_bytes, d->o, GetString(atom), GetAtomLen(atom));
+  }
+}
+
+/* Write the term (loops on the tail of lists and the last argument of
+   structures) */
+static CVOID__PROTO(fw_term, fw_d_t *d, tagged_t in) {
+  fw_sink_t *o = d->o;
+  tagged_t t, l;
+  intmach_t i, a, n;
+  unsigned char buf[4];
+  for (;;) {
+    switch (TagOf(in)) {
+    case LST:
+      DerefCar(t,in);
+      if (FW_IS_STRING_CODE(t)) { /* a string record */
+        n = 0;
+        for (l = in; TagOf(l) == LST; ) {
+          DerefCar(t,l);
+          if (!FW_IS_STRING_CODE(t)) break;
+          n += rune_utf8_encode((c_rune_t)GetSmall(t), buf);
+          DerefCdr(l,l);
+        }
+        CVOID__CALL(fw_byte, o, '"');
+        CVOID__CALL(fw_int, o, n);
+        while (in != l) {
+          DerefCar(t,in);
+          CVOID__CALL(fw_bytes, o, (char *)buf, rune_utf8_encode((c_rune_t)GetSmall(t), buf));
+          DerefCdr(in,in);
+        }
+        continue;
+      }
+      CVOID__CALL(fw_byte, o, '[');
+      CVOID__CALL(fw_term, d, t);
+      DerefCdr(in,in);
+      continue;
+#if !defined(OPTIM_COMP)
+    case UBV:
+#endif
+    case SVA:
+    case HVA:
+    case CVA:
+      CVOID__CALL(fw_byte, o, '_');
+      CVOID__CALL(fw_int, o, fw_table_get(&d->vars, in));
+      return;
+    case STR:
+      if (!STRIsLarge(in)) {
+        a = Arity(TaggedToHeadfunctor(in));
+        CVOID__CALL(fw_byte, o, 'S');
+        CVOID__CALL(fw_int, o, a);
+        CVOID__CALL(fw_atom, d, FUNCTOR_NAME(TaggedToHeadfunctor(in)));
+        for (i = 1; i < a; i++) {
+          DerefArg(t,in,i);
+          CVOID__CALL(fw_term, d, t);
+        }
+        DerefArg(in,in,a);
+        continue;
+      }
+      n = CFUN__EVAL(fw_number_text, in);
+      CVOID__CALL(fw_byte, o, IsFloat(in) ? 'F' : 'I');
+      CVOID__CALL(fw_int, o, n);
+      CVOID__CALL(fw_bytes, o, Atom_Buffer, n);
+      return;
+    case NUM:
+      CVOID__CALL(fw_byte, o, 'i');
+      CVOID__CALL(fw_int, o, GetSmall(in));
+      return;
+    default: /* ATM */
+      if (in == atom_nil) {
+        CVOID__CALL(fw_byte, o, ']');
+      } else {
+        CVOID__CALL(fw_atom, d, in);
+      }
+      return;
+    }
+  }
+}
+
+/* Write the term T in version 'D' (with no session: B is 0) */
+static CVOID__PROTO(fast_write_d, fw_sink_t *o, tagged_t t) {
+  fw_d_t d;
+  d.o = o;
+  d.cells = 0;
+  fw_table_init(&d.atoms);
+  fw_table_init(&d.vars);
+  CVOID__CALL(fw_count, &d, t);
+  CVOID__CALL(fw_byte, o, FASTRW_VERSION);
+  CVOID__CALL(fw_int, o, 0);
+  CVOID__CALL(fw_int, o, d.vars.count);
+  CVOID__CALL(fw_int, o, d.cells);
+  CVOID__CALL(fw_term, &d, t);
+  fw_table_free(&d.atoms);
+  fw_table_free(&d.vars);
+}
 
 /* OPA */
 CBOOL__PROTO(prolog_fast_write_in_c) {
-  tagged_t vars[FASTRW_MAX_VARS];
-  int lastvar = 0;
   fw_sink_t o = { Output_Stream_Ptr, NULL };
-
   DEREF(X(0),X(0));
-  CVOID__CALL(fw_byte, &o, FASTRW_VERSION);
-  CVOID__CALL(prolog_fast_write_in_c_aux,&o,X(0),vars,&lastvar);
+  CVOID__CALL(fast_write_d, &o, X(0));
   CBOOL__PROCEED;
 }
 
@@ -1464,104 +1933,13 @@ CBOOL__PROTO(prolog_fast_write_in_c) {
    hash of the bytes that fast_write/1 writes for Term, an atom of 16
    hex digits (to tell when an interface changed, see c_itf) */
 CBOOL__PROTO(prolog_fast_write_hash) {
-  tagged_t vars[FASTRW_MAX_VARS];
-  int lastvar = 0;
   uint64_t h = UINT64_C(0xcbf29ce484222325); /* FNV-1a offset basis */
   fw_sink_t o = { NULL, &h };
-
   DEREF(X(0),X(0));
-  CVOID__CALL(fw_byte, &o, FASTRW_VERSION);
-  CVOID__CALL(prolog_fast_write_in_c_aux,&o,X(0),vars,&lastvar);
+  CVOID__CALL(fast_write_d, &o, X(0));
   char hex[17];
   snprintf(hex, sizeof(hex), "%016" PRIx64, h);
   CBOOL__LASTUNIFY(GET_ATOM(hex), X(1));
-}
-
-static CVOID__PROTO(prolog_fast_write_in_c_aux,
-                    fw_sink_t *o,
-                    tagged_t in,
-                    tagged_t *vars,
-                    int *lastvar) {
-  int i, j;
-  intmach_t b;
-  tagged_t term;
-
-  switch (TagOf(in)) {
-  case LST:
-    DerefCar(term,in);
-    DerefCdr(in,in);
-    if (TaggedIsSmall(term) && (b = GetSmall(term)))
-      if ((b > 0) && (b < 256)) {
-        for (CVOID__CALL(fw_byte,o,'"');(b > 0) && (b < 256);) {
-          CVOID__CALL(fw_byte,o,b);
-          if (TagOf(in) == LST) {
-            DerefCar(term,in);
-            DerefCdr(in,in);
-            if (!TaggedIsSmall(term)) {
-              break;
-            } else {
-              b = GetSmall(term);
-            }
-          } else {
-            CVOID__CALL(fw_byte,o,0);
-            CVOID__CALL(prolog_fast_write_in_c_aux,o,in,vars,lastvar);
-            return;
-          }       
-        }
-        CVOID__CALL(fw_byte,o,0);
-      }
-    CVOID__CALL(fw_byte,o,'[');
-    CVOID__CALL(prolog_fast_write_in_c_aux,o,term,vars,lastvar);
-    CVOID__CALL(prolog_fast_write_in_c_aux,o,in,vars,lastvar);
-    return;
-#if !defined(OPTIM_COMP)
-  case UBV:
-#endif
-  case SVA:
-  case HVA:
-  case CVA:
-    CVOID__CALL(fw_byte,o,'_');
-    DEREF(in,in);
-    for (i = 0;i < *lastvar; i++) {
-      if (vars[i] == in) break;
-    }
-    if (i == *lastvar) {
-      vars[(*lastvar)++] = in;
-    }
-    sprintf((char *) Atom_Buffer,"%i",i);
-    CVOID__CALL(fast_write_string,o,Atom_Buffer);
-    CVOID__CALL(fw_byte,o,0);
-    return;
-  case STR:
-    if (!STRIsLarge(in)) {
-      CVOID__CALL(fw_byte,o,'S');
-      CVOID__CALL(fast_write_string,o,TaggedToAtom(TaggedToHeadfunctor(in))->name);
-      CVOID__CALL(fw_byte,o,0);
-      CVOID__CALL(fw_byte,o,j = Arity(TaggedToHeadfunctor(in)));
-      for (i = 1; i <= j; CVOID__CALL(prolog_fast_write_in_c_aux,o,term,vars,lastvar)) {
-        DerefArg(term,in,i++);
-      }
-      return;
-    }
-  case NUM:
-    if (IsFloat(in)) {
-      CVOID__CALL(fw_byte,o,'F');
-    } else {
-      CVOID__CALL(fw_byte,o,'I');
-    }
-    CVOID__CALL(fast_write_number,o,in);
-    CVOID__CALL(fw_byte,o,0);
-    return;
-  case ATM:
-    if (in != atom_nil) {
-      CVOID__CALL(fw_byte,o,'A');
-      CVOID__CALL(fast_write_string,o,TaggedToAtom(in)->name);
-      CVOID__CALL(fw_byte,o,0);
-    } else {
-      CVOID__CALL(fw_byte,o,']');
-    }
-    return;
-  }
 }
 
 /* ------------------------------------------------------------------------- */

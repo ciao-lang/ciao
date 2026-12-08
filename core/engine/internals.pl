@@ -1652,7 +1652,7 @@ last_slash([C|Cs], Dir) :-
 % The version of the .po and .itf files (also in the header of the .itf,
 % see c_itf:itf_version/1: a bump recompiles every module).  Keep it
 % equal to BYTECODE_VERSION_MAX in ciao/qread.h.
-poversion(version(70)).
+poversion(version(71)).
 
 :- endif.
 
