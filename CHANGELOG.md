@@ -132,6 +132,10 @@ Libraries:
    failed instead of raising `existence_error`, and
    `current_predicate/1` found it); `retractall/1` still creates it, as
    ISO says
+ - CHANGED: `abolish/1` on a static procedure (compiled, consulted or
+   built-in) raises the ISO `permission_error(modify, static_procedure,
+   F/A)` (it removed it, a built-in included); internal code that
+   removes static procedures uses `'$abolish'/1`
  - CHANGED: JSON (`library(pillow/json)`): a `\u` escape is its code (a
    surrogate pair one code; it was the bytes of its UTF-8), and an
    unpaired surrogate is kept as its code (it was an error);

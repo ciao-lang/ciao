@@ -363,7 +363,9 @@ retractall_(_).
    # "Erase all clauses of the predicate specified by the predicate
    spec @var{Spec}. The predicate definition itself is also erased
    (the predicate is deemed undefined after execution of the
-   abolish). The predicates concerned must all be user defined.".
+   abolish). The predicate must be dynamic (a static one, compiled,
+   consulted or built-in, is a permission error); if it does not
+   exist, nothing is done.".
 
 :- if(defined(optim_comp)).
 abolish(F/A) :-
@@ -376,12 +378,25 @@ abolish(Spec) :-
     !,
     abolish_check_arity(A),
     functor(Head, F, A),
+    abolish_check_dynamic(Head, F, A),
     abolish_data_of(Head),
     '$abolish'(Head).
 abolish(Spec) :-
     % term_to_meta/2 failed: Spec is a raw (malformed or incomplete)
     % predicate indicator; raise the ISO error (ISOcore#8.9.1.3).
     abolish_bad_spec(Spec).
+
+% A static procedure (compiled, consulted or built-in) is not
+% abolished: permission_error(modify, static_procedure, F/A), F not
+% qualified (ISOcore#8.9.4); one that does not exist is fine (abolish/1
+% succeeds)
+abolish_check_dynamic(Head, QF, A) :-
+    '$predicate_property'(Head, _, Prop), !,
+    ( Prop/\2 =:= 2 -> true % dynamic, xref rt_exp.c
+    ; ( module_split(QF, _, F) -> true ; F = QF ),
+      throw(error(permission_error(modify, static_procedure, F/A), abolish/1))
+    ).
+abolish_check_dynamic(_, _, _).
 
 abolish_bad_spec(Spec) :-
     ( var(Spec) -> throw(error(instantiation_error, abolish/1-1))
