@@ -171,6 +171,21 @@ atom_number(A, B, N) :-
 :- endif.
 
 % ---------------------------------------------------------------------------
+:- export(atom_bytes/2).
+:- doc(atom_bytes(Atom,Bytes), "@var{Bytes} is the list of the bytes
+   of the name of @var{Atom}, in UTF-8 (a byte that is not part of
+   valid UTF-8 is itself).  An atom cannot contain the byte 0.").
+
+:- trust pred atom_bytes(+atm,?list(int)) + eval.
+:- trust pred atom_bytes(-atm,+list(int)) + eval.
+:- trust comp atom_bytes/2 + ( sideff(free), native, is_det ).
+:- if(defined(optim_comp)).
+:- '$props'(atom_bytes/2, [impnat=cbool(prolog_atom_bytes)]).
+:- else.
+:- impl_defined(atom_bytes/2).
+:- endif.
+
+% ---------------------------------------------------------------------------
 :- export(atom_concat/3).
 :- doc(atom_concat(Atom_1,Atom_2,Atom_12), "@var{Atom_12} is the
    result of concatenating @var{Atom_1} followed by @var{Atom_2}.").

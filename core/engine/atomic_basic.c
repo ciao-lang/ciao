@@ -416,6 +416,163 @@ static CBOOL__PROTO(prolog_constant_codes,
   CBOOL__LASTUNIFY(cdr,X(ci));
 }
 
+/* --------------------------------------------------------------------------- */
+/* Byte views of atoms and strings (atom_bytes/2, string_bytes/2): the
+   bytes are those of UTF-8, with the bytes that are not valid UTF-8
+   kept as the runes RUNE_BYTE_ESCAPE+B (see rune.h) */
+
+/* (the result of filling Atom_Buffer from a list) */
+#define LIST_UNBOUND -1 /* an unbound tail or element */
+#define LIST_NOT_LIST -2 /* not a list (*bad: the list) */
+#define LIST_NOT_INTEGER -3 /* an element that is not an integer (*bad) */
+#define LIST_BAD_ELEMENT -4 /* an integer out of range (*bad) */
+
+/* The bytes of the list L into Atom_Buffer: their count, or one of
+   LIST_* */
+static CFUN__PROTO(byte_list_to_buffer, intmach_t, tagged_t l, tagged_t *bad) {
+  tagged_t cdr, car;
+  intmach_t i = 0;
+  DEREF(cdr, l);
+  while (cdr != atom_nil) {
+    if (IsVar(cdr)) return LIST_UNBOUND;
+    if (!TaggedIsLST(cdr)) { *bad = l; return LIST_NOT_LIST; }
+    DerefCar(car, cdr);
+    if (IsVar(car)) return LIST_UNBOUND;
+    if (!IsInteger(car)) { *bad = car; return LIST_NOT_INTEGER; }
+    if (!TaggedIsSmall(car) || GetSmall(car) < 0 || GetSmall(car) > 255) {
+      *bad = car; return LIST_BAD_ELEMENT;
+    }
+    ENSURE_ATOM_BUFFER(i, {});
+    Atom_Buffer[i++] = (char)GetSmall(car);
+    DerefCdr(cdr, cdr);
+  }
+  return i;
+}
+
+/* The UTF-8 bytes of the list of runes L into Atom_Buffer: their
+   count, or one of LIST_* */
+static CFUN__PROTO(rune_list_to_buffer, intmach_t, tagged_t l, tagged_t *bad) {
+  tagged_t cdr, car;
+  intmach_t i = 0;
+  unsigned char buf[4];
+  int k;
+  DEREF(cdr, l);
+  while (cdr != atom_nil) {
+    if (IsVar(cdr)) return LIST_UNBOUND;
+    if (!TaggedIsLST(cdr)) { *bad = l; return LIST_NOT_LIST; }
+    DerefCar(car, cdr);
+    if (IsVar(car)) return LIST_UNBOUND;
+    if (!IsInteger(car)) { *bad = car; return LIST_NOT_INTEGER; }
+    if (!TaggedIsSmall(car) ||
+        (k = rune_utf8_encode(GetSmall(car), buf)) == 0) {
+      *bad = car; return LIST_BAD_ELEMENT;
+    }
+    ENSURE_ATOM_BUFFER(i+3, {});
+    for (int j = 0; j < k; j++) Atom_Buffer[i++] = (char)buf[j];
+    DerefCdr(cdr, cdr);
+  }
+  return i;
+}
+
+/* The list of the N bytes at S (heap ensured by the caller) */
+static CFUN__PROTO(bytes_to_list, tagged_t, const char *s, intmach_t n) {
+  tagged_t l = atom_nil;
+  while (n > 0) {
+    n--;
+    MakeLST(l, MakeSmall((unsigned char)s[n]), l);
+  }
+  CFUN__PROCEED(l);
+}
+
+/* The number of runes in the N bytes at S */
+static intmach_t utf8_rune_count(const char *s, intmach_t n) {
+  intmach_t i = 0, count = 0;
+  c_rune_t r;
+  while (i < n) {
+    i += rune_utf8_decode((const unsigned char *)s+i, n-i, &r);
+    count++;
+  }
+  return count;
+}
+
+/* The list of the runes in the N bytes at S (heap for utf8_rune_count
+   cells ensured by the caller) */
+static CFUN__PROTO(utf8_to_list, tagged_t, const char *s, intmach_t n) {
+  tagged_t l = atom_nil;
+  tagged_t *last = NULL;
+  intmach_t i = 0;
+  c_rune_t r;
+  while (i < n) {
+    tagged_t cell;
+    i += rune_utf8_decode((const unsigned char *)s+i, n-i, &r);
+    MakeLST(cell, MakeSmall(r), atom_nil);
+    if (last == NULL) l = cell; else *last = cell;
+    last = G->heap_top - 1; /* (the cdr of cell) */
+  }
+  CFUN__PROCEED(l);
+}
+
+/* atom_bytes(Atom, Bytes) */
+CBOOL__PROTO(prolog_atom_bytes) {
+  ERR__FUNCTOR("atomic_basic:atom_bytes", 2);
+  intmach_t n;
+  tagged_t bad = 0;
+
+  DEREF(X(0), X(0));
+  if (TaggedIsATM(X(0))) {
+    n = GetAtomLen(X(0));
+    ENSURE_HEAP_LST(n, 2);
+    CBOOL__LASTUNIFY(CFUN__EVAL(bytes_to_list, GetString(X(0)), n), X(1));
+  }
+  if (!IsVar(X(0))) {
+    BUILTIN_ERROR(ERR_type_error(atom), X(0), 1);
+  }
+  n = CFUN__EVAL(byte_list_to_buffer, X(1), &bad);
+  switch (n) {
+  case LIST_UNBOUND: BUILTIN_ERROR(ERR_instantiation_error, X(1), 2);
+  case LIST_NOT_LIST: BUILTIN_ERROR(ERR_type_error(list), bad, 2);
+  case LIST_NOT_INTEGER: BUILTIN_ERROR(ERR_type_error(byte), bad, 2);
+  case LIST_BAD_ELEMENT: BUILTIN_ERROR(ERR_type_error(byte), bad, 2);
+  }
+  /* (the atom table holds NUL-terminated names) */
+  if (memchr(Atom_Buffer, 0, n) != NULL) {
+    BUILTIN_ERROR(ERR_representation_error(character), X(1), 2);
+  }
+  ENSURE_ATOM_BUFFER(n, {});
+  Atom_Buffer[n] = '\0';
+  CBOOL__LASTUNIFY(GET_ATOM(Atom_Buffer), X(0));
+}
+
+/* string_bytes(String, Bytes) */
+CBOOL__PROTO(prolog_string_bytes) {
+  ERR__FUNCTOR("io_basic:string_bytes", 2);
+  intmach_t n;
+  tagged_t bad = 0;
+
+  DEREF(X(0), X(0));
+  DEREF(X(1), X(1));
+  n = CFUN__EVAL(rune_list_to_buffer, X(0), &bad);
+  switch (n) {
+  case LIST_UNBOUND: break; /* (decode Bytes) */
+  case LIST_NOT_LIST: BUILTIN_ERROR(ERR_type_error(list), bad, 1);
+  case LIST_NOT_INTEGER: BUILTIN_ERROR(ERR_type_error(integer), bad, 1);
+  case LIST_BAD_ELEMENT:
+    BUILTIN_ERROR(ERR_representation_error(character_code), bad, 1);
+  default:
+    ENSURE_HEAP_LST(n, 2);
+    CBOOL__LASTUNIFY(CFUN__EVAL(bytes_to_list, Atom_Buffer, n), X(1));
+  }
+  n = CFUN__EVAL(byte_list_to_buffer, X(1), &bad);
+  switch (n) {
+  case LIST_UNBOUND: BUILTIN_ERROR(ERR_instantiation_error, X(1), 2);
+  case LIST_NOT_LIST: BUILTIN_ERROR(ERR_type_error(list), bad, 2);
+  case LIST_NOT_INTEGER: BUILTIN_ERROR(ERR_type_error(byte), bad, 2);
+  case LIST_BAD_ELEMENT: BUILTIN_ERROR(ERR_type_error(byte), bad, 2);
+  }
+  ENSURE_HEAP_LST(utf8_rune_count(Atom_Buffer, n), 2);
+  CBOOL__LASTUNIFY(CFUN__EVAL(utf8_to_list, Atom_Buffer, n), X(0));
+}
+
 CBOOL__PROTO(prolog_atom_length) {
   ERR__FUNCTOR("atomic_basic:atom_length", 2);
 

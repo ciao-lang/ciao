@@ -1165,6 +1165,8 @@ CBOOL__PROTO(cinstance);
 /* atomic_basic.c */ 
 CBOOL__PROTO(prolog_atom_codes);
 CBOOL__PROTO(prolog_atom_length);
+CBOOL__PROTO(prolog_atom_bytes);
+CBOOL__PROTO(prolog_string_bytes);
 CBOOL__PROTO(prolog_sub_atom);
 CBOOL__PROTO(prolog_atom_concat);
 CBOOL__PROTO(nd_atom_concat); /* TODO: .pl decl should have a pair */
@@ -1739,6 +1741,8 @@ void init_once(void) {
   define_c_mod_predicate("atomic_basic","number_codes",2,prolog_number_codes_2);
   define_c_mod_predicate("atomic_basic","number_codes",3,prolog_number_codes_3);
   define_c_mod_predicate("atomic_basic","atom_length",2,prolog_atom_length);
+  define_c_mod_predicate("atomic_basic","atom_bytes",2,prolog_atom_bytes);
+  define_c_mod_predicate("io_basic","string_bytes",2,prolog_string_bytes);
   define_c_mod_predicate("atomic_basic","sub_atom",4,prolog_sub_atom);
   define_c_mod_predicate("atomic_basic","atom_concat",3,prolog_atom_concat);
 

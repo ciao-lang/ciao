@@ -66,6 +66,13 @@ Engine:
    `format/3` restore the current output when the write raises an
    exception (e.g., a wrong write option); `write/2` and the others
    also when it fails
+ - NEW: `atom_bytes/2`, the bytes (UTF-8) of the name of an atom
+ - CHANGED: `string_bytes/2` is in C; a byte that is not part of valid
+   UTF-8 decodes as the code 0xDC00 plus the byte (it was 0xFFFD), and
+   that code encodes as the byte, so any list of bytes decodes and
+   encodes again to itself; a code that has no encoding (a surrogate,
+   above 0x10FFFF) is `representation_error(character_code)` (it was
+   encoded, or failed)
 
 Libraries:
 
