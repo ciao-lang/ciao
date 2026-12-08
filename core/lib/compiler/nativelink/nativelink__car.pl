@@ -40,7 +40,7 @@
 :- use_module(library(read), [read/2]).
 :- use_module(engine(stream_basic), [open/3, close/1]).
 :- use_module(engine(runtime_control), [set_prolog_flag/2]).
-:- use_module(library(stream_utils), [file_to_string/2, string_to_file/2]).
+:- use_module(library(stream_utils), [file_to_bytes/2, bytes_to_file/2]).
 :- use_module(library(system), [mkpath/1]).
 
 :- use_module(library(compiler/nativelink/carmaker),
@@ -167,11 +167,11 @@ car_part('ciaoengine.boot').
 
 % To is a copy of From, written only if it changed (as emugen does)
 copy_changed(From, To) :-
-    file_to_string(From, S),
-    ( file_exists(To), file_to_string(To, S0), S0 == S -> true
+    file_to_bytes(From, Bs),
+    ( file_exists(To), file_to_bytes(To, Bs0), Bs0 == Bs -> true
     ; path_split(To, Dir, _),
       mkpath(Dir),
-      string_to_file(S, To)
+      bytes_to_file(Bs, To)
     ).
 
 % The C that emugen generates from the engine module, in Dir: emugen

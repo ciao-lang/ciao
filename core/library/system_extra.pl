@@ -38,7 +38,7 @@
 :- use_module(library(terms), [atom_concat/2]).
 :- use_module(library(lists), [list_concat/2, append/3]).
 :- use_module(library(stream_utils),
-    [file_to_string/2, string_to_file/2]).
+    [file_to_string/2, string_to_file/2, file_to_bytes/2]).
 
 :- use_module(library(process), [process_call/3]).
 
@@ -236,9 +236,9 @@ backup_file(FileName) :-
         ( I > 0,
           I0 is I - 1,
           compose_backup_filename(FileName, I0, B0),
-          file_to_string(FileName, FileNameS),
-          file_to_string(B0, BS),
-          BS = FileNameS ->
+          file_to_bytes(FileName, FileNameBs),
+          file_to_bytes(B0, Bs),
+          Bs = FileNameBs ->
             true
         ; del_file_nofail(B),
           copy_file(FileName, B)
@@ -288,13 +288,13 @@ move_if_diff(From, To, NewOrOld) :-
     ).
 
 same_files(A, B) :-
-    file_to_string_or_empty(A, AStr),
-    file_to_string_or_empty(B, BStr),
-    AStr = BStr.
+    file_to_bytes_or_empty(A, ABs),
+    file_to_bytes_or_empty(B, BBs),
+    ABs = BBs.
 
-file_to_string_or_empty(File, Str) :-
-    ( catch(file_to_string(File, Str0), _, fail) -> Str = Str0
-    ; Str = "" % TODO: weird, distinguish errors?
+file_to_bytes_or_empty(File, Bs) :-
+    ( catch(file_to_bytes(File, Bs0), _, fail) -> Bs = Bs0
+    ; Bs = [] % TODO: weird, distinguish errors?
     ).
 
 % ===========================================================================
