@@ -26,7 +26,12 @@
    timeout.  Note that redirections are not handled automatically,
    that is, if @var{Response} contains terms of the form
    @tt{status(redirection,301,_)} and @tt{location(NewURL)}, the
-   program should in most cases access location @tt{NewURL}.").
+   program should in most cases access location @tt{NewURL}.
+
+   The content of the request (@tt{content(Bytes)}, for the @tt{post}
+   method) and of the response are bytes: use @pred{string_bytes/2} to
+   get the text of a response in UTF-8.  The strings and atoms of the
+   header fields are characters (see @lib{http_messages}).").
 
 :- pred fetch_url(URL, Request, Response)
     : (url_term(URL), list(http_request_param, Request))
@@ -36,7 +41,7 @@ fetch_url(http(Host, Port, URIStr), Request, Response) :-
     timeout_option(Request, Timeout, Request0),
     http_request_content(Request0, Request1, Content),
     http_request_str(URIStr, Request1, Cs, Cs1),
-    Cs1 = Content, % TODO: Do some encoding? Support multipart on client?
+    Cs1 = Content, % (bytes) TODO: Support multipart on client?
     !,
     http_transaction(Host, Port, Cs, Timeout, ResponseBytes),
     http_response_str(Response, ResponseBytes, []).

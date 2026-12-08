@@ -14,6 +14,12 @@
 %  which represent HTTP header fields and other elements (such as the
 %  status, and contents).
 %
+%  Messages are bytes.  The header (the request or status line and the
+%  header fields) is text in UTF-8: the strings and atoms of the request
+%  and response objects are characters (a byte of a header that is not
+%  part of valid UTF-8, e.g., of Latin-1 text, is the code 0xDC00 plus
+%  the byte, see @lib{io_basic}).  The content is bytes.
+%
 %  The current list of **request** headers is:
 %
 %  @begin{itemize}
@@ -95,7 +101,8 @@
 %  @end{itemize}
 %
 
-:- use_module(library(lists), [select/3]).
+:- use_module(library(lists), [select/3, append/3]).
+:- use_module(engine(io_basic), [string_bytes/2]).
 :- use_module(library(http/http_grammar)).
 :- use_module(library(http/http_date)).
 
@@ -119,7 +126,16 @@ http_request_param(_).
 :- pred http_request_str(+RequestURI, +Request, -RequestBytes, -RequestBytesTail)
    # "Generate an HTTP request from a list of parameters".
 
-http_request_str(RequestURI, Options) -->
+http_request_str(RequestURI, Options, Bytes, Tail) :-
+    var(Bytes), !,
+    http_request_codes(RequestURI, Options, Cs, []),
+    string_bytes(Cs, Bs),
+    append(Bs, Tail, Bytes).
+http_request_str(RequestURI, Options, Bytes, Tail) :-
+    decode_header(Bytes, Cs),
+    http_request_codes(RequestURI, Options, Cs, Tail).
+
+http_request_codes(RequestURI, Options) -->
     http_request_line(RequestURI, Options, Options1),
     % TODO: specify request vs response?
     ( 'PRINTING' ->
@@ -130,7 +146,7 @@ http_request_str(RequestURI, Options) -->
 http_request_line(RequestURI, Options, Options1) -->
     http_request_method(Options,Options1),
     " ",
-    blist(RequestURI), % TODO: use string_bytes/2?
+    blist(RequestURI),
     " ",
     !,
     ( 'PRINTING' -> http_http(1,0) % TODO: change version?
@@ -171,11 +187,42 @@ http_response_param(_).
 % ---------------------------------------------------------------------------
 
 :- export(http_response_str/3).
-http_response_str(Response) -->
+:- pred http_response_str(-Response, +ResponseBytes, +ResponseBytesTail)
+   # "Parse a string into an HTTP response".
+:- pred http_response_str(+Response, -ResponseBytes, -ResponseBytesTail)
+   # "Generate an HTTP response from a list of parameters".
+
+http_response_str(Response, Bytes, Tail) :-
+    var(Bytes), !,
+    ( select(content(Body), Response, Response1) -> true
+    ; Response1 = Response, Body = []
+    ),
+    http_response_codes(Response1, Cs, []),
+    string_bytes(Cs, Bs),
+    append(Body, Tail, Body1),
+    append(Bs, Body1, Bytes).
+http_response_str(Response, Bytes, Tail) :-
+    decode_header(Bytes, Cs),
+    http_response_codes(Response, Cs, Tail).
+
+http_response_codes(Response) -->
     http_full_response(Response), !.
 % TODO: if full_response fails, it try the simple_response; is it OK?
-http_response_str(Response) -->
+http_response_codes(Response) -->
     http_simple_response(Response).
+
+% Cs: Bytes with the header (up to and including the empty line that
+% ends it, or all of them) decoded from UTF-8, and the content as it is
+decode_header(Bytes, Cs) :-
+    header_end(Bytes, Header, Content),
+    string_bytes(HeaderCs, Header),
+    append(HeaderCs, Content, Cs).
+
+header_end([], [], []).
+header_end([13,10,13,10|Bs], [13,10,13,10], Bs) :- !.
+header_end([10,10|Bs], [10,10], Bs) :- !.
+header_end([B|Bs], [B|Hs], Content) :-
+    header_end(Bs, Hs, Content).
 
 http_full_response(Response) --> 'PRINTING', !,
     % only the first one:

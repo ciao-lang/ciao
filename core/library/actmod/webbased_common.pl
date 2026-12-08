@@ -1,5 +1,7 @@
 :- module(webbased_common, [], []).
 
+
+:- use_module(engine(io_basic), [string_bytes/2]).
 :- use_module(library(read_from_string), [read_from_string_atmvars/2]).
 :- use_module(library(lists), [member/2, append/3]).
 :- use_module(library(http/http_client)).
@@ -32,7 +34,7 @@ fetch_server_addr(URL, NSAddr) :-
     ( member(content(Bytes),Response) -> true
     ; Bytes = Response
     ),
-    String=Bytes, % TODO: use string_bytes(String, Bytes),
+    string_bytes(String, Bytes),
     ( append(String0,[_],String) -> true
     ; String0 = String
     ),

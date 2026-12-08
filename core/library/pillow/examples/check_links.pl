@@ -1,5 +1,7 @@
 :- module(check_links, [main/1,check_links/2],[]).
 
+
+:- use_module(engine(io_basic), [string_bytes/2]).
 :- use_package(pillow).
 :- use_module(library(http/http_client)).
 :- use_module(library(http/url)).
@@ -19,7 +21,7 @@ check_links(URL,BadLinks) :-
     fetch_url(URLInfo,[],Response),
     member(content_type(text,html,_),Response),
     member(content(Bytes),Response),
-    String=Bytes, % TODO: use string_bytes(String, Bytes),
+    string_bytes(String, Bytes),
     html2terms(String,Terms),
     check_source_links(Terms,URLInfo,[],BadLinks).
 

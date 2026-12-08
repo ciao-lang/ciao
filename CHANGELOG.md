@@ -10,7 +10,11 @@ wrong answers or not terminate.
 Character codes are Unicode code points (they were the bytes of UTF-8,
 see Engine): code that took code lists, `get_code/2` or `atom_length/2`
 as bytes must use `string_bytes/2`, `atom_bytes/2` or the byte
-input/output instead.
+input/output instead.  The layout of streams in the engine changed,
+and compiled foreign code is not compiled again by itself: in a build
+tree from before, delete `build/cache/*_<ARCH>*` and the `.po` files of
+the modules with foreign code (e.g., `library(sockets)` crashes with the
+old code).
 
 Engine:
 
@@ -103,6 +107,18 @@ Engine:
 
 Libraries:
 
+ - CHANGED: HTTP messages are bytes, the text in them characters: the
+   header of requests and responses is decoded from UTF-8 when parsed
+   and encoded when printed (`http_request_str/4`,
+   `http_response_str/3`; a header byte that is not valid UTF-8 is
+   0xDC00 plus the byte), and the content stays bytes; `html_string`,
+   `json_string` and `string_` responses are sent in UTF-8, with the
+   number of bytes as `Content-Length`; form values
+   (`form_decode_value/3`, `form_encode_value/3`, `http_parse_form/2`,
+   cookies, multipart field names, file names and values) are decoded
+   from and encoded to UTF-8 (they were bytes); `fetch_url/3` gives the
+   content as bytes, as before, and its users in SOAP, `dblp`,
+   `xdr_handle`, `provrml`, `xml_path` and `check_links` decode it
  - CHANGED: `format_to_string/3` and `sformat/3` give code points;
    `writeq/1` writes each character of a string literally if
    `printable_char/1` accepts it (any code point, not only those below

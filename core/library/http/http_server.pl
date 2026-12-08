@@ -142,7 +142,8 @@ http_send_response(Stream, Response, Content) :-
     flush_output(Stream),
     close(Stream). % TODO: could be keep Stream open? (see socket_select leak problem)
     
-% Expand some common HTTP responses into response fields and contents field:
+% Expand some common HTTP responses into response fields and contents field
+% (strings are characters, sent in UTF-8; bytelists are bytes):
 %   - not_found(P): P is not found
 %   - file(P): serve file P
 %   - file_if_newer(OldModifDate, P): serve file P if it has been modified since OldModifDate
@@ -199,7 +200,7 @@ expand_response(file_(Status, ContentType, OldModifDate, Path), Response, Conten
     ).
 % String
 expand_response(string_(Status, ContentType, String), Response, Content) :-
-    String=Bytes, % TODO: use string_bytes(String, Bytes),
+    string_bytes(String, Bytes), % (in UTF-8)
     expand_response(bytelist_(Status, ContentType, Bytes), Response, Content).
 % Bytelist
 expand_response(bytelist_(Status, ContentType, Bytes), Response, Content) :-

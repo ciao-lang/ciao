@@ -10,13 +10,16 @@
 :- use_module(library(lists), [member/2, append/3]).
 :- use_module(library(http/http_forms), [lines_to_value/2]).
 :- use_module(library(http/http_grammar)).
+:- use_module(engine(io_basic), [string_bytes/2]).
 
 :- export(parse_multipart_form_data/3).
 :- pred parse_multipart_form_data(Cs, B, Dic)
    : (string(Cs), string(B), term(Dic))
-   # "Parse @var{Cs} content string as multipart/form-data with
+   # "Parse @var{Cs} content (bytes) as multipart/form-data with
       @var{B} as boundary delimiter. Store the contents as
-      @tt{Name=Value} pairs in @var{Dic}.".
+      @tt{Name=Value} pairs in @var{Dic}: the names, file names and
+      values of fields are decoded from UTF-8, the contents of files
+      (@tt{file(Name,Content)}) are bytes.".
 
 parse_multipart_form_data(Cs, B, Dic) :-
     Boundary = "--"||B,
@@ -52,11 +55,11 @@ content_disposition_header(Params) -->
 
 extract_name(Params, N) :-
     member((name=NS), Params), !,
-    atom_codes(N, NS).
+    bytes_atom(NS, N).
 
 extract_type(Params, T) :-
     ( member((filename=FS), Params) ->
-        atom_codes(F, FS),
+        bytes_atom(FS, F),
         T = file(F)
     ; T = data
     ).
@@ -64,7 +67,8 @@ extract_type(Params, T) :-
 parse_multipart_value(data, Boundary, Stop, Value) -->
     parse_lines_to_boundary(Boundary, Lines, Stop),
     % TODO: append lines? (then we just need the _raw version); split in lines_to_value/2 if needed
-    { lines_to_value(Lines, Value) }.
+    { decode_lines(Lines, Lines1),
+      lines_to_value(Lines1, Value) }.
 parse_multipart_value(file(F), Boundary, Stop, file(F,Content)) -->
     parse_lines_to_boundary_raw(Boundary, Content, Stop).
 
@@ -83,6 +87,15 @@ parse_lines_to_boundary_raw(Boundary, Content, Stop) -->
     ; { Content = Line },
       parse_lines_to_boundary_raw(Boundary, Tail, Stop)
     ).
+
+bytes_atom(Bs, A) :-
+    string_bytes(Cs, Bs),
+    atom_codes(A, Cs).
+
+decode_lines([], []).
+decode_lines([Bs|Bss], [Cs|Css]) :-
+    string_bytes(Cs, Bs),
+    decode_lines(Bss, Css).
 
 check_boundary(Boundary, Stop) -->
     check_str(Boundary),

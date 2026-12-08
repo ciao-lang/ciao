@@ -16,6 +16,7 @@
 
 :- use_module(library(strings), [whitespace0/2]).
 :- use_module(library(lists), [member/2, append/3]).
+:- use_module(engine(io_basic), [string_bytes/2]).
 :- use_module(library(http/http_grammar), [http_media_type/5, http_crlf/2, http_lines/3, http_type_params/3]).
 :- use_module(library(http/multipart_form_data)).
 
@@ -190,19 +191,24 @@ assign_to_urlencoded(N, V, String, Rest) :-
     form_encode_value(NS,String,[0'=|EVS]),
     form_encode_value(VS,EVS,Rest).
 
-:- export(form_encode_value/3). % TODO: use string_bytes/2 before encoding
-form_encode_value([]) --> "".
-form_encode_value([32|Cs]) --> !, % " " = [32]
+:- export(form_encode_value/3).
+% Encode a string (the bytes of its UTF-8 are percent-encoded)
+form_encode_value(Cs, S, S0) :-
+    string_bytes(Cs, Bs),
+    form_encode_bytes(Bs, S, S0).
+
+form_encode_bytes([]) --> "".
+form_encode_bytes([32|Bs]) --> !, % " " = [32]
     "+",
-    form_encode_value(Cs).
-form_encode_value([C|Cs]) -->
-    {no_conversion(C)}, !,
-    [C],
-    form_encode_value(Cs).
-form_encode_value([C|Cs]) -->
-    {hex_chars(C,C1,C2)},
+    form_encode_bytes(Bs).
+form_encode_bytes([B|Bs]) -->
+    {no_conversion(B)}, !,
+    [B],
+    form_encode_bytes(Bs).
+form_encode_bytes([B|Bs]) -->
+    {hex_chars(B,C1,C2)},
     [0'%,C1,C2],
-    form_encode_value(Cs).
+    form_encode_bytes(Bs).
 
 no_conversion(0'*).
 no_conversion(0'-).
@@ -247,29 +253,41 @@ chars_to([C|Cs],D) -->
     {C \== D},
     chars_to(Cs,D).
 
-:- export(form_decode_value/3). % TODO: use string_bytes/2 after decoding
+:- export(form_decode_value/3).
 % Decode a string encoded with form_encode_value/3
-% (Expands escape sequences and converts "+" back into " " in a string)
-form_decode_value([]) --> "".
-form_decode_value([0'+|Cs]) --> !,
-    " ",
-    form_decode_value(Cs).
-form_decode_value([0'%,C1,C2|Cs]) --> !,
-    { hex_digit(C1,D1),
-      hex_digit(C2,D2),
-      C is D1 * 16 + D2},
-    [C],
-    form_decode_value(Cs).
-form_decode_value([C|Cs]) -->
-    [C],
-    form_decode_value(Cs).
+% (Expands escape sequences and converts "+" back into " " in a string):
+% the escaped bytes, and the UTF-8 of the other characters, are decoded
+% from UTF-8
+form_decode_value(Cs, S, S0) :-
+    form_decode_bytes(Cs, Bs, []),
+    string_bytes(Ds, Bs),
+    append(Ds, S0, S).
 
-hex_digit(C, D) :-
-    (C >= 0'A ->
-      D is ((C /\ 223) - 0'A) + 10 % 223 = bin(11011111)
-    ;
-      D is C - 0'0
-    ).
+form_decode_bytes([]) --> "".
+form_decode_bytes([0'+|Cs]) --> !,
+    " ",
+    form_decode_bytes(Cs).
+form_decode_bytes([0'%,C1,C2|Cs]) -->
+    { hex_digit(C1,D1),
+      hex_digit(C2,D2) }, !,
+    { B is D1 * 16 + D2 },
+    [B],
+    form_decode_bytes(Cs).
+form_decode_bytes([C|Cs]) -->
+    { C < 0x80 }, !,
+    [C],
+    form_decode_bytes(Cs).
+form_decode_bytes([C|Cs]) -->
+    { string_bytes([C], Bs) },
+    bytes(Bs),
+    form_decode_bytes(Cs).
+
+bytes([]) --> [].
+bytes([B|Bs]) --> [B], bytes(Bs).
+
+hex_digit(C, D) :- C >= 0'0, C =< 0'9, !, D is C - 0'0.
+hex_digit(C, D) :- C >= 0'A, C =< 0'F, !, D is C - 0'A + 10.
+hex_digit(C, D) :- C >= 0'a, C =< 0'f, !, D is C - 0'a + 10.
 
 :- export(lines_to_value/2).
 % list of lines -> value
@@ -327,7 +345,8 @@ http_parse_form_method(M, _, _) :-
     throw(error(unknown_request_method_or_bad_request(M), http_parse_form_method/4)).
 
 http_parse_form_of_type(application, 'x-www-form-urlencoded', Request, _, Dic) :-
-    ( member(content(Cs), Request) -> true ; fail ),
+    ( member(content(Bs), Request) -> true ; fail ),
+    string_bytes(Cs, Bs), % (the content is bytes)
     urlencoded_to_dic(Dic, Cs),
     !.
 % TODO: implement multipart in POST --- try not read the contents!
