@@ -468,22 +468,19 @@ parse_text_(Layout, PrevC, StrHead, StrTail, Envs) -->
     { fix_env(Env0, Env) },
     { Envs1 = [Env|Envs0] },
     parse_text(Layout, Envs0).
-parse_text_(Layout, _PrevC, StrHead, [0xE2,0x80,0x94|StrTail], Envs) -->
+parse_text_(Layout, _PrevC, StrHead, [0x2014|StrTail], Envs) -->
     % --- (three or more dashes) becomes an em-dash; any dashes beyond
     % the first three are absorbed into the same one. A single "-", as
-    % in an ordinary hyphenated word, is untouched.  Codes are UTF-8
-    % bytes here (as elsewhere in this file), not Unicode scalar
-    % values, hence the three bytes rather than one character: U+2014
-    % is E2 80 94. 
+    % in an ordinary hyphenated word, is untouched.
     sc_str("---"),
     !,
     skip_extra_dashes,
-    parse_text_(Layout, 0x94, StrHead, StrTail, Envs).
-parse_text_(Layout, _PrevC, StrHead, [0xE2,0x80,0x93|StrTail], Envs) -->
-    % -- (exactly two) becomes an en-dash (U+2013, E2 80 93).
+    parse_text_(Layout, 0x2014, StrHead, StrTail, Envs).
+parse_text_(Layout, _PrevC, StrHead, [0x2013|StrTail], Envs) -->
+    % -- (exactly two) becomes an en-dash.
     sc_str("--"),
     !,
-    parse_text_(Layout, 0x93, StrHead, StrTail, Envs).
+    parse_text_(Layout, 0x2013, StrHead, StrTail, Envs).
 parse_text_(Layout, _PrevC, StrHead, [C|StrTail], Envs) -->
     % Other character code
     sc_char(C),
