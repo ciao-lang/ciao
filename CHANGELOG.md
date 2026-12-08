@@ -270,6 +270,12 @@ Ciao emacs mode:
 
 Other bundles:
 
+ - CHANGED: `ciao_java`: a Java string is the list of its code points
+   and back (`PLList(String)`, `PLString.toPLList()`, `toPLString()`,
+   string arguments of methods; they were bytes of the platform
+   encoding, or chars below 256); the sockets carry the fast format
+   version `D` as bytes (they were read and written as text in the
+   platform encoding)
  - FIXED: `tclp`: `t_clpq` and `t_clpr` can be used by different
    modules of one process (the hooks of each solver also took the calls
    and answers of the other, and answers were lost)
