@@ -21,7 +21,6 @@
 
 :- use_module(library(strings), [string/3]). % (for DCGs)
 :- use_module(library(lists), [member/2, append/3]).
-:- use_module(engine(io_basic), [string_bytes/2]).
 
 % ===========================================================================
 
@@ -88,13 +87,18 @@ list_to_str_([X|Xs]) --> val_to_str(X), ",", list_to_str_(Xs).
 
 stringq([]) --> [].
 stringq([C|Cs]) --> { needs_quote(C, C2) }, !, "\\", [C2], stringq(Cs).
-% (quote other C<32)
-stringq([C|Cs]) --> { C < 32 }, !,
-    { hex_char(C >> 4, H) },
-    { hex_char(C /\ 15, L) },
-    "\\u00", [H, L],
+% (quote other C<32, and surrogates, which are not characters: e.g.,
+% from an unpaired \u escape, or the code of a byte that is not valid
+% UTF-8)
+stringq([C|Cs]) --> { C < 32 ; C >= 0xD800, C =< 0xDFFF }, !,
+    "\\u", hex4_str(C),
     stringq(Cs).
 stringq([C|Cs]) --> [C], stringq(Cs).
+
+hex4_str(C) -->
+    { hex_char((C >> 12) /\ 15, D1), hex_char((C >> 8) /\ 15, D2),
+      hex_char((C >> 4) /\ 15, D3), hex_char(C /\ 15, D4) },
+    [D1, D2, D3, D4].
 
 :- export(string_to_json/2).
 :- pred string_to_json(+String, ?Term) :: string * json_val # "Decode
@@ -103,11 +107,18 @@ string_to_json(String, X) :-
     string_to_json_(X, String, []).
 
 :- test string_to_json(S, X) : (S = "\"a\\u0001\\u00e9\\u20AC\\/\"")
-   => (X = string([0'a, 1, 0xC3, 0xA9, 0xE2, 0x82, 0xAC, 0'/])) + (not_fails, is_det)
-   # "\\u escapes (lowercase or uppercase hex digits), as UTF-8".
+   => (X = string([0'a, 1, 0xE9, 0x20AC, 0'/])) + (not_fails, is_det)
+   # "\\u escapes (lowercase or uppercase hex digits)".
 :- test string_to_json(S, X) : (S = "\"\\ud83d\\ude00\"")
-   => (X = string([0xF0, 0x9F, 0x98, 0x80])) + (not_fails, is_det)
-   # "A surrogate pair is one rune".
+   => (X = string([0x1F600])) + (not_fails, is_det)
+   # "A surrogate pair is one character".
+:- test string_to_json(S, X) : (S = "\"a\\ud800b\"")
+   => (X = string([0'a, 0xD800, 0'b])) + (not_fails, is_det)
+   # "An unpaired surrogate is kept as its code".
+:- test json_to_string(X, S) : (X = string([0'a, 0xD800, 0xDCE9, 0xE9, 0x20AC]))
+   => (S = "\"a\\ud800\\udce9é€\"") + (not_fails, is_det)
+   # "Surrogates (not characters) as \\u escapes, other characters as
+     they are".
 :- test json_to_string(X, S) : (X = string([0'a, 1, 11, 0x1F]))
    => (S = "\"a\\u0001\\u000b\\u001f\"") + (not_fails, is_det)
    # "Control characters as \\u escapes".
@@ -147,19 +158,16 @@ str_to_attr(Id=Val) -->
 quoted_string(Cs) --> "\"", quoted_string_(Cs).
 
 quoted_string_([]) --> "\"", !.
-quoted_string_(Cs) --> "\\u", !, u_escape(R), { rune_bytes(R, Cs, Cs1) }, quoted_string_(Cs1).
+quoted_string_([C|Cs]) --> "\\u", !, u_escape(C), quoted_string_(Cs).
 quoted_string_([C|Cs]) --> "\\", [C0], { quoted_as(C0, C1) }, !, { C = C1 }, quoted_string_(Cs).
 quoted_string_([C|Cs]) --> [C], quoted_string_(Cs).
 
-% (after \u) a rune: a surrogate pair is two escapes; strings are
-% UTF-8 (as the text that streams read), so the rune is its bytes
+% (after \u) a code: a surrogate pair is two escapes
 u_escape(C) --> hex4(H),
     ( { H >= 0xD800, H =< 0xDBFF }, "\\u", hex4(L), { L >= 0xDC00, L =< 0xDFFF } ->
         { C is 0x10000 + ((H - 0xD800) << 10) + (L - 0xDC00) }
     ; { C = H }
     ).
-
-rune_bytes(R, Bs, Bs0) :- string_bytes([R], Bs1), append(Bs1, Bs0, Bs).
 
 hex4(N) --> hex_digit(A), hex_digit(B), hex_digit(C), hex_digit(D),
     { N is A*4096 + B*256 + C*16 + D }.

@@ -502,7 +502,7 @@ html_str(F) --> {F =.. [Env,X], atom_codes(Env, ES)}, !,
     html_env(ES,X).
 html_str(F) --> {F =.. [Env,Atts,X], atom_codes(Env, ES)}, !,
     html_env_atts(ES,Atts,X).
-html_str(C) --> {integer(C), C >= 0, C =< 255}, !, [C].
+html_str(C) --> {integer(C), C >= 0, C =< 0x10FFFF}, !, [C]. % (a character code)
 html_str(T) -->
     prolog_term(T).
 

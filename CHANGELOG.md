@@ -107,6 +107,13 @@ Engine:
 
 Libraries:
 
+ - CHANGED: JSON (`library(pillow/json)`): a `\u` escape is its code (a
+   surrogate pair one code; it was the bytes of its UTF-8), and an
+   unpaired surrogate is kept as its code (it was an error);
+   `json_to_string/2` writes surrogates as `\u` escapes, so that they
+   read back
+ - CHANGED: HTML (`library(pillow/html)`): a character code in a term is
+   any code point (it was 0..255)
  - CHANGED: HTTP messages are bytes, the text in them characters: the
    header of requests and responses is decoded from UTF-8 when parsed
    and encoded when printed (`http_request_str/4`,
