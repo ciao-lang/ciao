@@ -156,8 +156,14 @@ extern const gc_ext_hooks_t *gc_ext_hooks;  /* NULL by default */
 
 #define SAVE_YS1(V0) { frame_t *a=G->frame; a->x[0]=TaggedZero; a->x[1]=V0; }
 #define SAVE_YS2(V0,V1) { frame_t *a=G->frame; a->x[0]=TaggedZero; a->x[1]=V0; a->x[2]=V1; }
+#define SAVE_YS3(V0,V1,V2) { SAVE_YS2(V0,V1); G->frame->x[3]=V2; }
+#define SAVE_YS4(V0,V1,V2,V3) { SAVE_YS3(V0,V1,V2); G->frame->x[4]=V3; }
+#define SAVE_YS5(V0,V1,V2,V3,V4) { SAVE_YS4(V0,V1,V2,V3); G->frame->x[5]=V4; }
 #define RESTORE_YS1(V0) { frame_t *a=G->frame; V0=a->x[1]; }
 #define RESTORE_YS2(V0,V1) { frame_t *a=G->frame; V0=a->x[1]; V1=a->x[2]; }
+#define RESTORE_YS3(V0,V1,V2) { RESTORE_YS2(V0,V1); V2=G->frame->x[3]; }
+#define RESTORE_YS4(V0,V1,V2,V3) { RESTORE_YS3(V0,V1,V2); V3=G->frame->x[4]; }
+#define RESTORE_YS5(V0,V1,V2,V3,V4) { RESTORE_YS4(V0,V1,V2,V3); V4=G->frame->x[5]; }
 
 #if defined(CONTCODE) /* TODO: always? */
 static inline CVOID__PROTO(push_gc_frame, intmach_t i) {
@@ -181,9 +187,15 @@ static inline CVOID__PROTO(pop_gc_frame) {
 #define PUSH_GC0() {}
 #define PUSH_GC1(V0) ({ CVOID__CALL(push_gc_frame,1); SAVE_YS1(V0); })
 #define PUSH_GC2(V0,V1) ({ CVOID__CALL(push_gc_frame,2); SAVE_YS2(V0,V1); })
+#define PUSH_GC3(V0,V1,V2) ({ CVOID__CALL(push_gc_frame,3); SAVE_YS3(V0,V1,V2); })
+#define PUSH_GC4(V0,V1,V2,V3) ({ CVOID__CALL(push_gc_frame,4); SAVE_YS4(V0,V1,V2,V3); })
+#define PUSH_GC5(V0,V1,V2,V3,V4) ({ CVOID__CALL(push_gc_frame,5); SAVE_YS5(V0,V1,V2,V3,V4); })
 #define POP_GC0() {}
 #define POP_GC1(V0) ({ RESTORE_YS1(V0); CVOID__CALL(pop_gc_frame); })
 #define POP_GC2(V0,V1) ({ RESTORE_YS2(V0,V1); CVOID__CALL(pop_gc_frame); })
+#define POP_GC3(V0,V1,V2) ({ RESTORE_YS3(V0,V1,V2); CVOID__CALL(pop_gc_frame); })
+#define POP_GC4(V0,V1,V2,V3) ({ RESTORE_YS4(V0,V1,V2,V3); CVOID__CALL(pop_gc_frame); })
+#define POP_GC5(V0,V1,V2,V3,V4) ({ RESTORE_YS5(V0,V1,V2,V3,V4); CVOID__CALL(pop_gc_frame); })
 
 /* --------------------------------------------------------------------------- */
 

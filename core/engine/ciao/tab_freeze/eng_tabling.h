@@ -486,7 +486,6 @@ CVOID__PROTO(ensure_tabling_init);
 #define EXECUTE_LASTCALL(ARG, CALL, CALLID) do { \
   ensure_tabling_code_init(); \
   (CALLID)->state = EVALUATING; \
-  PRINT_REG("\n\n\t EXECUTE_LASTCALL (fastcall)\n"); \
   X(0) = (CALL); \
   push_choicept((ARG), address_tabling_lastcall_alt); \
   return FALSE; \
@@ -628,12 +627,17 @@ CVOID__PROTO(ensure_tabling_init);
 } while(0);
 
 /* As DO_COMMIT_CALL but captures the success/failure of the committed call
-   into RES (exec_* read it to decide whether to commit the output arg). */
-#define DO_COMMIT_CALL_R(ARG, TERM, RES) do { \
+   into RES, and keeps TERM (a variable) a GC root during the call: after
+   it, TERM is the goal as the call left it.  The frame ciao_frame_re_begin
+   pushes allocates a reference table, which may move TERM: the goal is
+   read from our frame, by then the one below, only after that. */
+#define DO_COMMIT_CALL_R(ARG, TERM, RES) ({ \
+  PUSH_GC1(TERM); \
   ciao_frame_re_begin((ARG)->misc->goal_desc_ptr); \
-  (RES) = ciao_commit_call_term_reentry(ciao_refer(TERM)); \
+  (RES) = ciao_commit_call_term_reentry(ciao_refer(G->frame->frame->x[1])); \
   ciao_frame_re_end(); \
-} while(0)
+  POP_GC1(TERM); \
+})
 
 #if defined(TABLING_PTCP_FASTPATH)
 /* Fast path for running '$push_ptcp'(GEN) and '$pop_ptcp' trail goals
@@ -681,10 +685,8 @@ CVOID__PROTO(ensure_tabling_init);
             else                                                        \
               {                                                         \
                 /*Execute forward trail*/                               \
-                PRINT_REG("\n\t FORWARD_TRAIL - A -\n");                \
                 tagged_t term = ArgOfTerm(1, (NodeTR)->trail_sg[(iTrail)]); \
                 RUN_TRAIL_GOAL((ARG), term);                            \
-                PRINT_REG("\n\t FORWARD_TRAIL - C -\n");                \
               }                                                         \
           }                                                             \
       }                                                                 \
@@ -715,10 +717,8 @@ CVOID__PROTO(ensure_tabling_init);
             else                                                        \
               {                                                         \
                 /*Execute forward trail*/                               \
-                PRINT_REG("\n\t UNTRAILING - A -\n");                   \
                 tagged_t term = ArgOfTerm(2, (NodeTR)->trail_sg[(iTrail)]); \
                 RUN_TRAIL_GOAL((ARG), term);                            \
-                PRINT_REG("\n\t UNTRAILING - C -\n");                   \
               }                                                         \
           }                                                             \
       }                                                                 \
@@ -844,39 +844,7 @@ CVOID__PROTO(ensure_tabling_init);
     TrailPush((ARG)->trail_top,tmp_term);                               \
   }
 
-/* TODO: weak/slow mechanism that introduces roots unseen by GC (JF) */
-#define REG_TO_SAVE 8
-
 #if defined(TRACE_REG)
-#define SAVE_REG                                \
-  tagged_t save_args[REG_TO_SAVE];              \
-  printf("Before \n");                          \
-  for (intmach_t i = 0; i < REG_TO_SAVE; i++)           \
-    {                                           \
-      save_args[i] =  X(i);                     \
-      printf("X(%d) ",i);                       \
-      PRINT_DEREF(Arg, " ", X(i));              \
-    }
-
-#define RESTORE_REG                             \
-  printf("After \n");                           \
-  for (intmach_t i = 0; i < REG_TO_SAVE; i++)           \
-    {                                           \
-      printf("X(%d) ",i);                       \
-      PRINT_DEREF(Arg, " ", X(i));              \
-      X(i) = save_args[i];                      \
-      printf("X(%d) ",i);                       \
-      PRINT_DEREF(Arg, " ", X(i));              \
-    }
-  
-#define PRINT_REG(TEXT)                         \
-  printf(TEXT);                                 \
-  for (intmach_t i = 0; i < REG_TO_SAVE; i++)           \
-    {                                           \
-      printf("X(%d) ",i);                       \
-      PRINT_DEREF(Arg, " ", X(i));              \
-    }
-
 #define PRINT_TERM(ARG, TEXT, TERM)                   \
   {                                                   \
     printf(TEXT);                                     \
@@ -912,20 +880,6 @@ CVOID__PROTO(ensure_tabling_init);
     printf(" (end DEREF)\n");                                   \
   }                                                   
 #else
-#define SAVE_REG                                \
-  tagged_t save_args[REG_TO_SAVE];              \
-  for (intmach_t i = 0; i < REG_TO_SAVE; i++)           \
-    {                                           \
-      save_args[i] =  X(i);                     \
-    }
-
-#define RESTORE_REG                             \
-  for (intmach_t i = 0; i < REG_TO_SAVE; i++)           \
-    {                                           \
-      X(i) = save_args[i];                      \
-    }
-  
-#define PRINT_REG(TEXT) {}
 #define PRINT_TERM(ARG, TEXT, TERM)                   \
   {                                                   \
     printf(TEXT);                                     \

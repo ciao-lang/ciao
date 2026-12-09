@@ -25,12 +25,12 @@
 
 #include <ciao/eng.h>
 #include <ciao/internals.h>
-#include <ciao/eng_gc.h>
+#include <ciao/basiccontrol.h>
+#include <ciao/eng_gc.h> /* PROT_GC (after basiccontrol.h: CONTCODE) */
 #include <ciao/instrdefs.h> /* EXECUTE (def_execute_alt) */
 #include <ciao/rt_exp.h>
 #include <ciao/runtime_control.h>
 #include <ciao/eng_start.h>
-#include <ciao/basiccontrol.h>
 #include <ciao/eng_bignum.h>
 #include <ciao/eng_registry.h>
 #include <ciao/io_basic.h>
@@ -368,12 +368,17 @@ CBOOL__PROTO(get_trie_answer, struct l_ans *la,
 /* Each exec_* builds its call structure on the heap with the engine's
    grab-heap-pointer idiom (cf. make_integer / make_structure, internals.c):
    cache heap_top in a local h, HeapPush the functor and input args, LoadHVA
-   each fresh OUTPUT arg in place -- a self-referential HVA living in the
-   structure's own slot, captured into a local to read back after the call --
-   then write h back to heap_top and tag the term as Tagp(STR, h - ncells)
-   (functor + args).  DO_COMMIT_CALL_R runs it via ciao_commit_call_term_reentry.
-   load_term (which allocates heap) is called before h is cached, so the
-   structure stays contiguous. */
+   each fresh OUTPUT arg in place (a self-referential HVA living in the
+   structure's own slot), then write h back to heap_top and tag the term as
+   Tagp(STR, h - ncells) (functor + args).  DO_COMMIT_CALL_R runs it via
+   ciao_commit_call_term_reentry.  load_term (which allocates heap) is called
+   before h is cached, so the structure stays contiguous.
+
+   The hook, and load_term, may grow the heap or collect garbage, which
+   move heap terms and do not update C variables: a term the C code
+   still needs after one of them is a GC root for it (PROT_GC; the goal
+   in DO_COMMIT_CALL_R), and the outputs are read from the goal as the
+   call leaves it (ArgOfTerm). */
 
 CBOOL__PROTO(exec_call_domain_projection, tagged_t list_of_attrs, tagged_t *attributes)
 {
@@ -389,10 +394,10 @@ CBOOL__PROTO(exec_call_domain_projection, tagged_t list_of_attrs, tagged_t *attr
 
   if (TRACE_EXEC) PRINT_TERM(Arg, "\t\t exec_call_domain_projection = ", exec_functor);
 
-  SAVE_REG; DO_COMMIT_CALL_R(Arg, exec_functor, result); RESTORE_REG;
+  DO_COMMIT_CALL_R(Arg, exec_functor, result);
 
   if (result) {
-    *attributes = out;
+    *attributes = ArgOfTerm(2, exec_functor);
     if (TRACE_EXEC) PRINT_TERM(Arg, "\t\t EXIT - exec_call_domain_projection = ", exec_functor);
   } else {
     printf("ERROR in exec_call_domain_projection[ \n");
@@ -414,15 +419,15 @@ CBOOL__PROTO(exec_answer_domain_projection, tagged_t list_of_attrs, tagged_t *at
 
   if (TRACE_EXEC) PRINT_TERM(Arg, "\t\t exec_answer_domain_projection = ", exec_functor);
 
-  SAVE_REG; DO_COMMIT_CALL_R(Arg, exec_functor, result); RESTORE_REG;
+  DO_COMMIT_CALL_R(Arg, exec_functor, result);
 
   if (result) {
-    *attributes = out;
+    *attributes = ArgOfTerm(2, exec_functor);
     if (TRACE_EXEC) PRINT_TERM(Arg, "\t\t EXIT - exec_answer_domain_projection = ", exec_functor);
   } else {
     printf("ERROR in exec_answer_domain_projection[ \n");
   }
-  return out;
+  return result;
 }
 
 CBOOL__PROTO(exec_call_store_projection, tagged_t list_of_attrs, tagged_t attributes, TrNode *project)
@@ -440,11 +445,11 @@ CBOOL__PROTO(exec_call_store_projection, tagged_t list_of_attrs, tagged_t attrib
 
   if (TRACE_EXEC) PRINT_TERM(Arg, "\t\t exec_call_store_projection = ", exec_functor);
 
-  SAVE_REG; DO_COMMIT_CALL_R(Arg, exec_functor, result); RESTORE_REG;
+  DO_COMMIT_CALL_R(Arg, exec_functor, result);
 
   if (result) {
     if (TRACE_EXEC || tabling_trace == atom_on) PRINT_TERM(Arg, "\t\t ", exec_functor);
-    *project = save_term(Arg, out);
+    *project = save_term(Arg, ArgOfTerm(3, exec_functor));
   } else {
     printf("ERROR in exec_call_store_projection \n");
   }
@@ -467,11 +472,11 @@ CBOOL__PROTO(exec_answer_store_projection, tagged_t list_of_attrs, tagged_t attr
 
   if (TRACE_EXEC) PRINT_TERM(Arg, "\t\t exec_answer_store_projection = ", exec_functor);
 
-  SAVE_REG; DO_COMMIT_CALL_R(Arg, exec_functor, result); RESTORE_REG;
+  DO_COMMIT_CALL_R(Arg, exec_functor, result);
 
   if (result) {
     if (TRACE_EXEC || tabling_trace == atom_on) PRINT_TERM(Arg, "\t\t ", exec_functor);
-    *ans_store = save_term(Arg, out);
+    *ans_store = save_term(Arg, ArgOfTerm(3, exec_functor));
   } else {
     printf("ERROR in exec_answer_store_projection\n");
   }
@@ -485,8 +490,9 @@ CBOOL__PROTO(exec_call_entail, tagged_t list_of_attrs, tagged_t attributesA, TrN
   tagged_t exec_functor;
 
   /* load_term allocates: call it before caching h (as before) */
-  tagged_t attrB = load_term(Arg, attributesB);
-  tagged_t strB  = load_term(Arg, storeB);
+  tagged_t attrB, strB;
+  PROT_GC(attrB = load_term(Arg, attributesB), list_of_attrs, attributesA);
+  PROT_GC(strB = load_term(Arg, storeB), list_of_attrs, attributesA, attrB);
 
   tagged_t *h = Arg->heap_top;
   HeapPush(h, functor_call_entail);
@@ -499,7 +505,7 @@ CBOOL__PROTO(exec_call_entail, tagged_t list_of_attrs, tagged_t attributesA, TrN
 
   if (TRACE_EXEC) PRINT_TERM(Arg, "\t\t exec_call_entail = ", exec_functor);
 
-  SAVE_REG; DO_COMMIT_CALL_R(Arg, exec_functor, result); RESTORE_REG;
+  DO_COMMIT_CALL_R(Arg, exec_functor, result);
 
   return result;
 }
@@ -509,8 +515,9 @@ CBOOL__PROTO(exec_answer_check_entail, tagged_t list_of_attrs, tagged_t attribut
   int result;
   tagged_t exec_functor, out_result, out_attrs;
 
-  tagged_t attrB = load_term(Arg, attributesB);
-  tagged_t strB  = load_term(Arg, storeB);
+  tagged_t attrB, strB;
+  PROT_GC(attrB = load_term(Arg, attributesB), list_of_attrs, attributesA);
+  PROT_GC(strB = load_term(Arg, storeB), list_of_attrs, attributesA, attrB);
 
   tagged_t *h = Arg->heap_top;
   HeapPush(h, functor_answer_check_entail);
@@ -525,13 +532,13 @@ CBOOL__PROTO(exec_answer_check_entail, tagged_t list_of_attrs, tagged_t attribut
 
   if (TRACE_EXEC) PRINT_TERM(Arg, "\t\t exec_answer_check_entail = ", exec_functor) ;
 
-  SAVE_REG; DO_COMMIT_CALL_R(Arg, exec_functor, result); RESTORE_REG;
+  DO_COMMIT_CALL_R(Arg, exec_functor, result);
 
   if (result != 0) {
-    DEREF(out_result, out_result);
+    DEREF(out_result, ArgOfTerm(5, exec_functor));
     result = IntOfTerm(out_result);
     if (result == 2)
-      *newattributes = out_attrs;
+      *newattributes = ArgOfTerm(6, exec_functor);
   }
 
   return result;
@@ -542,8 +549,9 @@ CBOOL__PROTO(exec_apply_answer, tagged_t list_of_attrs, TrNode ans_attrs, TrNode
   int result;
   tagged_t exec_functor;
 
-  tagged_t ansA = load_term(Arg, ans_attrs);
-  tagged_t ansS = load_term(Arg, ans_store);
+  tagged_t ansA, ansS;
+  PROT_GC(ansA = load_term(Arg, ans_attrs), list_of_attrs);
+  PROT_GC(ansS = load_term(Arg, ans_store), list_of_attrs, ansA);
 
   tagged_t *h = Arg->heap_top;
   HeapPush(h, functor_apply_answer);
@@ -555,7 +563,7 @@ CBOOL__PROTO(exec_apply_answer, tagged_t list_of_attrs, TrNode ans_attrs, TrNode
 
   if (TRACE_EXEC) PRINT_TERM(Arg, "\t\t exec_apply_answer = ", exec_functor);
 
-  SAVE_REG; DO_COMMIT_CALL_R(Arg, exec_functor, result); RESTORE_REG;
+  DO_COMMIT_CALL_R(Arg, exec_functor, result);
 
   if (TRACE_EXEC) printf("\t\t result = %d\n", result);
 
@@ -575,10 +583,10 @@ CBOOL__PROTO(exec_current_store, TrNode *orig)
 
   if (TRACE_EXEC) PRINT_TERM(Arg, "\t\t exec_current_store = ", exec_functor);
 
-  SAVE_REG; DO_COMMIT_CALL_R(Arg, exec_functor, result); RESTORE_REG;
+  DO_COMMIT_CALL_R(Arg, exec_functor, result);
 
   if (result) {
-    *orig = save_term(Arg, out);
+    *orig = save_term(Arg, ArgOfTerm(1, exec_functor));
   } else {
     printf("ERROR in exec_current_store \n");
   }
@@ -591,8 +599,9 @@ CBOOL__PROTO(exec_reinstall_store, tagged_t list_of_attrs, TrNode attributes, Tr
   int result;
   tagged_t exec_functor;
 
-  tagged_t attrs = load_term(Arg, attributes);
-  tagged_t str   = load_term(Arg, store);
+  tagged_t attrs, str;
+  PROT_GC(attrs = load_term(Arg, attributes), list_of_attrs);
+  PROT_GC(str = load_term(Arg, store), list_of_attrs, attrs);
 
   tagged_t *h = Arg->heap_top;
   HeapPush(h, functor_reinstall_store);
@@ -604,7 +613,7 @@ CBOOL__PROTO(exec_reinstall_store, tagged_t list_of_attrs, TrNode attributes, Tr
 
   if (TRACE_EXEC) PRINT_TERM(Arg, "\t\t exec_reinstall_store = ", exec_functor);
 
-  SAVE_REG; DO_COMMIT_CALL_R(Arg, exec_functor, result); RESTORE_REG;
+  DO_COMMIT_CALL_R(Arg, exec_functor, result);
 
   if (!result) {
     printf("ERROR in exec_reinstall_store \n");
@@ -1726,27 +1735,28 @@ CBOOL__PROTO(lookup_trie_c) {
 
 CBOOL__PROTO(lookup_attr_call_c)
 {
-  ENSURE_HEAP_CELLS(16);
 #if defined(FROZEN_SEGMENTS)
 #if defined(DEBUG_ALL)
   printf("\nlookup_attr_call START\n"); fflush(stdout);
 #endif
 
+  /* X(2..4) are unified at the end */
+  TEST_HEAP_OVERFLOW(G->heap_top, 16*sizeof(tagged_t)+CONTPAD, 5); /* array_to_list below */
   DEREF(X(0),X(0));
   DEREF(X(1),X(1));
-  ENSURE_HEAP_CELLS(16); /* LoadHVA below */
 
   TrNode node =  TermToPointerOrNull(trie_node_t, X(0));
   struct l_gen *l_gen = (struct l_gen*) node->child;
   struct sf *sf = TermToPointerOrNull(struct sf, X(1));
   tagged_t list_of_attrs, attributes;
+  tagged_t x2 = X(2), x3 = X(3), x4 = X(4);
 
   // Maybe create this list previously and pass it as argument 
   // (it is also used in loopup_attr_answer_c)
 
   array_to_list(Arg, sf->attr_size, sf->attrs, &list_of_attrs); //if size == 0 -> list_of_attrs = atom_nil
 
-  exec_call_domain_projection(Arg, list_of_attrs, &attributes); //it should works for list_of_attrs == atom_nil
+  PROT_GC(exec_call_domain_projection(Arg, list_of_attrs, &attributes), list_of_attrs, x2, x3, x4); //it should works for list_of_attrs == atom_nil
 
   // Only mandatory to give the correct values to l_gen...
   if (sf->attr_size == 0)
@@ -1758,8 +1768,8 @@ CBOOL__PROTO(lookup_attr_call_c)
           l_gen->next = NULL;
           node->child = (TrNode) l_gen;
 
-          exec_current_store(Arg, &l_gen->orig_space);
-          exec_call_store_projection(Arg, list_of_attrs, attributes, &l_gen->space);
+          PROT_GC(exec_current_store(Arg, &l_gen->orig_space), list_of_attrs, attributes, x2, x3, x4);
+          PROT_GC(exec_call_store_projection(Arg, list_of_attrs, attributes, &l_gen->space), list_of_attrs, attributes, x2, x3, x4);
           l_gen->orig_attrs = save_term(Arg, attributes);
         }
     }
@@ -1767,7 +1777,9 @@ CBOOL__PROTO(lookup_attr_call_c)
     {
       for ( ; l_gen != NULL; l_gen = l_gen->next)
         {
-          if (exec_call_entail(Arg, list_of_attrs, attributes, l_gen->orig_attrs, l_gen->space))
+          bool_t entailed;
+          PROT_GC(entailed = exec_call_entail(Arg, list_of_attrs, attributes, l_gen->orig_attrs, l_gen->space), list_of_attrs, attributes, x2, x3, x4);
+          if (entailed)
             {       
               break;
             }
@@ -1783,8 +1795,8 @@ CBOOL__PROTO(lookup_attr_call_c)
           l_gen->next = (struct l_gen*) node->child;
           node->child = (TrNode) l_gen;
 
-          exec_current_store(Arg, &l_gen->orig_space);
-          exec_call_store_projection(Arg, list_of_attrs, attributes, &l_gen->space);
+          PROT_GC(exec_current_store(Arg, &l_gen->orig_space), list_of_attrs, attributes, x2, x3, x4);
+          PROT_GC(exec_call_store_projection(Arg, list_of_attrs, attributes, &l_gen->space), list_of_attrs, attributes, x2, x3, x4);
           l_gen->orig_attrs = save_term(Arg, attributes);
         }       
     } // end if (sf->size == 0)
@@ -1796,9 +1808,9 @@ CBOOL__PROTO(lookup_attr_call_c)
   tagged_t l_prune = (tagged_t)NULL;
 
   
-  CBOOL__UNIFY(X(2),PointerToTermOrZero((&(l_gen->node))));
-  CBOOL__UNIFY(X(3),PointerToTermOrZero(l_gen));
-  CBOOL__LASTUNIFY(X(4),PointerToTermOrZero(l_prune));
+  CBOOL__UNIFY(x2,PointerToTermOrZero((&(l_gen->node))));
+  CBOOL__UNIFY(x3,PointerToTermOrZero(l_gen));
+  CBOOL__LASTUNIFY(x4,PointerToTermOrZero(l_prune));
 
 #else
   printf("\nTABLING Flag must be activated\n");
@@ -2289,12 +2301,12 @@ CBOOL__PROTO(new_answer_attr_c)
     {
       array_to_list(Arg, attrs->size, attrs->attrs, &list_of_attrs);
 
-      exec_answer_domain_projection(Arg, list_of_attrs, &attributes);
+      PROT_GC(exec_answer_domain_projection(Arg, list_of_attrs, &attributes), list_of_attrs);
 
       for ( ; l_ans != NULL; l_ans = l_ans->next)
         {
           if (l_ans->valid) {
-            comparation = exec_answer_check_entail(Arg, list_of_attrs, attributes, l_ans->ans_attrs, l_ans->space, &newattributes);
+            PROT_GC(comparation = exec_answer_check_entail(Arg, list_of_attrs, attributes, l_ans->ans_attrs, l_ans->space, &newattributes), list_of_attrs, attributes);
             if (comparation == 1) {
 #if defined(ANS_COUNTER)
               ans_no_saved++;
@@ -2343,7 +2355,7 @@ CBOOL__PROTO(new_answer_attr_c)
     }
   else
     {
-      exec_answer_store_projection(Arg, list_of_attrs, attributes, &l_ans->space);
+      PROT_GC(exec_answer_store_projection(Arg, list_of_attrs, attributes, &l_ans->space), attributes);
       
       l_ans->ans_attrs = save_term(Arg, attributes);
     }
