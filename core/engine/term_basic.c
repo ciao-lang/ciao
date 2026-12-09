@@ -255,7 +255,7 @@ TMPL_copy_term(prolog_copy_term_cross, {}, {
     goto keep_old;
   }
 }, { *loc = MakeBlob(TagpPtr(STR,t1)); return; },
-   { TrailPushCheck(w->trail_top,t1); *TagpPtr(HVA,t1) = t2; });
+   { CVOID__CALL(trail_push_check, t1); *TagpPtr(HVA,t1) = t2; });
 #endif
 
 // TODO:[oc-merged] keep both versions?
@@ -325,7 +325,8 @@ static intmach_t cross_copy_size(tagged_t t) {
       t = pt[1];
     }, {
       SwStruct(hf, t, {
-        return n + LargeArity(hf) + 1;   /* STR(blob): box plus its tail */
+        /* STR(blob): functor, data, functor (make_blob) */
+        return n + (BlobFunctorSizeAligned(hf) + sizeof(tagged_t) - 1)/sizeof(tagged_t) + 2;
       }, {                      /* STR(struct): functor plus arguments */
         pt = TaggedToArg(t, 1);
         n += 1 + Arity(hf);
