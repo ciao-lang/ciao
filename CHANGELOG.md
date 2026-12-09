@@ -61,15 +61,21 @@ Engine:
    ISO text or binary stream: byte input/output on a text one, and
    character input/output on a binary one (including `read/1,2`,
    `write/1,2` and `display/1,2`), give `permission_error(input|output,
-   text_stream|binary_stream, S)`.  A stream opened with no type is a
-   text stream that also allows byte input/output, as before (also the
-   standard streams)
+   text_stream|binary_stream, S)`
+ - CHANGED: a stream opened by `open/3,4` with no type, and the standard
+   streams (`user_input`, `user_output`, `user_error`), are text
+   streams, as ISO says: byte input/output on them (`get_byte/1,2`,
+   `peek_byte/1,2`, `put_byte/1,2`) is `permission_error(input|output,
+   text_stream, S)` (before, every stream allowed it).  Programs that
+   read or write bytes open the file with `type(binary)`, or with
+   `bytes(true)` to mix characters and bytes, or call
+   `set_stream(S, bytes(true))` (e.g., on `user_output`).  The streams
+   made by other libraries (pipes of `library(process)`, sockets,
+   memory streams) still allow bytes
  - NEW: the `open/4` option and stream property `bytes(Bool)` (whether
    byte input/output is allowed on the stream), and `set_stream/2`, to
    change `type/1` and `bytes/1` of an open stream (also of the
    standard streams)
- - NEW: in the `iso_strict` package, a stream opened with no type is a
-   text stream (`type(text)`), as ISO says
  - FIXED: `write/2`, `writeq/2`, `print/2`, `printq/2`,
    `write_canonical/2`, `write_term/3`, `portray_clause/2` and
    `format/3` restore the current output when the write raises an
@@ -136,6 +142,9 @@ Libraries:
    built-in) raises the ISO `permission_error(modify, static_procedure,
    F/A)` (it removed it, a built-in included); internal code that
    removes static procedures uses `'$abolish'/1`
+ - REMOVED: `copy_stream/3` of `library(stream_utils)` (it copied
+   bytes; hardly used: `file_to_string/2` and `write_string/1,2` copy
+   a text file)
  - CHANGED: `clause/2` returns the body in source form, as ISO says:
    goals of the predicate's module and control constructs unqualified,
    a goal G of another module M as `M:G`, a variable goal G as

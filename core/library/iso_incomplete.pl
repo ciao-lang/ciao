@@ -37,15 +37,8 @@ absolute_file_name(Path, ExpandedPath) :-
     fixed_absolute_file_name(Path, '.', ExpandedPath).
 
 % ---------------------------------------------------------------------------
-% (close/1,2, stream_property/2 and set_stream_position/2 are those of
-% engine(stream_basic); open/3,4 too, but a stream opened with no type
-% option is an enforced text stream, as ISO says)
-
-:- export(open/3).
-open(File, Mode, S) :- '$open_text'(File, Mode, S, [], 3).
-
-:- export(open/4).
-open(File, Mode, S, Opts) :- '$open_text'(File, Mode, S, Opts, 4).
+% (open/3,4, close/1,2, stream_property/2 and set_stream_position/2
+% are those of engine(stream_basic))
 
 :- export(set_input/1). 
 set_input(S) :-

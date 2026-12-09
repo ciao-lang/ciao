@@ -6,7 +6,26 @@
 :- doc(author, "Mats Carlsson").
 
 :- doc(module,"This module provides basic predicates for handling
-   files and streams, in order to make input/output on them.").
+   files and streams, in order to make input/output on them.
+
+   @section{Text and binary streams}
+
+   A text stream allows character input/output (e.g.,
+   @pred{get_code/2}; characters are read and written in UTF-8) and a
+   binary stream byte input/output (e.g., @pred{get_byte/2}); the
+   other kind is a permission error.  A text stream may also allow
+   byte input/output on the same bytes (property @tt{bytes(true)}),
+   for formats that mix text and bytes (e.g., HTTP messages).
+
+   Streams opened by @pred{open/3} with no type option, and the
+   standard streams (@tt{user_input}, @tt{user_output},
+   @tt{user_error}), are text streams that do not allow bytes, as ISO
+   says.  Byte input/output is asked for with @tt{type(binary)} or
+   @tt{bytes(true)} at @pred{open/4}, or with
+   @tt{set_stream(@var{S}, bytes(true))} on a stream that is already
+   open (e.g., a standard stream).  The streams made by other
+   libraries (pipes of @lib{process}, sockets, memory streams) are
+   text streams that allow bytes.").
 
 :- use_module(engine(basiccontrol)).
 :- use_module(engine(term_basic)).
@@ -31,7 +50,9 @@
 :- export(open/3).
 :- doc(open(File, Mode, Stream), "Open @var{File} with mode
    @var{Mode} and return in @var{Stream} the stream associated with the
-   file.  No extension is implicit in @var{File}.").
+   file.  No extension is implicit in @var{File}.  The stream is a text
+   stream that does not allow byte input/output (see
+   @pred{open_option_list/1} for the other kinds).").
 
 :- pred open(+sourcename, +io_mode, ?stream) + (iso, native)
    # "Normal use.".
@@ -51,28 +72,20 @@
 :- pred open(+sourcename, +io_mode, ?stream, +open_option_list) + native.
 
 open(FileName, Mode, S) :-
-    open_internal(FileName, Mode, S, [], 3, 0).
+    open_internal(FileName, Mode, S, [], 3).
 
 open(FileName, Mode, S, Opts) :-
-    open_internal(FileName, Mode, S, Opts, 4, 0).
+    open_internal(FileName, Mode, S, Opts, 4).
 
-:- export('$open_text'/5).
-% open/N (Opts: [] for open/3) where a stream opened with no type nor
-% bytes option is an enforced text stream (type(text)), as ISO says;
-% for the iso_strict package
-'$open_text'(FileName, Mode, S, Opts, N) :-
-    open_internal(FileName, Mode, S, Opts, N, 1).
-
-% (DefType: the type code, as in '$stream_props'/4, of a stream opened
-% with no type nor bytes option)
-open_internal(FileName, Mode, S, Opts, N, DefType) :-
+% open/N (Opts: [] for open/3)
+open_internal(FileName, Mode, S, Opts, N) :-
     var(S),
     atom(FileName),
     nonvar(Mode),
     io_mode(Mode), !,
     open_opts(Opts, Opts, N, '', Codif, open_props(default, default, 0, default, []), Props),
     Props = open_props(TypeOpt, BytesOpt, EofAction, Reposition, Aliases),
-    open_type_code(TypeOpt, BytesOpt, DefType, Type, N),
+    open_type_code(TypeOpt, BytesOpt, Type, N),
     sub_atom(Mode, 0, 1, M),
     atom_concat(M, Codif, MCodif),
     ( integer(FileName) -> AbsoluteFileName=FileName
@@ -80,17 +93,17 @@ open_internal(FileName, Mode, S, Opts, N, DefType) :-
     ),
     '$open'(AbsoluteFileName, MCodif, S),
     open_set_props(S, Type, EofAction, Reposition, Aliases, N).
-open_internal(_, _, S, _, N, _) :- nonvar(S), !,
+open_internal(_, _, S, _, N) :- nonvar(S), !,
     throw(error(uninstantiation_error(S), open/N-3)).
-open_internal(FileName, _, _, _, N, _) :- var(FileName), !,
+open_internal(FileName, _, _, _, N) :- var(FileName), !,
     throw(error(instantiation_error, open/N-1)).
-open_internal(_, Mode, _, _, N, _) :- var(Mode), !,
+open_internal(_, Mode, _, _, N) :- var(Mode), !,
     throw(error(instantiation_error, open/N-2)).
-open_internal(_, Mode, _, _, N, _) :- \+ atom(Mode), !,
+open_internal(_, Mode, _, _, N) :- \+ atom(Mode), !,
     throw(error(type_error(atom, Mode), open/N-2)).
-open_internal(_, Mode, _, _, N, _) :- \+ io_mode(Mode), !,
+open_internal(_, Mode, _, _, N) :- \+ io_mode(Mode), !,
     throw(error(domain_error(io_mode, Mode), open/N-2)).
-open_internal(FileName, _, _, _, N, _) :-
+open_internal(FileName, _, _, _, N) :-
     throw(error(domain_error(source_sink, FileName), open/N-1)).
 
 % Check the options Opts (all of them: AllOpts) of open/N: the codes
@@ -130,11 +143,10 @@ open_iso_opt(alias(A), open_props(T, B, E, R, As), open_props(T, B, E, R, [A|As]
     ).
 
 % The type code of a stream opened with the type and bytes options
-% TypeOpt and BytesOpt (default if not given)
-open_type_code(default, default, DefType, Type, _) :- !, Type = DefType.
-open_type_code(binary, false, _, _, N) :- !,
+% TypeOpt and BytesOpt (default if not given: an enforced text stream)
+open_type_code(binary, false, _, N) :- !,
     throw(error(domain_error(stream_option, bytes(false)), open/N-4)).
-open_type_code(TypeOpt, BytesOpt, _, Type, _) :-
+open_type_code(TypeOpt, BytesOpt, Type, _) :-
     ( TypeOpt == default -> T = text ; T = TypeOpt ),
     ( BytesOpt == default -> B = false ; B = BytesOpt ),
     ( type_code(T, B, Type0) -> Type = Type0
@@ -544,9 +556,9 @@ stream_eos(2, past).
      to @pred{open/4} (@tt{type(text)} also for a stream opened with no
      type)
    @item @tt{bytes(B)}: whether byte input/output is allowed on it
-     (@tt{true} for binary streams and for streams opened with no type,
-     @tt{false} for those opened with @tt{type(text)}; see
-     @pred{open/4})
+     (@tt{true} for binary streams, @tt{false} for text streams unless
+     opened or set with @tt{bytes(true)}; see @pred{open/4} and
+     the introduction of this module)
    @end{itemize}".
 
 stream_prop(file_name(F)) :- atm(F).
@@ -711,7 +723,9 @@ set_stream_position(S, Pos) :-
    @tt{type(T)} makes it a text or a binary stream as @pred{open/4}
    does, and @tt{bytes(B)} allows (@tt{true}) or forbids (@tt{false})
    byte input/output on a text stream.  The standard streams can be
-   changed too (e.g., @tt{set_stream(user_output, type(binary))}).").
+   changed too: they are text streams that do not allow bytes, so a
+   program that writes bytes to the standard output does
+   @tt{set_stream(user_output, bytes(true))} first.").
 
 :- pred set_stream(+stream, +term).
 
@@ -1060,15 +1074,13 @@ sourcename(S) :- struct(S).
      text stream (only character input/output, e.g.,
      @pred{get_code/2}) or a binary one (only byte input/output, e.g.,
      @pred{get_byte/2}); the other kind is a permission error.  With no
-     type option, the stream is a text stream that also allows byte
-     input/output (on the same bytes: characters are read and written
-     in UTF-8); @pred{stream_property/2} gives @tt{type(text)} and
-     @tt{bytes(true)} for it.
+     type option, the stream is a text stream (@tt{type(text)}).
 
    @item{@tt{bytes(Bool)}} With @tt{true}, a text stream also allows
-     byte input/output; with @tt{false}, it does not (as with
-     @tt{type(text)}).  @tt{bytes(false)} with @tt{type(binary)} is a
-     domain error.
+     byte input/output (on the same bytes: characters are read and
+     written in UTF-8), e.g., for formats that mix text and bytes;
+     with @tt{false} (the default), it does not.  @tt{bytes(false)}
+     with @tt{type(binary)} is a domain error.
 
    @item{@tt{alias(Alias)}} The atom @var{Alias} names the stream until
      it is closed, wherever a stream is expected.  An alias names at

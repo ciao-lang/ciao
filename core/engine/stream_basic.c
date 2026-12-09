@@ -154,6 +154,13 @@ void init_streams(void) {
   stream_user_input->eof_action = EOF_ACTION_RESET;
   stream_user_output->eof_action = EOF_ACTION_RESET;
   stream_user_error->eof_action = EOF_ACTION_RESET;
+  /* The standard streams are text streams, as ISO says (byte
+     input/output on them is enabled with set_stream(S, bytes(true))).
+     Other streams made in C (pipes, sockets, memory buffers, '$open')
+     also allow bytes. */
+  stream_user_input->type = STREAM_TYPE_TEXT;
+  stream_user_output->type = STREAM_TYPE_TEXT;
+  stream_user_error->type = STREAM_TYPE_TEXT;
 
 #if !defined(OPTIM_COMP)
   /* initialize the table of streams aliases */

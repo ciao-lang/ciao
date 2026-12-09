@@ -40,7 +40,6 @@
             '$push_qlinfo'/0,
             '$pop_qlinfo'/0,
             '$qread'/2]).
-:- use_module(library(stream_utils), [open_input/2, close_input/1]).
 :- use_module(library(system),
         [file_exists/1,
             modif_time0_us/2,
@@ -234,7 +233,7 @@ split_boot_mods([Base|Bases], [M|Ms], Mods, OwnMods) :-
 % archive, or the mark of an executable that includes one)
 load_term_po(T, TmpPoFile) :-
     temp_filename(TmpPoFile, Ref),
-    open(TmpPoFile, write, Out),
+    open(TmpPoFile, write, Out, [bytes(true)]), % (.po: text and bytes)
     set_compiler_mode_out(ql(unprofiled), Out),
     emit_load_term(T),
     cleanup_compilation_data,
@@ -797,7 +796,7 @@ really_has_so_file(Base) :-
 
 create_init(Module, ExecMode, MainDef, Loads, TmpPoFile) :-
     temp_filename(TmpPoFile, Ref),
-    open(TmpPoFile, write, Out),
+    open(TmpPoFile, write, Out, [bytes(true)]), % (.po: text and bytes)
     verbose_message(['{Compiling auxiliary file ', TmpPoFile]),
     Mode = ql(unprofiled),
     set_compiler_mode_out(Mode, Out),
@@ -1015,15 +1014,15 @@ verbose_message(M) :-
    # "Copies file @var{File} to standard output.".
 
 copy_stdout(File) :-
-    open_input(File, IO),
+    open(File, read, S, [type(binary)]),
     repeat,
-      get_byte(Code),
+      get_byte(S, Code),
       ( Code = -1
       ; put_byte(Code),
         fail
       ),
     !,
-    close_input(IO).
+    close(S).
 
 
 

@@ -14,7 +14,7 @@
 
 :- use_module(library(strings), [whitespace0/2]).
 :- use_module(engine(io_basic)).
-:- use_module(engine(stream_basic), [current_input/1]).
+:- use_module(engine(stream_basic), [current_input/1, set_stream/2]).
 :- use_module(library(stream_utils), [get_line/1, write_string/1, read_bytes/3]).
 :- use_module(library(lists), [append/3]).
 :- use_module(library(system), [getenvstr/2]).
@@ -64,6 +64,7 @@ cgi_read_post -->
     [content_length(Len)],
     %
     { current_input(CI) },
+    { set_stream(CI, bytes(true)) }, % (the request body: bytes)
     { read_bytes(CI, Len, Cs) },
     [content(Cs)],
     !.
