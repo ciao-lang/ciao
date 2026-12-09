@@ -160,6 +160,15 @@ static CFUN__PROTO(qr_string, char *, FILE *f) {
   return Atom_Buffer;
 }
 
+/* Read LEN bytes into Atom_Buffer */
+static CFUN__PROTO(qr_bytes, char *, FILE *f, intmach_t len) {
+  while (len >= Atom_Buffer_Length) {
+    EXPAND_ATOM_BUFFER(Atom_Buffer_Length*2);
+  }
+  for (intmach_t i = 0; i < len; i++) Atom_Buffer[i] = GETC(f);
+  return Atom_Buffer;
+}
+
 /* --------------------------------------------------------------------------- */
 /* Enable bytecode rewriting on load (experimental).
  *
@@ -947,7 +956,7 @@ CBOOL__PROTO(make_bytecode_object) {
 #define ISCOMPRESSED 12 /* Ctrl-L */
 #define ISSCRIPT 35 /* # */
 
-/* Quick load instructions: 'A'..'O' */
+/* Quick load instructions: 'A'..'P' */
 
 #define ENSURE_SPACE 64
 #define LOAD_ATOM 65
@@ -968,6 +977,10 @@ CBOOL__PROTO(make_bytecode_object) {
 #define RELOC_POINTER 77
 #define RELOC_EMUL_ENTRY 78
 #define RELOC_COUNTER 79
+
+/* An atom whose name holds a NUL: its length, then its bytes (temporary,
+   until a .po format where every name is counted) */
+#define LOAD_ATOM_L 80
 
 /* --------------------------------------------------------------------------- */
 /* local declarations */
@@ -1193,6 +1206,14 @@ CBOOL__PROTO(qread1,
       Li = qr_int16(qfile);
       QLCHECK(Li);
       QLARRAY(Li) = GET_ATOM(qr_string(Arg, qfile));
+      break;
+    case LOAD_ATOM_L:
+      Li = qr_int16(qfile);
+      QLCHECK(Li);
+      {
+        intmach_t len = qr_int32(qfile);
+        QLARRAY(Li) = GET_ATOM_L(qr_bytes(Arg, qfile, len), len);
+      }
       break;
     case LOAD_FUNCTOR:
       Li = qr_int16(qfile);

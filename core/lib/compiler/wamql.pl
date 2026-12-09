@@ -1072,9 +1072,22 @@ qdump_prev_last(V, Prev, Prev, Last) :- var(V), !, V=[Last|_].
 qdump_prev_last([I0|V], _, Prev, Last) :- qdump_prev_last(V, I0, Prev, Last).
 
 qdump_load_atom(Li, Str, Stream) :-
+    atom_bytes(Str, Bytes),
+    contains1(Bytes, 0), !,
+    % a name that holds a NUL is given by its length (not ended by one)
+    % TODO: temporary, until the binary .po format (all names counted)
+    put_byte(Stream, 80),
+    qdump_short(Li, Stream),
+    length(Bytes, N),
+    qdump_long(N, Stream),
+    qdump_bytes(Bytes, Stream).
+qdump_load_atom(Li, Str, Stream) :-
     put_byte(Stream, 65),
     qdump_short(Li, Stream),
     qdump_atom(Str, Stream).
+
+qdump_bytes([], _).
+qdump_bytes([B|Bs], Stream) :- put_byte(Stream, B), qdump_bytes(Bs, Stream).
 
 qdump_load_functor(Li, L2, A, Stream) :-
     put_byte(Stream, 66),
