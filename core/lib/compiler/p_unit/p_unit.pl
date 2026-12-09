@@ -1834,7 +1834,8 @@ init_regtype(Head,NProp0) :-
       ; % Clauses could not be translated to type rules (procedural
         % definition using builtins). Approximate as term (top type).
         functor(Head, F, A),
-        warning_message("regtype ~w/~w has a non-regular definition, approximated to term", [F, A]),
+        %% TODO: too noisy! temporarily disabled
+        %% warning_message("regtype ~w/~w has a non-regular definition, approximated to term", [F, A]),
         ( hook_insert_regtype(Head, [Head]) -> true ; true )
       )
     ),
