@@ -136,6 +136,18 @@ Libraries:
    built-in) raises the ISO `permission_error(modify, static_procedure,
    F/A)` (it removed it, a built-in included); internal code that
    removes static procedures uses `'$abolish'/1`
+ - CHANGED: `clause/2` returns the body in source form, as ISO says:
+   goals of the predicate's module and control constructs unqualified,
+   a goal G of another module M as `M:G`, a variable goal G as
+   `call(G)` (it returned the compiled body: `'M:p'(...)`,
+   `'basiccontrol:,'(...)`, and `rt_module_exp/6` for a variable
+   goal); `retract/1` matches the body of its clause against that
+   form (it matched only a compiled body, so a variable body or a
+   variable goal did not match)
+ - CHANGED: `asserta/1`, `assertz/1`, `assert/1`, `retract/1` and
+   `retractall/1` on a static procedure raise
+   `permission_error(modify, static_procedure, F/A)` (F was
+   module-qualified, `'M:F'/A`)
  - CHANGED: JSON (`library(pillow/json)`): a `\u` escape is its code (a
    surrogate pair one code; it was the bytes of its UTF-8), and an
    unpaired surrogate is kept as its code (it was an error);

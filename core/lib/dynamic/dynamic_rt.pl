@@ -296,7 +296,10 @@ wellformed_body(Goal, _, Goal) :-
    retracted will proceed unaffected by the retracts. This is also true
    for invocations of @tt{clause} for the same predicate. The space occupied
    by a retracted clause will be recovered when instances of the clause are
-   no longer in use.".
+   no longer in use.
+
+   The body of @var{Clause} is matched against the clause body in
+   source form, as returned by @pred{clause/2}.".
 
 :- if(defined(optim_comp)).
 retract(CL) :-
@@ -311,10 +314,20 @@ retract(Clause) :-
     ; clause_error(CL, retract/1)
     ),
     retract_dynamic(Head),
-    '$current_clauses'(Head, Root), 
-    '$current_instance'(Head, Body, Root, Ptr, no_block),
-    '$erase'(Ptr),
-    '$unlock_predicate'(Root).
+    '$current_clauses'(Head, Root),
+    ( Body == 'basiccontrol:true' -> % a fact: match the compiled body
+        '$current_instance'(Head, Body, Root, Ptr, no_block),
+        '$erase'(Ptr),
+        '$unlock_predicate'(Root)
+    ; head_module(Head, M),
+      requalify_body(Body, M, pattern, SrcBody),
+      '$current_instance'(Head, RawBody, Root, Ptr, no_block),
+      requalify_body(RawBody, M, clause, SrcBody0),
+      ( SrcBody0 = SrcBody ->
+          '$erase'(Ptr), '$unlock_predicate'(Root)
+      ; '$unlock_predicate'(Root), fail
+      )
+    ).
 :- endif.
 
 :- if(defined(optim_comp)).
@@ -439,7 +452,12 @@ abolish_data_of(_).
 :- endif.
 :- pred clause(+Head,?Body) : cgoal(Head) => body(Body) + (iso, native)
    # "The clause '@var{Head} @tt{:-} @var{Body}' exists in the current
-   program. The predicate concerned must be dynamic.".
+   program. The predicate concerned must be dynamic.
+
+   @var{Body} is the source form of the stored body, relative to the
+   module of the predicate: goals of that module and control
+   constructs are unqualified, a goal of another module @var{M} is
+   @tt{@var{M}:@var{G}}, and a variable goal is @tt{call(@var{G})}.".
 
 :- if(defined(optim_comp)).
 clause(Head, Body) :-
@@ -453,9 +471,82 @@ clause(HEAD, Body) :-
     ( callable(Head) -> true ; throw(error(type_error(callable, Head), clause/2-1)) ),
     ( nonvar(Body), \+ callable(Body) -> throw(error(type_error(callable, Body), clause/2-2)) ; true ),
     clause_dynamic(Head),
+    head_module(Head, M),
     '$current_clauses'(Head, Root),
-    '$current_instance'(Head, Body, Root, _, no_block),
-    '$unlock_predicate'(Root).
+    '$current_instance'(Head, RawBody, Root, _, no_block),
+    '$unlock_predicate'(Root),
+    requalify_body(RawBody, M, clause, Body).
+
+head_module(Head, M) :-
+    functor(Head, QF, _),
+    ( module_split(QF, M0, _) -> M = M0 ; M = (-) ).
+
+% requalify_body(RawBody, M, K, Body): Body is the source form of the
+% compiled body RawBody of a predicate of module M. Compilation
+% qualifies each goal at the functor level ('M:p'), prefixes control
+% constructs with 'basiccontrol:', and compiles a variable goal V
+% either to 'internals:rt_module_exp'(V, goal, M, _, _, X),
+% 'hiord_rt:call'(X), or (inside a control construct) to a preceding
+% 'internals:rt_module_exp'(V, inside, M, _, _, X) and X in its place.
+% V becomes call(V) in a stored body (K = clause) and stays V in a
+% retract/1 pattern (K = pattern); X is a fresh variable of the copy,
+% so it is bound to that form. A goal of module M loses its prefix; a
+% goal of another module GM is written GM:G.
+% TODO: drop GM: when G alone resolves to the same predicate in M (as
+%   written in the source); needs the module system's import and
+%   export declarations at run time.
+requalify_body(V, _M, _K, V) :- var(V), !.
+requalify_body(G, M, K, Out) :-
+    functor(G, QF, A),
+    ( module_split(QF, GM, GN) -> true ; GM = (-), GN = QF ),
+    requalify_goal(GM, GN, A, G, M, K, Out).
+
+requalify_goal(basiccontrol, ',', 2, G, M, K, Out) :- !,
+    arg(1, G, A), arg(2, G, B),
+    ( metavar_call(A, B, V) -> metavar_form(K, V, Out)
+    ; metavar_inside(A, V, X) -> metavar_form(K, V, X), requalify_body(B, M, K, Out)
+    ; requalify_body(A, M, K, A1), requalify_body(B, M, K, B1), Out = (A1, B1)
+    ).
+requalify_goal(basiccontrol, ';', 2, G, M, K, (A1 ; B1)) :- !,
+    arg(1, G, A), arg(2, G, B),
+    requalify_body(A, M, K, A1), requalify_body(B, M, K, B1).
+requalify_goal(basiccontrol, '->', 2, G, M, K, (A1 -> B1)) :- !,
+    arg(1, G, A), arg(2, G, B),
+    requalify_body(A, M, K, A1), requalify_body(B, M, K, B1).
+requalify_goal(basiccontrol, (\+), 1, G, M, K, (\+ A1)) :- !,
+    arg(1, G, A), requalify_body(A, M, K, A1).
+requalify_goal(basiccontrol, N, 0, _G, _M, _K, N) :- !.
+requalify_goal(basiccontrol, N, A, G, _M, _K, Out) :- !,
+    functor(Out, N, A), copy_args(A, G, Out).
+requalify_goal(hiord_rt, call, 1, G, M, K, call(A1)) :- !,
+    arg(1, G, A), requalify_body(A, M, K, A1).
+requalify_goal(GM, GN, A, G, M, _K, Out) :-
+    ( GM == (-) -> Out = G
+    ; functor(G1, GN, A), copy_args(A, G, G1),
+      ( GM == M -> Out = G1 ; Out = GM:G1 )
+    ).
+
+metavar_form(clause, V, call(V)).
+metavar_form(pattern, V, V).
+
+metavar_call(A, B, V) :-
+    metavar_exp(A, goal, V, X),
+    nonvar(B), functor(B, BF, 1), module_split(BF, hiord_rt, call),
+    arg(1, B, Y), X == Y.
+
+metavar_inside(A, V, X) :-
+    metavar_exp(A, inside, V, X),
+    var(X).
+
+metavar_exp(A, Mode, V, X) :-
+    nonvar(A), functor(A, AF, 6), module_split(AF, internals, rt_module_exp),
+    arg(2, A, Mode0), Mode0 == Mode,
+    arg(1, A, V), arg(6, A, X).
+
+copy_args(0, _, _) :- !.
+copy_args(I, From, To) :-
+    arg(I, From, X), arg(I, To, X),
+    I1 is I-1, copy_args(I1, From, To).
 :- endif.
 
 :- if(defined(optim_comp)).
@@ -654,7 +745,8 @@ retract_dynamic(Head) :-
 dynamic1(F, Goal) :-
     '$predicate_property'(F, _, Prop), !,
     (   Prop/\2 =:= 2 -> true               % dynamic, xref rt_exp.c
-    ;   functor(F, N, A),
+    ;   functor(F, QN, A),
+        ( module_split(QN, _, N) -> true ; N = QN ),
         throw(error(permission_error(modify, static_procedure, N/A), Goal))
     ).
 dynamic1(F, _) :-
