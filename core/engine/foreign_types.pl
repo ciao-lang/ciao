@@ -277,8 +277,9 @@
 :- ttr_def(in_atm, [
     ctype_decl  = pointer(char),
     ctype_call  = pointer(char),
-    check       = ciao_is_atom_s,
-    exception   = error_in_arg('ERR_type_error(atom)'),
+    check       = [ciao_is_atom_s, ciao_is_c_string_atom_s],
+    exception   = [error_in_arg('ERR_type_error(atom)'),
+                   error_in_arg('ERR_representation_error(c_string)')],
     to_c        = ciao_atom_name_dup_s,
     free        = ciao_free ]).
 :- ttr_def(go_atm, [
@@ -294,8 +295,9 @@
 :- ttr_def(in_string, [
     ctype_decl  = pointer(char),
     ctype_call  = pointer(char),
-    check       = ciao_is_char_code_list,
-    exception   = error_in_arg('ERR_type_error(list)'), % TODO: on skel, ERR_representation_error(character_code) on elems?
+    check       = [ciao_is_char_code_list, ciao_is_c_string_list],
+    exception   = [error_in_arg('ERR_type_error(list)'), % TODO: on skel, ERR_representation_error(character_code) on elems?
+                   error_in_arg('ERR_representation_error(c_string)')],
     to_c        = ciao_list_to_str,
     free        = ciao_free ]).
 :- ttr_def(go_string, [

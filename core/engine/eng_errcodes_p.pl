@@ -138,6 +138,7 @@ representation_code(5, min_integer).
 representation_code(6, character_code).
 representation_code(7, nan_or_inf_to_integer).
 representation_code(8, max_atom_length).
+representation_code(9, c_string).
 
 evaluation_code(0, float_overflow).
 evaluation_code(1, int_overflow).

@@ -207,6 +207,12 @@ ciao_term ciao_put_number_chars(char *number_string);
 ciao_bool ciao_is_atom_s(ciao_ctx ctx, ciao_term atom);
 ciao_bool ciao_is_atom(ciao_term atom);
 
+/* An atom whose name is a C string (it holds no NUL) */
+ciao_bool ciao_is_c_string_atom_s(ciao_ctx ctx, ciao_term atom);
+ciao_bool ciao_is_c_string_atom(ciao_term atom);
+
+/* The name of an atom; NULL if it is not an atom or its name holds a
+   NUL (see ciao_is_c_string_atom()) */
 const char *ciao_atom_name_s(ciao_ctx ctx, ciao_term atom);
 const char *ciao_atom_name(ciao_term atom);
 
@@ -291,6 +297,8 @@ void ciao_raise_exception(ciao_term exception);
 /* Other data checks and conversions */
 
 ciao_bool ciao_is_char_code_list(ciao_ctx ctx, ciao_term term);
+/* A list of character codes with no 0: its text is a C string */
+ciao_bool ciao_is_c_string_list(ciao_ctx ctx, ciao_term term);
 ciao_bool ciao_is_byte_list(ciao_ctx ctx, ciao_term term);
 ciao_bool ciao_is_int_list(ciao_ctx ctx, ciao_term term);
 ciao_bool ciao_is_num_list(ciao_ctx ctx, ciao_term term);

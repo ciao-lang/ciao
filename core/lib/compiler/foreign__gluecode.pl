@@ -88,14 +88,25 @@ param_apply_t_decl(arg(N, _, _, _)) --> !,
 
 param_apply_ref(arg(N, _, _, _)) --> [~t(N) = call(ciao_ref, [ctx, ~x(N)])].
 
-param_apply_check(X) --> { Check = ~check_code(X) }, !,
-    [if(logical(\ Check), ~exception_code(X))]. 
+% A type's check may be a list of checks, each with its exception (in
+% the list of exceptions, at the same position), tested in order
+param_apply_check(arg(N, TTr, _, _)) --> { Check = ~ttr_check(TTr) }, !,
+    { Checks = ~as_list(Check) },
+    { ttr_exception(TTr, Exc) -> Excs = ~as_list(Exc) ; Excs = [] },
+    param_apply_checks(Checks, Excs, N).
 param_apply_check(_) --> !.
 
-check_code(arg(N, TTr, _, _)) := call(Check, [ctx, ~t(N)]) :- Check = ~ttr_check(TTr).
+param_apply_checks([], _, _) --> [].
+param_apply_checks([Check|Checks], Excs, N) -->
+    { Excs = [Exc|Excs1] -> true ; Exc = none, Excs1 = [] },
+    [if(logical(\ call(Check, [ctx, ~t(N)])), ~exception_code(N, Exc))],
+    param_apply_checks(Checks, Excs1, N).
 
-exception_code(arg(N, TTr, _, _)) := X :- X = ~exception_code_2(N, ~ttr_exception(TTr)), !.
-exception_code(_) := return('FALSE') :- !.
+as_list(Xs) := Xs :- Xs = [_|_], !.
+as_list(X) := [X].
+
+exception_code(N, Exc) := X :- X = ~exception_code_2(N, Exc), !.
+exception_code(_, _) := return('FALSE') :- !.
 
 exception_code_2(N, error_in_arg(Err)) := call('ERROR_IN_ARG', [~x(N), N + 1, Err]) :- !.
 exception_code_2(_, usage_fault(Msg)) := call('USAGE_FAULT', [Msg]) :- !.

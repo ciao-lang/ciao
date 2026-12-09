@@ -206,7 +206,11 @@ first and the corresponding C types after them):
      @tt{int32_t}, @tt{uint32_t}, @tt{int64_t}, @tt{uint64_t}.
 
    @item @tt{atm} corresponds to C's '@tt{char *}' (with trailing zero).
+     An atom whose name holds the character 0 is not a C string: as
+     an input argument it raises
+     @tt{representation_error(c_string)}.
    @item @tt{string} corresponds to C's '@tt{char *}' (with trailing zero).
+     A list with the code 0 raises @tt{representation_error(c_string)}.
 
    @item @tt{X_list} corresponds to C's '@tt{T *}' (an array of some
    ctype @tt{X} with C type @tt{T}, with associated length).
@@ -429,6 +433,11 @@ test term types.  Below, @tt{ciao_bool} is a type defined in
 
   Returns true if @tt{term} is an atom. 
 
+@item @tt{ciao_bool ciao_is_c_string_atom(ciao_term atom);}
+
+  Returns true if @tt{term} is an atom whose name is a C string (it
+  does not hold the character 0).
+
 @item @tt{ciao_bool ciao_is_list(ciao_term term);}
 
   Returns true if @tt{term} is a list (actually, a @tt{cons} cell).
@@ -473,6 +482,8 @@ The functions below can be used to recover the value of a
   internally used by Ciao}, and should not be deallocated, changed or
   altered in any form. The advantage of using it is that it is fast,
   as no data copying is needed.
+  It is @tt{NULL} if the name holds the character 0 (see
+  @tt{ciao_is_c_string_atom()}).
 
 @item @tt{char *ciao_atom_name_dup(ciao_term atom);}
 
@@ -480,6 +491,7 @@ The functions below can be used to recover the value of a
   modified, and the programmer has the responsibility of deallocating
   it after being used.  Due to the copy, it is slower than calling
   @tt{char *ciao_atom_name()}.
+  It is @tt{NULL} when @tt{ciao_atom_name()} is.
 
 @item @tt{ciao_term ciao_list_head(ciao_term term);}
 
@@ -495,6 +507,7 @@ The functions below can be used to recover the value of a
 
   Extracts the name of the structure @tt{term}.  Requires @tt{term} to
   be a structure.
+  It is @tt{NULL} if the name holds the character 0.
 
 @item @tt{int ciao_structure_arity(ciao_term term);}
 

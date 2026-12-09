@@ -510,11 +510,22 @@ ciao_bool ciao_is_atom(ciao_term term) {
   return ciao_is_atom_s(ciao_implicit_ctx, term);
 }
 
+ciao_bool ciao_is_c_string_atom_s(ciao_ctx ctx, ciao_term term) {
+  tagged_t t;
+  t = ciao_unref(ctx, term);
+  DEREF(t, t);
+  return TaggedIsATM(t) && !AtomHasNul(t);
+}
+
+ciao_bool ciao_is_c_string_atom(ciao_term term) {
+  return ciao_is_c_string_atom_s(ciao_implicit_ctx, term);
+}
+
 const char *ciao_atom_name_s(ciao_ctx ctx, ciao_term term) {
   tagged_t t;
   t = ciao_unref(ctx, term);
   DEREF(t, t);
-  if (!TaggedIsATM(t)) {
+  if (!TaggedIsATM(t) || AtomHasNul(t)) {
     return (const char *)NULL;
   } else { 
     atom_t *atomptr;
@@ -531,6 +542,7 @@ char *ciao_atom_name_dup_s(ciao_ctx ctx, ciao_term term) {
   const char *s2;
   char *s;
   s2 = ciao_atom_name_s(ctx, term);
+  if (s2 == NULL) return NULL;
   s = (char *)ciao_malloc(sizeof(char *) * (strlen(s2) + 1));
   strcpy(s, s2);
   return s;
@@ -548,6 +560,7 @@ const char *ciao_structure_name_s(ciao_ctx ctx, ciao_term term) {
     return (const char *)NULL;
   } else {
     tagged_t f = TaggedToHeadfunctor(t);
+    if (AtomHasNul(f)) return (const char *)NULL;
     return GetString(f);
   }
 }
@@ -826,6 +839,9 @@ ciao_bool Name(ciao_ctx ctx, ciao_term term) { \
 }
 #define IsByte(I) ((I) >= 0 && (I) <= 255)
 TEMPLATE(ciao_is_char_code_list, isValidRune)
+#define IsCStringRune(I) ((I) != 0 && isValidRune((I)))
+TEMPLATE(ciao_is_c_string_list, IsCStringRune)
+#undef IsCStringRune
 TEMPLATE(ciao_is_byte_list, IsByte)
 #undef IsByte
 #undef TEMPLATE
