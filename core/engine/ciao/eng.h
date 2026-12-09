@@ -1877,6 +1877,8 @@ struct atom_ {
   /* the name has only bytes below 0x80: its byte offsets are character
      offsets */
   unsigned int is_ascii:1;
+  /* the name holds a NUL: it is not a C string (see AtomHasNul) */
+  unsigned int has_nul:1;
                                /* support for locking on atom names. MCL. */
 #if defined(USE_THREADS)                    /* Do not waste space otherwise */
   LOCK atom_lock_l;                      /* May be held for a long time */

@@ -986,6 +986,10 @@ CBOOL__PROTO(prolog_open) {
   modespec[1] = 'b';
   modespec[2] = 0;
 
+  if (TaggedIsATM(X(0)) && AtomHasNul(X(0))) {
+    what_happened = STRANGE_SOURCE_SINK;
+    goto bombit;
+  }
   fileptr = (TaggedIsATM(X(0)) ? fopen(GetString(X(0)), modespec) :
              TaggedIsSmall(X(0)) ? fdopen(GetSmall(X(0)), modespec) :
              NULL);

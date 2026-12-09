@@ -393,6 +393,13 @@ bool_t expand_file_name(const char *name, bool_t abs, char *target) {
   return TRUE;
 }
 
+/* expand_file_name() of the name of the atom A; FALSE if that name
+   holds a NUL (no file has it) */
+static bool_t expand_atom_file_name(tagged_t a, bool_t abs, char *target) {
+  if (AtomHasNul(a)) return FALSE;
+  return expand_file_name(GetString(a), abs, target);
+}
+
 #undef TARGET_CONCAT
 #undef TARGET_ADD
 #undef NAME_END
@@ -471,7 +478,7 @@ CBOOL__PROTO(prolog_unix_cd) {
     BUILTIN_ERROR(ERR_type_error(atom), X(1), 2);
   }
   /* check argument domain error */
-  if (!expand_file_name(GetString(X(1)), TRUE, pathBuf)) {
+  if (!expand_atom_file_name(X(1), TRUE, pathBuf)) {
     BUILTIN_ERROR(ERR_domain_error(source_sink), X(1), 2);
   }
   /* If there is another problem ...*/
@@ -620,6 +627,7 @@ CBOOL__PROTO(prolog_unix_mktemp) {
 
   /* check type argument */
   if (!TaggedIsATM(X(0))) ERROR_IN_ARG(X(0), 1, ERR_type_error(atom));
+  if (AtomHasNul(X(0))) BUILTIN_ERROR(ERR_domain_error(source_sink), X(0), 1);
 
   strcpy(template, GetString(X(0)));
 
@@ -651,7 +659,7 @@ CBOOL__PROTO(prolog_unix_access) {
   if (!TaggedIsSmall(X(1)) || (mode = GetSmall(X(1))) & ~255) /* Not a byte */
     ERROR_IN_ARG(X(1), 2, ERR_type_error(byte));
 
-  if (!expand_file_name(GetString(X(0)), TRUE, pathBuf))
+  if (!expand_atom_file_name(X(0), TRUE, pathBuf))
     return FALSE;
 
   CBOOL__TEST(access(pathBuf,mode) == 0);
@@ -680,7 +688,7 @@ CBOOL__PROTO(prolog_directory_files) {
     ERROR_IN_ARG(X(0), 1, ERR_type_error(atom));
   }
   /* check domain argument */
-  if (!expand_file_name(GetString(X(0)), TRUE, pathBuf)) {
+  if (!expand_atom_file_name(X(0), TRUE, pathBuf)) {
     BUILTIN_ERROR(ERR_domain_error(source_sink), X(0), 1);
   }
 
@@ -820,7 +828,7 @@ CBOOL__PROTO(prolog_file_properties) {
     ERROR_IN_ARG(X(0), 1, ERR_type_error(atom));
   }
   /* check argument domain error */
-  if (!expand_file_name(GetString(X(0)), TRUE, pathBuf)) {
+  if (!expand_atom_file_name(X(0), TRUE, pathBuf)) {
     BUILTIN_ERROR(ERR_domain_error(source_sink), X(0), 1);
   }
   DEREF(X(2), X(2));
@@ -919,7 +927,7 @@ CBOOL__PROTO(prolog_modif_time_us) {
   DEREF(X(0), X(0));
   if (IsVar(X(0))) BUILTIN_ERROR(ERR_instantiation_error, X(0), 1);
   if (!TaggedIsATM(X(0))) ERROR_IN_ARG(X(0), 1, ERR_type_error(atom));
-  if (!expand_file_name(GetString(X(0)), TRUE, pathBuf)) {
+  if (!expand_atom_file_name(X(0), TRUE, pathBuf)) {
     BUILTIN_ERROR(ERR_domain_error(source_sink), X(0), 1);
   }
 #if defined(_WIN32) || defined(_WIN64) /* MinGW */
@@ -954,7 +962,7 @@ CBOOL__PROTO(prolog_touch) {
   if (!TaggedIsATM(X(0)))
     ERROR_IN_ARG(X(0), 1, ERR_type_error(atom));
 
-  if (!expand_file_name(GetString(X(0)), TRUE, file))
+  if (!expand_atom_file_name(X(0), TRUE, file))
     return FALSE;
 
   /* Try to open the file, create it if necessary. */
@@ -1004,7 +1012,7 @@ CBOOL__PROTO(prolog_unix_chmod) {
     ERROR_IN_ARG(X(0), 1, ERR_type_error(atom));
   }
   /* check domain argument */
-  if (!expand_file_name(GetString(X(0)), TRUE, pathBuf)) {
+  if (!expand_atom_file_name(X(0), TRUE, pathBuf)) {
     BUILTIN_ERROR(ERR_domain_error(source_sink), X(0), 1);
   }
   DEREF(X(1), X(1));
@@ -1075,7 +1083,7 @@ CBOOL__PROTO(prolog_unix_delete) {
     ERROR_IN_ARG(X(0), 1, ERR_type_error(atom));
   }
   /* check argument domain error */
-  if (!expand_file_name(GetString(X(0)), TRUE, pathBuf)) {
+  if (!expand_atom_file_name(X(0), TRUE, pathBuf)) {
     BUILTIN_ERROR(ERR_domain_error(source_sink), X(0), 1);
   }
   /* Try to unlink, if anything go wrong, raise an error */
@@ -1157,10 +1165,10 @@ CBOOL__PROTO(prolog_unix_rename) {
     ERROR_IN_ARG(X(1), 2, ERR_type_error(atom));
   }
   /* check domain of the two arguments */
-  if (!expand_file_name(GetString(X(0)), TRUE, orig_name)) {
+  if (!expand_atom_file_name(X(0), TRUE, orig_name)) {
     BUILTIN_ERROR(ERR_domain_error(source_sink), X(0), 1);
   }
-  if (!expand_file_name(GetString(X(1)), TRUE, new_name)) {
+  if (!expand_atom_file_name(X(1), TRUE, new_name)) {
     BUILTIN_ERROR(ERR_domain_error(source_sink), X(1), 2);
   }
   /* if anything fails, raise and exception */
@@ -1200,7 +1208,7 @@ CBOOL__PROTO(prolog_unix_mkdir) {
     ERROR_IN_ARG(X(0), 1, ERR_type_error(atom));
   }
   /* check domain argument */
-  if (!expand_file_name(GetString(X(0)), TRUE, dirname)) {
+  if (!expand_atom_file_name(X(0), TRUE, dirname)) {
     BUILTIN_ERROR(ERR_domain_error(source_sink), X(0), 1);
   }
   DEREF(X(1), X(1));
@@ -1259,7 +1267,7 @@ CBOOL__PROTO(prolog_unix_rmdir) {
     ERROR_IN_ARG(X(0), 1, ERR_type_error(atom));
   }
   /* Check domain error */
-  if (!expand_file_name(GetString(X(0)), TRUE, dirname)) {
+  if (!expand_atom_file_name(X(0), TRUE, dirname)) {
     BUILTIN_ERROR(ERR_domain_error(source_sink), X(0), 1);
   }
   /* check that file exists */
@@ -1497,8 +1505,10 @@ CBOOL__PROTO(prolog_c_copy_file) {
   char buffer[COPYFILE_BUFSIZE];
   errno = 0;
   DEREF(X(0), X(0));
+  if (AtomHasNul(X(0))) BUILTIN_ERROR(ERR_domain_error(source_sink), X(0), 1);
   source = GetString(X(0));
   DEREF(X(1), X(1));
+  if (AtomHasNul(X(1))) BUILTIN_ERROR(ERR_domain_error(source_sink), X(1), 2);
   destination = GetString(X(1));
   DEREF(X(2), X(2));
   copy_flag = TaggedToIntmach(X(2));
@@ -1911,6 +1921,7 @@ CBOOL__PROTO(prolog_get_numcores)
 */
 
 CBOOL__PROTO(prolog_find_file) {
+  ERR__FUNCTOR("internals:$find_file", 8);
   char *libDir, *path, *opt, *suffix;
   char pathBuf[MAXPATHLEN+8];
   /* MAXATOM may change dynamically to make room for longer atoms */
@@ -1922,8 +1933,16 @@ CBOOL__PROTO(prolog_find_file) {
   int64_t t_opt, t_pri;
 
   DEREF(X(0), X(0));
+  if (AtomHasNul(X(0))) {
+    checkdealloc_ARRAY(char, relBufSize, relBuf);
+    ERROR_IN_ARG(X(0), 1, ERR_domain_error(source_sink));
+  }
   libDir = GetString(X(0));
   DEREF(X(1), X(1));
+  if (AtomHasNul(X(1))) {
+    checkdealloc_ARRAY(char, relBufSize, relBuf);
+    ERROR_IN_ARG(X(1), 2, ERR_domain_error(source_sink));
+  }
   path = GetString(X(1));
   DEREF(X(2), X(2));
   opt = GetString(X(2));
@@ -2082,18 +2101,16 @@ CBOOL__PROTO(prolog_home_directory) {
 }
 
 CBOOL__PROTO(prolog_expand_file_name) {
-  char *path;
   /* MAXATOM may change dinamically to make room for longer atoms */
   int relBufSize =2*MAXATOM+2; // TODO: compute size instead (JFMC)
   char *relBuf = checkalloc_ARRAY(char, relBufSize);
 
   DEREF(X(0), X(0));
-  path = GetString(X(0));
 
   DEREF(X(1), X(1));
   bool_t abs = (X(1) == atom_true);
   
-  if (!expand_file_name(path, abs, relBuf)) {
+  if (!expand_atom_file_name(X(0), abs, relBuf)) {
     checkdealloc_ARRAY(char, relBufSize, relBuf);
     return FALSE;
   }
@@ -3091,6 +3108,7 @@ CBOOL__PROTO(prolog_exec) {
   if (!TaggedIsATM(X(0))) {
     BUILTIN_ERROR(ERR_type_error(atom), X(0), 1);
   }
+  if (AtomHasNul(X(0))) BUILTIN_ERROR(ERR_domain_error(source_sink), X(0), 1);
   command = GetString(X(0));
 
   /* Compute number of arguments and check types */
@@ -3113,6 +3131,7 @@ CBOOL__PROTO(prolog_exec) {
   /* Get (optional) child execution directory */
   DEREF(X(6), X(6));
   if (TaggedIsATM(X(6))) {
+    if (AtomHasNul(X(6))) BUILTIN_ERROR(ERR_domain_error(source_sink), X(6), 7);
     pr.cwd = GetString(X(6));
   } else {
     pr.cwd = NULL;

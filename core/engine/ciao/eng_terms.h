@@ -415,6 +415,10 @@
 #define GetAtomLen(X)   (strlen(GetString((X))))
 #endif
 
+/* The name of the atom X holds a NUL: it cannot go where a C string
+   is expected (a file name) */
+#define AtomHasNul(X)   (TaggedToAtom((X))->has_nul)
+
 /* 1 + no. untyped words */
 #define LargeArity(X)   (PointerPart(X)>>tagged__atm_offset)
 /* LargeArity() in bytes */
