@@ -1530,13 +1530,12 @@ static CFUN__PROTO(fr_atom, int, fr_d_t *d, int tag, tagged_t *out) {
     CFUN__PROCEED(FR_OK);
   }
   FR_D_CALL(CFUN__EVAL(fr_bytes, d, n));
-  if (memchr(d->buf, 0, n) != NULL) CFUN__PROCEED(FR_FAIL); /* (no NUL in atoms yet) */
   if (d->natoms == d->atoms_size) {
     intmach_t size = 2*d->atoms_size;
     d->atoms = checkrealloc_ARRAY(tagged_t, d->atoms_size, size, d->atoms);
     d->atoms_size = size;
   }
-  *out = d->atoms[d->natoms++] = GET_ATOM(d->buf);
+  *out = d->atoms[d->natoms++] = GET_ATOM_L(d->buf, n);
   CFUN__PROCEED(FR_OK);
 }
 

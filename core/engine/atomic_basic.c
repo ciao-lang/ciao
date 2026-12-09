@@ -402,7 +402,7 @@ static CBOOL__PROTO(prolog_constant_codes,
     }
   }
 
-  if (numberp) {
+  if (numberp && memchr(Atom_Buffer, 0, i) == NULL) {
     tagged_t result;
     if (ci==2) {
       if (TaggedIsSmall(X(1))) {
@@ -429,8 +429,11 @@ static CBOOL__PROTO(prolog_constant_codes,
       BUILTIN_ERROR(ERR_syntax_error(illegal_number), X(ci), ci+1);
     }
   }
+  if (numberp && !atomp && ci==1) { /* number_codes/2 with a NUL */
+    BUILTIN_ERROR(ERR_syntax_error(illegal_number), X(ci), ci+1);
+  }
   CBOOL__TEST(atomp);
-  CBOOL__LASTUNIFY(GET_ATOM(Atom_Buffer), X(0));
+  CBOOL__LASTUNIFY(GET_ATOM_L(Atom_Buffer, i), X(0));
 
  construct_list:
   if (IsVar(X(0))) {
@@ -454,8 +457,10 @@ static CBOOL__PROTO(prolog_constant_codes,
     }
     CVOID__CALL(number_to_string,X(0),base);
     s = Atom_Buffer;
+    i = strlen(s);
   } else if (atomp && TaggedIsATM(X(0))) {
     s = GetString(X(0));
+    i = GetAtomLen(X(0));
   } else {
     if (numberp) {
       if (atomp) {
@@ -468,7 +473,6 @@ static CBOOL__PROTO(prolog_constant_codes,
     }
   }
 
-  i = strlen(s);
   ENSURE_HEAP_LST(utf8_rune_count(s, i), ci+1);
   CBOOL__LASTUNIFY(CFUN__EVAL(utf8_to_list, s, i),X(ci));
 }
@@ -563,13 +567,7 @@ CBOOL__PROTO(prolog_atom_bytes) {
   case LIST_NOT_INTEGER: BUILTIN_ERROR(ERR_type_error(byte), bad, 2);
   case LIST_BAD_ELEMENT: BUILTIN_ERROR(ERR_type_error(byte), bad, 2);
   }
-  /* (the atom table holds NUL-terminated names) */
-  if (memchr(Atom_Buffer, 0, n) != NULL) {
-    BUILTIN_ERROR(ERR_representation_error(character), X(1), 2);
-  }
-  ENSURE_ATOM_BUFFER(n, {});
-  Atom_Buffer[n] = '\0';
-  CBOOL__LASTUNIFY(GET_ATOM(Atom_Buffer), X(0));
+  CBOOL__LASTUNIFY(GET_ATOM_L(Atom_Buffer, n), X(0));
 }
 
 /* string_bytes(String, Bytes) */
@@ -627,7 +625,7 @@ CBOOL__PROTO(prolog_atom_length) {
 /* sub_atom(Atom, Before, Lenght, Sub_atom) */
 CBOOL__PROTO(prolog_sub_atom) {
   ERR__FUNCTOR("atomic_basic:sub_atom", 4);
-  char *s, *s1;
+  char *s;
   intmach_t l, b, atom_length, bo, eo;
 
   DEREF(X(0),X(0));
@@ -656,13 +654,7 @@ CBOOL__PROTO(prolog_sub_atom) {
   bo = AtomRuneOffset(X(0), b);
   eo = AtomRuneOffset(X(0), b+atom_length);
 
-  GET_ATOM_BUFFER(s1, eo-bo+1);
-
-  memcpy(s1, s+bo, eo-bo);
-
-  *(s1+eo-bo) = '\0';
-
-  CBOOL__LASTUNIFY(GET_ATOM(Atom_Buffer),X(3));
+  CBOOL__LASTUNIFY(GET_ATOM_L(s+bo, eo-bo),X(3));
 }
 
 extern try_node_t *address_nd_atom_concat;
@@ -687,7 +679,7 @@ CBOOL__PROTO(prolog_atom_concat) {
       /* atom_concat(+, +, ?) */
       s2 = GetString(X(1));
 
-      new_atom_length = GetAtomLen(X(0)) + GetAtomLen(X(1)) + 1;
+      new_atom_length = GetAtomLen(X(0)) + GetAtomLen(X(1));
 
       // TODO: add some limit? (JFMC)
       // #if !defined(USE_DYNAMIC_ATOM_SIZE)
@@ -697,34 +689,26 @@ CBOOL__PROTO(prolog_atom_concat) {
       // #endif
       GET_ATOM_BUFFER(s, new_atom_length);
 
-      /* Append the two strings in atom_buffer */
-      while (*s1)
-        *s++ = *s1++;
-      while (*s2)
-        *s++ = *s2++;
-      *s = '\0';
-      CBOOL__LASTUNIFY(GET_ATOM(Atom_Buffer),X(2));
+      /* Append the two names in atom_buffer */
+      memcpy(s, s1, GetAtomLen(X(0)));
+      memcpy(s + GetAtomLen(X(0)), s2, GetAtomLen(X(1)));
+      CBOOL__LASTUNIFY(GET_ATOM_L(Atom_Buffer, new_atom_length),X(2));
     } else if (IsVar(X(1))) {
       if (!TaggedIsATM(X(2))) { ERROR_IN_ARG(X(2),3,ERR_type_error(atom)); }
       /* atom_concat(+, -, +) */
       s2 = GetString(X(2));
 
-      new_atom_length = GetAtomLen(X(2))+1;
-
-      for ( ; *s1 != 0 && *s2 != 0; s1++, s2++) {
-        CBOOL__TEST(*s1 == *s2);
-      }
-      CBOOL__TEST(*s1 == 0);
+      /* X(0) a prefix of X(2) */
+      CBOOL__TEST(GetAtomLen(X(0)) <= GetAtomLen(X(2)));
+      CBOOL__TEST(memcmp(s1, s2, GetAtomLen(X(0))) == 0);
       /* (the rest starts a character of X(2)) */
       CBOOL__TEST(TaggedToAtom(X(2))->is_ascii ||
                   utf8_is_boundary(GetString(X(2)), GetAtomLen(X(2)),
                                    GetAtomLen(X(0))));
 
-      GET_ATOM_BUFFER(s, new_atom_length);
-
-      strcpy(s, s2);
-
-      CBOOL__LASTUNIFY(GET_ATOM(Atom_Buffer),X(1));
+      CBOOL__LASTUNIFY(GET_ATOM_L(s2 + GetAtomLen(X(0)),
+                                  GetAtomLen(X(2)) - GetAtomLen(X(0))),
+                       X(1));
     } else {
       BUILTIN_ERROR(ERR_type_error(atom),X(1),2);
     }
@@ -741,23 +725,15 @@ CBOOL__PROTO(prolog_atom_concat) {
 
       s = s2+new_atom_length;
 
-      CBOOL__TEST(strcmp(s1, s) == 0); /* fail if different */
+      /* X(1) a suffix of X(2) */
+      CBOOL__TEST(memcmp(s1, s, GetAtomLen(X(1))) == 0);
       /* (X(1) starts a character of X(2)) */
       CBOOL__TEST(TaggedToAtom(X(2))->is_ascii ||
                   utf8_is_boundary(s2, GetAtomLen(X(2)), new_atom_length));
 
-      GET_ATOM_BUFFER(s, new_atom_length+1);
-
-      strncpy(s, s2, new_atom_length);
-
-      *(s+new_atom_length) = '\0';
-
-      CBOOL__LASTUNIFY(GET_ATOM(Atom_Buffer),X(0));
+      CBOOL__LASTUNIFY(GET_ATOM_L(s2, new_atom_length),X(0));
     } else if (IsVar(X(1))) {
       /* atom_concat(-, -, +) */
-      s2 = GetString(X(2));
-      new_atom_length = GetAtomLen(X(2))+1;
-      GET_ATOM_BUFFER(s, new_atom_length); // 's' is unused
       X(3) = TaggedZero;
       CVOID__CALL(push_choicept,address_nd_atom_concat);
       CBOOL__LASTCALL(nd_atom_concat);
@@ -775,7 +751,7 @@ CBOOL__PROTO(nd_atom_concat) {
   intmach_t i = GetSmall(X(3));
   intmach_t n;
   int k;
-  char *s, *s1, *s2;
+  char *s2;
   c_rune_t r;
 
   s2 = GetString(X(2));
@@ -792,15 +768,8 @@ CBOOL__PROTO(nd_atom_concat) {
     CVOID__CALL(pop_choicept);
   }
 
-  s = Atom_Buffer;
-
-  s1 = s2 + i;
-  strcpy(s, s1);
-  CBOOL__UnifyCons(GET_ATOM(Atom_Buffer),X(1));
-
-  strcpy(s, s2);
-  *(s+i) = '\0';
-  CBOOL__UnifyCons(GET_ATOM(Atom_Buffer),X(0));
+  CBOOL__UnifyCons(GET_ATOM_L(s2 + i, n - i),X(1));
+  CBOOL__UnifyCons(GET_ATOM_L(s2, i),X(0));
   CBOOL__PROCEED;
 }
 

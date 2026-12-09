@@ -444,7 +444,10 @@
 #endif
 #define BoxFloat(X) make_float(Arg,(X))
 #define MakeAtom(X) TagIndex(ATM,X)
+/* The atom named by the C string X (it cannot hold a NUL) */
 #define GET_ATOM(X) MakeAtom(lookup_atom_idx(X))
+/* The atom named by the L bytes at S (which may hold NUL) */
+#define GET_ATOM_L(S, L) MakeAtom(lookup_atom_idx_len((S), (L)))
 
 #define TaggedToIntmach(X) (TaggedIsSmall(X) ? GetSmall(X) : get_integer(X))
 #define TaggedToFloat(X) (TaggedIsSmall(X) ? (flt64_t)GetSmall(X) : blob_to_flt64(X))

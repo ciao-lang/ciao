@@ -606,6 +606,15 @@ static void classify_atom(atom_t *s) {
     s->has_special=TRUE;
   }
 
+  /* A name with a NUL: the scan above stopped there; the bytes after
+     it count for is_ascii, and the atom needs quotes ('\0\') */
+  if (memchr(s->name, 0, s->atom_len) != NULL) {
+    const unsigned char *p = (const unsigned char *)s->name;
+    for (uintmach_t i = 0; i < s->atom_len; i++) {
+      if (p[i] > 0x7F) { s->is_ascii = FALSE; break; }
+    }
+    s->has_special = TRUE;
+  }
 }
 
 
