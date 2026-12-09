@@ -8,15 +8,11 @@
 extern hashtab_t *switch_on_function;
 
 intmach_t lookup_atom_idx(char *str);
+intmach_t lookup_atom_idx_len(char *str, uintmach_t len);
 
-#if defined(ABSMACH_OPT__atom_len)
 atom_t *new_atom_check(char *str, 
                        unsigned int str_len,
                        unsigned int index);
-#else
-atom_t *new_atom_check(char *str, 
-                       unsigned int index);
-#endif
 
 void glb_init_each_time(void);
 CVOID__PROTO(init_each_time);

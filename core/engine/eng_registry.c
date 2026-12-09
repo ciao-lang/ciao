@@ -330,16 +330,10 @@ definition_t *address_ucc;
 /* insert atom in global table */
 /*  MCL: there is an implicit assumption that the table is not full */
 
-#if defined(ABSMACH_OPT__atom_len)
 static hashtab_node_t *atom_gethash(hashtab_t *sw,
                                     tagged_t key,
                                     char *str,
                                     uintmach_t str_len)
-#else
-static hashtab_node_t *atom_gethash(hashtab_t *sw,
-                                    tagged_t key,
-                                    char *str)
-#endif
 {
   hashtab_node_t *hnode;
 #if defined(ATOMGC)
@@ -354,18 +348,14 @@ static hashtab_node_t *atom_gethash(hashtab_t *sw,
     hnode = SW_ON_KEY_NODE_FROM_OFFSET(sw, t0);
 #if !defined(ATOMGC)
     if ((hnode->key==key 
-#if defined(ABSMACH_OPT__atom_len)
          && hnode->value.atomp->atom_len == str_len
-#endif
-         && strcmp(hnode->value.atomp->name, str)==0) ||
+         && memcmp(hnode->value.atomp->name, str, str_len)==0) ||
         !hnode->key)
       return hnode;
 #else
     if ((hnode->key == key) 
-#if defined(ABSMACH_OPT__atom_len)
         && hnode->value.atomp->atom_len == str_len
-#endif
-        && (strcmp(hnode->value.atomp->name, str) == 0))
+        && (memcmp(hnode->value.atomp->name, str, str_len) == 0))
       return hnode;
     else if (!hnode->key)
       return first_erased ? first_erased : hnode;
@@ -375,27 +365,31 @@ static hashtab_node_t *atom_gethash(hashtab_t *sw,
   }
 }
 
+/* The hash of an atom's name, its LEN bytes.  (h<<3)+4: the low bits
+   are masked away; the key is never 0 (an empty slot) nor 1 (a slot
+   freed by atom GC). */
+static unsigned int atom_hash(const char *str, uintmach_t len) {
+  unsigned int h = 0;
+  const unsigned char *c = (const unsigned char *)str;
+  for (uintmach_t i = 0; i < len; i++) {
+    h = (h<<1) + c[i];
+  }
+  return (h<<3) + 4;
+}
+
 intmach_t lookup_atom_idx(char *str) {
+  return lookup_atom_idx_len(str, strlen(str));
+}
+
+/* The index of the atom whose name is the ATOM_LEN bytes at STR (which
+   may include NUL), made new if needed */
+intmach_t lookup_atom_idx_len(char *str, uintmach_t atom_len) {
   hashtab_node_t *hnode;
-  unsigned int hashcode = 0;
+  unsigned int hashcode;
   intmach_t count, size;
   intmach_t current_mem = total_mem_count;
-  char *c = str;
 
-#if defined(ABSMACH_OPT__atom_len)
-  uintmach_t atom_len = 0;
-#endif
-  
-  while (*c) {
-    hashcode = (hashcode<<1) + *((unsigned char *)c++);
-#if defined(ABSMACH_OPT__atom_len)
-    atom_len++;
-#endif
-  }
-
-  hashcode = (hashcode<<3)+4;   /* low bits are masked away; ensure it is
-                                   not 0 --- it cannot be 1, either, which is
-                                   very important for atom GC */
+  hashcode = atom_hash(str, atom_len);
 /*
   while ((hnode=hashtab_get(ciao_atoms, (tagged_t)hashcode)) &&
          hnode->key==(tagged_t)hashcode &&
@@ -405,11 +399,7 @@ intmach_t lookup_atom_idx(char *str) {
                                    233509&0x00007
 */
 
-#if defined(ABSMACH_OPT__atom_len)
   hnode = atom_gethash(ciao_atoms, (tagged_t)hashcode, str, atom_len);
-#else
-  hnode = atom_gethash(ciao_atoms, (tagged_t)hashcode, str);
-#endif
 
 #if defined(ATOMGC)
   if (hnode->key && hnode->key != 1) /* if ATOMGC, '1' marks freed position */
@@ -438,27 +428,19 @@ intmach_t lookup_atom_idx(char *str) {
                          null... */
        /* size *= 2; */
       if ((h1 = atmtab[i]) != NULL) { /* There may be holes when doing GC */
-#if defined(ABSMACH_OPT__atom_len)
         atmtab[i] = h2 = atom_gethash(new_table, 
                                       h1->key, 
                                       str,
                                       h1->value.atomp->atom_len);
-#else
-        atmtab[i] = h2 = atom_gethash(new_table, h1->key, str);
-#endif
         h2->key = h1->key;
         h2->value.atomp = h1->value.atomp;
       }
 #else
       h1 = atmtab[i];
-#if defined(ABSMACH_OPT__atom_len)
       atmtab[i] = h2 = atom_gethash(new_table, 
                                     h1->key, 
                                     str,
                                     h1->value.atomp->atom_len);
-#else
-      atmtab[i] = h2 = atom_gethash(new_table, h1->key, str);
-#endif
       h2->key = h1->key;
       h2->value.atomp = h1->value.atomp;
 #endif
@@ -480,11 +462,7 @@ intmach_t lookup_atom_idx(char *str) {
                           size,
                           ciao_atoms);
     new_table->count = count;
-#if defined(ABSMACH_OPT__atom_len)
     hnode = atom_gethash(new_table, (tagged_t)hashcode, str, atom_len);
-#else
-    hnode = atom_gethash(new_table, (tagged_t)hashcode, str);
-#endif
     ciao_atoms = new_table;
     size = size << 1;
   }
@@ -500,11 +478,7 @@ intmach_t lookup_atom_idx(char *str) {
     ciao_atoms->next_index = count;
 #endif
 
-#if defined(ABSMACH_OPT__atom_len)
   hnode->value.atomp = new_atom_check(str, atom_len, count);
-#else
-  hnode->value.atomp = new_atom_check(str, count);
-#endif
   atmtab[count] = hnode;
 
   ciao_atoms->count++;
@@ -625,6 +599,7 @@ static void classify_atom(atom_t *s) {
               (c0=='/' && c1=='*'))) {
     s->has_special=TRUE;
   }
+
 }
 
 
@@ -652,22 +627,13 @@ static void classify_atom(atom_t *s) {
 #define MIN_MEM_CHUNK_SIZE 4096
 #define MAX(a, b) (a > b ? a : b)
 
-#if defined(ABSMACH_OPT__atom_len)
 atom_t *new_atom_check(char *str,
                        unsigned int str_len,
                        unsigned int index)
-#else
-atom_t *new_atom_check(char *str,
-                       unsigned int index)
-#endif
 {
   atom_t *s;
 
-#if defined(ABSMACH_OPT__atom_len)
   int len = SIZEOF_FLEXIBLE_STRUCT(atom_t, char, str_len + 1);
-#else
-  int len = SIZEOF_FLEXIBLE_STRUCT(atom_t, char, strlen(str) + 1);
-#endif
   
   /* Adjust to a tagged pointer */
   prolog_chars = (char *)ALIGN_TO(sizeof(tagged_t), (uintptr_t)prolog_chars);
@@ -679,10 +645,11 @@ atom_t *new_atom_check(char *str,
   s = (atom_t *)prolog_chars;
   prolog_chars += len;
   s->index = index;
-  (void) strcpy(s->name, str);
-#if defined(ABSMACH_OPT__atom_len)
+  /* the length is the name's; the '\0' after it is for C code that
+     reads names as strings (cut at a NUL, never past the end) */
+  memcpy(s->name, str, str_len);
+  s->name[str_len] = '\0';
   s->atom_len = str_len;
-#endif
   classify_atom(s);
 
 #if defined(USE_THREADS)
