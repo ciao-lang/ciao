@@ -365,16 +365,22 @@ static hashtab_node_t *atom_gethash(hashtab_t *sw,
   }
 }
 
-/* The hash of an atom's name, its LEN bytes.  (h<<3)+4: the low bits
-   are masked away; the key is never 0 (an empty slot) nor 1 (a slot
-   freed by atom GC). */
+/* The hash of an atom's name, its LEN bytes: FNV-1a with a murmur3
+   final avalanche, which spreads names that share a long prefix (a
+   shift-and-add hash puts them on one probe chain).  (h<<3)+4: the key
+   is never 0 (an empty slot) nor 1 (a slot freed by atom GC), and its
+   entropy is above the low bits the bucket mask discards.  Growth
+   rehashes by the stored key: the function can change freely. */
 static unsigned int atom_hash(const char *str, uintmach_t len) {
-  unsigned int h = 0;
+  unsigned int h = 2166136261u;               /* FNV-1a 32-bit basis */
   const unsigned char *c = (const unsigned char *)str;
   for (uintmach_t i = 0; i < len; i++) {
-    h = (h<<1) + c[i];
+    h = (h ^ c[i]) * 16777619u;               /* FNV-1a 32-bit prime */
   }
-  return (h<<3) + 4;
+  h ^= h >> 16; h *= 0x85ebca6bu;             /* murmur3 fmix32 */
+  h ^= h >> 13; h *= 0xc2b2ae35u;
+  h ^= h >> 16;
+  return (h << 3) + 4;
 }
 
 intmach_t lookup_atom_idx(char *str) {
