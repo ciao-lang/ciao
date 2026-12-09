@@ -567,7 +567,7 @@ stream_prop(input).
 stream_prop(output).
 stream_prop(alias(A)) :- atm(A).
 stream_prop(position(_)).
-stream_prop(end_of_stream(E)) :- stream_eos(_, E).
+stream_prop(end_of_stream(E)) :- stream_eos_state(E).
 stream_prop(eof_action(A)) :- eof_action(A).
 stream_prop(reposition(B)) :- bool(B).
 stream_prop(type(T)) :- stream_type(T).
@@ -1138,6 +1138,11 @@ open_option(lock_nb(Lock_Mode)) :- lock_mode(Lock_Mode).
 :- prop stream_type(T) + regtype.
 stream_type(text).
 stream_type(binary).
+
+:- prop stream_eos_state(E) + regtype.
+stream_eos_state(not).
+stream_eos_state(at).
+stream_eos_state(past).
 
 :- prop eof_action(A) + regtype.
 eof_action(error).
