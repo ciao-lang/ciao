@@ -94,7 +94,6 @@
 %pp%% :- use_module(library(default)).
 :- use_module(library(operators)).
 :- use_module(library(iso_char)).
-:- use_module(library(iso_incomplete)).
 %pp%%:- use_module(library(default_for_ciaosh)).
 
 

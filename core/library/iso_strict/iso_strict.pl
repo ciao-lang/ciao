@@ -8,8 +8,7 @@
 % Use the plain (non-source-preserving) dynamic predicates: single store,
 % correct ISO "logical update view". The source-preserving dynamic_clauses
 % package has logical-update-view and store-consistency bugs (see
-% core/lib/dynamic_clauses/KNOWN_BUGS.md). clause/2 is overridden (source-body
-% aware) by library(iso_incomplete).
+% core/lib/dynamic_clauses/KNOWN_BUGS.md).
 :- use_package(dynamic). % TODO: refine imports to ISO subset (and includes datafacts)
 
 %:- use_module(engine(hiord_rt), [call/1]).
@@ -38,13 +37,24 @@
 :- endif.
 :- use_module(library(system)). % TODO: refine imports to ISO subset
 
-:- use_module(library(iso_incomplete)).
+:- use_module(engine(atomic_basic), [
+    atom_codes/2, atom_length/2, atom_concat/3
+]).
+:- use_module(library(iso_char), [
+    char_code/2, char_codes/2, atom_chars/2, number_chars/2,
+    get_char/1, get_char/2, peek_char/1, peek_char/2,
+    put_char/1, put_char/2
+]).
+:- use_module(library(read), [read/1, read/2, read_term/2, read_term/3]).
 :- use_module(library(operators), [op/3, current_op/3]).
 
 % IO predicates
 :- use_module(engine(stream_basic), [
     open/3, open/4,
     close/1, close/2,
+    set_input/1, set_output/1, current_input/1, current_output/1,
+    flush_output/1,
+    absolute_file_name/2,
     stream_property/2, set_stream_position/2,
     % TODO: ISO?
     character_count/2, line_count/2, line_position/2,
@@ -53,23 +63,24 @@
 ]).
 :- use_module(engine(io_basic), [
     % TODO: refine imports to ISO subset
-    put_code/1,
-    nl/0,
-    tab/1, 
-    at_end_of_stream/0,
-    display/1,
-    displayq/1
+    get_code/1, get_code/2, peek_code/1, peek_code/2,
+    put_code/1, put_code/2,
+    get_byte/1, get_byte/2, peek_byte/1, peek_byte/2,
+    put_byte/1, put_byte/2,
+    nl/0, nl/1,
+    tab/1, tab/2,
+    at_end_of_stream/0, at_end_of_stream/1,
+    display/1, display/2,
+    displayq/1, displayq/2
 ]).
-% Note: the character/atom predicates char_code/2, char_codes/2,
-% atom_chars/2, number_chars/2, atom_codes/2, atom_length/2, sub_atom/5
-% and atom_concat/3 all come (UTF-8/code-point aware) from
-% library(iso_incomplete).
 
 :- use_module(library(write), [
-    writeq/1,
-    write_canonical/1,
-    print/1, printq/1,
-    portray_clause/1,
+    write/1, write/2,
+    writeq/1, writeq/2,
+    write_canonical/1, write_canonical/2,
+    write_term/2, write_term/3,
+    print/1, print/2, printq/1, printq/2,
+    portray_clause/1, portray_clause/2,
     numbervars/3
 ]).
 

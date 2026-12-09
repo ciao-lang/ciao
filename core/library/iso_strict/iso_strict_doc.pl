@@ -8,35 +8,39 @@
 
 :- doc(author, "The Ciao Development Team").
 
-:- doc(module,"This package enables stricter @concept{ISO-Prolog}
-   conformance by default in the modules that include it. In particular,
-   it includes the modules and packages listed in the @em{Usage and
-   interface} box below. Note that this package is also included when
-   loading the @ref{Classic Prolog} package (either explicitly or
-   implicity by using a @decl{module/2} declaration).  On the other
-   hand, using this package by itself, i.e.: @tt{:- module(..., ...,
-   [iso_strict]).}  @em{approximates} a strictly conforming mode, i.e., a
-   mode which rejects uses of non-ISO features (except for those that
-   are built-in in Ciao, such as the module system).
+:- doc(module,"This package restricts the modules that include it to
+   the predicates of the @concept{ISO-Prolog} standard, plus the Ciao
+   features that are always there (e.g., the module system) and the
+   libraries listed in the @em{Usage and interface} box below (some
+   of them, e.g., @lib{format} and @lib{system}, are not ISO).  It is
+   used as @tt{:- module(..., ..., [iso_strict]).}
 
-   Also note that library predicates that correspond to those in the
-   ISO-Prolog standard are marked accordingly throughout the manuals,
-   and differences between the Ciao and the prescribed ISO-Prolog
-   behaviours, if any, commented appropriately.
+   The predicates are the same as in the default dialect (see
+   @ref{Classic Prolog}): those that correspond to ISO predicates
+   follow the standard, and are marked accordingly throughout the
+   manuals.  So this package changes which predicates a module sees,
+   not what they do, and a module that only uses ISO predicates runs
+   the same with or without it.
 
-   Strict compliance with ISO is still not complete: currently there
-   are some minor deviations in, e.g., the treatment of characters,
-   the syntax, some of the arithmetic functions, and part of the error
-   system.  In particular, the @decl{char_conversion/2} directive is
-   not implemented, since Ciao does not (yet) have a character
-   conversion table.
+   The known differences from ISO, in both dialects:
 
-   However, as mentioned in @ref{ISO-Prolog compliance and
-   extensibility} in the introduction, the intention of the Ciao
-   developers is to progressively complete ISO standard support, as
-   well as adapt to the corrigenda and reasonable extensions of the
-   standard as they appear.
-
+   @begin{itemize}
+   @item The @decl{char_conversion/2} directive and
+     @pred{current_char_conversion/2} are not implemented (there is no
+     character conversion table).
+   @item The character code 0 is a character: reading the byte 0 from
+     a text stream gives the code 0, not a representation error.
+   @item Floating point arithmetic gives infinities and NaN (e.g.,
+     @tt{log(0)}, @tt{sqrt(-1)}, @tt{1/0.0}) instead of evaluation
+     errors.
+   @item An operator may be both infix and postfix.
+   @item A predicate indicator whose arity exceeds the limit is
+     @tt{representation_error(max_procedure_arity)} (ISO has a single
+     @tt{max_arity}).
+   @item Streams made by other libraries (pipes, sockets, memory
+     streams) are text streams that also allow byte input/output (see
+     @lib{stream_basic}).
+   @end{itemize}
 ").
 
 :- use_package(iso_strict).

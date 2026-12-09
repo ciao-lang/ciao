@@ -142,6 +142,11 @@ Libraries:
    built-in) raises the ISO `permission_error(modify, static_procedure,
    F/A)` (it removed it, a built-in included); internal code that
    removes static procedures uses `'$abolish'/1`
+ - CHANGED: the `iso_strict` package only restricts which predicates a
+   module sees: they are those of the default dialect, which follow
+   ISO; `library(iso_incomplete)`, its own versions of the I/O, atom
+   and database predicates, is removed.  Its documentation lists the
+   known differences from ISO
  - REMOVED: `copy_stream/3` of `library(stream_utils)` (it copied
    bytes; hardly used: `file_to_string/2` and `write_string/1,2` copy
    a text file)
