@@ -35,6 +35,7 @@ CVOID__PROTO(display_term, tagged_t term, stream_node_t *stream, bool_t quoted);
 })
 
 CVOID__PROTO(print_string, stream_node_t *stream, char *p);
+CVOID__PROTO(print_bytes, stream_node_t *stream, char *p, size_t size);
 
 /* --------------------------------------------------------------------------- */
 

@@ -973,11 +973,16 @@ CBOOL__PROTO(prolog_stream_eos) {
 /* TODO: should fflush() be moved where it is needed? slow? (not done
    for buffered streams, see update_stream()) */
 
-/* This is essentially an open-coded fputs().  
+/* The C string P */
+CVOID__PROTO(print_string, stream_node_t *stream, char *p) {
+  CVOID__CALL(print_bytes, stream, p, strlen(p));
+}
+
+/* The SIZE bytes at P (which may include NUL, as an atom's name).
+   This is essentially an open-coded fputs().
    fputs() starts paying off at string lengths above 50 or so.
  */
-CVOID__PROTO(print_string, stream_node_t *stream, char *p) {
-  size_t size = strlen(p);
+CVOID__PROTO(print_bytes, stream_node_t *stream, char *p, size_t size) {
   stream_node_t *cs = stream->isatty ? root_stream_ptr : stream;
   c_rune_t r;
 
@@ -995,7 +1000,7 @@ CVOID__PROTO(print_string, stream_node_t *stream, char *p) {
   /* (a failed flush is a failed write; errors on a tty are ignored, as
      for its writes) */
   if (!stream->buffered && stream->ops->flush(stream) != 0 && !stream->isatty) {
-    IO_ERROR("fflush() in print_string()");
+    IO_ERROR("fflush() in print_bytes()");
   }
 }
 
@@ -1046,17 +1051,19 @@ CVOID__PROTO(print_atom, stream_node_t *stream, tagged_t term) {
   atom_t *atomptr = TaggedToAtom(term);
 
   if (!atomptr->has_special) {
-    CVOID__CALL(print_string, stream, atomptr->name);
+    CVOID__CALL(print_bytes, stream, atomptr->name, atomptr->atom_len);
   } else {
     // TODO: do not use checkalloc_ARRAY, use the Atom_Buffer instead?! just check the amot length (JFMC)
     char *buf = checkalloc_ARRAY(char, PRINT_ATOM_BUFF_SIZE);
     unsigned char *ch = (unsigned char *)atomptr->name;
+    unsigned char *end = ch + atomptr->atom_len;
     char *bp = buf;
     c_rune_t r;
       
     *bp++ = '\'';
 #if defined(FULL_ESCAPE_QUOTED_ATOMS)
-    while ((r = *ch++)) {
+    while (ch < end) {
+      r = *ch++;
       /* See tokenize.pl for table of symbolic control chars */
       if (r <= 0x7F && get_rune_class(r) == 0) { /* TODO: only for ASCII, is it OK? */
         switch (r) {
@@ -1084,20 +1091,21 @@ CVOID__PROTO(print_atom, stream_node_t *stream, tagged_t term) {
     }
 #else
     if (atomptr->has_squote) {
-      while ((r = *ch++)) {
+      while (ch < end) {
+        r = *ch++;
         if (r=='\'' || r=='\\') { *bp++ = r; }
         *bp++ = r;
       }
     } else {
-      while ((r = *ch++)) {
+      while (ch < end) {
+        r = *ch++;
         if (r=='\\') { *bp++ = r; }
         *bp++ = r;
       }
     }
 #endif
     *bp++ = '\'';
-    *bp++ = 0;
-    CVOID__CALL(print_string, stream, buf);
+    CVOID__CALL(print_bytes, stream, buf, bp - buf);
     // TODO: do not use checkalloc_ARRAY, use the Atom_Buffer instead?! just check the atom length (JFMC)
     checkdealloc_ARRAY(char, PRINT_ATOM_BUFF_SIZE, buf);
   }
@@ -1123,7 +1131,8 @@ CVOID__PROTO(display_term, tagged_t term, stream_node_t *stream, bool_t quoted) 
     if (quoted) {
       CVOID__CALL(print_atom,stream,term);
     } else {
-      CVOID__CALL(print_string,stream,TaggedToAtom(term)->name);
+      CVOID__CALL(print_bytes, stream, TaggedToAtom(term)->name,
+                  TaggedToAtom(term)->atom_len);
     }
   }, { /* LST */
     CVOID__CALL(writerune,'[',stream);

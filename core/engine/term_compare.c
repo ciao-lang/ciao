@@ -5,6 +5,8 @@
  *  Copyright (C) 2020-2024 The Ciao Development Team
  */
 
+#include <string.h>
+
 #include <ciao/eng.h>
 #if !defined(OPTIM_COMP)
 #include <ciao/eng_bignum.h>
@@ -168,14 +170,14 @@ static CFUN__PROTO(compare__2, int, tagged_t x1, tagged_t x2) {
 
  compare_uv:
   {
-    /* compare u and v atoms (or functor) text */
-    unsigned char *up = (unsigned char *)GetString(u);
-    unsigned char *vp = (unsigned char *)GetString(v);
+    /* compare u and v atoms (or functor) names: bytes (for valid
+       UTF-8, the order of the codes), then length */
+    uintmach_t ul = GetAtomLen(u);
+    uintmach_t vl = GetAtomLen(v);
+    int c = memcmp(GetString(u), GetString(v), ul < vl ? ul : vl);
 
-    while ((u = *up++) && (v = *vp++)) {
-      if (u!=v) CFUN__PROCEED((u<v ? -1 : 1));
-    }
-    CFUN__PROCEED(u ? 1 : v ? -1 : 0);
+    if (c != 0) CFUN__PROCEED(c < 0 ? -1 : 1);
+    CFUN__PROCEED(ul < vl ? -1 : ul > vl ? 1 : 0);
   }
 
  var_x:
