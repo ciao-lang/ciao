@@ -113,7 +113,17 @@
 }
 #endif
 
-#define TMPL_copy_term(CopyTerm, ROOT_CVA, COPY_CVA) \
+/* COPY_BLOB says what to do with a blob -- a bignum or a float, boxed on
+   the heap and holding no pointers.  Within one heap it may be shared
+   (`goto keep_old`).  Across heaps it must be copied: sharing would leave
+   this worker pointing out of its own heap, which the collector and the
+   heap expansion both assume cannot happen. */
+/* BIND_HVA says how to bind a source variable to its copy.  Within one
+   heap the conditional BindHVA is right.  Across heaps it is not: CondHVA
+   compares against *this* worker's global_uncond, meaningless for a
+   variable in another heap, and an untrailed binding is never undone by
+   UntrailVals(). */
+#define TMPL_copy_term(CopyTerm, ROOT_CVA, COPY_CVA, COPY_BLOB, BIND_HVA) \
 static CVOID__PROTO(CopyTerm##__it, tagged_t *loc); \
 CBOOL__PROTO(CopyTerm) { \
   tagged_t t1 = X(0); \
@@ -149,7 +159,7 @@ static CVOID__PROTO(CopyTerm##__it, tagged_t *loc) { \
     if (OldHVA(t1)) { \
       *loc = Tagp(HVA, loc); \
       tagged_t t2 = Tagp(HVA, loc); \
-      BindHVA(t1,t2); \
+      BIND_HVA; \
       return; \
     } else { \
       goto keep_old; \
@@ -165,8 +175,7 @@ static CVOID__PROTO(CopyTerm##__it, tagged_t *loc) { \
     goto copy_2_cells; \
   }, { /* STR */ \
     SwStruct(hf, t1, { /* STR(blob) */ \
-      /* TODO: fixme, cross copy term requires copying the blob */ \
-      goto keep_old; \
+      COPY_BLOB; \
     },{ /* STR(struct) */ \
       /* copy the structure (first with same arguments) */ \
       pt1 = TaggedToArg(t1,1); \
@@ -225,7 +234,29 @@ TMPL_copy_term(prolog_copy_term, {}, {
   } else {
     goto keep_old;
   }
-});
+}, { goto keep_old; }, BindHVA(t1,t2));
+
+/* A cross-heap copy needs the blob copied rather than shared and every
+   source variable trailed, so that UntrailVals() restores the source.
+   Where CondHVA already accounts for other heaps -- PARBACK and
+   ANDPARALLEL -- prolog_copy_term serves. */
+#if !(defined(PARBACK) || defined(ANDPARALLEL))
+#define CROSS_COPY_NEEDS_OWN_VARIANT 1
+TMPL_copy_term(prolog_copy_term_cross, {}, {
+  if (OldCVA(t1)) { /* new 3-field CVA; BindCVANoWake always trails */
+    tagged_t t2;
+    pt1 = TaggedToGoal(t1);
+    pt2 = G->heap_top;
+    LoadCVA(t2,pt2);
+    BindCVANoWake(t1,t2);
+    *loc = t2;
+    goto copy_2_cells;
+  } else {
+    goto keep_old;
+  }
+}, { *loc = MakeBlob(TagpPtr(STR,t1)); return; },
+   { TrailPushCheck(w->trail_top,t1); *TagpPtr(HVA,t1) = t2; });
+#endif
 
 // TODO:[oc-merged] keep both versions?
 #if defined(OPTIM_COMP)
@@ -234,7 +265,7 @@ TMPL_copy_term(prolog_copy_term, {}, {
    (JFMC) */
 TMPL_copy_term(prolog_copy_term_shattr, {}, ({
   goto keep_old;
-}));
+}), { goto keep_old; }, BindHVA(t1,t2));
 #else
 /* Do not copy attributes (CVA) */
 /* (equivalent to taking out the attributes from the copy) */
@@ -251,7 +282,7 @@ TMPL_copy_term(prolog_copy_term_nat, {
   } else {
     goto keep_old;
   }
-});
+}, { goto keep_old; }, BindHVA(t1,t2));
 #endif
 
 /* ------------------------------------------------------------------------- */
@@ -262,13 +293,85 @@ TMPL_copy_term(prolog_copy_term_nat, {
    with self references. */
 
 // TODO: see bugs/Pending/cross_copy_term/README.txt
-//  - blobs are not copied across heaps!
+//  (blobs are copied now, via prolog_copy_term_cross)
+
+#if defined(CROSS_COPY_NEEDS_OWN_VARIANT)
+/* Heap cells needed to copy REMOTE_TERM into this worker.  Mirrors
+   TMPL_copy_term's allocation: variable, atom and number cost nothing, a
+   blob its boxed size, a list two cells, a structure one plus its arity,
+   an attributed variable three.  Sharing is not preserved, so counting
+   every occurrence is exact and not an upper bound.  Recurses on all
+   arguments but the last and iterates on that one, as the copy does; a
+   cyclic term does not terminate, as the copy does not.  -1 for a term
+   with an attributed variable: an attribute commonly refers to its own
+   variable (freeze does), a cycle this walk cannot see. */
+static intmach_t cross_copy_size(tagged_t t) {
+  intmach_t n = 0, m;
+  tagged_t *pt;
+  arity_t i;
+
+  for (;;) {
+    HeapDerefSw_HVA_CVA_NUMorATM_LST_STR(t, {
+      return n;                 /* HVA: the destination cell is reused */
+    }, {                        /* CVA */
+      return -1;
+    }, {
+      return n;                 /* NUM, ATM */
+    }, {                        /* LST: two cells */
+      pt = TagpPtr(LST, t);
+      n += 2;
+      if ((m = cross_copy_size(pt[0])) < 0) return -1;
+      n += m;
+      t = pt[1];
+    }, {
+      SwStruct(hf, t, {
+        return n + LargeArity(hf) + 1;   /* STR(blob): box plus its tail */
+      }, {                      /* STR(struct): functor plus arguments */
+        pt = TaggedToArg(t, 1);
+        n += 1 + Arity(hf);
+        for (i = Arity(hf); i > 1; --i) {
+          if ((m = cross_copy_size(*pt)) < 0) return -1;
+          n += m;
+          pt++;
+        }
+        t = *pt;
+      });
+    });
+  }
+}
+#endif
 
 CFUN__PROTO(cross_copy_term, tagged_t, tagged_t remote_term) {
   bool_t ok MAYBE_UNUSED;
+#if defined(CROSS_COPY_NEEDS_OWN_VARIANT)
+  /* Reserve the whole copy before the remote term becomes reachable
+     from this worker.  Collecting or expanding here is safe precisely
+     because nothing of ours points into the other heap yet; afterwards
+     the GCTESTs inside the copy cannot fire, so no collection ever sees
+     the half-built copy, the arguments it still holds verbatim from the
+     other heap, or the trail entries addressing that heap.
+
+     PARBACK and ANDPARALLEL are left alone: their CondHVA already
+     accounts for other heaps and ANDPARALLEL relocates remote pointers
+     on expansion, so neither the reservation nor the variant above is
+     needed there. */
+  intmach_t size = cross_copy_size(remote_term);
+  /* (a term with an attributed variable has no size: copied without
+     the reservation, the copy's GCTESTs then guard its heap) */
+  if (size >= 0) {
+    intmach_t need = size + 1 /* X(1) */ + CHOICEPAD;
+    if (HeapCharDifference(G->heap_top, Heap_End) < need*(intmach_t)sizeof(tagged_t)) {
+      CVOID__CALL(heap_overflow, 2*need*sizeof(tagged_t));
+    }
+  }
+#endif
   X(0) = remote_term;
   LoadHVA(X(1), G->heap_top);
+#if defined(CROSS_COPY_NEEDS_OWN_VARIANT)
+  ok = CBOOL__SUCCEED(prolog_copy_term_cross);
+#else
   ok = CBOOL__SUCCEED(prolog_copy_term);
+#endif
   RTCHECK({
     /* TODO: raise an exception! */
     if (!ok) fprintf(stderr, "Could not copy term in cross_copy_term!!!!\n");
