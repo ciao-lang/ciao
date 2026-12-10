@@ -904,7 +904,8 @@ stream_node_t *stream_to_ptr_check(tagged_t t,
       if (t==atom_user) {
         n = (mode=='r' ? stream_user_input : stream_user_output);
       } else if ((n = alias_to_stream(t)) == NULL) {
-        *errcode = ERR_domain_error(stream_or_alias);
+        /* an atom may be an alias: a stream does not exist */
+        *errcode = ERR_existence_error(stream);
         return NULL;
       }
     } else if (TaggedIsSTR(t) && (TaggedToHeadfunctor(t) == functor_Dstream)) {

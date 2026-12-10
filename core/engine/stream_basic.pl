@@ -470,8 +470,16 @@ stream_property(S, P) :-
     ; stream_prop_term(P) -> true
     ; throw(error(domain_error(stream_property, P), stream_property/2-2))
     ),
-    ( var(S) -> open_stream(S) ; check_stream(S, stream_property/2-1) ),
+    ( var(S) -> open_stream(S) ; open_or_fail(S, stream_property/2-1) ),
     stream_property_(S, P).
+
+% S is open; fail if it is a closed stream (a query, not an action)
+open_or_fail(S, PredArg) :-
+    catch('$stream_props'(S, _, _, _), error(E, _), true),
+    ( var(E) -> true
+    ; E = existence_error(stream, _) -> fail
+    ; throw(error(E, PredArg))
+    ).
 
 stream_or_alias_term(S) :- functor(S, '$stream', 2), !.
 stream_or_alias_term(S) :- atom(S), alias_names_stream(S).
