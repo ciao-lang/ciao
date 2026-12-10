@@ -80,6 +80,8 @@ get_error(syntax_error, ['syntax error'|T], T) :- !.
 get_error(resource_error(Type), [ResourceError|T], T) :- !, 
     translate_resource_error(Type, ResourceError).
 get_error(user_error, ['user error (C interface?)'|T], T) :- !.
+get_error(evaluation_error(Type),
+    ['evaluation error ', Type|T], T) :- !.
 get_error(evaluation_error(Type, Culprit),
     ['evaluation error ', Type, ' in ', Culprit|T], T) :- !.
 get_error(representation_error(Type),
