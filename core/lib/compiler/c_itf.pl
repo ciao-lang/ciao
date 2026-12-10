@@ -1269,7 +1269,7 @@ read_record_file_(PlName, Base, Type) :-
         warning_module_missing(Ln0, Ln1)
     ; true
     ),
-    ( nonvar(Packages), member(Package, Packages), no_prelude(Package) -> 
+    ( nonvar(Packages), package_in(Package, Packages), no_prelude(Package) ->
         true
     ; do_use_package(Base, Module, Ln0, Ln1, prelude)
     ),
@@ -1295,6 +1295,13 @@ read_record_file_(PlName, Base, Type) :-
 % Packages that prevent the inclusion of the prelude
 no_prelude(pure).
 no_prelude(noprelude).
+no_prelude(iso_strict). % (it imports the ISO predicates of the prelude)
+no_prelude(library(default_iso_strict)). % (module/2 with --iso-strict)
+
+% Package is in Packages, a list or a single package (module/2 with a
+% default package)
+package_in(Package, Packages) :-
+    ( Packages = [_|_] -> member(Package, Packages) ; Package = Packages ).
 
 record_module_decl(sentence((:- module(Module, Exports)), VNs, _, Ln0, Ln1), Module, Base, Pl) :-
     assertz_fact(clause_of(Base, 1, module(_, Exports), VNs, Pl, Ln0, Ln1)).

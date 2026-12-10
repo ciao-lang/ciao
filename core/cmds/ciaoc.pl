@@ -449,9 +449,15 @@ main(Args) :-
 :- flag_based_option(itf_format, r, '-ri',
     "Generate human-readable .itf files.").
 %
+:- simple_option('--iso',
+    set_fact(default_package(library(default_iso))),
+    "ISO-Prolog (the iso package) for user files and modules declared with module/2.",
+    continue, Args, Args).
+%
 :- simple_option('--iso-strict',
     set_fact(default_package(library(default_iso_strict))),
-    "Turn on stricter ISO compatibility for user files and modules declared with module/2.",
+    "Strict ISO-Prolog (the iso_strict package, work in progress) for user\n\t" ||
+    "files and modules declared with module/2.",
     continue, Args, Args).
 %
 :- simple_option('--static-comp-modules',

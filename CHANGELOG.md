@@ -147,6 +147,16 @@ Libraries:
    ISO; `library(iso_incomplete)`, its own versions of the I/O, atom
    and database predicates, is removed.  Its documentation lists the
    known differences from ISO
+ - NEW: the `iso` package (ISO-Prolog plus Ciao functionality that
+   does not conflict with it), and the `--iso` option of `ciaoc` and
+   `ciaosh`; it is what `iso_strict` was, and `iso_strict` is meant for
+   the strict mode of the standard.  The `iso` documentation describes
+   the ISO levels
+ - CHANGED: a module with the `iso_strict` package (or compiled with
+   `--iso-strict`) sees only the ISO predicates (not, e.g.,
+   `atom_number/2`, `length/2`, `format/2` or DCGs); flags, evaluable
+   functors and stream, read and write options are not restricted yet.
+   Use the `iso` package for ISO-Prolog with Ciao extensions
  - REMOVED: `copy_stream/3` of `library(stream_utils)` (it copied
    bytes; hardly used: `file_to_string/2` and `write_string/1,2` copy
    a text file)
