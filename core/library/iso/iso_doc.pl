@@ -39,7 +39,9 @@
    them: those that correspond to ISO predicates follow the standard,
    and are marked accordingly throughout the manuals.
 
-   The known differences from ISO:
+   The known differences from ISO are of two kinds.  Differences by
+   design are not planned to change in these packages (the strict
+   mode may remove some of them):
 
    @begin{itemize}
    @item The @decl{char_conversion/2} directive and
@@ -53,9 +55,23 @@
    @item A predicate indicator whose arity exceeds the limit is
      @tt{representation_error(max_procedure_arity)} (ISO has a single
      @tt{max_arity}).
+   @end{itemize}
+
+   Pending differences may be fixed in future versions:
+
+   @begin{itemize}
    @item Streams made by other libraries (pipes, sockets, memory
      streams) are text streams that also allow byte input/output (see
      @lib{stream_basic}).
+   @item @pred{compare/3} fails for an order that is not @tt{<},
+     @tt{=} or @tt{>} (ISO: @tt{domain_error(order, O)}),
+     @pred{keysort/2} raises @tt{type_error(keylist, L)} for a list
+     element that is not a pair (ISO: @tt{type_error(pair, E)}), and
+     @pred{term_variables/2} fails for a second argument that is not a
+     list (ISO: @tt{type_error(list, L)}).
+   @item The reader ignores the backslash of an escape sequence that
+     ISO does not define (e.g., @tt{'a\\\\qb'} reads as @tt{aqb};
+     ISO: a syntax error).
    @end{itemize}
 
    @section{Implementation-defined features}

@@ -152,6 +152,18 @@ Libraries:
    `ciaosh`; it is what `iso_strict` was, and `iso_strict` is meant for
    the strict mode of the standard.  The `iso` documentation describes
    the ISO levels
+ - FIXED: the default dialect (classic) has the ISO predicates
+   `term_variables/2`, `subsumes_term/2`, `acyclic_term/1`,
+   `callable/1` and `call/2..8`
+ - CHANGED: an existence error for an undefined procedure has the ISO
+   predicate indicator as culprit (`foo/0`, it was `'m:foo'/0`); the
+   context keeps the module
+ - CHANGED: a stream argument that is an atom naming no stream raises
+   `existence_error(stream, A)` (it was `domain_error(stream_or_alias,
+   A)`), and `stream_property/2` fails for a closed stream (it raised
+   an existence error), as ISO says for queries
+ - FIXED: the error handler prints the ISO `evaluation_error/1` (e.g.,
+   `X is 1//0` at the toplevel printed "No handle found")
  - NEW: the ISO evaluable `div/2` (integer division rounding toward
    negative infinity) and its operator, `op(400, yfx, div)`
  - FIXED: `round/1` rounds halves up, as ISO defines it
