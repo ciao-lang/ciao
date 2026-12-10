@@ -13,7 +13,7 @@
 :- use_module(engine(stream_basic)).
 :- use_module(engine(io_basic)).
 :- use_module(engine(runtime_control)).
-:- use_module(engine(hiord_rt), [call/1]).
+:- use_module(engine(hiord_rt), [call/1, call/2]). % (call/N too)
 
 % TODO: reexport or include "use_module"s here
 :- use_module(library(classic/classic_predicates)).

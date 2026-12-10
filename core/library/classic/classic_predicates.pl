@@ -25,6 +25,11 @@
     [member/2, append/3, delete/3, select/3, nth/3, last/2,reverse/2, length/2]).
 :- reexport(library(sort)).
 :- reexport(library(between)).
+% (ISO, Cor.2)
+:- reexport(engine(basic_props), [callable/1]).
+:- reexport(library(terms_vars), [term_variables/2]).
+:- reexport(library(terms_check), [subsumes_term/2]).
+:- reexport(library(cyclic_terms), [acyclic_term/1]).
 %
 :- if(defined(optim_comp)).
 :- reexport(compiler(dynload), [use_module/1, use_module/2, ensure_loaded/1]).
