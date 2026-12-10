@@ -152,6 +152,10 @@ Libraries:
    `ciaosh`; it is what `iso_strict` was, and `iso_strict` is meant for
    the strict mode of the standard.  The `iso` documentation describes
    the ISO levels
+ - NEW: the ISO evaluable `div/2` (integer division rounding toward
+   negative infinity) and its operator, `op(400, yfx, div)`
+ - FIXED: `round/1` rounds halves up, as ISO defines it
+   (`floor(X + 1/2)`): `round(-2.5)` is `-2` (it was `-3`)
  - FIXED: the ISO flag `char_conversion` exists (always `off`; `on` is
    a `domain_error(flag_value, ...)`)
  - CHANGED: a module with the `iso_strict` package (or compiled with

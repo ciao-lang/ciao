@@ -310,8 +310,11 @@ X=\=Y :- X=\=Y. % (compiled inline, hook for interpreter)
    @item @pred{rem/2}: integer remainder.  The result is always an
    integer, its sign is the sign of the first argument. @hfill @iso
 
-   @item @pred{mod/2}: modulo. The result is always a positive integer.
-   @hfill @iso
+   @item @pred{mod/2}: modulo.  The result is always an integer, its
+   sign is the sign of the second argument. @hfill @iso
+
+   @item @pred{div/2}: integer division rounding toward negative
+   infinity, so that @tt{X =:= (X div Y)*Y + X mod Y}. @hfill @iso
 
    @item @pred{abs/1}: absolute value. @hfill @iso
 
@@ -332,7 +335,8 @@ X=\=Y :- X=\=Y. % (compiled inline, hook for interpreter)
 
    @item @pred{floor/1}: largest integer not greater than. @hfill @iso
 
-   @item @pred{round/1}: integer nearest to. @hfill @iso
+   @item @pred{round/1}: integer nearest to; halves round up (e.g.,
+   @tt{round(-2.5)} is @tt{-2}). @hfill @iso
 
    @item @pred{ceiling/1}: smallest integer not smaller than. @hfill @iso
 

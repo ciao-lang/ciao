@@ -1085,6 +1085,7 @@ CFUN__PROTO(fu2_lsh, tagged_t, tagged_t x0, tagged_t x1);
 CFUN__PROTO(fu2_minus, tagged_t, tagged_t x0, tagged_t x1);
 CFUN__PROTO(fu2_rem, tagged_t, tagged_t x0, tagged_t x1);
 CFUN__PROTO(fu2_mod, tagged_t, tagged_t x0, tagged_t x1);
+CFUN__PROTO(fu2_div, tagged_t, tagged_t x0, tagged_t x1);
 CFUN__PROTO(fu2_or, tagged_t, tagged_t x0, tagged_t x1);
 CFUN__PROTO(fu2_plus, tagged_t, tagged_t x0, tagged_t x1);
 CFUN__PROTO(fu2_rsh, tagged_t, tagged_t x0, tagged_t x1);
@@ -1386,6 +1387,7 @@ static void define_functions(void)
   deffunction_nobtin("min",2,(void *)fu2_min); /* (ISO) */
   deffunction_nobtin("^",2,(void *)fu2_intpow); /* (ISO) */
   deffunction_nobtin("xor",2,(void *)fu2_xor); /* ISO alias of #/2 */
+  deffunction_nobtin("div",2,(void *)fu2_div); /* (ISO) */
   deffunction_nobtin("pi",0,(void *)fu0_pi); /* (ISO) */
 
   /* 41 & 42 are 68 & 79 in SICStus 2.1 */

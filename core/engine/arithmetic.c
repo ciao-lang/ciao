@@ -871,6 +871,40 @@ CFUN__PROTO(fu2_mod, tagged_t, tagged_t x0, tagged_t x1) {
   }
 }
 
+/* Integer division rounding toward negative infinity (ISO div/2):
+   the truncated quotient, minus 1 when the remainder is not 0 and its
+   sign differs from the divisor's */
+CFUN__PROTO(fu2_div, tagged_t, tagged_t x0, tagged_t x1) {
+  ERR__FUNCTOR("arithmetic:$div", 3);
+  tagged_t t=x0,u=x1;
+  EvalArith2Sw(Integer, t, u, small, nonsmall);
+
+ small:
+  {
+    intval_t a, b, q;
+    if (u == TaggedZero) BUILTIN_ERROR(ERR_evaluation_error(zero_divisor), u, 1);
+    a = (intval_t)(t-TaggedZero);
+    b = (intval_t)(u-TaggedZero);
+    q = a/b; /* (a and b are small ints: no overflow) */
+    if (a%b != 0 && ((a < 0) != (b < 0))) q--;
+    if (!IntvalIsInSmiValRange(q)) goto nonsmall;
+    CFUN__PROCEED(MakeSmall(q));
+  }
+
+ nonsmall:
+  {
+    tagged_t T_rem, T_quot;
+    if (u == TaggedZero) BUILTIN_ERROR(ERR_evaluation_error(zero_divisor), u, 1);
+    PROT_GC(T_rem = CFUN__EVAL(fu2_rem,t,u), t, u);
+    if (T_rem == TaggedZero || CFUN__EVAL(fu1_sign,u) == CFUN__EVAL(fu1_sign,T_rem)) {
+      /* Note: GC safe, fu1_sign above always return small ints! */
+      CFUN__LASTCALL(fu2_idivide,t,u);
+    }
+    T_quot = CFUN__EVAL(fu2_idivide,t,u);
+    CFUN__LASTCALL(fu1_sub1,T_quot);
+  }
+}
+
 /* Jump to NegSmall/NegNonsmall if number U is negative */
 #define BranchNumberIsNeg(U, NegSmall, NegNonsmall) ({ \
   if (TaggedIsSmall(U)) { \
@@ -1213,7 +1247,9 @@ CFUN__PROTO(fu1_round, tagged_t, tagged_t x0) {
   if (IsFloat(t)) {
     flt64_t f;
     GetFiniteFloat(f, t, 1);
-    CFUN__LASTCALL(bn_from_float_GC, round(f));
+    /* ISO: floor(f + 1/2) (halves round up), computed exactly */
+    flt64_t fl = floor(f);
+    CFUN__LASTCALL(bn_from_float_GC, (f - fl >= 0.5) ? fl + 1.0 : fl);
   } else {
     CFUN__PROCEED(t);
   }
