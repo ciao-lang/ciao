@@ -32,6 +32,7 @@
     '$predicate_property'/3, term_to_meta/2]).
 :- use_module(engine(hiord_rt), ['$meta_call'/1, '$nodebug_call'/1]).
 :- use_module(engine(messages_basic), [message/2]).
+:- use_module(engine(runtime_control), [module_split/3]).
 % (not loaded: the debugger is loaded by whoever turns debug mode on)
 :- import(debugger, [debug_trace/1]).
 
@@ -266,9 +267,12 @@ debug_trace_(X) :-
       '$nodebug_call'(G)
     ).
 
+% The culprit is the predicate indicator as ISO has it, without the
+% module of the internal name ('m:f'); the context keeps it
 do_undefined(error, X) :-
-    functor(X, F, A),
-    throw(error(existence_error(procedure, F/A), F/A)).
+    functor(X, MF, A),
+    ( module_split(MF, _, F) -> true ; F = MF ),
+    throw(error(existence_error(procedure, F/A), MF/A)).
 do_undefined(warning, X) :-
     message(warning, ['The predicate ', X, ' is undefined']),
     fail.
