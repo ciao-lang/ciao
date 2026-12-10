@@ -152,6 +152,8 @@ Libraries:
    `ciaosh`; it is what `iso_strict` was, and `iso_strict` is meant for
    the strict mode of the standard.  The `iso` documentation describes
    the ISO levels
+ - FIXED: the ISO flag `char_conversion` exists (always `off`; `on` is
+   a `domain_error(flag_value, ...)`)
  - CHANGED: a module with the `iso_strict` package (or compiled with
    `--iso-strict`) sees only the ISO predicates (not, e.g.,
    `atom_number/2`, `length/2`, `format/2` or DCGs); flags, evaluable

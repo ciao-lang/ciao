@@ -66,6 +66,9 @@
       integers can be considered infinite (but see @pred{int/1}).
       Unchangeable.  @iso
 
+@item{@flag{char_conversion}} It is @tt{off}: there is no character
+      conversion, and @tt{on} is not accepted.  @iso
+
 @item{@flag{fileerrors}} If @tt{on}, predicates handling files produce
       errors (throw exceptions) when a file is non-existent or an
       operation is not allowed.  If @tt{off}, a failure will occur
@@ -664,6 +667,10 @@ define_flag(verbosity, [low,medium,high], low).
 % specified that it must admit on/off values, no other requirement).
 % See library(debugger) for the actual debugger interface.
 define_flag(debug, [on,off], off).
+
+% 'char_conversion' flag: ISO requires it; always off (there is no
+% character conversion table: a known difference, see the iso package)
+define_flag(char_conversion, [off], off).
 
 % ---------------------------------------------------------------------------
 :- export(set_prolog_flag/2).
