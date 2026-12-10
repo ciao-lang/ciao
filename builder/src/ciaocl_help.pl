@@ -48,6 +48,12 @@ cmd_usage(help_all, "", [
     %1_______________________________________________
     "Show help on all available commands"
 ]).
+%
+cmd_grp('--version', help).
+cmd_usage('--version', "", [
+    %1_______________________________________________
+    "Show the Ciao version"
+]).
 
 grp_def(bootstrap, "Bootstrapping") :- advanced, help_mode(_, boot).
 %

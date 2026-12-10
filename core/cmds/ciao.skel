@@ -187,6 +187,7 @@ case $action in
     publish)  exec "$ciao_publish_bin" "$@" ;;
     deploy)   exec "$ciao_deploy_bin" "$@" ;;
     help|-h|--help) do_help "$@" ;;
+    --version) exec "$ciaosh_bin" --version ;;
     *)        rlexec_builder "$action" "$@"
 esac
 
