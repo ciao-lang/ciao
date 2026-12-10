@@ -18,6 +18,11 @@
    module declared with @decl{module/2} with the @tt{--iso} option of
    @apl{ciaoc} and @apl{ciaosh}.
 
+   Beyond ISO, such modules also get the options of @pred{open/4},
+   @pred{read_term/3} and @pred{write_term/3}, the Prolog flags and the
+   evaluable functors that Ciao adds (see their documentation), and
+   may use other packages (e.g., @lib{fsyntax} or @lib{assertions}).
+
    Ciao offers ISO-Prolog at three levels:
 
    @begin{description}
@@ -39,7 +44,8 @@
    @begin{itemize}
    @item The @decl{char_conversion/2} directive and
      @pred{current_char_conversion/2} are not implemented (there is no
-     character conversion table).
+     character conversion table), and the @tt{char_conversion} flag is
+     always @tt{off}.
    @item Floating point arithmetic gives infinities and NaN (e.g.,
      @tt{log(0)}, @tt{sqrt(-1)}, @tt{1/0.0}) instead of evaluation
      errors.
@@ -51,6 +57,9 @@
      streams) are text streams that also allow byte input/output (see
      @lib{stream_basic}).
    @end{itemize}
+
+   The conformance tests are at
+   @href{https://github.com/ciao-lang/iso_tests}.
 ").
 
 :- use_package(iso).
