@@ -58,6 +58,96 @@
      @lib{stream_basic}).
    @end{itemize}
 
+   @section{Implementation-defined features}
+
+   The standard (ISO/IEC 13211-1, see also @cite{iso-prolog}) leaves
+   some features to each implementation, and asks it to document them.
+   They are listed below, each with the number of the clause of the
+   standard that defines it.
+
+   @begin{description}
+   @item{6.5 Processor character set} The Unicode code points that are
+     not surrogates (0 to 0x10FFFF, 0 included), encoded in text
+     streams as UTF-8; a byte that is not valid UTF-8 is read as the
+     code 0xDC00 plus the byte, and written back as that byte.  Beyond
+     ASCII, characters are classified by their Unicode properties:
+     letters that may start an identifier (XID_Start) are capital
+     letters if their category is Lu and small letters otherwise;
+     other identifier characters (XID_Continue, and category No, e.g.,
+     @tt{²}) only continue a name; categories S* and P* are graphic
+     characters; categories Z* and the whitespace control characters
+     are layout characters; the rest are invalid.
+   @item{6.6 Collating sequence} The order of the code points.
+   @item{7.1.2.2 Character codes} The code of a character is its code
+     point.
+   @item{7.4.2.4 op/3 directive} The operator is defined for the rest
+     of the module (or user file) where the directive is, not for the
+     modules that import it; it is also defined, for every module,
+     when the module is loaded, so that reading and writing terms at
+     run time use it.
+   @item{7.4.2.6 initialization/1 directive} The goals run when the
+     module or file is loaded (in an executable, before
+     @pred{main/0,1}), in the order of the directives.
+   @item{7.4.2.7 include/1, 7.4.2.8 ensure_loaded/1 directives} The
+     argument is a file name, relative to the directory of the file
+     that has the directive, with or without the @tt{.pl} suffix, or a
+     path alias such as @tt{library(Name)}.  In a module,
+     @decl{ensure_loaded/1} loads the file into the @tt{user} module,
+     whose predicates the module does not see.
+   @item{7.10.1 Sources and sinks} A file name: an atom, relative to
+     the working directory (path aliases such as @tt{library(Name)}
+     are not accepted, and a name with the character code 0 is a
+     domain error).
+   @item{7.10.2.6 Text streams} No characters are inserted, removed or
+     converted: @pred{nl/0,1} writes the character code 10, and a
+     carriage return is read as a character of its own.
+   @item{7.10.2.8 Stream positions} Files can be repositioned; the
+     standard streams cannot.  A position is an opaque term, as given
+     by @pred{stream_property/2}.
+   @item{7.10.2.9 End position of a stream} A stream is at its end
+     (@tt{end_of_stream(at)}) once a read or a peek has seen the end;
+     e.g., @pred{at_end_of_stream/0,1} peeks.
+   @item{7.10.2.11 Stream options} The defaults are @tt{type(text)},
+     @tt{eof_action(error)} and @tt{reposition(true)} for files, and
+     @tt{eof_action(reset)} for the standard streams.  For more
+     options see @pred{open/4}.
+   @item{7.10.2.13 Stream properties} @tt{file_name(F)} gives the
+     absolute name of the file.  For more properties see
+     @pred{stream_property/2}.
+   @item{7.11 Flags} @tt{bounded} is @tt{false} (integers are
+     unbounded), so @tt{max_integer} and @tt{min_integer} have no
+     value (@pred{current_prolog_flag/2} fails for them);
+     @tt{integer_rounding_function} is @tt{toward_zero};
+     @tt{max_arity} is 134217727 (255 on 32-bit systems), and
+     @tt{max_procedure_arity} (not in ISO), the largest arity of a
+     predicate, is 255; @tt{char_conversion} is @tt{off}; @tt{debug}
+     is @tt{off} (setting it has no effect, see the debugger);
+     @tt{unknown} is @tt{error}; @tt{double_quotes} is @tt{codes}.
+     For more flags see @pred{set_prolog_flag/2}.
+   @item{7.12 Errors} The second argument of @tt{error(E, Context)} is
+     the culprit predicate indicator, possibly qualified with its
+     module, and the number of the culprit argument, as
+     @tt{Name/Arity-N} (e.g., @tt{'atomic_basic:atom_length'/2-1}).
+     For syntax errors, the argument of @tt{syntax_error/1} holds the
+     location and the tokens read.
+   @item{8.15.4 call/N} The goal that @pred{call/N} builds may have at
+     most @tt{max_procedure_arity} (255) arguments.
+   @item{8.17.3, 8.17.4 halt/0,1} Ends the process, with the given exit
+     status (0 for @pred{halt/0}; the operating system keeps its
+     lowest 8 bits).
+   @item{9 Evaluable functors} Integers are unbounded, so
+     @tt{int_overflow} does not occur.  Floating point overflow gives
+     an infinity, underflow gives 0.0 or a denormalized number, and an
+     undefined result (e.g., @tt{0/0.0} or @tt{sqrt(-1)}) gives NaN
+     (see the known differences).  Integer division by zero (@tt{//},
+     @tt{mod}, @tt{rem}) is @tt{evaluation_error(zero_divisor)};
+     @tt{/} always gives a float, so @tt{1/0} is an infinity.
+     @tt{min/2} and @tt{max/2} with an integer and a float that
+     compare equal give the float.  A comparison of an integer and a
+     float converts the integer to a float.  The bitwise operations
+     act on unbounded two's complement integers.
+   @end{description}
+
    The conformance tests are at
    @href{https://github.com/ciao-lang/iso_tests}.
 ").

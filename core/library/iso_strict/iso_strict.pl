@@ -4,7 +4,9 @@
 % for this package (see no_prelude/1 in c_itf): its ISO predicates are
 % imported here.
 % TODO: the strict mode of ISO also restricts flags, evaluable functors
-%   and options (open/4, read_term/3, write_term/3)
+%   and options (open/4, read_term/3, write_term/3), and the operators
+%   that ISO does not have (e.g., xor, which ISO has only as an
+%   evaluable functor)
 
 :- use_package(initial).
 
