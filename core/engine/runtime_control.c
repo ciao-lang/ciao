@@ -260,3 +260,7 @@ CBOOL__PROTO(statistics) {
 CBOOL__PROTO(get_max_arity) {
   CBOOL__LASTUNIFY(X(0), MakeSmall(MAXARITY1 - 1));
 }
+
+CBOOL__PROTO(get_unicode_version) {
+  CBOOL__LASTUNIFY(X(0), GET_ATOM((char *)rune_unicode_version));
+}

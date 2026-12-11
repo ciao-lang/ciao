@@ -1,5 +1,7 @@
 /* Automatically generated from unicode_gen.pl */
 
+#define UNICODE_VERSION "18.0.0"
+
 #define CLBITS 4
 #define TBL_ROW 2048
 #define TBL_MID 128

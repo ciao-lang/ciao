@@ -1972,6 +1972,7 @@ void init_once(void) {
   define_c_mod_predicate("internals","$open_predicate",1,open_predicate);
   define_c_mod_predicate("runtime_control", "new_atom", 1, prolog_new_atom);
   define_c_mod_predicate("internals","$max_arity",1,get_max_arity);
+  define_c_mod_predicate("internals","$unicode_version",1,get_unicode_version);
   // (experimental)
   define_c_mod_predicate("internals", "$yield", 0, prolog_yield);
   define_c_mod_predicate("internals", "$eng_yield", 2, prolog_eng_yield);

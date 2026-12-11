@@ -736,6 +736,8 @@ int_list3([I1,I2,I3]) :- int(I1), int(I2), int(I3).
 :- else.
 :- export('$max_arity'/1).
 :- impl_defined('$max_arity'/1).
+:- export('$unicode_version'/1).
+:- impl_defined('$unicode_version'/1).
 :- endif.
 
 % ---------------------------------------------------------------------------

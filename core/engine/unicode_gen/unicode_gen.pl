@@ -40,19 +40,26 @@
 % TODO: read DerivedCoreProperties, implement changes in tokenizer.pl, commit
 
 :- use_module(library(format)).
+:- use_module(library(terms), [atom_concat/2]).
 :- use_module(library(system)).
 :- use_module(library(http_get)).
 :- use_module(library(bundle/bundle_paths), [bundle_path/3]).
 
 % ---------------------------------------------------------------------------
-%! # Unicode 18.0.0 databases
+%! # Unicode databases
+
+% The version of Unicode of the tables (the flag unicode_syntax_version)
+unicode_version('18.0.0').
 
 % Unicode Character Database (UnicodeData.txt)
-db_url('http://www.unicode.org/Public/18.0.0/ucd/UnicodeData.txt',
-       'UnicodeData.txt').
+db_file('UnicodeData.txt').
 % Derived Properties (for XID_Start, XID_Continue)
-db_url('http://www.unicode.org/Public/18.0.0/ucd/DerivedCoreProperties.txt',
-       'DerivedCoreProperties.txt').
+db_file('DerivedCoreProperties.txt').
+
+db_url(URL, File) :-
+    unicode_version(V),
+    db_file(File),
+    atom_concat(['http://www.unicode.org/Public/', V, '/ucd/', File], URL).
 
 % Ensure that databases are available
 ensure_db :-
@@ -74,7 +81,7 @@ ensure_db :-
 :- trust pred read_unicode_db(go(R)) :: c_int + (returns(R), foreign).
 :- trust pred classify_unicode(go(R)) :: c_int + (returns(R), foreign).
 :- trust pred gen_tables(go(R)) :: c_int + (returns(R), foreign).
-:- trust pred print_tables(in(F),go(R)) :: atm * c_int + (returns(R), foreign).
+:- trust pred print_tables(in(F),in(V),go(R)) :: atm * atm * c_int + (returns(R), foreign).
 
 :- export(prepare_tables/0).
 prepare_tables :-
@@ -91,7 +98,8 @@ prepare_tables :-
 gen :-
     prepare_tables,
     bundle_path(core, 'engine/ciao/unicode_tbl.h', TBL),
-    print_tables(TBL, 1).
+    unicode_version(V),
+    print_tables(TBL, V, 1).
 
 % ---------------------------------------------------------------------------
 %! # Support for testing

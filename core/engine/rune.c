@@ -16,6 +16,8 @@
 
 /* --------------------------------------------------------------------------- */
 
+const char rune_unicode_version[] = UNICODE_VERSION;
+
 /* The class of rune `c` from the four-level table (see
    unicode_gen.c): four array reads */
 int rune_lookup_class(int c) {

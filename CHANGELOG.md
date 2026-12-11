@@ -111,6 +111,9 @@ Engine:
  - IMPROVED: the class of a character beyond ASCII is read from a
    four-level table, with no search: reading text in other scripts is
    about 13% faster (the tables take 9.7 KB, 9.2 KB before)
+ - NEW: the read-only flag `unicode_syntax_version`, the version of
+   Unicode by which the reader classifies characters (`'18.0.0'`), as
+   proposed in PIP 0112 (4.10)
  - CHANGED: `put_byte/2` does not count characters (as `put_byte/1`)
  - CHANGED: the foreign interface type `string` is a list of character
    codes, passed to C in UTF-8 (it was a byte per element; a code above

@@ -391,7 +391,7 @@ static void print_array(FILE *f, const char *type, const char *name, int *a, int
   fprintf(f, "\n};\n");
 }
 
-int print_tables(char *file) {
+int print_tables(char *file, char *version) {
   int i;
 
   FILE *f = fopen(file, "w");
@@ -399,6 +399,8 @@ int print_tables(char *file) {
   printf("Writing table to %s\n", file);
 
   fprintf(f, "/* Automatically generated from unicode_gen.pl */\n");
+  fprintf(f, "\n");
+  fprintf(f, "#define UNICODE_VERSION \"%s\"\n", version);
   fprintf(f, "\n");
   fprintf(f, "#define CLBITS %d\n", (int)CLBITS);
   fprintf(f, "#define TBL_ROW %d\n", tbl_row);

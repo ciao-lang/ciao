@@ -97,6 +97,10 @@
 @item{@flag{max_procedure_arity}} It is 255, so that no predicate
       can have more than this number of arguments.  Unchangeable.
 
+@item{@flag{unicode_syntax_version}} The version of Unicode by which
+      the reader classifies characters, as an atom (e.g.,
+      @tt{'18.0.0'}).  Unchangeable.
+
 @item{@flag{quiet}} Controls which messages issued using the
       @lib{messages_basic} library are actually written.  As the
       system uses that library to emit its messages, this flag
@@ -799,6 +803,10 @@ blt_flag_upd(max_arity, X, X) :- '$max_arity'(X). % ISO (for terms)
 blt_flag(max_procedure_arity).
 blt_flag_ro(max_procedure_arity).
 blt_flag_upd(max_procedure_arity, 255, 255). % not ISO (for predicates) 
+
+blt_flag(unicode_syntax_version).
+blt_flag_ro(unicode_syntax_version).
+blt_flag_upd(unicode_syntax_version, X, X) :- '$unicode_version'(X).
 
 % ---------------------------------------------------------------------------
 :- export(prolog_flag/3).

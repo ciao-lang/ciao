@@ -27,6 +27,9 @@ extern const char rune_lowtbl[]; /* ASCII code class (runes 0x00..0x7F) */
 /* (private) */
 int rune_lookup_class(int c); /* classes for rune >0x7F */
 
+/* The version of Unicode of the tables, e.g. "18.0.0" */
+extern const char rune_unicode_version[];
+
 static inline int get_rune_class(c_rune_t c) {
   return (c <= 0x7F ? rune_lowtbl[c] : rune_lookup_class(c));
 }
