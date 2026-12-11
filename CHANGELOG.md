@@ -103,6 +103,11 @@ Engine:
    escaped bytes written next to each other may form a character (e.g.,
    joining atoms with `atom_concat/3`), see the note on character codes
    in `io_basic`
+ - CHANGED: the reader classifies characters by Unicode 18.0 (it was
+   13.0): letters, digits and symbols added since are read as such
+   (they were invalid characters), and the katakana middle dots
+   U+30FB and U+FF65 continue a name (`ア・イ` is one atom; they were
+   symbol characters)
  - CHANGED: `put_byte/2` does not count characters (as `put_byte/1`)
  - CHANGED: the foreign interface type `string` is a list of character
    codes, passed to C in UTF-8 (it was a byte per element; a code above

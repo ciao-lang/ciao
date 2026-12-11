@@ -47,13 +47,13 @@
 :- use_module(library(bundle/bundle_paths), [bundle_path/3]).
 
 % ---------------------------------------------------------------------------
-%! # Unicode 13.0.0 databases
+%! # Unicode 18.0.0 databases
 
 % Unicode Character Database (UnicodeData.txt)
-db_url('http://www.unicode.org/Public/13.0.0/ucd/UnicodeData.txt',
+db_url('http://www.unicode.org/Public/18.0.0/ucd/UnicodeData.txt',
        'UnicodeData.txt').
 % Derived Properties (for XID_Start, XID_Continue)
-db_url('http://www.unicode.org/Public/13.0.0/ucd/DerivedCoreProperties.txt',
+db_url('http://www.unicode.org/Public/18.0.0/ucd/DerivedCoreProperties.txt',
        'DerivedCoreProperties.txt').
 
 % Ensure that databases are available
