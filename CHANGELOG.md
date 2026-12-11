@@ -332,6 +332,9 @@ Libraries:
    passed and failed tests: neither makes the status of `run_tests/3`
    nonzero.  The term of `stats(Stats)` has two more arguments, the
    number of XFailed and XPassed tests
+ - FIXED: `unittest`: tests at the same lines of a module and of a file
+   that it includes have each their own results (they shared them, and
+   were counted twice: a failure in one showed in both)
 
 Toplevel:
 

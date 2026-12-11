@@ -211,7 +211,7 @@ ciao test
 :- use_module(library(system), [file_exists/1, file_property/2]).
 :- use_module(library(lists), [member/2, last/2]).
 :- use_module(library(hiordlib), [maplist/2, maplist/3]).
-:- use_module(library(pathnames), [pathname/1]).
+:- use_module(library(pathnames), [pathname/1, path_split/3, path_get_relative/3]).
 
 :- use_module(library(source_tree), [
     current_file_find/3,
@@ -658,12 +658,21 @@ comp_prop_to_name(C0, C) :- C0 =.. [F, _|A], C =.. [F|A].
 get_test(Module, TestId, Type, Pred, Body, Dict, Src, LB, LE) :-
     current_fact(assertion_read(Pred, Module, check, Type, Body, Dict, Src, LB, LE)),
     unittest_type(Type),
-    make_test_id(Module, LB, LE, TestId).
+    make_test_id(Module, Src, LB, LE, TestId).
 
-make_test_id(Module,LB,LE,TestId) :-
+% The id of a test: Module#LB#LE for a test in the file of the module,
+% and Module#File#LB#LE for a test in a file that it includes (File
+% relative to the directory of the module if below it), so that tests
+% at the same lines of different files have different ids
+make_test_id(Module,Src,LB,LE,TestId) :-
     atom_number(ALB,LB),
     atom_number(ALE,LE),
-    atom_concat([Module,'#',ALB,'#',ALE],TestId).
+    ( module_base_path_db(Module,_,Path), Path \== Src ->
+        path_split(Path, Dir, _),
+        ( path_get_relative(Dir, Src, File) -> true ; File = Src ),
+        atom_concat([Module,'#',File,'#',ALB,'#',ALE],TestId)
+    ; atom_concat([Module,'#',ALB,'#',ALE],TestId)
+    ).
 
 :- regtype unittest_type/1.
 unittest_type(test).

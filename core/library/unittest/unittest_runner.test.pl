@@ -5,7 +5,8 @@
 :- doc(module, "The driver runs the tests in a runner apart (a
    separate process, a child engine in WebAssembly), stops it when a
    test overruns its timeout, and resumes the run after that test.  It
-   counts the tests marked @tt{xfail} apart.").
+   counts the tests marked @tt{xfail} apart, and tells apart the tests
+   at the same lines of a module and of a file that it includes.").
 
 :- use_module(library(unittest), [run_tests_in_module/3, get_statistical_summary/2]).
 :- use_module(library(lists), [member/2]).
@@ -34,3 +35,17 @@ timeout_results(Rs) :-
 xfail_stats(Stats) :-
     run_tests_in_module(library(unittest/examples/test_xfail), [], Summaries),
     get_statistical_summary(Summaries, Stats).
+
+:- export(include_results/1).
+:- test include_results(Rs)
+   => (Rs = [b-[true], a-[true]])
+   # "The tests at the same lines of a module and of a file that it
+     includes have each their own results.".
+
+include_results(Rs) :-
+    run_tests_in_module(library(unittest/examples/test_include), [], Summaries),
+    findall(F-Results,
+            ( member(test_in(_, F, _, _, _, _, _, _, _)-TRes, Summaries),
+              findall(R, member(t_res(_, _, _, R, _, _), TRes), Results)
+            ),
+            Rs).
