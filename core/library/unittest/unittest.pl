@@ -618,6 +618,7 @@ is_texec_comp_prop(generate_from_calls_n(_,_)).
 is_texec_comp_prop(timeout(_,_)).
 is_texec_comp_prop(setup(_, _)).
 is_texec_comp_prop(cleanup(_, _)).
+is_texec_comp_prop(xfail(_)).
 
 :- pred texec_warning(AType, GPProps, Pred, AsrLoc)
     : (atm(AType), list(GPProps), term(Pred), struct(AsrLoc))
@@ -717,11 +718,12 @@ get_test_results(Module, Filter, TestId, TestIn-TestResults) :-
     get_test_in(Module, Filter, TestId, TestIn),
     findall(TRes, test_output_db(TestId, TRes), TestResults).
 
-% (1 also if a module did not compile, whatever the counts)
+% (1 also if a module did not compile, whatever the counts; tests
+% marked xfail count as passed, whether they fail or not)
 get_summary_status(ModResults, TestStatus) :-
     get_statistical_summary(ModResults, Stats),
-    Stats=stats(NTotal,NSuccess,_,_,_,_,_),
-    ( NTotal=NSuccess, \+ compile_failed(_) ->
+    Stats=stats(NTotal,NSuccess,_,_,_,_,_,NXFail,NXPass),
+    ( NTotal =:= NSuccess+NXFail+NXPass, \+ compile_failed(_) ->
         TestStatus=0
     ; TestStatus=1
     ).
@@ -821,9 +823,9 @@ cleanup_runner_filedata(TestRunDir) :-
     ).
 
 get_test_in(Module, Filter, TestId, TestIn) :-
-    filtered_test_db(Filter, TestId, Module, F, A, Dict, _, Body, loc(Source, LB, LE)),
+    filtered_test_db(Filter, TestId, Module, F, A, Dict, Options, Body, loc(Source, LB, LE)),
     assertion_body(_,_,_,_,_,Comment,Body),
-    TestIn = test_in(Module, F, A, Dict, Comment, Source, LB, LE).
+    TestIn = test_in(Module, F, A, Dict, Comment, Source, LB, LE, Options).
 
 treat_test_result(Module, Opts, OutS, ShowRes, TestId, TRes0) :-
     % Save test output (internal db)

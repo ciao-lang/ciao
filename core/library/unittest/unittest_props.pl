@@ -4,6 +4,7 @@
     cleanup/2,
     generate_from_calls_n/2,
     timeout/2,
+    xfail/1,
     near/3,
     user_error/2,
     test_command/1,
@@ -52,6 +53,15 @@ test_command(Goal) :- call(Goal).
     timeout".
 :- meta_predicate timeout(goal, ?).
 :- impl_defined(timeout/2).
+
+:- trust prop xfail(G) + test_command # "This test of @var{G} is
+   expected to fail.  It still runs: if it fails it counts as an
+   expected failure (@tt{XFAILED}), and if it passes as an unexpected
+   pass (@tt{XPASSED}), which is a hint to remove the mark.  Neither
+   makes the status of @pred{run_tests/3} nonzero, and the details of
+   an expected failure are not shown.".
+:- meta_predicate xfail(goal).
+:- impl_defined(xfail/1).
 
 :- trust prop setup(G, SetupGoal) + test_command # "For this test of
    @var{G}, execute the necessary setup procedures specified in

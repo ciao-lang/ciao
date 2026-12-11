@@ -326,6 +326,12 @@ Libraries:
    constraints posted on them, not only their domains, so that calling
    them constrains a copy as the original (e.g., `A #= B+1`, which was
    lost); they include the variables related to those copied
+ - NEW: `unittest`: the test command `xfail` marks a test as
+   expected to fail; it still runs, and counts as XFailed if it fails
+   (with no details shown) or as XPassed if it passes, apart from the
+   passed and failed tests: neither makes the status of `run_tests/3`
+   nonzero.  The term of `stats(Stats)` has two more arguments, the
+   number of XFailed and XPassed tests
 
 Toplevel:
 

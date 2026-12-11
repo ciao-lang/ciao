@@ -50,6 +50,7 @@ and signals intercepted are printed.
 :- use_module(library(lists), [append/3, member/2, reverse/2]).
 :- use_module(library(terms), [atom_concat/2]).
 %
+:- use_module(library(unittest/unittest_statistics), [test_in_xfail/1, test_outcome/3]).
 :- use_module(library(rtchecks/rtchecks_pretty), [
     pretty_prop/3,
     rtcheck_to_message/3
@@ -63,7 +64,7 @@ test_summary(TestIn-TestResults) :-
     test_in(TestIn),
     list(test_result, TestResults).
 
-test_in(test_in(_Module, _F, _A, _Dict, _Comment, _Source, _LB, _LE)).
+test_in(test_in(_Module, _F, _A, _Dict, _Comment, _Source, _LB, _LE, _Options)).
 
 % The results of a test, written in an output file by the test runner,
 % are a term of the form t_res(Id,RtcErrors,Signals,Result,Stdout,Stderr)
@@ -132,8 +133,19 @@ result(aborted).
 :- export(show_test_result/4).
 show_test_result(TestIn, TRes, ShowOut, ShowErr) :-
     TRes = t_res(ResultId,RTCErrors,Signals0,Result0,Stdout,Stderr),
-    TestIn = test_in(_Module, _F, _A, Dict, _Comment, _Source, _LB, _LE),
-    show_test_header(TestIn, ResultId, Result0),
+    TestIn = test_in(_Module, _F, _A, Dict, _Comment, _Source, _LB, _LE, _Options),
+    ( test_in_xfail(TestIn),
+      test_outcome(TestIn, [TRes], Outcome),
+      xfail_result_msg(Outcome, Status, Desc) ->
+        show_test_header_(TestIn, ResultId, Status, Desc)
+    ; show_test_header(TestIn, ResultId, Result0)
+    ),
+    ( Status == xfailed -> true % (an expected failure: no details)
+    ; show_test_details(Dict, Signals0, RTCErrors)
+    ),
+    show_test_stdouterr(Stdout, Stderr, ShowOut, ShowErr).
+
+show_test_details(Dict, Signals0, RTCErrors) :-
     % TODO: show details only if verbose
     pretty_prop(Signals0, Dict, Signals),
     signals_text(Signals, SignalsMsg, []),
@@ -144,14 +156,20 @@ show_test_result(TestIn, TRes, ShowOut, ShowErr) :-
         message(error0, RTCErrorMsg),
         fail
     ; true
-    ),
-    show_test_stdouterr(Stdout, Stderr, ShowOut, ShowErr).
+    ).
 
 show_test_header(TestIn, ResultId, Result) :-
     ( result_msg(Result, Status, Desc) -> true
     ; throw(unknown_result_bug(Result))
     ),
-    TestIn = test_in(Module, F, A, _Dict, Comment, Source, LB, LE),
+    show_test_header_(TestIn, ResultId, Status, Desc).
+
+% (a result of a test marked xfail, if it counts as xfailed or xpassed)
+xfail_result_msg(xfailed, xfailed, [' Expected to fail.']).
+xfail_result_msg(xpassed, xpassed, [' Expected to fail, but it passed.']).
+
+show_test_header_(TestIn, ResultId, Status, Desc) :-
+    TestIn = test_in(Module, F, A, _Dict, Comment, Source, LB, LE, _Options),
     module_text(Source,Module,ModuleMsg),
     descriptor_text(Comment, CommentMsg),
     Msg = [ModuleMsg|Msg0],
