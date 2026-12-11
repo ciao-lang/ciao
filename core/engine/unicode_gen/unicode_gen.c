@@ -245,58 +245,150 @@ int get_rune_class(int c) {
 /* --------------------------------------------------------------------------- */
 /* Tables */
 
-typedef uint32_t block_t;
-#define CLBITS      4                          /* Bits per code class */
-#define BLOCK_ELEMS (8*sizeof(block_t)/CLBITS) /* Code classes in a block */
-#define VAL_SHIFT   21                         /* Position of ELEM field */
+/* Four-level table: the class of rune C is
 
-#define DICT_MAX 512
-#define RANGES_MAX 4096
+     tbl4[tbl3[tbl2[tbl1[C/ROW]*(ROW/MID) + C%ROW/MID]*(MID/BLK)
+               + C%MID/BLK]*BLK + C%BLK]
 
-block_t dict[DICT_MAX];
-int dict_n;
-uint32_t ranges[RANGES_MAX];
-int ranges_n;
+   (tbl4 holds CLBITS-bit classes).  Each level stores equal groups
+   once: blocks of BLK classes, groups of MID/BLK block numbers, rows of
+   ROW/MID group numbers.  BLK < MID < ROW are the powers of two that
+   give the smallest tables. */
 
-int gen_tables() {
-  int i;
-  int prev;
-  dict_n=0;
-  ranges_n=0;
-  prev=-1;
-  for (i=0; i<max_rune; i+=BLOCK_ELEMS) {    
-    int val;
+#define CLBITS 4 /* Bits per code class */
+#define LEVELS 4
+
+typedef struct {
+  int *a; int n; /* entries */
+} array_t;
+
+int tbl_blk, tbl_mid, tbl_row; /* BLK, MID, ROW */
+int tbl_max; /* max_rune rounded up to ROW */
+array_t tbl[LEVELS]; /* tbl[0] is tbl1, ..., tbl[3] is tbl4 */
+int tbl_groups[LEVELS]; /* groups in tbl[k] (tbl[0]: its entries) */
+
+static void free_tables(void) {
+  int k;
+  for (k = 0; k < LEVELS; k++) { free(tbl[k].a); tbl[k].a = NULL; tbl[k].n = 0; }
+}
+
+/* Store the N/G groups of G entries of IN once, in OUT; IDS gets the
+   number of each group in OUT.  Returns the number of distinct groups
+   (-1 if out of memory). */
+static int dedupe(const int *in, int n, int g, array_t *out, int *ids) {
+  int ng = n / g;
+  int hsize = 1, i, groups = 0;
+  int *h;
+  while (hsize < 2*ng) hsize *= 2;
+  h = malloc(hsize * sizeof(int));
+  out->a = malloc(n * sizeof(int));
+  if (h == NULL || out->a == NULL) { free(h); return -1; }
+  for (i = 0; i < hsize; i++) h[i] = -1;
+  for (i = 0; i < ng; i++) {
+    const int *x = &in[i*g];
+    uint32_t hv = 2166136261u;
     int j;
-    block_t w;
-    w = 0;
-    for (j=0; j<BLOCK_ELEMS; j++) {
-      w |= (block_t)rune_class[i+j] << (j*CLBITS);
+    for (j = 0; j < g; j++) hv = (hv ^ (uint32_t)x[j]) * 16777619u;
+    for (j = hv & (hsize-1); h[j] != -1; j = (j+1) & (hsize-1)) {
+      if (memcmp(&out->a[h[j]*g], x, g*sizeof(int)) == 0) break;
     }
-    for (j=0; j<dict_n; j++) {
-      if (dict[j] == w) { val = j; break; }
+    if (h[j] == -1) {
+      memcpy(&out->a[groups*g], x, g*sizeof(int));
+      h[j] = groups++;
     }
-    if (j==dict_n) {
-      if (dict_n == DICT_MAX) {
-        printf("aborted: dict array is full! (%d)\n", dict_n);
-        return 0;
-      }
-      // insert in dict
-      val=dict_n; 
-      dict_n++; 
-      dict[val] = w;
-      //printf("dict[%d]=%04X\n", val, w);
-    }
-    if (prev != val) {
-      // encode 'val' in the higher bits
-      if (ranges_n == RANGES_MAX) {
-        printf("aborted: ranges array is full! (%d)\n", ranges_n);
-        return 0;
-      }
-      ranges[ranges_n++] = (i/BLOCK_ELEMS) | (val << VAL_SHIFT);
-      prev=val;
+    ids[i] = h[j];
+  }
+  free(h);
+  out->n = groups * g;
+  return groups;
+}
+
+/* Bytes of an entry that holds numbers below N (0 if more than 2) */
+static int elem_size(int n) {
+  return n <= 256 ? 1 : n <= 65536 ? 2 : 0;
+}
+
+/* Size of the tables, 0 if an entry does not fit in 2 bytes */
+static int tbl_size(void) {
+  int k, size = tbl[LEVELS-1].n * CLBITS / 8;
+  for (k = 0; k < LEVELS-1; k++) {
+    int w = elem_size(tbl_groups[k+1]);
+    if (w == 0) return 0;
+    size += tbl[k].n * w;
+  }
+  return size;
+}
+
+/* Fill the tables for BLK, MID and ROW (0 if they do not fit) */
+static int gen_tables_for(int blk, int mid, int row) {
+  int size[LEVELS] = { 0, row/mid, mid/blk, blk }; /* group sizes */
+  int *cur, *ids;
+  int n, k;
+  free_tables();
+  tbl_blk = blk; tbl_mid = mid; tbl_row = row;
+  tbl_max = (max_rune + row - 1) / row * row;
+  if (tbl_max > MAX_CODE_POINT) return 0;
+  /* the classes, then the numbers of the groups of each level */
+  n = tbl_max;
+  cur = malloc(n * sizeof(int));
+  if (cur == NULL) return 0;
+  for (k = 0; k < n; k++) cur[k] = rune_class[k];
+  for (k = LEVELS-1; k > 0; k--) {
+    ids = malloc(n / size[k] * sizeof(int));
+    if (ids == NULL) { free(cur); return 0; }
+    tbl_groups[k] = dedupe(cur, n, size[k], &tbl[k], ids);
+    free(cur);
+    if (tbl_groups[k] < 0) { free(ids); return 0; }
+    cur = ids;
+    n = n / size[k];
+  }
+  tbl[0].a = cur; tbl[0].n = n; tbl_groups[0] = n;
+  return tbl_size() != 0;
+}
+
+int gen_tables(void) {
+  int c, blk, mid, row;
+  int best_blk = 0, best_mid = 0, best_row = 0, best_size = 0;
+  for (c = 0; c < max_rune; c++) {
+    if (rune_class[c] < 0 || rune_class[c] >= (1<<CLBITS)) {
+      printf("aborted: class %d of 0x%x does not fit in %d bits\n",
+             rune_class[c], c, CLBITS);
+      return 0;
     }
   }
-  return 1;
+  /* every power of two (a block has at least two entries, which share
+     a byte in tbl4) */
+  for (blk = 2; blk <= MAX_CODE_POINT; blk *= 2) {
+    for (mid = 2*blk; mid <= MAX_CODE_POINT; mid *= 2) {
+      for (row = 2*mid; row <= MAX_CODE_POINT; row *= 2) {
+        if (!gen_tables_for(blk, mid, row)) continue;
+        if (best_size == 0 || tbl_size() < best_size) {
+          best_blk = blk; best_mid = mid; best_row = row;
+          best_size = tbl_size();
+        }
+      }
+    }
+  }
+  if (best_size == 0) {
+    printf("aborted: no table fits\n");
+    return 0;
+  }
+  return gen_tables_for(best_blk, best_mid, best_row);
+}
+
+static const char *elem_type(int n) {
+  return elem_size(n) == 1 ? "uint8_t" : "uint16_t";
+}
+
+static void print_array(FILE *f, const char *type, const char *name, int *a, int n) {
+  int i;
+  fprintf(f, "static const %s %s[%d]={\n  ", type, name, n);
+  for (i=0; i<n; i++) {
+    if (i!=0 && (i&15)==0) fprintf(f, "\n  ");
+    fprintf(f, "%d", a[i]);
+    if (i!=(n-1)) fprintf(f, ",");
+  }
+  fprintf(f, "\n};\n");
 }
 
 int print_tables(char *file) {
@@ -308,35 +400,26 @@ int print_tables(char *file) {
 
   fprintf(f, "/* Automatically generated from unicode_gen.pl */\n");
   fprintf(f, "\n");
-  fprintf(f, "typedef uint32_t block_t;\n");
   fprintf(f, "#define CLBITS %d\n", (int)CLBITS);
-  fprintf(f, "#define BLOCK_ELEMS %d\n", (int)BLOCK_ELEMS);
-  fprintf(f, "#define VAL_SHIFT %d\n", (int)VAL_SHIFT);
+  fprintf(f, "#define TBL_ROW %d\n", tbl_row);
+  fprintf(f, "#define TBL_MID %d\n", tbl_mid);
+  fprintf(f, "#define TBL_BLK %d\n", tbl_blk);
+  fprintf(f, "#define MAX_RUNE 0x%x\n", tbl_max);
   fprintf(f, "\n");
-  fprintf(f, "/* Size of tables %ld bytes */\n",
-          dict_n*sizeof(block_t)+ranges_n*sizeof(uint32_t));
+  fprintf(f, "/* Size of tables %d bytes */\n", tbl_size());
 
-  /* Print dict array */
-  fprintf(f, "#define MAX_RUNE 0x%x\n", max_rune);
-  fprintf(f, "static const block_t dict[%d]={\n  ", dict_n);
-  for (i=0; i<dict_n;i++) {
-    if (i!=0 && (i&7)==0) fprintf(f, "\n  ");
-    fprintf(f, "0x%llx", (uint64_t)dict[i]);
-    if (i!=(dict_n-1)) fprintf(f, ",");
+  print_array(f, elem_type(tbl_groups[1]), "tbl1", tbl[0].a, tbl[0].n);
+  print_array(f, elem_type(tbl_groups[2]), "tbl2", tbl[1].a, tbl[1].n);
+  print_array(f, elem_type(tbl_groups[3]), "tbl3", tbl[2].a, tbl[2].n);
+  /* tbl4, two entries per byte (the first one in the low bits) */
+  {
+    int n = tbl[3].n/2;
+    int *a = malloc(n * sizeof(int));
+    if (a == NULL) { fclose(f); return 0; }
+    for (i=0; i<n; i++) a[i] = tbl[3].a[2*i] | (tbl[3].a[2*i+1] << CLBITS);
+    print_array(f, "uint8_t", "tbl4", a, n);
+    free(a);
   }
-  if (((i-1)&7)!=0) fprintf(f, "\n");
-  fprintf(f, "};\n");
-
-  /* Print ranges[] array */
-  fprintf(f, "#define RANGES_COUNT %d\n", ranges_n);
-  fprintf(f, "static const uint32_t ranges[%d]={\n  ", ranges_n);
-  for (i=0; i<ranges_n;i++) {
-    if (i!=0 && (i&7)==0) fprintf(f, "\n  ");
-    fprintf(f, "0x%x", ranges[i]);
-    if (i!=(ranges_n-1)) fprintf(f, ",");
-  }
-  if (((i-1)&7)!=0) fprintf(f, "\n");
-  fprintf(f, "};\n");
 
   /* Print rune_lowtbl array */
   fprintf(f, "const char rune_lowtbl[128]={\n  ");

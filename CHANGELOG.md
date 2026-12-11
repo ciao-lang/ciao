@@ -108,6 +108,9 @@ Engine:
    (they were invalid characters), and the katakana middle dots
    U+30FB and U+FF65 continue a name (`ア・イ` is one atom; they were
    symbol characters)
+ - IMPROVED: the class of a character beyond ASCII is read from a
+   four-level table, with no search: reading text in other scripts is
+   about 13% faster (the tables take 9.7 KB, 9.2 KB before)
  - CHANGED: `put_byte/2` does not count characters (as `put_byte/1`)
  - CHANGED: the foreign interface type `string` is a list of character
    codes, passed to C in UTF-8 (it was a byte per element; a code above

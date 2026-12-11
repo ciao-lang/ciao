@@ -16,27 +16,14 @@
 
 /* --------------------------------------------------------------------------- */
 
-static inline int range_left(int i) {
-  return ranges[i]&((1<<VAL_SHIFT)-1);
-}
-static inline int range_val(int i) {
-  return ranges[i]>>VAL_SHIFT;
-}
-
-/* Dichotomic search the class of rune `c` in the ranges array
-   (requires around log2(RANGES_COUNT)=11 iterations) */
+/* The class of rune `c` from the four-level table (see
+   unicode_gen.c): four array reads */
 int rune_lookup_class(int c) {
   if (c>=MAX_RUNE) return RUNETY_INVALID;
-  int min = 0;
-  int max = RANGES_COUNT;
-  int block = c/BLOCK_ELEMS;
-  int offset = c&(BLOCK_ELEMS-1);
-  int i;
-  while(1) {
-    i=(max+min)/2; // mid point
-    // printf("%d %d %d\n", min, i, max);
-    if (i == min) break;
-    if (block < range_left(i)) max=i; else min=i;
-  };
-  return (dict[range_val(i)]>>(offset*CLBITS))&((1<<CLBITS)-1);
+  unsigned u = c;
+  unsigned i = tbl1[u/TBL_ROW];
+  i = tbl2[i*(TBL_ROW/TBL_MID) + u%TBL_ROW/TBL_MID];
+  i = tbl3[i*(TBL_MID/TBL_BLK) + u%TBL_MID/TBL_BLK];
+  i = i*TBL_BLK + u%TBL_BLK;
+  return (tbl4[i/2]>>((i&1)*CLBITS))&((1<<CLBITS)-1);
 }

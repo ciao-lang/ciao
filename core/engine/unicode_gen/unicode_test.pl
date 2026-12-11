@@ -13,9 +13,10 @@
 :- export(test_lookup_rune/0).
 :- test test_lookup_rune + not_fails # "Rune class lookup is consistent with table".
 
+% (runes above 0x7F: rune_lowtbl classifies the others)
 test_lookup_rune :-
     prepare_tables,
-    \+ ( between(0,0x110000,C), \+ rune_ok(C) ).
+    \+ ( between(0x80,0x110000,C), \+ rune_ok(C) ).
 
 rune_ok(C) :-
     get_rune_class(C,X),

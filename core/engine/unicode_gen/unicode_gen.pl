@@ -9,14 +9,12 @@
 %  parts:
 %   - Parsing Unicode databases and generate our own classification
 %     for Ciao.
-%   - Efficient encoding of tables (experimentally seems to be an optimal
-%     trade-off between size and speed) as a dictionary of 32 bit words
-%     (each encoding info for 8 code points) and an ordered range list
-%     (all around 8KB).
+%   - Encoding of tables as a four-level table: rows of group
+%     numbers, groups of block numbers, and blocks of 4-bit classes,
+%     with equal rows, groups and blocks stored once (around 10KB).
 %
-%  A dichotomic search algorithm (see `engine/rune.c`) is used on this
-%  table to lookup rune Ciao classes with around 11 to 12 memory
-%  accesses.
+%  A lookup of the Ciao class of a rune (see `engine/rune.c`) reads
+%  the four levels, with no search.
 %
 %  ## Character classification for Ciao source code
 %
