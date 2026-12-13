@@ -65,6 +65,7 @@ define_flag(doccomments, [on, off], off).
 % Existing tokens:
 %    atom(atom)
 %    badatom(string)
+%    illegal_character(code) % a character outside every syntax class
 %    number(number)
 %    string(string)
 %    var(term,string)
@@ -76,6 +77,7 @@ define_flag(doccomments, [on, off], off).
 :- prop token(T) + regtype.
 token(atom(A)):- atm(A).
 token(badatom(S)):- string(S).
+token(illegal_character(C)):- int(C).
 token(number(N)):- num(N).
 token(string(S)):- string(S).
 token(var(T,S)):- term(T), string(S).
@@ -160,6 +162,11 @@ read_tokens(4, Ch, Dict, [Atom|Tokens]) :-       % graphic atom
     read_tokens(NextTyp, NextCh, Dict, Tokens).
 read_tokens(5, Ch, Dict, Tokens) :-
     read_tokens_solo(Ch, Dict, Tokens).
+read_tokens(7, Ch, Dict, [illegal_character(Ch)|Tokens]) :- !,
+    % A character outside every syntax class (PIP 0112, 4.4.2): an
+    % error token, and the clause is read to its end
+    getct(NextCh, NextTyp),
+    read_tokens(NextTyp, NextCh, Dict, Tokens).
 read_tokens(6, Ch, Dict, [Atom|Tokens]) :- !,
     % Other Unicode XID_Continue is treated as 'solo' when it appears
     % as first character.

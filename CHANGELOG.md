@@ -114,6 +114,10 @@ Engine:
  - NEW: the read-only flag `unicode_syntax_version`, the version of
    Unicode by which the reader classifies characters (`'18.0.0'`), as
    proposed in PIP 0112 (4.10)
+ - FIXED: reading a character outside every syntax class (e.g. U+00AD
+   SOFT HYPHEN, U+200B ZERO WIDTH SPACE, U+037A) outside quotes raises
+   a syntax error, "illegal character" (`read/1` failed silently); the
+   next read starts after the clause, as for other syntax errors
  - CHANGED: `put_byte/2` does not count characters (as `put_byte/1`)
  - CHANGED: the foreign interface type `string` is a list of character
    codes, passed to C in UTF-8 (it was a byte per element; a code above

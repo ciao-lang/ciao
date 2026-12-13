@@ -252,6 +252,7 @@ read_internal(Answer, Stream, CurIn, Variables, Tokens, Lines) :-
         the_syntax_error([], 0, _, _) % erase any leftovers
     ; % TODO: when current_prolog_flag(read_curly_blocks, on), tokens after '{' are not read yet, fetch some of them?
       ln1(Stream, Ln1),
+      illegal_character_error(Tokens),
       syntax_error_data(Lines, Tokens, ErrorTerm),
       throw(error(ErrorTerm,'while reading'))
     ),
@@ -263,6 +264,18 @@ ln0(Stream, Ln0) :-
 ln1(Stream, Ln1) :-
     line_position(Stream, Pos),
     line_count(Stream, L1), Ln1 is L1+sign(Pos).
+
+% A character outside every syntax class is the error, wherever it is
+% (the parser cannot read past it, and it would report what it
+% expected there instead); looked for only when the parse failed
+illegal_character_error([]).
+illegal_character_error([T|Ts]) :-
+    ( T = illegal_character(_) ->
+        retractall_fact('syntax error'(_,_)),
+        length([T|Ts], AfterError),
+        asserta_fact('syntax error'(['illegal character'], AfterError))
+    ; illegal_character_error(Ts)
+    ).
 
 %   all_read(+Tokens)
 %   checks that there are no unparsed tokens left over.
@@ -704,6 +717,7 @@ token_item(var(_,X),   $$(X)) :- !.
 token_item(badatom(_), '') :- !. % TODO: was $$(X) in optim_comp
 token_item(unexpected(-1), '') :- !.
 token_item(unexpected(X), $$(S)) :- !, S = [X].
+token_item(illegal_character(X), $$(S)) :- !, S = [X].
 token_item(string(X),  $$(S)) :- !, append([0'"|X], """", S).
 token_item(X,          X).
 
