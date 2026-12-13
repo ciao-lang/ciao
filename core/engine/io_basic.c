@@ -176,6 +176,8 @@ static CVOID__PROTO(writerunen, c_rune_t r, int i, stream_node_t *s) {
   }
 }
 
+#define SKIPCB -7 /* skip a block comment: to '*' or a bidi override */
+#define SKIPCL -6 /* skip a line comment: to its end or a bidi override */
 #define DELRET -5
 #define PEEK   -4
 #define GET    -3
@@ -183,16 +185,18 @@ static CVOID__PROTO(writerunen, c_rune_t r, int i, stream_node_t *s) {
 #define SKIPLN -1
 
 static inline int read_exit_cond(int op_type, c_rune_t r) {
-  return (op_type<GET1 ||
+  return ((op_type>=DELRET && op_type<GET1) ||
           r==RUNE_EOF ||
           (op_type==GET1 && get_rune_class(r)>0) ||
           (op_type==SKIPLN && (r==0xa || r==0xd)) ||
+          (op_type==SKIPCL && (r==0xa || r==0xd || rune_is_bidi_override(r))) ||
+          (op_type==SKIPCB && (r=='*' || rune_is_bidi_override(r))) ||
           op_type==r);
 }
 
 static inline int read_give_back_cond(int op_type, c_rune_t r) {
   return (op_type==PEEK ||
-          (op_type==SKIPLN && r==RUNE_EOF) ||
+          ((op_type==SKIPLN || op_type==SKIPCL || op_type==SKIPCB) && r==RUNE_EOF) ||
           (op_type==DELRET && r!=0xa));
 }
 
@@ -750,6 +754,31 @@ CWAIT__PROTO(skip_line) {
 
 /*----------------------------------------------------------------*/
 
+/* '$skip_comment'(Kind, Stop): skip the rest of a line comment (Kind
+   0) to its end, or of a block comment (Kind 1) to its next '*', and
+   stop earlier at a bidi override; Stop is the rune that stopped it
+   (consumed), or -1 at the end of the stream */
+CWAIT__PROTO(skip_comment) {
+  ERR__FUNCTOR("io_basic:$skip_comment", 2);
+  c_rune_t r;
+  int op;
+
+  DEREF(X(0),X(0));
+  op = (X(0) == MakeSmall(0)) ? SKIPCL : SKIPCB;
+  CheckTextStream(Input_Stream_Ptr, input, CURRENT_STREAM(Input_Stream_Ptr), 0);
+  r = CFUN__EVAL(readrune,Input_Stream_Ptr,op,address_skip_comment);
+  CheckWait(r, address_skip_comment, Input_Stream_Ptr);
+  if (r < 0) {
+    r = -1; /* (also RUNE_PAST_EOF) */
+  } else if (r == 0xd && op == SKIPCL) {
+    /* Delete a possible 0xa, as skip_line */
+    (void)CFUN__EVAL(readrune,Input_Stream_Ptr,DELRET,address_skip_comment);
+  }
+  CWAIT__LASTUNIFY(X(1),MakeSmall(r));
+}
+
+/*----------------------------------------------------------------*/
+
 CWAIT__PROTO(skip_line1) {
   ERR__FUNCTOR("io_basic:skip_line", 1);
   int errcode;
@@ -1084,6 +1113,18 @@ CVOID__PROTO(print_atom, stream_node_t *stream, tagged_t term) {
           *bp++ = '0' + (r & 7);
           *bp++ = '\\';
         }
+      } else if (r == 0xE2 && end - ch >= 2 &&
+                 ((ch[0] == 0x80 && ch[1] >= 0xAA && ch[1] <= 0xAE) ||
+                  (ch[0] == 0x81 && ch[1] >= 0xA6 && ch[1] <= 0xA9))) {
+        /* A bidi override (U+202A..202E, U+2066..2069): as an escape,
+           since the reader rejects it written as is */
+        static const char hex[] = "0123456789ABCDEF";
+        c_rune_t b = ((r & 0x0F) << 12) | ((ch[0] & 0x3F) << 6) | (ch[1] & 0x3F);
+        ch += 2;
+        *bp++ = '\\'; *bp++ = 'x';
+        *bp++ = hex[(b >> 12) & 15]; *bp++ = hex[(b >> 8) & 15];
+        *bp++ = hex[(b >> 4) & 15]; *bp++ = hex[b & 15];
+        *bp++ = '\\';
       } else {
         if (r=='\'' || r=='\\') { *bp++ = r; }
         *bp++ = r;

@@ -265,17 +265,21 @@ ln1(Stream, Ln1) :-
     line_position(Stream, Pos),
     line_count(Stream, L1), Ln1 is L1+sign(Pos).
 
-% A character outside every syntax class is the error, wherever it is
+% A character outside every syntax class, or a bidirectional override
+% (also in quoted text and comments), is the error, wherever it is
 % (the parser cannot read past it, and it would report what it
 % expected there instead); looked for only when the parse failed
 illegal_character_error([]).
 illegal_character_error([T|Ts]) :-
-    ( T = illegal_character(_) ->
+    ( error_token_message(T, Msg) ->
         retractall_fact('syntax error'(_,_)),
         length([T|Ts], AfterError),
-        asserta_fact('syntax error'(['illegal character'], AfterError))
+        asserta_fact('syntax error'([Msg], AfterError))
     ; illegal_character_error(Ts)
     ).
+
+error_token_message(illegal_character(_), 'illegal character').
+error_token_message(bidi_override(_), 'bidi override (write it as an escape)').
 
 %   all_read(+Tokens)
 %   checks that there are no unparsed tokens left over.
@@ -718,6 +722,7 @@ token_item(badatom(_), '') :- !. % TODO: was $$(X) in optim_comp
 token_item(unexpected(-1), '') :- !.
 token_item(unexpected(X), $$(S)) :- !, S = [X].
 token_item(illegal_character(X), $$(S)) :- !, S = [X].
+token_item(bidi_override(_), '<bidi override>') :- !. % (not the character: it reorders the text around it)
 token_item(string(X),  $$(S)) :- !, append([0'"|X], """", S).
 token_item(X,          X).
 

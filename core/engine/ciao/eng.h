@@ -2338,6 +2338,7 @@ extern definition_t *address_skip;
 extern definition_t *address_skip2;
 extern definition_t *address_skip_line;
 extern definition_t *address_skip_line1;
+extern definition_t *address_skip_comment;
 extern definition_t *address_error;
 
 CBOOL__PROTO(nd_repeat);

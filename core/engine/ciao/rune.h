@@ -38,6 +38,12 @@ int rune_table_class(int c); /* class in the table for rune >0x7F */
 /* The closing bracket of the opening bracket c, or -1 */
 int rune_close_bracket(int c);
 
+/* A bidirectional override or isolate (U+202A..202E, U+2066..2069),
+   rejected outside escapes as a Trojan Source defence (PIP 0112) */
+static inline int rune_is_bidi_override(c_rune_t c) {
+  return (c >= 0x202A && c <= 0x202E) || (c >= 0x2066 && c <= 0x2069);
+}
+
 /* The version of Unicode of the tables, e.g. "18.0.0" */
 extern const char rune_unicode_version[];
 

@@ -150,6 +150,19 @@
 :- impl_defined(skip_line/1).
 :- endif.
 
+:- export('$skip_comment'/2).
+:- doc('$skip_comment'(Kind, Stop), "(For the tokenizer) Skips from the
+   current input the rest of a line comment (@var{Kind} 0) to its end,
+   or of a block comment (@var{Kind} 1) to its next @tt{*}, and stops
+   earlier at a bidirectional override.  @var{Stop} is the character
+   that stopped it, or -1 at the end of the stream.").
+:- trust pred '$skip_comment'(+int, ?int).
+:- if(defined(optim_comp)).
+:- '$props'('$skip_comment'/2, [impnat=cinsnp(skip_comment)]).
+:- else.
+:- impl_defined('$skip_comment'/2).
+:- endif.
+
 :- export(skip_line/0).
 :- doc(skip_line, "Behaves like @tt{current_input(S), skip_line(S)}.").
 :- trust pred skip_line.

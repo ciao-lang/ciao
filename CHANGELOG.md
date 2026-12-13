@@ -114,6 +114,12 @@ Engine:
  - NEW: the read-only flag `unicode_syntax_version`, the version of
    Unicode by which the reader classifies characters (`'18.0.0'`), as
    proposed in PIP 0112 (4.10)
+ - CHANGED: a bidirectional override or isolate (U+202A..202E,
+   U+2066..2069) is a syntax error, "bidi override", wherever it is
+   written as is: in code, in quoted atoms and strings, and in comments
+   (a defence against Trojan Source, CVE-2021-42574, as in PIP 0112,
+   4.4.3); in quoted text it must be an escape (`'\x202E\'`), and
+   `writeq/1` writes it so
  - CHANGED: of the other numbers (Unicode category No), only the
    super- and subscript digits (`¹²³⁰⁴`..`⁹`, `₀`..`₉`) continue a name,
    as in PIP 0112 (4.1): `X²` and `x₁` read as before, but fractions,

@@ -66,6 +66,7 @@ define_flag(doccomments, [on, off], off).
 %    atom(atom)
 %    badatom(string)
 %    illegal_character(code) % a character outside every syntax class
+%    bidi_override(code) % a bidirectional override outside escapes
 %    number(number)
 %    string(string)
 %    var(term,string)
@@ -78,6 +79,7 @@ define_flag(doccomments, [on, off], off).
 token(atom(A)):- atm(A).
 token(badatom(S)):- string(S).
 token(illegal_character(C)):- int(C).
+token(bidi_override(C)):- int(C).
 token(number(N)):- num(N).
 token(string(S)):- string(S).
 token(var(T,S)):- term(T), string(S).
@@ -162,9 +164,12 @@ read_tokens(4, Ch, Dict, [Atom|Tokens]) :-       % graphic atom
     read_tokens(NextTyp, NextCh, Dict, Tokens).
 read_tokens(5, Ch, Dict, Tokens) :-
     read_tokens_solo(Ch, Dict, Tokens).
-read_tokens(7, Ch, Dict, [illegal_character(Ch)|Tokens]) :- !,
+read_tokens(7, Ch, Dict, [Error|Tokens]) :- !,
     % A character outside every syntax class (PIP 0112, 4.4.2): an
     % error token, and the clause is read to its end
+    ( bidi_override(Ch) -> Error = bidi_override(Ch)
+    ; Error = illegal_character(Ch)
+    ),
     getct(NextCh, NextTyp),
     read_tokens(NextTyp, NextCh, Dict, Tokens).
 read_tokens(6, Ch, Dict, [Atom|Tokens]) :- !,
@@ -274,9 +279,9 @@ read_symbol(LastTyp, LastCh, [], LastCh, LastTyp).
 
 read_fullstop(-1, _, _, [.]) :- !. % end of file
 read_fullstop(0, _, _Dict, [.]) :- !. % END OF CLAUSE
-read_fullstop(5, 0'%, _, [.]) :- !,             % END OF CLAUSE
+read_fullstop(5, 0'%, _, Tokens) :- !,          % END OF CLAUSE
     % TODO: read doccomment?
-    skip_line.                              % skip newline
+    skip_line_comment(Tokens, [.]).          % skip newline
 read_fullstop(Typ, Ch, Dict, [Atom|Tokens]) :-
     read_symbol(Typ, Ch, S, NextCh, NextTyp),   % symbol
     atom_token([0'.|S], Atom),
@@ -309,6 +314,10 @@ read_quoted_(_Typ, Char, Chars, Quote, _Dict, S, Tokens) :-
     Chars = [],
     quoted_token(Quote, S, Tokens, Tokens1),
     Tokens1 = [unexpected(Char)].
+read_quoted_(7, Char, [Char|Chars], Quote, Dict, S, [bidi_override(Char)|Tokens]) :-
+    bidi_override(Char), !,             % allowed only as an escape
+    getct(Ch, Typ),
+    read_quoted_(Typ, Ch, Chars, Quote, Dict, S, Tokens).
 read_quoted_(_, Char, [Char|Chars], Quote, Dict, S, Tokens) :-
     getct(Ch, Typ),                     % ordinary character
     read_quoted_(Typ, Ch, Chars, Quote, Dict, S, Tokens).
@@ -662,8 +671,6 @@ atom_token(String, atom(Atom)) :-
           fail), !.
 atom_token(String, badatom(String)).
 
-skip_code_prot(C) :- catch(skip_code(C), _, fail).
-
 % ===========================================================================
 % Parsing comments
 
@@ -681,10 +688,9 @@ doccomment_mark(0'<).
 read_comment(Style, Dict, Tokens) :-
     getct(NextCh, NextTyp),
     ( valid_doccomment_mark(NextCh) -> % doccomment found
-        Tokens = [DocToken|Tokens0],
-        read_doccomment(Style, NextCh, DocToken, Cont)
-    ; Tokens = Tokens0,
-      skip_comment(Style, NextTyp, NextCh, Cont)
+        read_doccomment(Style, NextCh, DocToken, Cont),
+        doccomment_tokens(DocToken, Tokens, Tokens0)
+    ; skip_comment(Style, NextTyp, NextCh, Cont, Tokens, Tokens0)
     ),
     read_comment_cont(Cont, Dict, Tokens0).
 
@@ -698,53 +704,99 @@ read_comment_cont(Cont, Dict, Tokens) :-
     ; Cont = cont_eof_comment ->
         Tokens = ['/* ...']
     ; Cont = cont_doccomment(MarkCh), % another doccomment
-      Tokens = [DocToken|Tokens0],
       read_doccomment(line, MarkCh, DocToken, Cont0),
+      doccomment_tokens(DocToken, Tokens, Tokens0),
       read_comment_cont(Cont0, Dict, Tokens0)
+    ).
+
+% The doccomment token, after an error token if its text has a
+% bidirectional override
+doccomment_tokens(DocToken, Tokens, Tokens0) :-
+    DocToken = doccomment(_, _, Chars),
+    ( bidi_in(Chars, C) ->
+        Tokens = [bidi_override(C), DocToken|Tokens0]
+    ; Tokens = [DocToken|Tokens0]
     ).
 
 % ---------------------------------------------------------------------------
 % Skip a non-documenting comment
 
-% Skip the comment
+% Skip the comment; Tokens is Tokens0 after an error token for each
+% bidirectional override in it
 % ('%'+NextCh has just been read)
-skip_comment(line, NextTyp, NextCh, Cont) :-
+skip_comment(line, NextTyp, NextCh, Cont, Tokens, Tokens0) :-
     ( ( NextCh = 0'\n % no more chars in the line
       ; NextTyp = -1 % no more chars in the file
       ) ->
+        Tokens = Tokens0,
         Cont = cont_after_layout(NextTyp, NextCh)
-    ; skip_line,
+    ; bidi_override(NextCh) ->
+        Tokens = [bidi_override(NextCh)|Tokens1],
+        skip_line_comment(Tokens1, Tokens0),
+        Cont = cont_after_layout0
+    ; skip_line_comment(Tokens, Tokens0),
       Cont = cont_after_layout0
     ).
 % ('/'+'*'+NextCh has just been read)
-skip_comment(block, NextTyp, NextCh, Cont) :-
+skip_comment(block, NextTyp, NextCh, Cont, Tokens, Tokens0) :-
     ( NextTyp = -1 -> % end of file
+        Tokens = Tokens0,
         Cont = cont_eof_comment
     ; NextTyp = 4, NextCh = 0'* -> % another asterisk
-        skip_comment_asterisk(Cont)
-    ; skip_comment_block(Cont)
+        skip_comment_asterisk(Cont, Tokens, Tokens0)
+    ; bidi_override(NextCh) ->
+        Tokens = [bidi_override(NextCh)|Tokens1],
+        skip_comment_block(Cont, Tokens1, Tokens0)
+    ; skip_comment_block(Cont, Tokens, Tokens0)
+    ).
+
+% Skip the rest of a line comment
+skip_line_comment(Tokens, Tokens0) :-
+    '$skip_comment'(0, Stop),
+    ( bidi_override(Stop) ->
+        Tokens = [bidi_override(Stop)|Tokens1],
+        skip_line_comment(Tokens1, Tokens0)
+    ; Tokens = Tokens0
     ).
 
 % Skip codes until '*' is found
 % ('/'+'*'+... has been read)
-skip_comment_block(Cont) :-
-    ( skip_code_prot(0'*) ->
-        skip_comment_asterisk(Cont)
-    ; % end of file during comment
-      Cont = cont_eof_comment
+skip_comment_block(Cont, Tokens, Tokens0) :-
+    '$skip_comment'(1, Stop),
+    ( Stop = 0'* ->
+        skip_comment_asterisk(Cont, Tokens, Tokens0)
+    ; Stop = -1 -> % end of file during comment
+        Tokens = Tokens0,
+        Cont = cont_eof_comment
+    ; % a bidirectional override
+      Tokens = [bidi_override(Stop)|Tokens1],
+      skip_comment_block(Cont, Tokens1, Tokens0)
     ).
 
 % '*' was found inside a '/'+'*'+... comment, continue read
-skip_comment_asterisk(Cont) :-
+skip_comment_asterisk(Cont, Tokens, Tokens0) :-
     getct(Ch, Typ),
-    skip_comment_asterisk_(Typ, Ch, Cont).
+    skip_comment_asterisk_(Typ, Ch, Cont, Tokens, Tokens0).
 
-skip_comment_asterisk_(4, 0'/, Cont) :- !, % */ found
+skip_comment_asterisk_(4, 0'/, Cont, Tokens, Tokens0) :- !, % */ found
+    Tokens = Tokens0,
     Cont = cont_after_layout0.
-skip_comment_asterisk_(4, 0'*, Cont) :- !, % '**' found, continue read
-    skip_comment_asterisk(Cont).
-skip_comment_asterisk_(_, _, Cont) :- % neither '**' nor '*/' found
-    skip_comment_block(Cont).
+skip_comment_asterisk_(4, 0'*, Cont, Tokens, Tokens0) :- !, % '**' found, continue read
+    skip_comment_asterisk(Cont, Tokens, Tokens0).
+skip_comment_asterisk_(_, Ch, Cont, Tokens, Tokens0) :- % neither '**' nor '*/' found
+    ( bidi_override(Ch) ->
+        Tokens = [bidi_override(Ch)|Tokens1]
+    ; Tokens = Tokens1
+    ),
+    skip_comment_block(Cont, Tokens1, Tokens0).
+
+bidi_in([C0|Cs], C) :-
+    ( bidi_override(C0) -> C = C0 ; bidi_in(Cs, C) ).
+
+% A bidirectional override or isolate (U+202A..202E, U+2066..2069),
+% rejected outside escapes (PIP 0112, 4.4.3: Trojan Source)
+bidi_override(C) :- C >= 0x202A, C =< 0x202E, !.
+bidi_override(C) :- C >= 0x2066, C =< 0x2069.
 
 % ---------------------------------------------------------------------------
 

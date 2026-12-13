@@ -318,6 +318,7 @@ definition_t *address_skip;
 definition_t *address_skip2;
 definition_t *address_skip_line;
 definition_t *address_skip_line1;
+definition_t *address_skip_comment;
 definition_t *address_error;        /* Handle errors in Prolog (DCG)*/
 
 /* Attributed variables support */
@@ -1043,6 +1044,7 @@ CBOOL__PROTO(skip);
 CBOOL__PROTO(skip2);
 CBOOL__PROTO(skip_line);
 CBOOL__PROTO(skip_line1);
+CBOOL__PROTO(skip_comment);
 CBOOL__PROTO(get_byte1);
 CBOOL__PROTO(get_byte2);
 CBOOL__PROTO(peek_byte1);
@@ -1795,6 +1797,7 @@ void init_once(void) {
   address_skip2 = define_c_mod_predicate("io_basic","skip_code",2,skip2);
   address_skip_line = define_c_mod_predicate("io_basic","skip_line",0,skip_line);
   address_skip_line1 = define_c_mod_predicate("io_basic","skip_line",1,skip_line1);
+  address_skip_comment = define_c_mod_predicate("io_basic","$skip_comment",2,skip_comment);
   address_get_byte1 = define_c_mod_predicate("io_basic","get_byte",1,get_byte1);
   address_get_byte2 = define_c_mod_predicate("io_basic","get_byte",2,get_byte2);
   address_peek_byte1 = define_c_mod_predicate("io_basic","peek_byte",1,peek_byte1);
