@@ -20,12 +20,23 @@ typedef int32_t c_rune_t;
 #define RUNETY_PUNCT 5
 #define RUNETY_IDCONT 6 /* 'solo' if first, name continuation otherwise */
 #define RUNETY_INVALID 7
+/* Classes of the table beyond ASCII (PIP 0112); the reader sees them
+   as one of the above (see rune_lookup_class) */
+#define RUNETY_EOL 8 /* line terminators (NEL, LS, PS) */
+#define RUNETY_MARK 9 /* combining marks that continue a name */
+#define RUNETY_SOLO 10 /* symbols that form atoms on their own */
+#define RUNETY_OPEN 11 /* opening brackets */
+#define RUNETY_CLOSE 12 /* closing brackets */
 
 /* (private) */
 extern const char rune_lowtbl[]; /* ASCII code class (runes 0x00..0x7F) */
 
 /* (private) */
 int rune_lookup_class(int c); /* classes for rune >0x7F */
+int rune_table_class(int c); /* class in the table for rune >0x7F */
+
+/* The closing bracket of the opening bracket c, or -1 */
+int rune_close_bracket(int c);
 
 /* The version of Unicode of the tables, e.g. "18.0.0" */
 extern const char rune_unicode_version[];

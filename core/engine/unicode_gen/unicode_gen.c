@@ -15,9 +15,12 @@
 
 /* Category (a subset) */
 #define UCAT_Whitespace    1
-#define UCAT_Sx_or_Px      2
+#define UCAT_Sx_or_Px      2 /* S* or P* other than Ps and Pe */
 #define UCAT_No            3
 #define UCAT_Lu            4
+#define UCAT_Mn_or_Mc      5
+#define UCAT_Ps            6
+#define UCAT_Pe            7
 /* Derived properties */
 #define UCAT_XID_Start     8
 #define UCAT_XID_Continue 16
@@ -77,13 +80,21 @@ int read_unicode_data() {
         strcmp(category, "So")==0 ||
         strcmp(category, "Pc")==0 ||
         strcmp(category, "Pd")==0 ||
-        strcmp(category, "Ps")==0 ||
-        strcmp(category, "Pe")==0 ||
         strcmp(category, "Pi")==0 ||
         strcmp(category, "Pf")==0 ||
         strcmp(category, "Po")==0) {
       tbl_prop[code] = UCAT_Sx_or_Px;
       //printf("%x %s SWI=%d\n", code, s[2], tbl_swi[code]);
+    }
+    if (strcmp(category, "Ps")==0) {
+      tbl_prop[code] = UCAT_Ps;
+    }
+    if (strcmp(category, "Pe")==0) {
+      tbl_prop[code] = UCAT_Pe;
+    }
+    if (strcmp(category, "Mn")==0 ||
+        strcmp(category, "Mc")==0) {
+      tbl_prop[code] = UCAT_Mn_or_Mc;
     }
     if (strcmp(category, "No")==0) {
       tbl_prop[code] = UCAT_No;
@@ -155,11 +166,55 @@ int read_derived_properties() {
   return 1;
 }
 
+/* Bracket pairs: the Ps/Pe pairs of BidiMirroring.txt (PIP 0112,
+   4.3.1), sorted by the opening rune */
+#define MAX_PAIRS 256
+int pair_open[MAX_PAIRS];
+int pair_close[MAX_PAIRS];
+int pair_count;
+
+int read_bidi_mirroring(void) {
+  char line[1024];
+  FILE *f;
+  f = fopen("BidiMirroring.txt", "r");
+  if (f == NULL) return 0;
+  pair_count = 0;
+  while (fgets(line, 1024, f) != NULL) {
+    char *end;
+    if (line[0] == '#') continue;
+    int a = (int)strtol(line, &end, 16);
+    if (end == line || *end != ';') continue;
+    int b = (int)strtol(end+1, NULL, 16);
+    if (get_tbl_cat(a) != UCAT_Ps || get_tbl_cat(b) != UCAT_Pe) continue;
+    if (pair_count == MAX_PAIRS) {
+      fprintf(stderr, "error: more than %d bracket pairs\n", MAX_PAIRS);
+      fclose(f);
+      return 0;
+    }
+    pair_open[pair_count] = a;
+    pair_close[pair_count] = b;
+    pair_count++;
+  }
+  fclose(f);
+  /* sort by the opening rune (insertion sort, few pairs) */
+  for (int i=1; i<pair_count; i++) {
+    int a = pair_open[i], b = pair_close[i], j = i;
+    for (; j>0 && pair_open[j-1]>a; j--) {
+      pair_open[j] = pair_open[j-1];
+      pair_close[j] = pair_close[j-1];
+    }
+    pair_open[j] = a;
+    pair_close[j] = b;
+  }
+  return 1;
+}
+
 int read_unicode_db() {
   for (int i=0; i<MAX_CODE_POINT; i++) {
     tbl_prop[i] = 0;
   }
-  return read_unicode_data() && read_derived_properties();
+  return read_unicode_data() && read_derived_properties() &&
+    read_bidi_mirroring();
 }
 
 /* --------------------------------------------------------------------------- */
@@ -174,6 +229,11 @@ int read_unicode_db() {
 #define RUNETY_PUNCT 5
 #define RUNETY_IDCONT 6 /* rest of chars identifier char not included above (XID_Continue + "No" category" - XID_Start) */
 #define RUNETY_INVALID 7 /* invalid */
+#define RUNETY_EOL 8 /* line terminators beyond ASCII (NEL, LS, PS) */
+#define RUNETY_MARK 9 /* combining marks ("Mn" and "Mc", XID_Continue) */
+#define RUNETY_SOLO 10 /* symbols ("S*" and "P*" but "Ps" and "Pe") */
+#define RUNETY_OPEN 11 /* opening brackets ("Ps") */
+#define RUNETY_CLOSE 12 /* closing brackets ("Pe") */
 
 char rune_lowtbl[128]; /* */
 char rune_class[MAX_CODE_POINT];
@@ -184,7 +244,10 @@ int classify_unicode() {
   char *cp;
 
   for (i=0; i<MAX_CODE_POINT; i++) {
-    if (get_tbl_cat(i) == UCAT_Whitespace) { // Whitespace
+    if (i == 0x85 || i == 0x2028 || i == 0x2029) { // NEL, LS, PS
+      rune_class[i]=RUNETY_EOL;
+    } else if (get_tbl_cat(i) == UCAT_Whitespace) { // Whitespace
+      // TODO: Pattern_White_Space (PIP 0112, 4.4)
       rune_class[i]=RUNETY_LAYOUT;
     } else if (has_tbl_prop(i, UCAT_XID_Start)) { // XID_Start
       if (get_tbl_cat(i) == UCAT_Lu) {
@@ -198,11 +261,20 @@ int classify_unicode() {
         return 0;
       }
     } else if (has_tbl_prop(i, UCAT_XID_Continue)) { // XID_Continue
-      rune_class[i]=RUNETY_IDCONT;
+      if (get_tbl_cat(i) == UCAT_Mn_or_Mc) {
+        rune_class[i]=RUNETY_MARK;
+      } else {
+        rune_class[i]=RUNETY_IDCONT;
+      }
     } else if (get_tbl_cat(i) == UCAT_No) { // or 'No'
+      // TODO: only the super/subscript digits (PIP 0112, 4.1)
       rune_class[i]=RUNETY_IDCONT;
+    } else if (get_tbl_cat(i) == UCAT_Ps) {
+      rune_class[i]=RUNETY_OPEN;
+    } else if (get_tbl_cat(i) == UCAT_Pe) {
+      rune_class[i]=RUNETY_CLOSE;
     } else if (get_tbl_cat(i) == UCAT_Sx_or_Px) { // S* or P*
-      rune_class[i]=RUNETY_SYMBOL;
+      rune_class[i]=RUNETY_SOLO;
     } else {
       rune_class[i]=RUNETY_INVALID; // None
     }
@@ -236,8 +308,8 @@ int classify_unicode() {
   return 1;
 }
 
-/* (For testing) */
-int get_rune_class(int c) {
+/* (For testing; not get_rune_class, which rune.h defines) */
+int gen_rune_class(int c) {
   if (c >= MAX_CODE_POINT) return RUNETY_INVALID;
   return rune_class[c];
 }
@@ -422,6 +494,11 @@ int print_tables(char *file, char *version) {
     print_array(f, "uint8_t", "tbl4", a, n);
     free(a);
   }
+
+  /* Bracket pairs */
+  fprintf(f, "#define RUNE_PAIRS %d\n", pair_count);
+  print_array(f, "uint16_t", "rune_pair_open", pair_open, pair_count);
+  print_array(f, "uint16_t", "rune_pair_close", pair_close, pair_count);
 
   /* Print rune_lowtbl array */
   fprintf(f, "const char rune_lowtbl[128]={\n  ");

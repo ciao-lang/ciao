@@ -20,7 +20,7 @@ const char rune_unicode_version[] = UNICODE_VERSION;
 
 /* The class of rune `c` from the four-level table (see
    unicode_gen.c): four array reads */
-int rune_lookup_class(int c) {
+int rune_table_class(int c) {
   if (c>=MAX_RUNE) return RUNETY_INVALID;
   unsigned u = c;
   unsigned i = tbl1[u/TBL_ROW];
@@ -28,4 +28,31 @@ int rune_lookup_class(int c) {
   i = tbl3[i*(TBL_MID/TBL_BLK) + u%TBL_MID/TBL_BLK];
   i = i*TBL_BLK + u%TBL_BLK;
   return (tbl4[i/2]>>((i&1)*CLBITS))&((1<<CLBITS)-1);
+}
+
+/* The class that the reader sees for each class of the table: the
+   classes of PIP 0112 are seen as the ones they refine until the
+   reader treats them */
+static const char rune_reader_class[1<<CLBITS] = {
+  RUNETY_LAYOUT, RUNETY_LOWERCASE, RUNETY_UPPERCASE, RUNETY_DIGIT,
+  RUNETY_SYMBOL, RUNETY_PUNCT, RUNETY_IDCONT, RUNETY_INVALID,
+  RUNETY_LAYOUT, /* EOL */
+  RUNETY_IDCONT, /* MARK */
+  RUNETY_SYMBOL, /* SOLO */
+  RUNETY_SYMBOL, /* OPEN */
+  RUNETY_SYMBOL, /* CLOSE */
+  RUNETY_INVALID, RUNETY_INVALID, RUNETY_INVALID
+};
+
+int rune_lookup_class(int c) {
+  return rune_reader_class[rune_table_class(c)];
+}
+
+int rune_close_bracket(int c) {
+  int lo = 0, hi = RUNE_PAIRS;
+  while (lo < hi) {
+    int m = (lo+hi)/2;
+    if (rune_pair_open[m] < c) lo = m+1; else hi = m;
+  }
+  return (lo < RUNE_PAIRS && rune_pair_open[lo] == c) ? rune_pair_close[lo] : -1;
 }

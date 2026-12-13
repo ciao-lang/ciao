@@ -55,6 +55,8 @@ unicode_version('18.0.0').
 db_file('UnicodeData.txt').
 % Derived Properties (for XID_Start, XID_Continue)
 db_file('DerivedCoreProperties.txt').
+% Mirrored characters (for the bracket pairs)
+db_file('BidiMirroring.txt').
 
 db_url(URL, File) :-
     unicode_version(V),
@@ -105,6 +107,6 @@ gen :-
 %! # Support for testing
 
 % Version using input table (not compressed)
-:- export(get_rune_class/2).
-:- trust pred get_rune_class(in(R), go(T)) :: c_int * c_int + (returns(T), foreign).
+:- export(gen_rune_class/2).
+:- trust pred gen_rune_class(in(R), go(T)) :: c_int * c_int + (returns(T), foreign).
 
