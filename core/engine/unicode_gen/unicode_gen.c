@@ -239,6 +239,12 @@ char rune_lowtbl[128]; /* */
 char rune_class[MAX_CODE_POINT];
 int max_rune;
 
+/* The super- and subscript digits (PIP 0112, 4.1): ¹ ² ³ ⁰ ⁴..⁹ ₀..₉ */
+static int is_supsub_digit(int c) {
+  return c == 0xB2 || c == 0xB3 || c == 0xB9 || c == 0x2070 ||
+    (c >= 0x2074 && c <= 0x2079) || (c >= 0x2080 && c <= 0x2089);
+}
+
 int classify_unicode() {
   int i;
   char *cp;
@@ -267,8 +273,8 @@ int classify_unicode() {
         rune_class[i]=RUNETY_IDCONT;
       }
     } else if (get_tbl_cat(i) == UCAT_No) { // or 'No'
-      // TODO: only the super/subscript digits (PIP 0112, 4.1)
-      rune_class[i]=RUNETY_IDCONT;
+      // only the super/subscript digits continue a name (PIP 0112, 4.1)
+      rune_class[i]=is_supsub_digit(i) ? RUNETY_IDCONT : RUNETY_INVALID;
     } else if (get_tbl_cat(i) == UCAT_Ps) {
       rune_class[i]=RUNETY_OPEN;
     } else if (get_tbl_cat(i) == UCAT_Pe) {

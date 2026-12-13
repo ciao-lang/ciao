@@ -114,6 +114,12 @@ Engine:
  - NEW: the read-only flag `unicode_syntax_version`, the version of
    Unicode by which the reader classifies characters (`'18.0.0'`), as
    proposed in PIP 0112 (4.10)
+ - CHANGED: of the other numbers (Unicode category No), only the
+   super- and subscript digits (`¹²³⁰⁴`..`⁹`, `₀`..`₉`) continue a name,
+   as in PIP 0112 (4.1): `X²` and `x₁` read as before, but fractions,
+   circled digits and the like (`½`, `①`, 885 characters) are illegal
+   characters outside quotes (`a½` was an atom), and `writeq/1` quotes
+   atoms with them
  - FIXED: reading a character outside every syntax class (e.g. U+00AD
    SOFT HYPHEN, U+200B ZERO WIDTH SPACE, U+037A) outside quotes raises
    a syntax error, "illegal character" (`read/1` failed silently); the
