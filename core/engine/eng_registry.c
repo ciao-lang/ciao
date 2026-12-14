@@ -560,6 +560,9 @@ static void classify_atom(atom_t *s) {
   int typ;
 
   NextRune(cp, r, typ);
+  /* a combining mark, ZWNJ or ZWJ never starts a token */
+  bool_t first_mark = (typ == RUNETY_IDCONT && r > 0x7F &&
+                       rune_table_class(r) == RUNETY_MARK);
   /* patch 'solo' typ if there is a single code */
   if (*cp==0 && typ == RUNETY_IDCONT) typ=RUNETY_LOWERCASE;
   
@@ -607,6 +610,8 @@ static void classify_atom(atom_t *s) {
               (c0=='/' && c1=='*'))) {
     s->has_special=TRUE;
   }
+
+  if (first_mark) s->has_special = TRUE;
 
   /* A name with a NUL: the scan above stopped there; the bytes after
      it count for is_ascii, and the atom needs quotes ('\0\') */
@@ -1025,6 +1030,7 @@ CBOOL__PROTO(prolog_clearerr);
 CBOOL__PROTO(current_stream);
 /* io_basic.c */
 CBOOL__PROTO(code_class);
+CBOOL__PROTO(mark_rune);
 CBOOL__PROTO(rune_class);
 CBOOL__PROTO(getct);
 CBOOL__PROTO(getct1);
@@ -1779,6 +1785,7 @@ void init_once(void) {
   /* io_basic.c */
   
   define_c_mod_predicate("io_basic","code_class",2,code_class);
+  define_c_mod_predicate("io_basic","$mark_rune",1,mark_rune);
   address_getct = define_c_mod_predicate("io_basic","getct",2,getct);
   address_getct1 = define_c_mod_predicate("io_basic","getct1",2,getct1);
   address_get = define_c_mod_predicate("io_basic","get_code",1,get);

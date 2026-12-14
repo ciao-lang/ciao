@@ -218,7 +218,7 @@ int read_unicode_db() {
 #define RUNETY_IDCONT 6 /* rest of chars identifier char not included above (XID_Continue + "No" category" - XID_Start) */
 #define RUNETY_INVALID 7 /* invalid */
 #define RUNETY_EOL 8 /* line terminators beyond ASCII (NEL, LS, PS) */
-#define RUNETY_MARK 9 /* combining marks ("Mn" and "Mc", XID_Continue) */
+#define RUNETY_MARK 9 /* combining marks ("Mn" and "Mc", XID_Continue), ZWNJ, ZWJ */
 #define RUNETY_SOLO 10 /* symbols ("S*" and "P*" but "Ps" and "Pe") */
 #define RUNETY_OPEN 11 /* opening brackets ("Ps") */
 #define RUNETY_CLOSE 12 /* closing brackets ("Pe") */
@@ -262,7 +262,9 @@ int classify_unicode() {
         return 0;
       }
     } else if (has_tbl_prop(i, UCAT_XID_Continue)) { // XID_Continue
-      if (get_tbl_cat(i) == UCAT_Mn_or_Mc) {
+      if (get_tbl_cat(i) == UCAT_Mn_or_Mc || i == 0x200C || i == 0x200D) {
+        // combining marks, ZWNJ, ZWJ: continue a name, never start a
+        // token (PIP 0112, 4.4.2)
         rune_class[i]=RUNETY_MARK;
       } else {
         rune_class[i]=RUNETY_IDCONT;

@@ -109,6 +109,17 @@ static CVOID__PROTO(writebyte, int ch, stream_node_t *s);
   } \
 })
 
+/* '$mark_rune'(Code): Code continues a name but never starts a token
+   (a combining mark, ZWNJ, ZWJ), which code_class/2 reports as 6 */
+CBOOL__PROTO(mark_rune) {
+  ERR__FUNCTOR("io_basic:$mark_rune", 1);
+  c_rune_t i;
+
+  DEREF(X(0), X(0));
+  CheckGetRune(X(0),i,1);
+  CBOOL__LASTTEST(i > 0x7F && rune_table_class(i) == RUNETY_MARK);
+}
+
 CBOOL__PROTO(code_class) {
   ERR__FUNCTOR("io_basic:code_class", 2);
   c_rune_t i;

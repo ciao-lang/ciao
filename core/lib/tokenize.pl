@@ -172,10 +172,13 @@ read_tokens(7, Ch, Dict, [Error|Tokens]) :- !,
     ),
     getct(NextCh, NextTyp),
     read_tokens(NextTyp, NextCh, Dict, Tokens).
-read_tokens(6, Ch, Dict, [Atom|Tokens]) :- !,
+read_tokens(6, Ch, Dict, [Token|Tokens]) :- !,
     % Other Unicode XID_Continue is treated as 'solo' when it appears
-    % as first character.
-    atom_token([Ch], Atom),
+    % as first character, but for the combining marks, ZWNJ and ZWJ,
+    % which never start a token (PIP 0112, 4.4.2)
+    ( '$mark_rune'(Ch) -> Token = illegal_character(Ch)
+    ; atom_token([Ch], Token)
+    ),
     getct(NextCh, NextTyp),
     read_tokens(NextTyp, NextCh, Dict, Tokens).
 

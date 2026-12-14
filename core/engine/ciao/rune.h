@@ -23,7 +23,7 @@ typedef int32_t c_rune_t;
 /* Classes of the table beyond ASCII (PIP 0112); the reader sees them
    as one of the above (see rune_lookup_class) */
 #define RUNETY_EOL 8 /* line terminators (NEL, LS, PS) */
-#define RUNETY_MARK 9 /* combining marks that continue a name */
+#define RUNETY_MARK 9 /* combining marks, ZWNJ, ZWJ: continue a name, never start a token */
 #define RUNETY_SOLO 10 /* symbols that form atoms on their own */
 #define RUNETY_OPEN 11 /* opening brackets */
 #define RUNETY_CLOSE 12 /* closing brackets */

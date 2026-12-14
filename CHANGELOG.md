@@ -114,6 +114,11 @@ Engine:
  - NEW: the read-only flag `unicode_syntax_version`, the version of
    Unicode by which the reader classifies characters (`'18.0.0'`), as
    proposed in PIP 0112 (4.10)
+ - CHANGED: a combining mark (Unicode categories Mn and Mc), ZWNJ
+   (U+200C) or ZWJ (U+200D) is an illegal character at the start of a
+   token (it was an atom of one character), and continues a name as
+   before (`é` written as `e` and U+0301); `writeq/1` quotes atoms that
+   start with one
  - CHANGED: layout is exactly Pattern_White_Space (PIP 0112, 4.4): TAB,
    LF, VT, FF, CR, space, NEL, LRM (U+200E), RLM (U+200F), LS and PS.
    NBSP (U+00A0) and the other spaces (U+1680, U+2000..200A, U+202F,

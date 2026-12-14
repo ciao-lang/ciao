@@ -229,6 +229,17 @@
 :- impl_defined(tab/1).
 :- endif.
 
+:- export('$mark_rune'/1).
+:- doc('$mark_rune'(Code), "(For the tokenizer) @var{Code} continues
+   a name but never starts a token: a combining mark, ZWNJ or ZWJ
+   (PIP 0112, 4.4.2), of class 6 for @pred{code_class/2}.").
+:- trust pred '$mark_rune'(+int).
+:- if(defined(optim_comp)).
+:- '$props'('$mark_rune'/1, [impnat=cbool(mark_rune)]).
+:- else.
+:- impl_defined('$mark_rune'/1).
+:- endif.
+
 :- export(code_class/2).
 :- doc(code_class(Code,Class), "Unifies @var{Class} with an integer
    corresponding to the lexical class of the character whose code is
