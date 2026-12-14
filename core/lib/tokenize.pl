@@ -62,13 +62,16 @@
      @tt{'〈〉'(T)}, and @tt{〈〉} is the atom @tt{'〈〉'}.  An unmatched
      or mismatched one, or one with no pair, is a syntax error.
    @item Initial and final punctuation (categories @tt{Pi} and
-     @tt{Pf}) that are a pair in @tt{BidiMirroring.txt}, and the pairs
-     @tt{‘’} and @tt{“”}, quote a text: @tt{«a b»} is @tt{'«»'(T)},
+     @tt{Pf}) that are a pair in @tt{BidiMirroring.txt} quote a text:
+     @tt{«a b»} is @tt{'«»'(T)},
      where @tt{T} is the term of @tt{\"a b\"} by the flag
      @tt{double_quotes}.  Escapes are as in @tt{\"...\"}, but the
      closing quote is not doubled: it ends the text, and is written
      @tt{\\\\»} inside it.  An unterminated text, or a closing quote
-     alone, is a syntax error.
+     alone, is a syntax error.  The curly quotes @tt{‘’} and @tt{“”}
+     are not quote pairs (they are symbols): editors write them for
+     @tt{'} and @tt{\"}, and such text would read as something else
+     instead of being an error.
    @item The bidirectional overrides and isolates (U+202A..202E,
      U+2066..2069) are a syntax error wherever they are written as is,
      also in quoted text and comments (they can make the text shown
@@ -78,6 +81,13 @@
      a format character, an unassigned code point) is a syntax error,
      @tt{illegal character}.
    @end{itemize}
+
+   With the flag @tt{unicode_atoms} set to @tt{reject} (the default is
+   @tt{accept}), or the option @tt{unicode_atoms(reject)} of
+   @pred{read_term/3}, an unquoted atom with a character beyond ASCII
+   (e.g., @tt{café} or @tt{≤}) is a syntax error; quoted atoms and
+   strings are not affected.  This keeps a source text in ASCII names,
+   e.g., to read it in systems without Unicode identifiers.
    ").
 
 :- use_module(engine(runtime_control), [current_prolog_flag/2]).
@@ -92,6 +102,7 @@
 
 define_flag(character_escapes, [iso, sicstus, off], iso).
 define_flag(doccomments, [on, off], off).
+define_flag(unicode_atoms, [accept, reject], accept).
 
 % Existing tokens:
 %    atom(atom)
@@ -101,6 +112,7 @@ define_flag(doccomments, [on, off], off).
 %    open_bracket(code, code) % an opening bracket beyond ASCII, and its closing one
 %    close_bracket(code) % a closing bracket beyond ASCII
 %    unpaired_bracket(code) % a bracket with no pair (an error)
+%    non_ascii_atom(atom) % an unquoted atom beyond ASCII, when unicode_atoms is reject (an error)
 %    quoted_pair(code, code, string) % a quote beyond ASCII, its text, and its closing quote
 %    close_quote(code) % a closing quote beyond ASCII alone (an error)
 %    number(number)
@@ -119,6 +131,7 @@ token(bidi_override(C)):- int(C).
 token(open_bracket(C, D)):- int(C), int(D).
 token(close_bracket(C)):- int(C).
 token(unpaired_bracket(C)):- int(C).
+token(non_ascii_atom(A)):- atm(A).
 token(quoted_pair(C, D, S)):- int(C), int(D), string(S).
 token(close_quote(C)):- int(C).
 token(number(N)):- num(N).
@@ -177,7 +190,11 @@ read_tokens(1, Ch0, Dict, [Atom|Tokens]) :-     % small letter: atom
     S = [Ch0|S0],
     getct(Ch, Typ),
     read_name(Typ, Ch, S0, NextCh, NextTyp),
-    atom_token(S, Atom),
+    atom_token(S, Atom0),
+    ( Atom0 = atom(A), \+ '$atom_is_ascii'(A) ->
+        unquoted_atom_token(A, Atom)
+    ; Atom = Atom0
+    ),
     read_tokens(NextTyp, NextCh, Dict, Tokens).
 read_tokens(2, Ch0, Dict, [var(Var,S)|Tokens]) :- % capital letter: variable
     S = [Ch0|S0],
@@ -223,7 +240,8 @@ read_tokens(6, Ch, Dict, [Token|Tokens]) :- !,
     % as first character, but for the combining marks, ZWNJ and ZWJ,
     % which never start a token (PIP 0112, 4.4.2)
     ( '$mark_rune'(Ch) -> Token = illegal_character(Ch)
-    ; atom_token([Ch], Token)
+    ; atom_codes(A, [Ch]),
+      unquoted_atom_token(A, Token)
     ),
     getct(NextCh, NextTyp),
     read_tokens(NextTyp, NextCh, Dict, Tokens).
@@ -242,7 +260,8 @@ read_possible_comment(Typ, Ch, Dict, [Atom|Tokens]) :-
 
 % A symbol, an atom by itself
 read_tokens_punct(0, Ch, _, Dict, [Atom|Tokens]) :-
-    atom_token([Ch], Atom),
+    atom_codes(A, [Ch]),
+    unquoted_atom_token(A, Atom),
     getct(NextCh, NextTyp),
     read_tokens(NextTyp, NextCh, Dict, Tokens).
 % An opening bracket
@@ -769,6 +788,13 @@ atom_token(String, atom(Atom)) :-
           error(representation_error(character_code), _),
           fail), !.
 atom_token(String, badatom(String)).
+
+% The token of an unquoted atom A beyond ASCII: an error with the flag
+% unicode_atoms set to reject (PIP 0112, 4.11)
+unquoted_atom_token(A, Token) :-
+    ( current_prolog_flag(unicode_atoms, reject) -> Token = non_ascii_atom(A)
+    ; Token = atom(A)
+    ).
 
 % ===========================================================================
 % Parsing comments

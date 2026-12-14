@@ -47,6 +47,9 @@ define_flag(write_strings, [on,off], off).
 writeq_quick(Term) :- var(Term), displayq(Term).
 writeq_quick(Term) :- atomic(Term), displayq(Term).
 
+canonical_quick(Term) :- var(Term), displayq(Term).
+canonical_quick(Term) :- atomic(Term), \+ solo_outside_pattern_syntax(Term), displayq(Term).
+
 write_quick(Term) :- var(Term), display(Term).
 write_quick(Term) :- atomic(Term), display(Term).
 
@@ -92,8 +95,22 @@ write_term(Term, OptList) :-
 
 write_term_internal(Term, OptList, N) :-
     Default = options(false,false,false,false,1000000),
-    compute_options(OptList, N, Default, 1200, Options, Priority),
+    compute_options(OptList, N, Default, 1200, Options0, Priority),
+    last_pattern_syntax_solo(OptList, false, PSS),
+    quote_solo(PSS, Options0, Options),
     write_out(Term, Options, Priority, 0, 0, '(', 2'100, _).
+
+% The value of the last option pattern_syntax_solo/1 (if any)
+last_pattern_syntax_solo([], PSS, PSS).
+last_pattern_syntax_solo([Opt|Opts], PSS0, PSS) :-
+    ( Opt = pattern_syntax_solo(PSS1) -> true ; PSS1 = PSS0 ),
+    last_pattern_syntax_solo(Opts, PSS1, PSS).
+
+% With quoted(true) and pattern_syntax_solo(true), the quote mode is
+% pattern_syntax (see write_atom/4)
+quote_solo(true, options(true,IO,NV,Pr,Li), Options) :- !,
+    Options = options(pattern_syntax,IO,NV,Pr,Li).
+quote_solo(_, Options, Options).
 
 
 :- prop write_option(Opt) 
@@ -144,6 +161,14 @@ write_term_internal(Term, OptList, N) :-
  If the term to be printed has higher priority than @em{prio}, it will be
  printed parenthesized.  Default value is 1200 (no term parenthesized).
 
+ @item @bf{pattern_syntax_solo(}@em{bool}@bf{):} If @em{bool} is
+ @tt{true} (and @tt{quoted(true)}), an atom of one symbol beyond ASCII
+ that is not in the Unicode set @tt{Pattern_Syntax} is also quoted
+ (e.g., @tt{'€'}, but not @tt{≤}): that set never changes, so the text
+ reads back the same with later versions of Unicode (as proposed in
+ PIP 0112).  Default value is @tt{false} (@pred{write_canonical/1}
+ sets it).
+
 @end{itemize}").
 
 write_option(quoted(Qt)) :- boolean(Qt).
@@ -152,6 +177,7 @@ write_option(numbervars(NV)) :- boolean(NV).
 write_option(portrayed(Pr)) :- boolean(Pr).
 write_option(max_depth(MD)) :- integer(MD), MD >= 0.
 write_option(priority(Prio)) :- integer(Prio), Prio >= 1, Prio =< 1200.
+write_option(pattern_syntax_solo(PSS)) :- boolean(PSS).
 
 compute_options(V, N, _, _, _, _) :- var(V), !,
     throw(error(instantiation_error, write_term/N-N)).
@@ -178,6 +204,8 @@ one_opt(max_depth(MD),  _, options(Qt,IO,NV,Pr,_ ), Prio,
                        (MD = 0 -> Li = 1000000; Li = MD).
 one_opt(priority(Prio), _, Opts, _, Opts, Prio) :-
     integer(Prio), Prio >= 1, Prio =< 1200, !.
+one_opt(pattern_syntax_solo(PSS), _, Opts, Prio, Opts, Prio) :-
+    boolean(PSS), !. % (see last_pattern_syntax_solo/3)
 one_opt(Opt, N, _, _, _, _) :-
     throw(error(domain_error(write_option, Opt), write_term/N-N)).
 
@@ -198,7 +226,8 @@ ignore_ops_flag(false).
 
 :- pred write_canonical(@Stream, ?Term) : stream * term + iso
        # "Behaves like @tt{write_term(Stream, Term, [quoted(true),
-      ignore_ops(true)])}.  The output of this predicate can
+      ignore_ops(true), pattern_syntax_solo(true)])}.  The output of
+      this predicate can
       always be parsed by @pred{read_term/2} even if the term
       contains special characters or if operator declarations have
       changed.".
@@ -211,9 +240,9 @@ write_canonical(Stream, Term) :-
     # "Behaves like @tt{current_output(S), write_canonical(S,Term)}.".
 
 write_canonical(Term) :-
-    writeq_quick(Term), !.
+    canonical_quick(Term), !.
 write_canonical(Term) :-
-    Options = options(true,true,false,false,1000000),
+    Options = options(pattern_syntax,true,false,false,1000000),
     write_out(Term, Options, 1200, 0, 0, '(', 2'100, _).
 
 :- pred print(@Stream, ?Term): stream * term
@@ -531,6 +560,28 @@ write_atom(true, Atom, Ci, Co) :-
     '$atom_mode'(Atom, Co),
     maybe_space(Ci, Co),
     displayq(Atom).
+write_atom(pattern_syntax, Atom, Ci, Co) :-
+    ( solo_outside_pattern_syntax(Atom) ->
+        Co = 2'001,
+        maybe_space(Ci, Co),
+        put_code(0''), display(Atom), put_code(0'')
+    ; write_atom(true, Atom, Ci, Co)
+    ).
+
+% Atom is one character beyond ASCII that reads as an atom by itself
+% (a symbol, or an identifier character that does not start one, e.g.
+% '·'), written unquoted by displayq/1, and not in Pattern_Syntax (PIP
+% 0112, 4.2.1)
+solo_outside_pattern_syntax(Atom) :-
+    atom(Atom),
+    atom_length(Atom, 1),
+    atom_codes(Atom, [C]),
+    C > 0x7F,
+    code_class(C, K),
+    ( K =:= 5 ; K =:= 6 ), !,
+    '$atom_mode'(Atom, M),
+    M =\= 1, % (else displayq/1 quotes it)
+    \+ code_type(C, pattern_syntax).
 
 
 %   write_args(DoneSoFar, Arity, Term, Options, Depth)

@@ -135,6 +135,8 @@ open_iso_opt(eof_action(E), open_props(T, B, _, R, As), open_props(T, B, E1, R, 
     open_eof_action(E, E1).
 open_iso_opt(reposition(R), open_props(T, B, E, _, As), open_props(T, B, E, R, As), _) :-
     ( R == true ; R == false ), !.
+open_iso_opt(encoding(C), Props, Props, _) :-
+    C == utf8, !. % (the only encoding)
 open_iso_opt(alias(A), open_props(T, B, E, R, As), open_props(T, B, E, R, [A|As]), N) :-
     atom(A),
     ( '$stream_alias_taken'(A) ->
@@ -1090,6 +1092,10 @@ sourcename(S) :- struct(S).
      with @tt{false} (the default), it does not.  @tt{bytes(false)}
      with @tt{type(binary)} is a domain error.
 
+   @item{@tt{encoding(Encoding)}} The encoding of the characters of a
+     text stream: only @tt{utf8}, which every text stream has (as
+     proposed in PIP 0112); any other encoding is a domain error.
+
    @item{@tt{alias(Alias)}} The atom @var{Alias} names the stream until
      it is closed, wherever a stream is expected.  An alias names at
      most one stream; a stream may have several.
@@ -1135,6 +1141,7 @@ open_option_list(L) :- list(open_option, L).
 
 open_option(type(Type)) :- stream_type(Type).
 open_option(bytes(Bool)) :- bool(Bool).
+open_option(encoding(utf8)).
 open_option(alias(Alias)) :- atm(Alias).
 open_option(eof_action(Action)) :- eof_action(Action).
 open_option(reposition(Bool)) :- bool(Bool).

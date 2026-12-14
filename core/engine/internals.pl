@@ -145,6 +145,14 @@ quiet_mode(off).
 :- impl_defined('$atom_mode'/2). 
 :- endif.
 
+:- export('$atom_is_ascii'/1). % (for tokenize.pl)
+:- if(defined(optim_comp)).
+:- '$props'('$atom_is_ascii'/1, [impnat=cbool(prolog_atom_is_ascii)]).
+:- else.
+:- trust pred '$atom_is_ascii'(Atom) : atm(Atom).
+:- impl_defined('$atom_is_ascii'/1).
+:- endif.
+
 :- export('$unknown'/2). % (for runtime mexpand)
 :- if(defined(optim_comp)).
 :- '$props'('$unknown'/2, [impnat=cbool(unknown)]).

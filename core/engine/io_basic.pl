@@ -307,7 +307,7 @@
    @item{@tt{quote(Close)}} An opening quote whose closing one is
      @var{Close}: the ASCII quotes (@tt{'}, @tt{\"}, @tt{`}, closed by
      themselves), and the quote pairs beyond ASCII (e.g., @tt{«} and
-     @tt{»}, @tt{“} and @tt{”}).
+     @tt{»}, @tt{‹} and @tt{›}; not the curly quotes).
    @item{@tt{prolog_var_start}} A character that starts a variable (a
      capital letter or @tt{_}).
    @item{@tt{prolog_atom_start}} A character that starts an atom of

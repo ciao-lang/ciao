@@ -22,7 +22,9 @@ char_type_t(C, T) :- char_type(C, T).
 :- test code_type_t(C, T) : (C = 0x2028, T = prolog_layout) + not_fails # "LS".
 :- test code_type_t(C, T) : (C = 0xA0, T = prolog_layout) + fails # "NBSP".
 :- test char_type_t(C, T) : (T = quote('»')) => (C = '«') + not_fails.
-:- test char_type_t(C, T) : (C = '“', T = quote(D)) => (D = '”') + not_fails.
+:- test char_type_t(C, T) : (C = '‹', T = quote(D)) => (D = '›') + not_fails.
+:- test char_type_t(C, T) : (C = '“', T = quote(_)) + fails
+   # "the curly quotes are not quote pairs".
 :- test char_type_t(C, T) : (T = paren('〉')) => (C = '〈') + not_fails.
 :- test code_type_t(C, T) : (C = 0'a, T = foo)
    + exception(error(domain_error(char_type, foo), _)).

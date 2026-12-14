@@ -55,6 +55,7 @@ intmach_t eng_cfg_getenv(char *name, intmach_t default_value) {
 /* ------------------------------------------------------------------------- */
 
 static CBOOL__PROTO(prolog_atom_mode);
+static CBOOL__PROTO(prolog_atom_is_ascii);
 static definition_t *define_builtin(char *pname, int instr, int arity);
 static void classify_atom(atom_t *s);
 static CBOOL__PROTO(prolog_ciao_c_headers_dir);
@@ -748,6 +749,13 @@ static CBOOL__PROTO(prolog_atom_mode)
     CBOOL__UnifyCons(TaggedZero,X(1))
 
   return TRUE;
+}
+
+/* $atom_is_ascii(+Atom): Atom has only ASCII characters */
+static CBOOL__PROTO(prolog_atom_is_ascii)
+{
+  DEREF(X(0),X(0));
+  CBOOL__LASTTEST(TaggedToAtom(X(0))->is_ascii);
 }
 
 static CBOOL__PROTO(prolog_ciao_root)
@@ -1644,6 +1652,7 @@ void init_once(void) {
                               /* initial.c */
   
   define_c_mod_predicate("internals","$atom_mode",2,prolog_atom_mode);
+  define_c_mod_predicate("internals","$atom_is_ascii",1,prolog_atom_is_ascii);
   define_c_mod_predicate("internals","ciao_root",1,prolog_ciao_root);
   define_c_mod_predicate("system_info","ciao_c_headers_dir",1,prolog_ciao_c_headers_dir);
   define_c_mod_predicate("system_info","ciao_c_headers_path",1,prolog_ciao_c_headers_path);

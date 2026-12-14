@@ -38,7 +38,7 @@
            "postfix blocks, infix dot, string constants, and doccomments)").
 :- doc(author, "Manuel Hermenegildo (minor in documentation)").
 
-:- use_module(engine(runtime_control), [current_prolog_flag/2]).
+:- use_module(engine(runtime_control), [current_prolog_flag/2, set_prolog_flag/2]).
 :- use_module(engine(stream_basic)).
 :- use_module(library(tokenize)).
 :- use_module(library(dict)).
@@ -159,9 +159,29 @@ read_term(X, Options) :-
 read_term_aux(Options, Stream, N, X) :-
     option_list(Options, Vs, Ns, Ss, Lns, VarDict, N),
     current_input(CurIn),
-    read_internal(X, Stream, CurIn, VarDict, Tokens, Lns, read_term/N),
+    last_unicode_atoms(Options, default, UA),
+    read_internal_ua(UA, X, Stream, CurIn, VarDict, Tokens, Lns, read_term/N),
     extract_vars(Vs, Tokens),
     extract_names(Ns, Ss, VarDict).
+
+% The value of the last option unicode_atoms/1 (if any)
+last_unicode_atoms([], UA, UA).
+last_unicode_atoms([O|Os], UA0, UA) :-
+    ( O = unicode_atoms(UA1) -> true ; UA1 = UA0 ),
+    last_unicode_atoms(Os, UA1, UA).
+
+% read_internal/7 with the flag unicode_atoms set to UA (unless default)
+read_internal_ua(default, X, Stream, CurIn, VarDict, Tokens, Lns, Pred) :- !,
+    read_internal(X, Stream, CurIn, VarDict, Tokens, Lns, Pred).
+read_internal_ua(UA, X, Stream, CurIn, VarDict, Tokens, Lns, Pred) :-
+    current_prolog_flag(unicode_atoms, UA0),
+    set_prolog_flag(unicode_atoms, UA),
+    ( catch(read_internal(X, Stream, CurIn, VarDict, Tokens, Lns, Pred), E,
+            (set_prolog_flag(unicode_atoms, UA0), throw(E))) ->
+        set_prolog_flag(unicode_atoms, UA0)
+    ; set_prolog_flag(unicode_atoms, UA0),
+      fail
+    ).
 
 :- doc(read_top_level(Stream,Data,Variables),
     "Predicate used to read in the Top Level.").
@@ -192,6 +212,13 @@ read_option(variable_names(_N)).
 read_option(singletons(_S)).
 read_option(lines(_StartLine, _EndLine)).
 read_option(dictionary(_Dict)).
+read_option(unicode_atoms(Mode)) :- unicode_atoms_mode(Mode).
+
+% What read_term/2,3 does with an unquoted atom beyond ASCII (as the
+% flag unicode_atoms; PIP 0112, 4.11): accept it, or reject it (a syntax
+% error)
+unicode_atoms_mode(accept).
+unicode_atoms_mode(reject).
 
 option(V, _, _, _, _, _, Arg) :- var(V), !,
     throw(error(instantiation_error,read_term/Arg-Arg)).
@@ -200,6 +227,7 @@ option(variable_names(Ns), _, variable_names(Ns), _, _, _, _) :- !.
 option(singletons(Ss), _, _, singletons(Ss), _, _, _) :- !.
 option(lines(L0,L1), _, _, _, lines(L0,L1), _, _) :- !.
 option(dictionary(Dict), _, _, _, _, Dict, _) :- !.
+option(unicode_atoms(M), _, _, _, _, _, _) :- nonvar(M), unicode_atoms_mode(M), !.
 option(Op, _, _, _, _, _, Arg) :-
     throw(error(domain_error(read_option,Op),read_term/Arg-Arg)).
 
@@ -282,6 +310,7 @@ error_token_message(illegal_character(_), 'illegal character').
 error_token_message(bidi_override(_), 'bidi override (write it as an escape)').
 error_token_message(unpaired_bracket(_), 'bracket with no pair').
 error_token_message(close_quote(_), 'closing quote with no opening one').
+error_token_message(non_ascii_atom(_), 'unquoted atom beyond ASCII (the flag unicode_atoms is reject)').
 error_token_message(badatom(_), 'invalid character code in constant sequence').
 
 %   all_read(+Tokens)
@@ -760,6 +789,7 @@ token_item(close_bracket(X), $$(S)) :- !, S = [X].
 token_item(unpaired_bracket(X), $$(S)) :- !, S = [X].
 token_item(quoted_pair(X, Y, Z), $$(S)) :- !, append([X|Z], [Y], S).
 token_item(close_quote(X), $$(S)) :- !, S = [X].
+token_item(non_ascii_atom(X), X) :- !.
 token_item(bidi_override(_), '<bidi override>') :- !. % (not the character: it reorders the text around it)
 token_item(string(X),  $$(S)) :- !, append([0'"|X], """", S).
 token_item(X,          X).

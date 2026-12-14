@@ -164,8 +164,10 @@ int read_derived_properties() {
 int pair_open[MAX_PAIRS];
 int pair_close[MAX_PAIRS];
 int pair_count;
-/* Quote pairs: the Pi/Pf pairs of BidiMirroring.txt and the two of
-   PIP 0112 (4.3.2) that are not there, sorted by the opening rune */
+/* Quote pairs: the Pi/Pf pairs of BidiMirroring.txt, sorted by the
+   opening rune (not the curly quotes ‘’ and “” that PIP 0112, 4.3.2,
+   adds: editors write them for ' and ", and such text would read as a
+   quoted text instead of failing) */
 int quote_open[MAX_PAIRS];
 int quote_close[MAX_PAIRS];
 int quote_count;
@@ -187,8 +189,6 @@ int read_bidi_mirroring(void) {
   if (f == NULL) return 0;
   pair_count = 0;
   quote_count = 0;
-  add_quote_pair(0x2018, 0x2019); /* ‘’ (not mirrored) */
-  add_quote_pair(0x201C, 0x201D); /* “” (not mirrored) */
   while (fgets(line, 1024, f) != NULL) {
     char *end;
     if (line[0] == '#') continue;

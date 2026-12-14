@@ -24,7 +24,7 @@ Pattern_White_Space, the ASCII control characters other than TAB, LF,
 VT, FF and CR, fractions and circled digits (`½`, `①`), and the
 bidirectional overrides (also in quoted text and comments) are syntax
 errors; bracket pairs such as `〈〉` read as `{}` does, and quote pairs
-such as `«»` and `“”` around a text.  Sources that used them unquoted
+such as `«»` and `‹›` around a text.  Sources that used them unquoted
 must quote them (or use escapes in quoted text).
 
 Engine:
@@ -138,12 +138,28 @@ Engine:
    mismatched bracket, or one with no pair (e.g. U+FE35), is a syntax
    error
  - NEW: the quote pairs beyond ASCII (the initial and final
-   punctuation of BidiMirroring.txt, e.g. `«»`, `‹›`, and `‘’`, `“”`)
-   read around a text, as in PIP 0112 (4.3): `«a b»` is `'«»'(T)`,
+   punctuation of BidiMirroring.txt, e.g. `«»`, `‹›`) read around a
+   text, as in PIP 0112 (4.3): `«a b»` is `'«»'(T)`,
    with `T` the term of `"a b"` by the flag `double_quotes`; escapes
    are as in `"..."`, but the closing quote is not doubled (it is
    written `\»`); an unterminated text, or a closing quote alone, is a
-   syntax error, and `writeq/1` quotes an atom of a quote alone
+   syntax error, and `writeq/1` quotes an atom of a quote alone; the
+   curly quotes `‘’` and `“”`, which the PIP adds, are not quote
+   pairs: editors write them for `'` and `"`, and such text would read
+   as something else instead of being an error
+ - NEW: the flag `unicode_atoms` and the option `unicode_atoms/1` of
+   `read_term/2,3`, as in PIP 0112 (4.11), with the modes `accept`
+   (the default) and `reject`: with `reject`, an unquoted atom with a
+   character beyond ASCII is a syntax error (the PIP's modes `nfc` and
+   `error`, which need normalisation data in the reader, are not
+   provided)
+ - NEW: the option `pattern_syntax_solo/1` of `write_term/2,3`, as in
+   PIP 0112 (4.2.1): with `quoted(true)`, an atom of one symbol beyond
+   ASCII that is not in Pattern_Syntax is quoted (`'€'`, but not `≤`), so
+   the text reads back the same with later versions of Unicode;
+   `write_canonical/1,2` sets it
+ - NEW: `open/4` accepts the option `encoding(utf8)`, the encoding of
+   every text stream (other encodings are a domain error)
  - CHANGED: a symbol or punctuation character beyond ASCII (Unicode
    categories Sm, Sc, Sk, So, Pc, Pd, Po) is an atom by itself and
    never glues with the characters next to it, as `!` and `;`, as in
