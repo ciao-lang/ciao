@@ -128,8 +128,10 @@ static CVOID__PROTO(writebyte, int ch, stream_node_t *s);
 /* '$rune_punct'(Code, Kind, Partner): for a character beyond ASCII
    of class 5, Kind is 0 for a symbol that is an atom by itself, 1 for
    an opening bracket (Partner is its closing one), 2 for a closing
-   bracket (Partner is its opening one), and 3 for a bracket with no
-   pair (PIP 0112, 4.2, 4.3) */
+   bracket (Partner is its opening one), 3 for a bracket with no
+   pair, 4 for an opening quote (Partner is its closing one), and 5
+   for a closing quote (Partner is its opening one) (PIP 0112, 4.2,
+   4.3) */
 CBOOL__PROTO(rune_punct) {
   ERR__FUNCTOR("io_basic:$rune_punct", 3);
   c_rune_t c;
@@ -139,7 +141,11 @@ CBOOL__PROTO(rune_punct) {
   CheckGetRune(X(0),c,1);
   if (c <= 0x7F) CBOOL__FAIL;
   switch (rune_table_class(c)) {
-  case RUNETY_SOLO: kind = 0; partner = c; break;
+  case RUNETY_SOLO:
+    if ((partner = rune_close_quote(c)) >= 0) kind = 4;
+    else if ((partner = rune_open_quote(c)) >= 0) kind = 5;
+    else { kind = 0; partner = c; }
+    break;
   case RUNETY_OPEN:
     partner = rune_close_bracket(c); kind = partner < 0 ? 3 : 1; break;
   case RUNETY_CLOSE:

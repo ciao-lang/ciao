@@ -23,8 +23,9 @@ or quote longer ones); NBSP and the other spaces outside
 Pattern_White_Space, the ASCII control characters other than TAB, LF,
 VT, FF and CR, fractions and circled digits (`½`, `①`), and the
 bidirectional overrides (also in quoted text and comments) are syntax
-errors; bracket pairs such as `〈〉` read as `{}` does.  Sources that
-used them unquoted must quote them (or use escapes in quoted text).
+errors; bracket pairs such as `〈〉` read as `{}` does, and quote pairs
+such as `«»` and `“”` around a text.  Sources that used them unquoted
+must quote them (or use escapes in quoted text).
 
 Engine:
 
@@ -136,6 +137,13 @@ Engine:
    `〈〉` the atom `'〈〉'`; `writeq/1` writes them so; an unmatched or
    mismatched bracket, or one with no pair (e.g. U+FE35), is a syntax
    error
+ - NEW: the quote pairs beyond ASCII (the initial and final
+   punctuation of BidiMirroring.txt, e.g. `«»`, `‹›`, and `‘’`, `“”`)
+   read around a text, as in PIP 0112 (4.3): `«a b»` is `'«»'(T)`,
+   with `T` the term of `"a b"` by the flag `double_quotes`; escapes
+   are as in `"..."`, but the closing quote is not doubled (it is
+   written `\»`); an unterminated text, or a closing quote alone, is a
+   syntax error, and `writeq/1` quotes an atom of a quote alone
  - CHANGED: a symbol or punctuation character beyond ASCII (Unicode
    categories Sm, Sc, Sk, So, Pc, Pd, Po) is an atom by itself and
    never glues with the characters next to it, as `!` and `;`, as in

@@ -61,6 +61,14 @@
      @tt{BidiMirroring.txt} read as @tt{@{@}} does: @tt{〈T〉} is
      @tt{'〈〉'(T)}, and @tt{〈〉} is the atom @tt{'〈〉'}.  An unmatched
      or mismatched one, or one with no pair, is a syntax error.
+   @item Initial and final punctuation (categories @tt{Pi} and
+     @tt{Pf}) that are a pair in @tt{BidiMirroring.txt}, and the pairs
+     @tt{‘’} and @tt{“”}, quote a text: @tt{«a b»} is @tt{'«»'(T)},
+     where @tt{T} is the term of @tt{\"a b\"} by the flag
+     @tt{double_quotes}.  Escapes are as in @tt{\"...\"}, but the
+     closing quote is not doubled: it ends the text, and is written
+     @tt{\\\\»} inside it.  An unterminated text, or a closing quote
+     alone, is a syntax error.
    @item The bidirectional overrides and isolates (U+202A..202E,
      U+2066..2069) are a syntax error wherever they are written as is,
      also in quoted text and comments (they can make the text shown
@@ -93,6 +101,8 @@ define_flag(doccomments, [on, off], off).
 %    open_bracket(code, code) % an opening bracket beyond ASCII, and its closing one
 %    close_bracket(code) % a closing bracket beyond ASCII
 %    unpaired_bracket(code) % a bracket with no pair (an error)
+%    quoted_pair(code, code, string) % a quote beyond ASCII, its text, and its closing quote
+%    close_quote(code) % a closing quote beyond ASCII alone (an error)
 %    number(number)
 %    string(string)
 %    var(term,string)
@@ -109,6 +119,8 @@ token(bidi_override(C)):- int(C).
 token(open_bracket(C, D)):- int(C), int(D).
 token(close_bracket(C)):- int(C).
 token(unpaired_bracket(C)):- int(C).
+token(quoted_pair(C, D, S)):- int(C), int(D), string(S).
+token(close_quote(C)):- int(C).
 token(number(N)):- num(N).
 token(string(S)):- string(S).
 token(var(T,S)):- term(T), string(S).
@@ -192,7 +204,7 @@ read_tokens(4, Ch, Dict, [Atom|Tokens]) :-       % graphic atom
     atom_token(S, Atom),
     read_tokens(NextTyp, NextCh, Dict, Tokens).
 read_tokens(5, Ch, Dict, Tokens) :-
-    ( Ch > 0x7F -> % beyond ASCII: a symbol or a bracket (PIP 0112, 4.2, 4.3)
+    ( Ch > 0x7F -> % beyond ASCII: a symbol, a bracket or a quote (PIP 0112, 4.2, 4.3)
         '$rune_punct'(Ch, Kind, Partner),
         read_tokens_punct(Kind, Ch, Partner, Dict, Tokens)
     ; read_tokens_solo(Ch, Dict, Tokens)
@@ -243,6 +255,15 @@ read_tokens_punct(2, Ch, _, Dict, [close_bracket(Ch)|Tokens]) :-
     read_tokens(NextTyp, NextCh, Dict, Tokens).
 % A bracket with no pair (an error)
 read_tokens_punct(3, Ch, _, Dict, [unpaired_bracket(Ch)|Tokens]) :-
+    getct(NextCh, NextTyp),
+    read_tokens(NextTyp, NextCh, Dict, Tokens).
+% An opening quote: the text up to its closing quote, as a "..." text
+% (but the closing quote is never doubled, and it does not nest)
+read_tokens_punct(4, _, Close, Dict, Tokens) :-
+    getct(Ch, Typ),
+    read_quoted(Typ, Ch, Close, Dict, Tokens).
+% A closing quote alone (an error)
+read_tokens_punct(5, Ch, _, Dict, [close_quote(Ch)|Tokens]) :-
     getct(NextCh, NextTyp),
     read_tokens(NextTyp, NextCh, Dict, Tokens).
 
@@ -377,19 +398,26 @@ read_quoted_(_, Char, [Char|Chars], Quote, Dict, S, Tokens) :-
     getct(Ch, Typ),                     % ordinary character
     read_quoted_(Typ, Ch, Chars, Quote, Dict, S, Tokens).
 
-read_quoted_end(5, Quote, Quote, [Quote|Chars], Dict, S, Tokens) :- !,
+read_quoted_end(5, Quote, Quote, [Quote|Chars], Dict, S, Tokens) :-
+    Quote =< 0x7F, !,
     getct(Ch, Typ),                     % doubled quote
     read_quoted_(Typ, Ch, Chars, Quote, Dict, S, Tokens).
 read_quoted_end(NextTyp, NextCh, Quote, [], Dict, S, Tokens) :-
     quoted_token(Quote, S, Tokens, Tokens0),
     read_tokens(NextTyp, NextCh, Dict, Tokens0).
 
-quoted_token(0'', S, Tokens, Tokens0) :-
+quoted_token(0'', S, Tokens, Tokens0) :- !,
     atom_token(S, Token), Tokens = [Token|Tokens0].
-quoted_token(0'", S, Tokens, Tokens0) :-
-    % (an escape sequence may give a code that is not a character)
+quoted_token(0'", S, Tokens, Tokens0) :- !,
+    text_token(string(S), S, Tokens, Tokens0).
+quoted_token(Close, S, Tokens, Tokens0) :- % a closing quote beyond ASCII
+    '$rune_punct'(Close, 5, Open),
+    text_token(quoted_pair(Open, Close, S), S, Tokens, Tokens0).
+
+% (an escape sequence may give a code that is not a character)
+text_token(Token, S, Tokens, Tokens0) :-
     ( catch(string_bytes(S, _), error(representation_error(_), _), fail) ->
-        Tokens = [string(S)|Tokens0]
+        Tokens = [Token|Tokens0]
     ; Tokens = [badatom(S)|Tokens0]
     ).
 

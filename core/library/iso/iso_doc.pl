@@ -94,7 +94,10 @@
      the super- and subscript digits, e.g., @tt{²}) only continue a
      name; symbols and punctuation (categories Sm, Sc, Sk, So, Pc, Pd,
      Po) are solo characters; the pairs of opening and closing
-     punctuation (Ps, Pe) are brackets, as curly brackets; the layout
+     punctuation (Ps, Pe) are brackets, as curly brackets, and those of
+     initial and final punctuation (Pi, Pf) are quotes around a text,
+     as double quotes (e.g., @tt{«a»} is @tt{'«»'(T)}, with @tt{T} as
+     for @tt{\"a\"}); the layout
      characters are those of Pattern_White_Space; the rest are
      invalid.
    @item{6.6 Collating sequence} The order of the code points.

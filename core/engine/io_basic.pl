@@ -268,7 +268,7 @@
     4 - graphic (includes #$&*+-./:<=>?@^\\`~ )
     5 - punctuation (includes !;""'%(),[]{|} ), and the symbols
         beyond ASCII, which form atoms by themselves (e.g. ≤, €), and
-        the brackets beyond ASCII (e.g. 〈, 〉)
+        the brackets and quotes beyond ASCII (e.g. 〈, 〉, «, »)
     6 - extended identifier continuation
     7 - invalid
    ```

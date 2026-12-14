@@ -566,12 +566,14 @@ static void classify_atom(atom_t *s) {
   NextRune(cp, r, typ);
   /* a symbol beyond ASCII alone needs no quotes, as '!' (PIP 0112,
      4.2), and an opening bracket and its closing one neither, as '{}'
-     (but a bracket alone does) */
+     (but a bracket alone does, and a quote alone, which starts or
+     ends a quoted text, 4.3) */
   bool_t single_solo = FALSE;
   if (typ == RUNETY_PUNCT && r > 0x7F) {
     int k = rune_table_class(r);
     if (*cp==0) {
-      single_solo = (k == RUNETY_SOLO);
+      single_solo = (k == RUNETY_SOLO &&
+                     rune_close_quote(r) < 0 && rune_open_quote(r) < 0);
     } else if (k == RUNETY_OPEN) {
       const unsigned char *cp2 = cp;
       c_rune_t r2;

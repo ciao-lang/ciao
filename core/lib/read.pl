@@ -281,6 +281,7 @@ illegal_character_error([T|Ts]) :-
 error_token_message(illegal_character(_), 'illegal character').
 error_token_message(bidi_override(_), 'bidi override (write it as an escape)').
 error_token_message(unpaired_bracket(_), 'bracket with no pair').
+error_token_message(close_quote(_), 'closing quote with no opening one').
 error_token_message(badatom(_), 'invalid character code in constant sequence').
 
 %   all_read(+Tokens)
@@ -424,7 +425,7 @@ read('{', S1, Variables, Precedence, Answer, S) :- !,
 read(string(List), S0, Variables, Precedence, Answer, S) :- !,
     dq_mode(Mode),
     ( ( Mode = codes ; Mode = chars ) ->     % list modes: "..."||Tail allowed
-        dq_list_term(Mode, List, Term),
+        dq_text(Mode, List, Term),
         ( S0 = ['|','|'|S1] ->
             dlist(Term, Head, Tail),
             read(S1, Variables, 0, Tail, S2),
@@ -433,14 +434,17 @@ read(string(List), S0, Variables, Precedence, Answer, S) :- !,
         )
     ; S0 = ['|','|'|_] ->                     % || meaningless in atom/string modes
         syntax_error(['|| only allowed when double_quotes is codes or chars'], S0)
-    ; Mode = atom ->
-        atom_codes(Atom, List),
-        read_rest(S0, 0, Atom, Variables, Precedence, Answer, S)
-    ; % Mode = string : Ciao string term '\6\string'(List)
-        functor(String, '\6\string', 1),
-        arg(1, String, List),
-        read_rest(S0, 0, String, Variables, Precedence, Answer, S)
+    ; dq_text(Mode, List, Term),
+      read_rest(S0, 0, Term, Variables, Precedence, Answer, S)
     ).
+read(quoted_pair(Open, Close, List), S0, Variables, Precedence, Answer, S) :- !,
+    % «text» is '«»'(Text), Text as for "text" (PIP 0112, 4.3)
+    dq_mode(Mode),
+    dq_text(Mode, List, Text),
+    atom_codes(Name, [Open, Close]),
+    functor(Term, Name, 1),
+    arg(1, Term, Text),
+    read_rest(S0, 0, Term, Variables, Precedence, Answer, S).
 read(badatom(_), S0, _Variables, _, _, _) :- !,
     syntax_error(['invalid character code in constant sequence'], S0).
 read('/* ...', S0, _Variables, _, _, _) :- !,
@@ -455,8 +459,13 @@ dq_mode(Mode) :-
     ; current_prolog_flag(double_quotes, Mode)
     ).
 
-dq_list_term(codes, L, L).
-dq_list_term(chars, L, Cs) :- codes_to_chars(L, Cs).
+% The term of a "..." text in a double_quotes mode
+dq_text(codes, L, L).
+dq_text(chars, L, Cs) :- codes_to_chars(L, Cs).
+dq_text(atom, L, A) :- atom_codes(A, L).
+dq_text(string, L, S) :- % Ciao string term '\6\string'(L)
+    functor(S, '\6\string', 1),
+    arg(1, S, L).
 
 % Map a list of character codes to the list of corresponding one-char atoms.
 % (atom_codes/2 comes from engine(atomic_basic) via the prelude; no char_code/2.)
@@ -749,6 +758,8 @@ token_item(illegal_character(X), $$(S)) :- !, S = [X].
 token_item(open_bracket(X, _), $$(S)) :- !, S = [X].
 token_item(close_bracket(X), $$(S)) :- !, S = [X].
 token_item(unpaired_bracket(X), $$(S)) :- !, S = [X].
+token_item(quoted_pair(X, Y, Z), $$(S)) :- !, append([X|Z], [Y], S).
+token_item(close_quote(X), $$(S)) :- !, S = [X].
 token_item(bidi_override(_), '<bidi override>') :- !. % (not the character: it reorders the text around it)
 token_item(string(X),  $$(S)) :- !, append([0'"|X], """", S).
 token_item(X,          X).
