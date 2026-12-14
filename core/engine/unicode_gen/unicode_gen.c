@@ -14,7 +14,6 @@
 #define MAX_CODE_POINT 0x110000
 
 /* Category (a subset) */
-#define UCAT_Whitespace    1
 #define UCAT_Sx_or_Px      2 /* S* or P* other than Ps and Pe */
 #define UCAT_No            3
 #define UCAT_Lu            4
@@ -63,17 +62,6 @@ int read_unicode_data() {
     // }
     int code = (int)strtol(s[0],NULL,16);
     char *category = s[2];
-    if (strcmp(category, "Zl")==0 ||
-        strcmp(category, "Zp")==0 ||
-        strcmp(category, "Zs")==0) {
-      tbl_prop[code] = UCAT_Whitespace;
-    }
-    if (strcmp(category, "Cc")==0 &&
-        (strcmp(s[4], "WS")==0 ||
-         strcmp(s[4], "S")==0 ||
-         strcmp(s[4], "B")==0)) {
-      tbl_prop[code] = UCAT_Whitespace;
-    }
     if (strcmp(category, "Sm")==0 ||
         strcmp(category, "Sc")==0 ||
         strcmp(category, "Sk")==0 ||
@@ -221,7 +209,7 @@ int read_unicode_db() {
 /* Classification for Ciao source code */
 
 /* Rune classes, keep synchronized with engine/ciao/rune.h! */
-#define RUNETY_LAYOUT 0 /* whitespace ("Z*" unicode category) */
+#define RUNETY_LAYOUT 0 /* layout (Pattern_White_Space) */
 #define RUNETY_LOWERCASE 1 /* first char for atoms (XID_Start and not "Lu" category) */
 #define RUNETY_UPPERCASE 2 /* first char for variables (XID_Start and "Lu" category) */
 #define RUNETY_DIGIT 3
@@ -239,6 +227,14 @@ char rune_lowtbl[128]; /* */
 char rune_class[MAX_CODE_POINT];
 int max_rune;
 
+/* Pattern_White_Space (UAX #31; immutable): TAB, LF, VT, FF, CR,
+   space, NEL, LRM, RLM, LS, PS; the other spaces (e.g. NBSP) are not
+   layout */
+static int is_pattern_white_space(int c) {
+  return (c >= 0x9 && c <= 0xD) || c == 0x20 || c == 0x85 ||
+    c == 0x200E || c == 0x200F || c == 0x2028 || c == 0x2029;
+}
+
 /* The super- and subscript digits (PIP 0112, 4.1): ¹ ² ³ ⁰ ⁴..⁹ ₀..₉ */
 static int is_supsub_digit(int c) {
   return c == 0xB2 || c == 0xB3 || c == 0xB9 || c == 0x2070 ||
@@ -252,8 +248,7 @@ int classify_unicode() {
   for (i=0; i<MAX_CODE_POINT; i++) {
     if (i == 0x85 || i == 0x2028 || i == 0x2029) { // NEL, LS, PS
       rune_class[i]=RUNETY_EOL;
-    } else if (get_tbl_cat(i) == UCAT_Whitespace) { // Whitespace
-      // TODO: Pattern_White_Space (PIP 0112, 4.4)
+    } else if (is_pattern_white_space(i)) { // layout (PIP 0112, 4.4)
       rune_class[i]=RUNETY_LAYOUT;
     } else if (has_tbl_prop(i, UCAT_XID_Start)) { // XID_Start
       if (get_tbl_cat(i) == UCAT_Lu) {
@@ -299,7 +294,8 @@ int classify_unicode() {
   max_rune = i+1;
 
   /* Table for ASCII */
-  for (i=0; i<128; i++) rune_lowtbl[i] = RUNETY_LAYOUT; /* default */
+  for (i=0; i<128; i++) rune_lowtbl[i] = RUNETY_INVALID; /* default (controls) */
+  for (i=0; i<128; i++) if (is_pattern_white_space(i)) rune_lowtbl[i] = RUNETY_LAYOUT;
   for (cp="abcdefghijklmnopqrstuvwxyz"; (i = *cp++); )
     rune_lowtbl[i]=RUNETY_LOWERCASE;
   for (cp="ABCDEFGHIJKLMNOPQRSTUVWXYZ_"; (i = *cp++); )

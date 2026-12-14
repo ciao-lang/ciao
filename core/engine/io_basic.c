@@ -1097,7 +1097,8 @@ CVOID__PROTO(print_atom, stream_node_t *stream, tagged_t term) {
     while (ch < end) {
       r = *ch++;
       /* See tokenize.pl for table of symbolic control chars */
-      if (r <= 0x7F && get_rune_class(r) == 0) { /* TODO: only for ASCII, is it OK? */
+      /* (ASCII layout and control characters) */
+      if (r <= 0x7F && (get_rune_class(r) == RUNETY_LAYOUT || get_rune_class(r) == RUNETY_INVALID)) {
         switch (r) {
         case 7: PRINT_CONTROL_RUNE('a'); break;
         case 8: PRINT_CONTROL_RUNE('b'); break;

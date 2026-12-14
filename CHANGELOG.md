@@ -114,6 +114,13 @@ Engine:
  - NEW: the read-only flag `unicode_syntax_version`, the version of
    Unicode by which the reader classifies characters (`'18.0.0'`), as
    proposed in PIP 0112 (4.10)
+ - CHANGED: layout is exactly Pattern_White_Space (PIP 0112, 4.4): TAB,
+   LF, VT, FF, CR, space, NEL, LRM (U+200E), RLM (U+200F), LS and PS.
+   NBSP (U+00A0) and the other spaces (U+1680, U+2000..200A, U+202F,
+   U+205F, U+3000), and the ASCII control characters other than TAB,
+   LF, VT, FF and CR, are illegal characters outside quotes (they were
+   layout); LRM and RLM are layout (they were illegal); `writeq/1`
+   writes control characters in atoms as escapes
  - CHANGED: a line ends at each of the line terminators of PIP 0112
    (4.4.1), LF, VT, FF, CR, NEL (U+0085), LS (U+2028) and PS (U+2029),
    with CR LF one line: `line_count/2` and `line_position/2` of text
