@@ -121,16 +121,19 @@ CBOOL__PROTO(code_class) {
   CBOOL__LASTUNIFY(X(1),MakeSmall(get_rune_class(i)));
 }
 
+/* Count the character CH of a text stream.  A line ends at each of the
+   seven line terminators of PIP 0112 (4.4.1): LF, VT, FF, CR, NEL,
+   LS and PS (CR LF ends one line) */
 static inline void inc_counts(int ch, stream_node_t * stream) {
   stream->rune_count++;
-  if (ch == 0xd) {
+  if ((unsigned)(ch - 0xa) <= 0xd - 0xa) { /* LF, VT, FF, CR (as rune_is_line_end()) */
     stream->last_nl_pos = stream->rune_count;
-    stream->nl_count++;
-  } else if (ch == 0xa) {
-    stream->last_nl_pos = stream->rune_count;
-    if (stream->previous_rune != 0xd) {
+    if (ch != 0xa || stream->previous_rune != 0xd) {
       stream->nl_count++;
     }
+  } else if (ch >= 0x85 && (ch == 0x85 || ch == 0x2028 || ch == 0x2029)) {
+    stream->last_nl_pos = stream->rune_count;
+    stream->nl_count++;
   }
   stream->previous_rune = ch;
 }
@@ -189,7 +192,7 @@ static inline int read_exit_cond(int op_type, c_rune_t r) {
           r==RUNE_EOF ||
           (op_type==GET1 && get_rune_class(r)>0) ||
           (op_type==SKIPLN && (r==0xa || r==0xd)) ||
-          (op_type==SKIPCL && (r==0xa || r==0xd || rune_is_bidi_override(r))) ||
+          (op_type==SKIPCL && (rune_is_line_end(r) || rune_is_bidi_override(r))) ||
           (op_type==SKIPCB && (r=='*' || rune_is_bidi_override(r))) ||
           op_type==r);
 }
@@ -755,7 +758,7 @@ CWAIT__PROTO(skip_line) {
 /*----------------------------------------------------------------*/
 
 /* '$skip_comment'(Kind, Stop): skip the rest of a line comment (Kind
-   0) to its end, or of a block comment (Kind 1) to its next '*', and
+   0) to its end (any line terminator), or of a block comment (Kind 1) to its next '*', and
    stop earlier at a bidi override; Stop is the rune that stopped it
    (consumed), or -1 at the end of the stream */
 CWAIT__PROTO(skip_comment) {

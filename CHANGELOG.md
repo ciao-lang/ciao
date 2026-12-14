@@ -114,6 +114,12 @@ Engine:
  - NEW: the read-only flag `unicode_syntax_version`, the version of
    Unicode by which the reader classifies characters (`'18.0.0'`), as
    proposed in PIP 0112 (4.10)
+ - CHANGED: a line ends at each of the line terminators of PIP 0112
+   (4.4.1), LF, VT, FF, CR, NEL (U+0085), LS (U+2028) and PS (U+2029),
+   with CR LF one line: `line_count/2` and `line_position/2` of text
+   streams (read and written; not bytes) and the lines of syntax
+   errors count them (VT, FF, NEL, LS and PS were not counted), and a
+   `%` comment ends at any of them (it ran to the next LF or CR)
  - CHANGED: a bidirectional override or isolate (U+202A..202E,
    U+2066..2069) is a syntax error, "bidi override", wherever it is
    written as is: in code, in quoted atoms and strings, and in comments

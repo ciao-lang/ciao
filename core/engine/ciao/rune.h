@@ -38,6 +38,11 @@ int rune_table_class(int c); /* class in the table for rune >0x7F */
 /* The closing bracket of the opening bracket c, or -1 */
 int rune_close_bracket(int c);
 
+/* A line terminator (PIP 0112, 4.4.1): LF, VT, FF, CR, NEL, LS, PS */
+static inline int rune_is_line_end(c_rune_t c) {
+  return (unsigned)(c - 0xa) <= 0xd - 0xa || c == 0x85 || c == 0x2028 || c == 0x2029;
+}
+
 /* A bidirectional override or isolate (U+202A..202E, U+2066..2069),
    rejected outside escapes as a Trojan Source defence (PIP 0112) */
 static inline int rune_is_bidi_override(c_rune_t c) {

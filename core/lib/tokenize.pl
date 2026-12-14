@@ -725,7 +725,7 @@ doccomment_tokens(DocToken, Tokens, Tokens0) :-
 % bidirectional override in it
 % ('%'+NextCh has just been read)
 skip_comment(line, NextTyp, NextCh, Cont, Tokens, Tokens0) :-
-    ( ( NextCh = 0'\n % no more chars in the line
+    ( ( line_end(NextCh) % no more chars in the line
       ; NextTyp = -1 % no more chars in the file
       ) ->
         Tokens = Tokens0,
@@ -790,6 +790,15 @@ skip_comment_asterisk_(_, Ch, Cont, Tokens, Tokens0) :- % neither '**' nor '*/' 
     ),
     skip_comment_block(Cont, Tokens1, Tokens0).
 
+% A line terminator (PIP 0112, 4.4.1): LF, VT, FF, CR, NEL, LS, PS
+line_end(C) :- C >= 0'\n, C =< 0'\r, !.
+line_end(0x85).
+line_end(0x2028).
+line_end(0x2029).
+
+% (in doccomments a CR is text, as in a CR LF the LF ends the line)
+doc_line_end(C) :- line_end(C), C =\= 0'\r.
+
 bidi_in([C0|Cs], C) :-
     ( bidi_override(C0) -> C = C0 ; bidi_in(Cs, C) ).
 
@@ -832,7 +841,7 @@ read_doccomment_(-1, _, _, Chars, Cont) :- !, % end of file
 read_doccomment_(_, 0'*, block, Chars, Cont) :- !, % '*'
     getct(Ch, Typ),
     read_doccomment_asterisk(Typ, Ch, Chars, Cont).
-read_doccomment_(_, 0'\n, line, Chars, Cont) :- !, % new line
+read_doccomment_(_, C, line, Chars, Cont) :- doc_line_end(C), !, % new line
     getct(Ch, Typ),
     Chars = [0'\n|Chars0],
     read_doccomment_nl(Typ, Ch, Chars0, Cont).
@@ -842,7 +851,7 @@ read_doccomment_(_, Char, Style, [Char|Chars], Cont) :-
 
 % Continue reading the next (maybe) doccomment line after a new line.
 read_doccomment_nl(0, C, Chars, Cont) :-
-    \+ C = 0'\n, % skip blanks except newlines
+    \+ doc_line_end(C), % skip blanks except newlines
     !,
     getct(Ch, Typ),
     read_doccomment_nl(Typ, Ch, Chars, Cont).
