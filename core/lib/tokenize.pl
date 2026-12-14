@@ -56,6 +56,7 @@
 :- use_module(engine(internals)).
 :- use_module(library(read), [second_prompt/2]).
 :- use_module(library(dict)).
+:- use_module(library(lists), [length/2]).
 
 :- set_prolog_flag(multi_arity_warnings, off).
 
@@ -400,12 +401,12 @@ escape_sequence(1, 0'x, CEF, [Char|Chars], Chars, NextTyp, NextCh) :- !,
     number_codes(Char, 16, [0'0|Ds]).
 escape_sequence(1, 0'u, _, [Char|Chars], Chars, NextTyp, NextCh) :- !,
     getct(Ch, Typ),                     % Unicode escape sequence (4 digits)
-    read_n_hexa(Typ, Ch, 4, Ds, NextTyp, NextCh), % TODO: deal with errors?
-    number_codes(Char, 16, [0'0|Ds]).
+    read_n_hexa(Typ, Ch, 4, Ds, NextTyp, NextCh),
+    hexa_escape_code(Ds, 4, Char).
 escape_sequence(2, 0'U, _, [Char|Chars], Chars, NextTyp, NextCh) :- !,
     getct(Ch, Typ),                     % Unicode escape sequence (8 digits)
-    read_n_hexa(Typ, Ch, 8, Ds, NextTyp, NextCh), % TODO: deal with errors?
-    number_codes(Char, 16, [0'0|Ds]).
+    read_n_hexa(Typ, Ch, 8, Ds, NextTyp, NextCh),
+    hexa_escape_code(Ds, 8, Char).
 escape_sequence(1, 0'c, _, Chars, Chars, NextTyp, NextCh) :- !,
     getct1(NextCh, NextTyp).              % skip layout
 escape_sequence(1, L, _, [Char|Chars], Chars, NextTyp, NextCh) :-
@@ -450,6 +451,13 @@ read_n_hexa(TD, D, N, [D|Ds], EndTyp, EndCh) :-
     N1 is N - 1,
     read_n_hexa(Typ, Ch, N1, Ds, EndTyp, EndCh).
 read_n_hexa(EndTyp, EndCh, _, [], EndTyp, EndCh).
+
+% The code of \uXXXX or \UXXXXXXXX, with exactly N hexadecimal digits
+% (PIP 0112, 4.5); with fewer, -1 (not a character: an error)
+hexa_escape_code(Ds, N, Char) :-
+    ( length(Ds, N) -> number_codes(Char, 16, [0'0|Ds])
+    ; Char = -1
+    ).
 
 read_octal_iso(4, 92, []) :- !.  % ends in \
 read_octal_iso(3, D, [D|Ds]) :-
@@ -679,7 +687,16 @@ read_quoted_character(_, N, N, Dict, Tokens) :-
 continue_quoted_character([], N, Typ, Ch, Dict, Tokens) :- !, % was null
     read_quoted_character(Typ, Ch, N, Dict, Tokens).
 continue_quoted_character([N], N, Typ, Ch, Dict, Tokens) :-
-    read_tokens(Typ, Ch, Dict, Tokens).
+    % (an escape sequence may give a code that is not a character: an
+    % error token after the number)
+    ( scalar_value(N) -> Tokens = Tokens1
+    ; Tokens = [badatom([N])|Tokens1]
+    ),
+    read_tokens(Typ, Ch, Dict, Tokens1).
+
+% A Unicode scalar value (not a surrogate)
+scalar_value(C) :-
+    C >= 0, C =< 0x10FFFF, \+ (C >= 0xD800, C =< 0xDFFF).
 
 read_another_quote(5, 0'', Dict, Tokens) :- !,
     getct(Ch, Typ),

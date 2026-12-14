@@ -114,6 +114,12 @@ Engine:
  - NEW: the read-only flag `unicode_syntax_version`, the version of
    Unicode by which the reader classifies characters (`'18.0.0'`), as
    proposed in PIP 0112 (4.10)
+ - CHANGED: the escapes `\uXXXX` and `\UXXXXXXXX` take exactly four and
+   eight hexadecimal digits, as in PIP 0112 (4.5) (with fewer they took
+   what there was: `'\u00e'` was `'\x0E\'`, `'\u00zz'` a NUL and `zz`), and
+   `0'` followed by an escape that is not a character (a surrogate, or
+   beyond U+10FFFF) is a syntax error, as it was in quoted atoms and
+   strings (it read as that number)
  - NEW: the bracket pairs beyond ASCII (the opening and closing
    punctuation of BidiMirroring.txt, e.g. `〈〉`, `⟦⟧`, `「」`) read as
    `{}` does, as in PIP 0112 (4.3): `〈a, b〉` is `'〈〉'((a, b))` and

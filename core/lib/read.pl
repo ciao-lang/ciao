@@ -281,6 +281,7 @@ illegal_character_error([T|Ts]) :-
 error_token_message(illegal_character(_), 'illegal character').
 error_token_message(bidi_override(_), 'bidi override (write it as an escape)').
 error_token_message(unpaired_bracket(_), 'bracket with no pair').
+error_token_message(badatom(_), 'invalid character code in constant sequence').
 
 %   all_read(+Tokens)
 %   checks that there are no unparsed tokens left over.
