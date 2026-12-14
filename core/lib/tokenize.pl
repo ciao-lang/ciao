@@ -163,7 +163,13 @@ read_tokens(4, Ch, Dict, [Atom|Tokens]) :-       % graphic atom
     atom_token(S, Atom),
     read_tokens(NextTyp, NextCh, Dict, Tokens).
 read_tokens(5, Ch, Dict, Tokens) :-
-    read_tokens_solo(Ch, Dict, Tokens).
+    ( Ch > 0x7F -> % a symbol beyond ASCII: an atom by itself (PIP 0112, 4.2)
+        Tokens = [Atom|Tokens1],
+        atom_token([Ch], Atom),
+        getct(NextCh, NextTyp),
+        read_tokens(NextTyp, NextCh, Dict, Tokens1)
+    ; read_tokens_solo(Ch, Dict, Tokens)
+    ).
 read_tokens(7, Ch, Dict, [Error|Tokens]) :- !,
     % A character outside every syntax class (PIP 0112, 4.4.2): an
     % error token, and the clause is read to its end

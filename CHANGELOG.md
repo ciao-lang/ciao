@@ -114,6 +114,14 @@ Engine:
  - NEW: the read-only flag `unicode_syntax_version`, the version of
    Unicode by which the reader classifies characters (`'18.0.0'`), as
    proposed in PIP 0112 (4.10)
+ - CHANGED: a symbol or punctuation character beyond ASCII (Unicode
+   categories Sm, Sc, Sk, So, Pc, Pd, Po) is an atom by itself and
+   never glues with the characters next to it, as `!` and `;`, as in
+   PIP 0112 (4.2): `≤≤` and `=≤` are two atoms each (they were one),
+   and `a≤.` ends a clause; ASCII symbol characters glue as before
+   (`==`, `=..`); `code_class/2` gives 5 for them (it gave 4), and
+   `writeq/1` quotes atoms of more than one character with them
+   (`'≤≤'`, but `≤`)
  - CHANGED: a combining mark (Unicode categories Mn and Mc), ZWNJ
    (U+200C) or ZWJ (U+200D) is an illegal character at the start of a
    token (it was an atom of one character), and continues a name as

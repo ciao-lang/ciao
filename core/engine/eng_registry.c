@@ -560,6 +560,8 @@ static void classify_atom(atom_t *s) {
   int typ;
 
   NextRune(cp, r, typ);
+  /* a symbol beyond ASCII alone needs no quotes, as '!' (PIP 0112, 4.2) */
+  bool_t single_solo = (*cp==0 && typ == RUNETY_PUNCT && r > 0x7F);
   /* a combining mark, ZWNJ or ZWJ never starts a token */
   bool_t first_mark = (typ == RUNETY_IDCONT && r > 0x7F &&
                        rune_table_class(r) == RUNETY_MARK);
@@ -588,7 +590,7 @@ static void classify_atom(atom_t *s) {
   s->has_dquote = (!s->has_special & !seen_alpha);
   s->has_special |= (seen_alpha==seen_symbol);
 
-  /* check cases '!' ';' '[]' '{}' '_...' 'A...' '9...' '.' '/ * ...' */
+  /* check cases '!' ';' '≤' '[]' '{}' '_...' 'A...' '9...' '.' '/ * ...' */
   /* NB: No point in quoting '... * /' */
   
   cp = (unsigned char *)s->name;
@@ -596,7 +598,8 @@ static void classify_atom(atom_t *s) {
   unsigned char c1 = cp[1];
   unsigned char c2 = cp[2];
   if (s->has_special && !s->has_squote &&
-      ((c0=='!' && c1==0) ||
+      (single_solo ||
+       (c0=='!' && c1==0) ||
        (c0==';' && c1==0) ||
        (c0=='[' && c1==']' && c2==0) ||
        (c0=='{' && c1=='}' && c2==0))) {
