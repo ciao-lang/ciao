@@ -37,6 +37,8 @@ int rune_table_class(int c); /* class in the table for rune >0x7F */
 
 /* The closing bracket of the opening bracket c, or -1 */
 int rune_close_bracket(int c);
+/* The opening bracket of the closing bracket c, or -1 */
+int rune_open_bracket(int c);
 
 /* A line terminator (PIP 0112, 4.4.1): LF, VT, FF, CR, NEL, LS, PS */
 static inline int rune_is_line_end(c_rune_t c) {

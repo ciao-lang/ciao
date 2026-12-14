@@ -560,8 +560,23 @@ static void classify_atom(atom_t *s) {
   int typ;
 
   NextRune(cp, r, typ);
-  /* a symbol beyond ASCII alone needs no quotes, as '!' (PIP 0112, 4.2) */
-  bool_t single_solo = (*cp==0 && typ == RUNETY_PUNCT && r > 0x7F);
+  /* a symbol beyond ASCII alone needs no quotes, as '!' (PIP 0112,
+     4.2), and an opening bracket and its closing one neither, as '{}'
+     (but a bracket alone does) */
+  bool_t single_solo = FALSE;
+  if (typ == RUNETY_PUNCT && r > 0x7F) {
+    int k = rune_table_class(r);
+    if (*cp==0) {
+      single_solo = (k == RUNETY_SOLO);
+    } else if (k == RUNETY_OPEN) {
+      const unsigned char *cp2 = cp;
+      c_rune_t r2;
+      int typ2;
+      NextRune(cp2, r2, typ2);
+      (void)typ2;
+      single_solo = (*cp2==0 && r2 == rune_close_bracket(r));
+    }
+  }
   /* a combining mark, ZWNJ or ZWJ never starts a token */
   bool_t first_mark = (typ == RUNETY_IDCONT && r > 0x7F &&
                        rune_table_class(r) == RUNETY_MARK);
@@ -1034,6 +1049,7 @@ CBOOL__PROTO(current_stream);
 /* io_basic.c */
 CBOOL__PROTO(code_class);
 CBOOL__PROTO(mark_rune);
+CBOOL__PROTO(rune_punct);
 CBOOL__PROTO(rune_class);
 CBOOL__PROTO(getct);
 CBOOL__PROTO(getct1);
@@ -1789,6 +1805,7 @@ void init_once(void) {
   
   define_c_mod_predicate("io_basic","code_class",2,code_class);
   define_c_mod_predicate("io_basic","$mark_rune",1,mark_rune);
+  define_c_mod_predicate("io_basic","$rune_punct",3,rune_punct);
   address_getct = define_c_mod_predicate("io_basic","getct",2,getct);
   address_getct1 = define_c_mod_predicate("io_basic","getct1",2,getct1);
   address_get = define_c_mod_predicate("io_basic","get_code",1,get);

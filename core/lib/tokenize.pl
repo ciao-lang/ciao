@@ -67,6 +67,9 @@ define_flag(doccomments, [on, off], off).
 %    badatom(string)
 %    illegal_character(code) % a character outside every syntax class
 %    bidi_override(code) % a bidirectional override outside escapes
+%    open_bracket(code, code) % an opening bracket beyond ASCII, and its closing one
+%    close_bracket(code) % a closing bracket beyond ASCII
+%    unpaired_bracket(code) % a bracket with no pair (an error)
 %    number(number)
 %    string(string)
 %    var(term,string)
@@ -80,6 +83,9 @@ token(atom(A)):- atm(A).
 token(badatom(S)):- string(S).
 token(illegal_character(C)):- int(C).
 token(bidi_override(C)):- int(C).
+token(open_bracket(C, D)):- int(C), int(D).
+token(close_bracket(C)):- int(C).
+token(unpaired_bracket(C)):- int(C).
 token(number(N)):- num(N).
 token(string(S)):- string(S).
 token(var(T,S)):- term(T), string(S).
@@ -163,13 +169,12 @@ read_tokens(4, Ch, Dict, [Atom|Tokens]) :-       % graphic atom
     atom_token(S, Atom),
     read_tokens(NextTyp, NextCh, Dict, Tokens).
 read_tokens(5, Ch, Dict, Tokens) :-
-    ( Ch > 0x7F -> % a symbol beyond ASCII: an atom by itself (PIP 0112, 4.2)
-        Tokens = [Atom|Tokens1],
-        atom_token([Ch], Atom),
-        getct(NextCh, NextTyp),
-        read_tokens(NextTyp, NextCh, Dict, Tokens1)
+    ( Ch > 0x7F -> % beyond ASCII: a symbol or a bracket (PIP 0112, 4.2, 4.3)
+        '$rune_punct'(Ch, Kind, Partner),
+        read_tokens_punct(Kind, Ch, Partner, Dict, Tokens)
     ; read_tokens_solo(Ch, Dict, Tokens)
     ).
+
 read_tokens(7, Ch, Dict, [Error|Tokens]) :- !,
     % A character outside every syntax class (PIP 0112, 4.4.2): an
     % error token, and the clause is read to its end
@@ -198,6 +203,24 @@ read_possible_comment(4, 0'*, Dict, Tokens) :- !,
 read_possible_comment(Typ, Ch, Dict, [Atom|Tokens]) :-
     read_symbol(Typ, Ch, Chars, NextCh, NextTyp), % might read 0 chars
     atom_token([0'/|Chars], Atom),
+    read_tokens(NextTyp, NextCh, Dict, Tokens).
+
+% A symbol, an atom by itself
+read_tokens_punct(0, Ch, _, Dict, [Atom|Tokens]) :-
+    atom_token([Ch], Atom),
+    getct(NextCh, NextTyp),
+    read_tokens(NextTyp, NextCh, Dict, Tokens).
+% An opening bracket
+read_tokens_punct(1, Ch, Close, Dict, [open_bracket(Ch, Close)|Tokens]) :-
+    getct1(NextCh, NextTyp),
+    read_tokens(NextTyp, NextCh, Dict, Tokens).
+% A closing bracket
+read_tokens_punct(2, Ch, _, Dict, [close_bracket(Ch)|Tokens]) :-
+    getct1(NextCh, NextTyp),
+    read_tokens(NextTyp, NextCh, Dict, Tokens).
+% A bracket with no pair (an error)
+read_tokens_punct(3, Ch, _, Dict, [unpaired_bracket(Ch)|Tokens]) :-
+    getct(NextCh, NextTyp),
     read_tokens(NextTyp, NextCh, Dict, Tokens).
 
 read_tokens_solo(0'!, Dict, [atom(!)|Tokens]) :-

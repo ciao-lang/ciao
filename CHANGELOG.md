@@ -114,6 +114,12 @@ Engine:
  - NEW: the read-only flag `unicode_syntax_version`, the version of
    Unicode by which the reader classifies characters (`'18.0.0'`), as
    proposed in PIP 0112 (4.10)
+ - NEW: the bracket pairs beyond ASCII (the opening and closing
+   punctuation of BidiMirroring.txt, e.g. `〈〉`, `⟦⟧`, `「」`) read as
+   `{}` does, as in PIP 0112 (4.3): `〈a, b〉` is `'〈〉'((a, b))` and
+   `〈〉` the atom `'〈〉'`; `writeq/1` writes them so; an unmatched or
+   mismatched bracket, or one with no pair (e.g. U+FE35), is a syntax
+   error
  - CHANGED: a symbol or punctuation character beyond ASCII (Unicode
    categories Sm, Sc, Sk, So, Pc, Pd, Po) is an atom by itself and
    never glues with the characters next to it, as `!` and `;`, as in

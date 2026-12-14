@@ -229,6 +229,20 @@
 :- impl_defined(tab/1).
 :- endif.
 
+:- export('$rune_punct'/3).
+:- doc('$rune_punct'(Code, Kind, Partner), "(For the tokenizer and
+   the writer) For a character @var{Code} beyond ASCII of class 5,
+   @var{Kind} is 0 for a symbol that is an atom by itself, 1 for an
+   opening bracket (@var{Partner} is its closing one), 2 for a closing
+   bracket (@var{Partner} is its opening one), and 3 for a bracket
+   with no pair (PIP 0112).").
+:- trust pred '$rune_punct'(+int, ?int, ?int).
+:- if(defined(optim_comp)).
+:- '$props'('$rune_punct'/3, [impnat=cbool(rune_punct)]).
+:- else.
+:- impl_defined('$rune_punct'/3).
+:- endif.
+
 :- export('$mark_rune'/1).
 :- doc('$mark_rune'(Code), "(For the tokenizer) @var{Code} continues
    a name but never starts a token: a combining mark, ZWNJ or ZWJ
@@ -251,7 +265,8 @@
     3 - digit
     4 - graphic (includes #$&*+-./:<=>?@^\\`~ )
     5 - punctuation (includes !;""'%(),[]{|} ), and the symbols
-        beyond ASCII, which form atoms by themselves (e.g. ≤, €)
+        beyond ASCII, which form atoms by themselves (e.g. ≤, €), and
+        the brackets beyond ASCII (e.g. 〈, 〉)
     6 - extended identifier continuation
     7 - invalid
    ```

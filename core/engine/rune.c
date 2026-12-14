@@ -39,13 +39,20 @@ static const char rune_reader_class[1<<CLBITS] = {
   RUNETY_LAYOUT, /* EOL */
   RUNETY_IDCONT, /* MARK */
   RUNETY_PUNCT, /* SOLO (as the ASCII solo characters, e.g. '!') */
-  RUNETY_SYMBOL, /* OPEN */
-  RUNETY_SYMBOL, /* CLOSE */
+  RUNETY_PUNCT, /* OPEN (as '(', '[', '{') */
+  RUNETY_PUNCT, /* CLOSE */
   RUNETY_INVALID, RUNETY_INVALID, RUNETY_INVALID
 };
 
 int rune_lookup_class(int c) {
   return rune_reader_class[rune_table_class(c)];
+}
+
+int rune_open_bracket(int c) {
+  for (int i = 0; i < RUNE_PAIRS; i++) {
+    if (rune_pair_close[i] == c) return rune_pair_open[i];
+  }
+  return -1;
 }
 
 int rune_close_bracket(int c) {

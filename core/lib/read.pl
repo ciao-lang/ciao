@@ -280,6 +280,7 @@ illegal_character_error([T|Ts]) :-
 
 error_token_message(illegal_character(_), 'illegal character').
 error_token_message(bidi_override(_), 'bidi override (write it as an escape)').
+error_token_message(unpaired_bracket(_), 'bracket with no pair').
 
 %   all_read(+Tokens)
 %   checks that there are no unparsed tokens left over.
@@ -407,6 +408,12 @@ read('[', S1, Variables, Precedence, Answer, S) :- !,
         read(atom(Term), S3, Variables, Precedence, Answer, S)
     ; read_rest(S3, 0, Term, Variables, Precedence, Answer, S)
     ).
+read(open_bracket(Open, Close), S1, Variables, Precedence, Answer, S) :- !,
+    read_bracket(Open, Close, S1, Variables, Term, S3),
+    ( atom(Term) -> % Term='〈〉'
+        read(atom(Term), S3, Variables, Precedence, Answer, S)
+    ; read_rest(S3, 0, Term, Variables, Precedence, Answer, S)
+    ).
 read('{', S1, Variables, Precedence, Answer, S) :- !,
     read_curly(S1, Variables, Term, S3),
     ( atom(Term) -> % Term={}
@@ -459,6 +466,22 @@ codes_to_chars([C|Cs], [Ch|Chs]) :- atom_codes(Ch, [C]), codes_to_chars(Cs, Chs)
 %   - Add a flag called 'ReadingSentences'.  if ReadingSentences is
 %     off, then merge the Variable dictionary used for the tokens and
 %     term reading (when current_prolog_flag(read_curly_blocks, on))
+
+% An opening bracket beyond ASCII has been read (PIP 0112, 4.3): as
+% '{', the pair alone is the atom '〈〉' and around a term T it is
+% '〈〉'(T), with the name of the two brackets
+read_bracket(Open, Close, S1, Variables, Term, S) :-
+    atom_codes(Name, [Open, Close]),
+    ( S1 = [close_bracket(Close)|S] ->
+        Term = Name
+    ; read(S1, Variables, 1200, Arg, S2),
+      ( S2 = [close_bracket(Close)|S] -> true
+      ; atom_codes(CloseA, [Close]),
+        syntax_error([CloseA, ' or operator expected'], S2)
+      ),
+      functor(Term, Name, 1),
+      arg(1, Term, Arg)
+    ).
 
 % The token '{' has been read, now parses:
 %   (a) '{' expr(1200) '}' or '{' '}'
@@ -722,6 +745,9 @@ token_item(badatom(_), '') :- !. % TODO: was $$(X) in optim_comp
 token_item(unexpected(-1), '') :- !.
 token_item(unexpected(X), $$(S)) :- !, S = [X].
 token_item(illegal_character(X), $$(S)) :- !, S = [X].
+token_item(open_bracket(X, _), $$(S)) :- !, S = [X].
+token_item(close_bracket(X), $$(S)) :- !, S = [X].
+token_item(unpaired_bracket(X), $$(S)) :- !, S = [X].
 token_item(bidi_override(_), '<bidi override>') :- !. % (not the character: it reorders the text around it)
 token_item(string(X),  $$(S)) :- !, append([0'"|X], """", S).
 token_item(X,          X).

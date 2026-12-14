@@ -424,6 +424,14 @@ write_out({Term}, Options, _, _, Depth, _, _, 2'100) :- !,
     Depth1 is Depth+1,
     write_out(Term, Options, 1200, 0, Depth1, '(', 2'100, _),
     put_code(0'}).
+write_out(Term, Options, _, _, Depth, _, _, 2'100) :-
+    functor(Term, Name, 1),
+    bracket_pair(Name, Open, Close), !,  % '〈〉'(T) as 〈T〉, as {T}
+    put_code(Open),
+    Depth1 is Depth+1,
+    arg(1, Term, Arg),
+    write_out(Arg, Options, 1200, 0, Depth1, '(', 2'100, _),
+    put_code(Close).
 write_out(Str, Options, _, _, Depth, _, _, Co) :-
     current_prolog_flag(write_strings, on),
     printable_unit(Str, Unit, Tail), !,
@@ -598,6 +606,13 @@ write_string_tail(Other, Options, Depth, Co) :-
     put_code(0'|),
     put_code(0'|),
     write_out(Other, Options, 999, 0, Depth, '(', 2'100, Co).
+
+% Name is an opening bracket beyond ASCII and its closing one (PIP 0112)
+bracket_pair(Name, Open, Close) :-
+    atom_length(Name, 2),
+    atom_codes(Name, [Open, Close]),
+    Open > 0x7F,
+    '$rune_punct'(Open, 1, Close).
 
 put_string_codes([]).
 put_string_codes([C|Cs]) :- put_string_code(C), put_string_codes(Cs).

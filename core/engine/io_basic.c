@@ -109,6 +109,31 @@ static CVOID__PROTO(writebyte, int ch, stream_node_t *s);
   } \
 })
 
+/* '$rune_punct'(Code, Kind, Partner): for a character beyond ASCII
+   of class 5, Kind is 0 for a symbol that is an atom by itself, 1 for
+   an opening bracket (Partner is its closing one), 2 for a closing
+   bracket (Partner is its opening one), and 3 for a bracket with no
+   pair (PIP 0112, 4.2, 4.3) */
+CBOOL__PROTO(rune_punct) {
+  ERR__FUNCTOR("io_basic:$rune_punct", 3);
+  c_rune_t c;
+  int kind, partner;
+
+  DEREF(X(0), X(0));
+  CheckGetRune(X(0),c,1);
+  if (c <= 0x7F) CBOOL__FAIL;
+  switch (rune_table_class(c)) {
+  case RUNETY_SOLO: kind = 0; partner = c; break;
+  case RUNETY_OPEN:
+    partner = rune_close_bracket(c); kind = partner < 0 ? 3 : 1; break;
+  case RUNETY_CLOSE:
+    partner = rune_open_bracket(c); kind = partner < 0 ? 3 : 2; break;
+  default: CBOOL__FAIL;
+  }
+  CBOOL__UNIFY(X(1), MakeSmall(kind));
+  CBOOL__LASTUNIFY(X(2), MakeSmall(partner < 0 ? c : partner));
+}
+
 /* '$mark_rune'(Code): Code continues a name but never starts a token
    (a combining mark, ZWNJ, ZWJ), which code_class/2 reports as 6 */
 CBOOL__PROTO(mark_rune) {
