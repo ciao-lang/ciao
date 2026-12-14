@@ -5,7 +5,6 @@
 :- use_module(engine(stream_basic)).
 :- use_module(engine(io_basic)).
 :- use_module(library(stream_utils), [get_line/2]).
-:- use_module(library(iso_char)).
 :- use_module(library(format)).
 :- use_module(library(concurrency)).
 

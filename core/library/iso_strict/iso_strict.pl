@@ -45,12 +45,8 @@
 
 % Atoms and numbers
 :- use_module(engine(atomic_basic), [
-    atom_length/2, atom_concat/3, atom_codes/2, number_codes/2
-]).
-:- use_module(library(iso_char), [
-    char_code/2, atom_chars/2, number_chars/2,
-    get_char/1, get_char/2, peek_char/1, peek_char/2,
-    put_char/1, put_char/2
+    atom_length/2, atom_concat/3, atom_codes/2, number_codes/2,
+    char_code/2, atom_chars/2, number_chars/2
 ]).
 
 % Database
@@ -83,6 +79,8 @@
 :- use_module(engine(io_basic), [
     get_code/1, get_code/2, peek_code/1, peek_code/2,
     put_code/1, put_code/2,
+    get_char/1, get_char/2, peek_char/1, peek_char/2,
+    put_char/1, put_char/2,
     get_byte/1, get_byte/2, peek_byte/1, peek_byte/2,
     put_byte/1, put_byte/2,
     nl/0, nl/1,

@@ -81,7 +81,8 @@ type_err(X) := ~'$keytable'(X, [
     case(predicate_indicator, 10),
     % case(variable, 11), % (deprecated, corr2, use uninstantiation)
     case(callable, 12),
-    case(float, 13)
+    case(float, 13),
+    case(in_character, 14)
 ]).
 
 :- pred domain_err/2 + lowentrymacrofuncons([iany], intmach, '_domain_err').

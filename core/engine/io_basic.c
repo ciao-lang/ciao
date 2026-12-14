@@ -94,6 +94,22 @@ static CVOID__PROTO(writebyte, int ch, stream_node_t *s);
   } \
 })
 
+/* The argument that receives a character (get_char, peek_char),
+   checked before reading: a variable, end_of_file or a character */
+#define CheckInChar(X,ArgNo) ({ \
+  c_rune_t r_; \
+  if (!IsVar((X)) && !atom_char_rune((X), &r_) && (X) != GET_ATOM("end_of_file")) { \
+    BUILTIN_ERROR(ERR_type_error(in_character), (X), (ArgNo)); \
+  } \
+})
+
+/* C is the rune of the character X (a one-character atom) */
+#define CheckGetChar(X,C,ArgNo) ({ \
+  if (!atom_char_rune((X), &(C))) { \
+    ERROR_IN_ARG((X), (ArgNo), ERR_type_error(character)); \
+  } \
+})
+
 /* The order of the errors of the output predicates with a stream
    argument, as ISO lists them: an unbound stream, then an unbound
    argument, before the other checks of the stream; the type and
@@ -189,24 +205,12 @@ static int rune_open_partner(c_rune_t c, bool_t quote) {
   if (!chars) {                                                         \
     CheckGetRune((X),(C),(ArgNo));                                      \
   } else {                                                              \
-    const unsigned char *s_;                                            \
-    size_t n_;                                                          \
-    if (!TaggedIsATM((X))) ERROR_IN_ARG((X),(ArgNo),ERR_type_error(character)); \
-    s_ = (const unsigned char *)GetString((X));                         \
-    n_ = strlen((const char *)s_);                                      \
-    if (n_ == 0 || rune_utf8_decode(s_, n_, &(C)) != (int)n_) {         \
-      BUILTIN_ERROR(ERR_type_error(character), (X), (ArgNo));           \
-    }                                                                   \
+    CheckGetChar((X),(C),(ArgNo));                                      \
   }                                                                     \
 })
 
 /* The term for the rune C: a code, or a one-character atom if CHARS */
-static tagged_t type_rune_term(c_rune_t c, bool_t chars) {
-  unsigned char buf[5];
-  if (!chars) return MakeSmall(c);
-  buf[rune_utf8_encode(c, buf)] = '\0';
-  return GET_ATOM((char *)buf);
-}
+#define TypeRuneTerm(C) (chars ? rune_char_atom((C)) : MakeSmall((C)))
 
 /* code_type/2 (or char_type/2 if CHARS) */
 static CBOOL__PROTO(rune_type, bool_t chars) {
@@ -250,12 +254,12 @@ static CBOOL__PROTO(rune_type, bool_t chars) {
     CheckGetTypeRune(p,c,2);
     partner = rune_open_partner(c, quote);
     CBOOL__TEST(partner >= 0);
-    CBOOL__LASTUNIFY(X(0), type_rune_term(partner, chars));
+    CBOOL__LASTUNIFY(X(0), TypeRuneTerm(partner));
   }
   CheckGetTypeRune(X(0),c,1);
   partner = rune_close_partner(c, quote);
   CBOOL__TEST(partner >= 0);
-  CBOOL__LASTUNIFY(p, type_rune_term(partner, chars));
+  CBOOL__LASTUNIFY(p, TypeRuneTerm(partner));
 }
 
 /* code_type(Code, Type): Code is of the type Type (PIP 0112) */
@@ -591,26 +595,39 @@ void print_syserror(char *s) {
   BUILTIN_ERROR(ERR_permission_error(input, past_end_of_stream), \
                 CFUN__EVAL(ptr_to_stream_noalias, Input_Stream_Ptr), 0)
 
-CWAIT__PROTO(get) {
-  ERR__FUNCTOR("io_basic:get_code", 1);
+/* The character R read (-1 at the end of the stream) as a code, or as
+   a one-character atom (end_of_file at the end) if CHARS */
+#define InCharTerm(R, Chars) \
+  (!(Chars) ? MakeSmall((R)) : (R) < 0 ? GET_ATOM("end_of_file") : rune_char_atom((R)))
+
+/* get_code/1 and peek_code/1 (OP_TYPE GET or PEEK), or get_char/1 and
+   peek_char/1 if CHARS; DEF is the predicate (retried after a wait) */
+static C_AINLINE CWAIT__PROTO(get_current, int op_type, definition_t *def,
+                           bool_t chars, char *err__name) {
+  const int err__arity = 1;
   c_rune_t r;
 
   DEREF(X(0), X(0));
-  CheckInCode(X(0), 1);
+  if (chars) {
+    CheckInChar(X(0), 1);
+  } else {
+    CheckInCode(X(0), 1);
+  }
   CheckTextStream(Input_Stream_Ptr, input, CURRENT_STREAM(Input_Stream_Ptr), 0);
-  r = CFUN__EVAL(readrune,Input_Stream_Ptr,GET,address_get);
-  CheckWait(r, address_get, Input_Stream_Ptr);
+  r = CFUN__EVAL(readrune,Input_Stream_Ptr,op_type,def);
+  CheckWait(r, def, Input_Stream_Ptr);
   if (r == RUNE_PAST_EOF) {
     PAST_EOF_ERROR_CURRENT_INPUT();
   }
 
-  CWAIT__LASTUNIFY(X(0),MakeSmall(r));
+  CWAIT__LASTUNIFY(X(0),InCharTerm(r, chars));
 }
 
-/*----------------------------------------------------------------*/
-
-CWAIT__PROTO(get2) {
-  ERR__FUNCTOR("io_basic:get_code", 2);
+/* get_code/2 and peek_code/2, or get_char/2 and peek_char/2 if CHARS
+   (as get_current) */
+static C_AINLINE CWAIT__PROTO(get_stream, int op_type, definition_t *def,
+                           bool_t chars, char *err__name) {
+  const int err__arity = 2;
   c_rune_t r;
   int errcode;
   stream_node_t *s;
@@ -620,16 +637,36 @@ CWAIT__PROTO(get2) {
     BUILTIN_ERROR(errcode,X(0),1);
   }
   DEREF(X(1), X(1));
-  CheckInCode(X(1), 2);
+  if (chars) {
+    CheckInChar(X(1), 2);
+  } else {
+    CheckInCode(X(1), 2);
+  }
 
   CheckTextStream(s, input, X(0), 1);
-  r = CFUN__EVAL(readrune,s,GET,address_get2);
-  CheckWait(r, address_get2, s);
+  r = CFUN__EVAL(readrune,s,op_type,def);
+  CheckWait(r, def, s);
   if (r == RUNE_PAST_EOF) {
     BUILTIN_ERROR(ERR_permission_error(input, past_end_of_stream),X(0),1);
   }
 
-  CWAIT__LASTUNIFY(X(1),MakeSmall(r));
+  CWAIT__LASTUNIFY(X(1),InCharTerm(r, chars));
+}
+
+CWAIT__PROTO(get) {
+  CWAIT__LASTCALL(get_current, GET, address_get, FALSE, "io_basic:get_code");
+}
+
+CWAIT__PROTO(get2) {
+  CWAIT__LASTCALL(get_stream, GET, address_get2, FALSE, "io_basic:get_code");
+}
+
+CWAIT__PROTO(get_char1) {
+  CWAIT__LASTCALL(get_current, GET, address_get_char1, TRUE, "io_basic:get_char");
+}
+
+CWAIT__PROTO(get_char2) {
+  CWAIT__LASTCALL(get_stream, GET, address_get_char2, TRUE, "io_basic:get_char");
 }
 
 /*----------------------------------------------------------------*/
@@ -674,44 +711,19 @@ CWAIT__PROTO(get12) {
 /*----------------------------------------------------------------*/
 
 CWAIT__PROTO(peek) {
-  ERR__FUNCTOR("io_basic:peek_code", 1);
-  c_rune_t r;
-
-  DEREF(X(0), X(0));
-  CheckInCode(X(0), 1);
-  CheckTextStream(Input_Stream_Ptr, input, CURRENT_STREAM(Input_Stream_Ptr), 0);
-  r = CFUN__EVAL(readrune,Input_Stream_Ptr,PEEK,address_peek);
-  CheckWait(r, address_peek, Input_Stream_Ptr);
-  if (r == RUNE_PAST_EOF) {
-    PAST_EOF_ERROR_CURRENT_INPUT();
-  }
-
-  CWAIT__LASTUNIFY(X(0),MakeSmall(r));
+  CWAIT__LASTCALL(get_current, PEEK, address_peek, FALSE, "io_basic:peek_code");
 }
 
-/*----------------------------------------------------------------*/
-
 CWAIT__PROTO(peek2) {
-  ERR__FUNCTOR("io_basic:peek_code", 2);
-  c_rune_t r;
-  int errcode;
-  stream_node_t *s;
+  CWAIT__LASTCALL(get_stream, PEEK, address_peek2, FALSE, "io_basic:peek_code");
+}
 
-  s = stream_to_ptr_check(X(0), 'r', &errcode);
-  if (!s) {
-    BUILTIN_ERROR(errcode,X(0),1);
-  }
-  DEREF(X(1), X(1));
-  CheckInCode(X(1), 2);
+CWAIT__PROTO(peek_char1) {
+  CWAIT__LASTCALL(get_current, PEEK, address_peek_char1, TRUE, "io_basic:peek_char");
+}
 
-  CheckTextStream(s, input, X(0), 1);
-  r = CFUN__EVAL(readrune,s,PEEK,address_peek2);
-  CheckWait(r, address_peek2, s);
-  if (r == RUNE_PAST_EOF) {
-    BUILTIN_ERROR(ERR_permission_error(input, past_end_of_stream),X(0),1);
-  }
-
-  CWAIT__LASTUNIFY(X(1),MakeSmall(r));
+CWAIT__PROTO(peek_char2) {
+  CWAIT__LASTCALL(get_stream, PEEK, address_peek_char2, TRUE, "io_basic:peek_char");
 }
 
 /* ------------------------------------------------------------------------- */
@@ -811,6 +823,44 @@ CBOOL__PROTO(put2) {
     BUILTIN_ERROR(errcode,X(0),1);
   }
   CheckGetRune(X(1),r,2);
+
+  CheckTextStream(s, output, X(0), 1);
+  CVOID__CALL(writerune, r, s);
+
+  CBOOL__PROCEED;
+}
+
+/*----------------------------------------------------------------*/
+
+CBOOL__PROTO(put_char1) {
+  ERR__FUNCTOR("io_basic:put_char", 1);
+  c_rune_t r;
+
+  DEREF(X(0), X(0));
+  CheckGetChar(X(0),r,1);
+  CheckTextStream(Output_Stream_Ptr, output, CURRENT_STREAM(Output_Stream_Ptr), 0);
+  CVOID__CALL(writerune, r, Output_Stream_Ptr);
+
+  CBOOL__PROCEED;
+}
+
+/*----------------------------------------------------------------*/
+
+CBOOL__PROTO(put_char2) {
+  ERR__FUNCTOR("io_basic:put_char", 2);
+  c_rune_t r;
+  int errcode;
+  stream_node_t *s;
+
+  DEREF(X(0), X(0));
+  CheckStreamNonvar(X(0));
+  DEREF(X(1), X(1));
+  CheckArgNonvar(X(1), 2);
+  s = stream_to_ptr_check(X(0), 'w', &errcode);
+  if (!s) {
+    BUILTIN_ERROR(errcode,X(0),1);
+  }
+  CheckGetChar(X(1),r,2);
 
   CheckTextStream(s, output, X(0), 1);
   CVOID__CALL(writerune, r, s);

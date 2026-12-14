@@ -206,6 +206,12 @@ Libraries:
    `pattern_syntax`, `paren(Close)`, `quote(Close)`, and
    `prolog_var_start`, `prolog_atom_start`,
    `prolog_identifier_continue`, `prolog_symbol`
+ - The ISO predicates on characters are C builtins, next to their
+   code versions: `char_code/2`, `atom_chars/2` and `number_chars/2`
+   in `engine(atomic_basic)` (so available by default), and
+   `get_char/1,2`, `peek_char/1,2` and `put_char/1,2` in
+   `engine(io_basic)`; `library(iso_char)`, where they were written in
+   Prolog, is removed, and with it `char_codes/2` (not ISO, unused)
  - CHANGED: `clause/2`, `asserta/1`, `assertz/1`, `assert/1` and
    `retract/1` raise the ISO errors: `instantiation_error` for a
    variable head (`clause/2` and `retract/1` failed, `clause/2` with

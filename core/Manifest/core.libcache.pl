@@ -93,7 +93,6 @@
 %pp%% :- use_module(library(nonpure)).
 %pp%% :- use_module(library(default)).
 :- use_module(library(operators)).
-:- use_module(library(iso_char)).
 %pp%%:- use_module(library(default_for_ciaosh)).
 
 

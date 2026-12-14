@@ -12,9 +12,8 @@
    input or output stream as the first argument and a second which
    omits this argument and uses the current input or output stream.
 
-   From the @concept{ISO-Prolog} predicates for character
-   input/output, only the @tt{_code} versions are provided, the
-   @tt{_char} versions are given by @lib{library(iso_char)}.  The
+   The @concept{ISO-Prolog} predicates for character input/output
+   are provided in both versions, @tt{_code} and @tt{_char}.  The
    lexical class of a character is given by @pred{code_class/2}, and
    its type as in the reader by @pred{code_type/2} and
    @pred{char_type/2}.
@@ -385,6 +384,71 @@
 :- '$props'(getct1/2, [impnat=cinsnp(getct1)]).
 :- else.
 :- impl_defined(getct1/2).
+:- endif.
+
+% ---------------------------------------------------------------------------
+:- doc(section,"Character Input/Output").
+
+:- export(get_char/2).
+:- doc(get_char(Stream, Char), "Reads from @var{Stream} the next
+   character and unifies @var{Char} with it (a one-character atom).  At
+   end of stream, unifies @var{Char} with @tt{end_of_file}.").
+:- trust pred get_char(+stream, ?atm) + (iso, native).
+:- if(defined(optim_comp)).
+:- '$props'(get_char/2, [impnat=cinsnp(get_char2)]).
+:- else.
+:- impl_defined(get_char/2).
+:- endif.
+
+:- export(get_char/1).
+:- doc(get_char(Char), "Behaves like @tt{current_input(S),
+   get_char(S,Char)}.").
+:- trust pred get_char(?atm) + (iso, native).
+:- if(defined(optim_comp)).
+:- '$props'(get_char/1, [impnat=cinsnp(get_char1)]).
+:- else.
+:- impl_defined(get_char/1).
+:- endif.
+
+:- export(peek_char/2).
+:- doc(peek_char(Stream, Char), "Unifies @var{Char} with the next
+   character of @var{Stream} (or @tt{end_of_file}), leaving the
+   character in the stream.").
+:- trust pred peek_char(+stream, ?atm) + (iso, native).
+:- if(defined(optim_comp)).
+:- '$props'(peek_char/2, [impnat=cinsnp(peek_char2)]).
+:- else.
+:- impl_defined(peek_char/2).
+:- endif.
+
+:- export(peek_char/1).
+:- doc(peek_char(Char), "Behaves like @tt{current_input(S),
+   peek_char(S,Char)}.").
+:- trust pred peek_char(?atm) + (iso, native).
+:- if(defined(optim_comp)).
+:- '$props'(peek_char/1, [impnat=cinsnp(peek_char1)]).
+:- else.
+:- impl_defined(peek_char/1).
+:- endif.
+
+:- export(put_char/2).
+:- doc(put_char(Stream, Char), "Outputs the character @var{Char}
+   (a one-character atom) to @var{Stream}.").
+:- trust pred put_char(+stream, +atm) + (iso, native).
+:- if(defined(optim_comp)).
+:- '$props'(put_char/2, [impnat=cbool(put_char2)]).
+:- else.
+:- impl_defined(put_char/2).
+:- endif.
+
+:- export(put_char/1).
+:- doc(put_char(Char), "Behaves like @tt{current_output(S),
+   put_char(S,Char)}.").
+:- trust pred put_char(+atm) + (iso, native).
+:- if(defined(optim_comp)).
+:- '$props'(put_char/1, [impnat=cbool(put_char1)]).
+:- else.
+:- impl_defined(put_char/1).
 :- endif.
 
 % ---------------------------------------------------------------------------

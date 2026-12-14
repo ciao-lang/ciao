@@ -38,12 +38,8 @@
 :- use_module(library(system)). % TODO: refine imports to ISO subset
 
 :- use_module(engine(atomic_basic), [
-    atom_codes/2, atom_length/2, atom_concat/3
-]).
-:- use_module(library(iso_char), [
-    char_code/2, char_codes/2, atom_chars/2, number_chars/2,
-    get_char/1, get_char/2, peek_char/1, peek_char/2,
-    put_char/1, put_char/2
+    atom_codes/2, atom_length/2, atom_concat/3,
+    char_code/2, atom_chars/2, number_chars/2
 ]).
 :- use_module(library(read), [read/1, read/2, read_term/2, read_term/3]).
 :- use_module(library(operators), [op/3, current_op/3]).
@@ -65,6 +61,8 @@
     % TODO: refine imports to ISO subset
     get_code/1, get_code/2, peek_code/1, peek_code/2,
     put_code/1, put_code/2,
+    get_char/1, get_char/2, peek_char/1, peek_char/2,
+    put_char/1, put_char/2,
     get_byte/1, get_byte/2, peek_byte/1, peek_byte/2,
     put_byte/1, put_byte/2,
     nl/0, nl/1,

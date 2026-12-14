@@ -104,6 +104,40 @@
 :- impl_defined(number_codes/3).
 :- endif.
 
+:- export(atom_chars/2).
+:- doc(atom_chars(Atom,Chars), "@var{Chars} is the list of the
+   characters (one-character atoms) of the name of @var{Atom}.").
+:- trust pred atom_chars(+atm,?list(atm)) + (iso, native).
+:- trust pred atom_chars(-atm,+list(atm)) + (iso, native).
+:- if(defined(optim_comp)).
+:- '$props'(atom_chars/2, [impnat=cbool(prolog_atom_chars)]).
+:- else.
+:- impl_defined(atom_chars/2).
+:- endif.
+
+:- export(number_chars/2).
+:- doc(number_chars(Number,Chars), "@var{Chars} is the list of the
+   characters (one-character atoms) of @var{Number} as it is written,
+   as in @pred{number_codes/2}.").
+:- trust pred number_chars(+num,?list(atm)) + (iso, native).
+:- trust pred number_chars(-num,+list(atm)) + (iso, native).
+:- if(defined(optim_comp)).
+:- '$props'(number_chars/2, [impnat=cbool(prolog_number_chars)]).
+:- else.
+:- impl_defined(number_chars/2).
+:- endif.
+
+:- export(char_code/2).
+:- doc(char_code(Char,Code), "@var{Code} is the character code of
+   the character @var{Char} (a one-character atom).").
+:- trust pred char_code(+atm,?int) + (iso, native).
+:- trust pred char_code(-atm,+int) + (iso, native).
+:- if(defined(optim_comp)).
+:- '$props'(char_code/2, [impnat=cbool(prolog_char_code)]).
+:- else.
+:- impl_defined(char_code/2).
+:- endif.
+
 % ---------------------------------------------------------------------------
 :- export(atom_number/2).
 :- doc(atom_number(Atom,Number), "@var{Atom} can be read as a

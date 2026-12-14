@@ -21,26 +21,69 @@
 static CBOOL__PROTO(prolog_constant_codes,
                     bool_t atomp,
                     bool_t numberp,
-                    int ci);
+                    int ci,
+                    bool_t chars);
 
 CBOOL__PROTO(prolog_name) {
   // ERR__FUNCTOR("atomic_basic:name", 2);
-  CBOOL__LASTCALL(prolog_constant_codes,TRUE,TRUE,1);
+  CBOOL__LASTCALL(prolog_constant_codes,TRUE,TRUE,1,FALSE);
 }
 
 CBOOL__PROTO(prolog_atom_codes) {
   // ERR__FUNCTOR("atomic_basic:atom_codes", 2);
-  CBOOL__LASTCALL(prolog_constant_codes,TRUE,FALSE,1);
+  CBOOL__LASTCALL(prolog_constant_codes,TRUE,FALSE,1,FALSE);
 }
 
 CBOOL__PROTO(prolog_number_codes_2) {
   // ERR__FUNCTOR("atomic_basic:number_codes", 2);
-  CBOOL__LASTCALL(prolog_constant_codes,FALSE,TRUE,1);
+  CBOOL__LASTCALL(prolog_constant_codes,FALSE,TRUE,1,FALSE);
 }
 
 CBOOL__PROTO(prolog_number_codes_3) {
   // ERR__FUNCTOR("atomic_basic:number_codes", 3);
-  CBOOL__LASTCALL(prolog_constant_codes,FALSE,TRUE,2);
+  CBOOL__LASTCALL(prolog_constant_codes,FALSE,TRUE,2,FALSE);
+}
+
+CBOOL__PROTO(prolog_atom_chars) {
+  // ERR__FUNCTOR("atomic_basic:atom_chars", 2);
+  CBOOL__LASTCALL(prolog_constant_codes,TRUE,FALSE,1,TRUE);
+}
+
+CBOOL__PROTO(prolog_number_chars) {
+  // ERR__FUNCTOR("atomic_basic:number_chars", 2);
+  CBOOL__LASTCALL(prolog_constant_codes,FALSE,TRUE,1,TRUE);
+}
+
+CBOOL__PROTO(prolog_char_code) {
+  ERR__FUNCTOR("atomic_basic:char_code", 2);
+  c_rune_t r;
+
+  DEREF(X(0),X(0));
+  DEREF(X(1),X(1));
+  if (IsVar(X(0))) {
+    if (IsVar(X(1))) {
+      BUILTIN_ERROR(ERR_instantiation_error,X(0),1);
+    }
+    if (!IsInteger(X(1))) {
+      BUILTIN_ERROR(ERR_type_error(integer),X(1),2);
+    }
+    if (!TaggedIsSmall(X(1)) || !isValidRune(GetSmall(X(1)))) {
+      BUILTIN_ERROR(ERR_representation_error(character_code),X(1),2);
+    }
+    CBOOL__LASTUNIFY(X(0),rune_char_atom(GetSmall(X(1))));
+  }
+  if (!atom_char_rune(X(0),&r)) {
+    BUILTIN_ERROR(ERR_type_error(character),X(0),1);
+  }
+  if (!IsVar(X(1))) {
+    if (!IsInteger(X(1))) {
+      BUILTIN_ERROR(ERR_type_error(integer),X(1),2);
+    }
+    if (!TaggedIsSmall(X(1)) || GetSmall(X(1)) < 0) {
+      BUILTIN_ERROR(ERR_representation_error(character_code),X(1),2);
+    }
+  }
+  CBOOL__LASTUNIFY(X(1),MakeSmall(r));
 }
 
 static inline bool_t is_digit10(char c) {
@@ -109,6 +152,40 @@ CFUN__PROTO(utf8_to_list, tagged_t, const char *s, intmach_t n) {
     tagged_t cell;
     i += rune_utf8_decode((const unsigned char *)s+i, n-i, &r);
     MakeLST(cell, MakeSmall(r), atom_nil);
+    if (last == NULL) l = cell; else *last = cell;
+    last = G->heap_top - 1; /* (the cdr of cell) */
+  }
+  CFUN__PROCEED(l);
+}
+
+/* The one-character atom of the rune R */
+tagged_t rune_char_atom(c_rune_t r) {
+  unsigned char buf[5];
+  int n = rune_utf8_encode(r, buf);
+  buf[n] = '\0';
+  return GET_ATOM_L((char *)buf, n); /* (also for the NUL character) */
+}
+
+/* T is a one-character atom, of the rune *R */
+bool_t atom_char_rune(tagged_t t, c_rune_t *r) {
+  intmach_t n;
+  if (!TaggedIsATM(t)) return FALSE;
+  n = GetAtomLen(t);
+  return n > 0 &&
+    rune_utf8_decode((const unsigned char *)GetString(t), n, r) == n;
+}
+
+/* The list of the one-character atoms of the runes in the N bytes at
+   S (heap for utf8_rune_count cells ensured by the caller) */
+CFUN__PROTO(utf8_to_char_list, tagged_t, const char *s, intmach_t n) {
+  tagged_t l = atom_nil;
+  tagged_t *last = NULL;
+  intmach_t i = 0;
+  c_rune_t r;
+  while (i < n) {
+    tagged_t cell;
+    i += rune_utf8_decode((const unsigned char *)s+i, n-i, &r);
+    MakeLST(cell, rune_char_atom(r), atom_nil);
     if (last == NULL) l = cell; else *last = cell;
     last = G->heap_top - 1; /* (the cdr of cell) */
   }
@@ -329,8 +406,10 @@ CVOID__PROTO(number_to_string, tagged_t term, int base) {
    ci = 2, then there are 3 parameters, indicating that the second
    parameter could be the numeric base.
 */
+/* name/2, atom_codes/2, number_codes/2,3, and atom_chars/2,
+   number_chars/2 if CHARS (the lists hold one-character atoms) */
 static CBOOL__PROTO(prolog_constant_codes,
-                    bool_t atomp, bool_t numberp, int ci) {
+                    bool_t atomp, bool_t numberp, int ci, bool_t chars) {
   /* Note: This ERR__FUNCTOR is not related to an exported predicate,
      since prolog_constant_codes is called from other places. I have
      some ideas of refining error reporting without hindering
@@ -349,6 +428,10 @@ static CBOOL__PROTO(prolog_constant_codes,
     DEREF(X(2),X(2));
   }
 
+  /* atom_chars/2, number_chars/2 with the first argument bound: its
+     characters, as written, unified with the list */
+  if (chars && !IsVar(X(0))) goto construct_list;
+
   /* Construct a character string (UTF-8) from the input list */
   cdr = X(ci);
   s = Atom_Buffer;
@@ -360,15 +443,21 @@ static CBOOL__PROTO(prolog_constant_codes,
     ENSURE_ATOM_BUFFER(i+3, { s = Atom_Buffer+i; });
     DerefCar(car,cdr);
     if (IsVar(car)) goto construct_list;
-    if (!TaggedIsSmall(car)) {
-      if (IsInteger(car)) { /* bigint */
+    if (chars) {
+      if (!atom_char_rune(car, &rune)) {
+        BUILTIN_ERROR(ERR_type_error(character), car, ci+1);
+      }
+    } else {
+      if (!TaggedIsSmall(car)) {
+        if (IsInteger(car)) { /* bigint */
+          BUILTIN_ERROR(ERR_representation_error(character_code), car, ci+1);
+        }
+        BUILTIN_ERROR(ERR_type_error(integer), car, ci+1);
+      }
+      rune = GetSmall(car);
+      if (!isValidRune(rune)) {
         BUILTIN_ERROR(ERR_representation_error(character_code), car, ci+1);
       }
-      BUILTIN_ERROR(ERR_type_error(integer), car, ci+1);
-    }
-    rune = GetSmall(car);
-    if (!isValidRune(rune)) {
-      BUILTIN_ERROR(ERR_representation_error(character_code), car, ci+1);
     }
     k = rune_utf8_encode(rune, (unsigned char *)s);
     s += k;
@@ -474,6 +563,9 @@ static CBOOL__PROTO(prolog_constant_codes,
   }
 
   ENSURE_HEAP_LST(utf8_rune_count(s, i), ci+1);
+  if (chars) {
+    CBOOL__LASTUNIFY(CFUN__EVAL(utf8_to_char_list, s, i),X(ci));
+  }
   CBOOL__LASTUNIFY(CFUN__EVAL(utf8_to_list, s, i),X(ci));
 }
 

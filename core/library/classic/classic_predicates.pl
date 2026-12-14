@@ -16,7 +16,6 @@
 %
 :- if(defined(optim_comp)).
 :- else.
-:- reexport(library(iso_char)).
 :- reexport(library(iso_misc)).
 :- endif.
 %

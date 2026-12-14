@@ -123,7 +123,8 @@ static inline CVOID__PROTO(file_putbyte_, FILE *f, int ch) {
    that has a drainer (see PipeDrain() in stream_basic.c).  CBOOL
    predicates in the engine, CINSNP in optim-comp. */
 #if defined(OPTIM_COMP)
-#define CWAIT__PROTO(Name) CINSNP__PROTO(Name)
+#define CWAIT__PROTO(Name, ...) CINSNP__PROTO(Name, ## __VA_ARGS__)
+#define CWAIT__LASTCALL(Name, ...) CINSNP__LASTCALL(Name, ## __VA_ARGS__)
 #define CWAIT__PROCEED CINSNP__PROCEED
 #define CWAIT__FAIL CINSNP__FAIL
 #define CWAIT__UNIFY(X, Y) do { \
@@ -134,7 +135,8 @@ static inline CVOID__PROTO(file_putbyte_, FILE *f, int ch) {
   CINSNP__PROCEED; \
 } while (0)
 #else
-#define CWAIT__PROTO(Name) CBOOL__PROTO(Name)
+#define CWAIT__PROTO(Name, ...) CBOOL__PROTO(Name, ## __VA_ARGS__)
+#define CWAIT__LASTCALL(Name, ...) CBOOL__LASTCALL(Name, ## __VA_ARGS__)
 #define CWAIT__PROCEED CBOOL__PROCEED
 #define CWAIT__FAIL CBOOL__FAIL
 #define CWAIT__UNIFY(X, Y) CBOOL__UNIFY((X), (Y))
