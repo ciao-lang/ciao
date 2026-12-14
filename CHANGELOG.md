@@ -16,6 +16,16 @@ tree from before, delete `build/cache/*_<ARCH>*` and the `.po` files of
 the modules with foreign code (e.g., `library(sockets)` crashes with the
 old code).
 
+Source text beyond ASCII is read as in PIP 0112 (Unicode support for
+Prolog; see Engine): a symbol beyond ASCII is an atom by itself (`≤≤`
+and `=≤` are two atoms each: declare operators of one such character,
+or quote longer ones); NBSP and the other spaces outside
+Pattern_White_Space, the ASCII control characters other than TAB, LF,
+VT, FF and CR, fractions and circled digits (`½`, `①`), and the
+bidirectional overrides (also in quoted text and comments) are syntax
+errors; bracket pairs such as `〈〉` read as `{}` does.  Sources that
+used them unquoted must quote them (or use escapes in quoted text).
+
 Engine:
 
  - FIXED: after a query from C (e.g., `ciao_commit_call_term()` in

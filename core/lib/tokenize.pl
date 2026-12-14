@@ -18,8 +18,9 @@
    @item @tt{13'23} is 23 in base 13 (same for other bases).
    @item @tt{0'}@tt{'} is accepted as @tt{0'}@tt{'}@tt{'} (if not followed by @tt{'}).
    @item Quoted atoms and strings support Unicode escape
-     @tt{\\\\uDDDD} (four hexadecimal digits) and @tt{\\\\UDDDDDDDD}
-     (eight hexadecimal digits)
+     @tt{\\\\uDDDD} (exactly four hexadecimal digits) and
+     @tt{\\\\UDDDDDDDD} (exactly eight hexadecimal digits), for a
+     Unicode code point that is not a surrogate.
    @item Support for Unicode identifiers (see @ref{Unicode source code}).
    @end{itemize}
 
@@ -27,27 +28,48 @@
 
    @cindex{unicode}
 
-   The tokenizer for Ciao extends ISO-Prolog with
-   support for Unicode source identifiers, based on the the
-   @href{https://unicode.org/reports/tr31/#Case_and_Stability}{Unicode
-   Standard Annex 31}, as follows:
+   Beyond ASCII, the tokenizer classifies characters by their Unicode
+   properties, following the
+   @href{https://unicode.org/reports/tr31/}{Unicode Standard Annex 31}
+   and the proposal PIP 0112 (Unicode support for Prolog).  The
+   version of Unicode is given by the flag
+   @tt{unicode_syntax_version}.
 
-   @begin{itemize}  
-   @item Identifiers can begin with @tt{XID_Start} characters and must
-     be followed with zero or more @tt{XID_Continue} (see the Unicode
-     Derived Core Properties), extended with categorty @tt{No}.
-     Variables are those identifiers that start with characters in the
-     @tt{Lu} category.
-   @item Use @tt{Z*} as layout characters, as well as other control
-     characters (@tt{Cc} categoty) with bidirectional category @tt{WS}
-     (whitespace), @tt{S} (segment separator), or @tt{B} (paragraph
-     separator).
-   @item Use @tt{S*} (@tt{Sm}, @tt{Sc}, @tt{Sk}, @tt{So}) and @tt{P*}
-     (@tt{Pc}, @tt{Pd}, @tt{Ps}, @tt{Pe}, @tt{Pi}, @tt{Pf}, @tt{Po})
-     as symbols.
-   @item Identifiers that begin with @tt{XID_Continue} are treated as
-     @em{solo} tokens.
-   @end{itemize}  
+   @begin{itemize}
+   @item Identifiers begin with an @tt{XID_Start} character, and go on
+     with @tt{XID_Continue} characters (see the Unicode Derived Core
+     Properties) and the super- and subscript digits (@tt{²},
+     @tt{₁}, ...).  Variables are those identifiers that begin with a
+     character of category @tt{Lu} (or with @tt{_}).
+   @item A combining mark (category @tt{Mn} or @tt{Mc}), ZWNJ or ZWJ
+     continues a name, but never begins a token.  Other characters
+     that only continue names (e.g., digits of other scripts) are
+     atoms by themselves at the beginning of a token.
+   @item Layout is exactly @tt{Pattern_White_Space}: TAB, LF, VT, FF,
+     CR, space, NEL (U+0085), LRM (U+200E), RLM (U+200F), LS (U+2028)
+     and PS (U+2029).  LF, VT, FF, CR, NEL, LS and PS end a line: they
+     end @tt{%} comments, and @pred{line_count/2} counts them (CR LF
+     ends one line).  Other spaces, such as NBSP (U+00A0), are not
+     layout.
+   @item Symbols and punctuation (categories @tt{Sm}, @tt{Sc},
+     @tt{Sk}, @tt{So}, @tt{Pc}, @tt{Pd}, @tt{Po}) are atoms by
+     themselves, as @tt{!} and @tt{;}: they do not glue with the
+     characters next to them (@tt{≤≤} is two atoms).  ASCII symbol
+     characters glue as in ISO-Prolog (@tt{==}, @tt{=..}).
+   @item Opening and closing punctuation (categories @tt{Ps} and
+     @tt{Pe}) that are a pair in the Unicode file
+     @tt{BidiMirroring.txt} read as @tt{@{@}} does: @tt{〈T〉} is
+     @tt{'〈〉'(T)}, and @tt{〈〉} is the atom @tt{'〈〉'}.  An unmatched
+     or mismatched one, or one with no pair, is a syntax error.
+   @item The bidirectional overrides and isolates (U+202A..202E,
+     U+2066..2069) are a syntax error wherever they are written as is,
+     also in quoted text and comments (they can make the text shown
+     differ from the text read); in quoted text they can be written as
+     escapes (@tt{\\\\x202E\\\\}).
+   @item Any other character outside quotes (e.g., a control character,
+     a format character, an unassigned code point) is a syntax error,
+     @tt{illegal character}.
+   @end{itemize}
    ").
 
 :- use_module(engine(runtime_control), [current_prolog_flag/2]).

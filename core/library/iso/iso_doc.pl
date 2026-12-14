@@ -86,13 +86,17 @@
      not surrogates (0 to 0x10FFFF, 0 included), encoded in text
      streams as UTF-8; a byte that is not valid UTF-8 is read as the
      code 0xDC00 plus the byte, and written back as that byte.  Beyond
-     ASCII, characters are classified by their Unicode properties:
-     letters that may start an identifier (XID_Start) are capital
-     letters if their category is Lu and small letters otherwise;
-     other identifier characters (XID_Continue, and category No, e.g.,
-     @tt{²}) only continue a name; categories S* and P* are graphic
-     characters; categories Z* and the whitespace control characters
-     are layout characters; the rest are invalid.
+     ASCII, characters are classified by their Unicode properties (the
+     version is given by the flag @tt{unicode_syntax_version}; see
+     @ref{Unicode source code}): letters that may start an identifier
+     (XID_Start) are capital letters if their category is Lu and small
+     letters otherwise; other identifier characters (XID_Continue, and
+     the super- and subscript digits, e.g., @tt{²}) only continue a
+     name; symbols and punctuation (categories Sm, Sc, Sk, So, Pc, Pd,
+     Po) are solo characters; the pairs of opening and closing
+     punctuation (Ps, Pe) are brackets, as curly brackets; the layout
+     characters are those of Pattern_White_Space; the rest are
+     invalid.
    @item{6.6 Collating sequence} The order of the code points.
    @item{7.1.2.2 Character codes} The code of a character is its code
      point.
