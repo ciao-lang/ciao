@@ -20,6 +20,8 @@
 #define UCAT_Mn_or_Mc      5
 #define UCAT_Ps            6
 #define UCAT_Pe            7
+/* (Pi and Pf are in UCAT_Sx_or_Px; for the quote pairs) */
+char tbl_quote[MAX_CODE_POINT]; /* 1 for Pi, 2 for Pf */
 /* Derived properties */
 #define UCAT_XID_Start     8
 #define UCAT_XID_Continue 16
@@ -74,6 +76,8 @@ int read_unicode_data() {
       tbl_prop[code] = UCAT_Sx_or_Px;
       //printf("%x %s SWI=%d\n", code, s[2], tbl_swi[code]);
     }
+    if (strcmp(category, "Pi")==0) tbl_quote[code] = 1;
+    if (strcmp(category, "Pf")==0) tbl_quote[code] = 2;
     if (strcmp(category, "Ps")==0) {
       tbl_prop[code] = UCAT_Ps;
     }
@@ -160,6 +164,21 @@ int read_derived_properties() {
 int pair_open[MAX_PAIRS];
 int pair_close[MAX_PAIRS];
 int pair_count;
+/* Quote pairs: the Pi/Pf pairs of BidiMirroring.txt and the two of
+   PIP 0112 (4.3.2) that are not there, sorted by the opening rune */
+int quote_open[MAX_PAIRS];
+int quote_close[MAX_PAIRS];
+int quote_count;
+
+static void add_quote_pair(int a, int b) {
+  int j = quote_count++;
+  for (; j>0 && quote_open[j-1]>a; j--) {
+    quote_open[j] = quote_open[j-1];
+    quote_close[j] = quote_close[j-1];
+  }
+  quote_open[j] = a;
+  quote_close[j] = b;
+}
 
 int read_bidi_mirroring(void) {
   char line[1024];
@@ -167,12 +186,24 @@ int read_bidi_mirroring(void) {
   f = fopen("BidiMirroring.txt", "r");
   if (f == NULL) return 0;
   pair_count = 0;
+  quote_count = 0;
+  add_quote_pair(0x2018, 0x2019); /* ‘’ (not mirrored) */
+  add_quote_pair(0x201C, 0x201D); /* “” (not mirrored) */
   while (fgets(line, 1024, f) != NULL) {
     char *end;
     if (line[0] == '#') continue;
     int a = (int)strtol(line, &end, 16);
     if (end == line || *end != ';') continue;
     int b = (int)strtol(end+1, NULL, 16);
+    if (tbl_quote[a] == 1 && tbl_quote[b] == 2) {
+      if (quote_count == MAX_PAIRS) {
+        fprintf(stderr, "error: more than %d quote pairs\n", MAX_PAIRS);
+        fclose(f);
+        return 0;
+      }
+      add_quote_pair(a, b);
+      continue;
+    }
     if (get_tbl_cat(a) != UCAT_Ps || get_tbl_cat(b) != UCAT_Pe) continue;
     if (pair_count == MAX_PAIRS) {
       fprintf(stderr, "error: more than %d bracket pairs\n", MAX_PAIRS);
@@ -200,6 +231,7 @@ int read_bidi_mirroring(void) {
 int read_unicode_db() {
   for (int i=0; i<MAX_CODE_POINT; i++) {
     tbl_prop[i] = 0;
+    tbl_quote[i] = 0;
   }
   return read_unicode_data() && read_derived_properties() &&
     read_bidi_mirroring();
@@ -503,6 +535,11 @@ int print_tables(char *file, char *version) {
   fprintf(f, "#define RUNE_PAIRS %d\n", pair_count);
   print_array(f, "uint16_t", "rune_pair_open", pair_open, pair_count);
   print_array(f, "uint16_t", "rune_pair_close", pair_close, pair_count);
+
+  /* Quote pairs */
+  fprintf(f, "#define RUNE_QUOTES %d\n", quote_count);
+  print_array(f, "uint16_t", "rune_quote_open", quote_open, quote_count);
+  print_array(f, "uint16_t", "rune_quote_close", quote_close, quote_count);
 
   /* Print rune_lowtbl array */
   fprintf(f, "const char rune_lowtbl[128]={\n  ");

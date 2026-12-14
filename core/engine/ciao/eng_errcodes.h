@@ -80,6 +80,7 @@
 #define _domain_err__stream_property 14
 #define _domain_err__write_option 15
 #define _domain_err__operator_specifier 16
+#define _domain_err__char_type 17
 
 #define _existence_err(KEY) _existence_err__##KEY
 #define _existence_err__procedure 0

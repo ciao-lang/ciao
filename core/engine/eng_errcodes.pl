@@ -102,7 +102,8 @@ domain_err(X) := ~'$keytable'(X, [
     case(stream_position, 13),
     case(stream_property, 14),
     case(write_option, 15),
-    case(operator_specifier, 16)
+    case(operator_specifier, 16),
+    case(char_type, 17)
 ]).
 
 :- pred existence_err/2 + lowentrymacrofuncons([iany], intmach, '_existence_err').

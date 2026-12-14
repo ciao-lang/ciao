@@ -39,6 +39,13 @@ int rune_table_class(int c); /* class in the table for rune >0x7F */
 int rune_close_bracket(int c);
 /* The opening bracket of the closing bracket c, or -1 */
 int rune_open_bracket(int c);
+/* The closing quote of the opening quote c beyond ASCII, or -1 */
+int rune_close_quote(int c);
+/* The opening quote of the closing quote c beyond ASCII, or -1 */
+int rune_open_quote(int c);
+
+/* A character of Pattern_Syntax (UAX #31) */
+int rune_is_pattern_syntax(c_rune_t c);
 
 /* A line terminator (PIP 0112, 4.4.1): LF, VT, FF, CR, NEL, LS, PS */
 static inline int rune_is_line_end(c_rune_t c) {

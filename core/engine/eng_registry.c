@@ -1050,6 +1050,8 @@ CBOOL__PROTO(current_stream);
 CBOOL__PROTO(code_class);
 CBOOL__PROTO(mark_rune);
 CBOOL__PROTO(rune_punct);
+CBOOL__PROTO(code_type);
+CBOOL__PROTO(char_type);
 CBOOL__PROTO(rune_class);
 CBOOL__PROTO(getct);
 CBOOL__PROTO(getct1);
@@ -1806,6 +1808,8 @@ void init_once(void) {
   define_c_mod_predicate("io_basic","code_class",2,code_class);
   define_c_mod_predicate("io_basic","$mark_rune",1,mark_rune);
   define_c_mod_predicate("io_basic","$rune_punct",3,rune_punct);
+  define_c_mod_predicate("io_basic","code_type",2,code_type);
+  define_c_mod_predicate("io_basic","char_type",2,char_type);
   address_getct = define_c_mod_predicate("io_basic","getct",2,getct);
   address_getct1 = define_c_mod_predicate("io_basic","getct1",2,getct1);
   address_get = define_c_mod_predicate("io_basic","get_code",1,get);

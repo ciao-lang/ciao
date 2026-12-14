@@ -14,7 +14,10 @@
 
    From the @concept{ISO-Prolog} predicates for character
    input/output, only the @tt{_code} versions are provided, the
-   @tt{_char} versions are given by @lib{library(iso_char)}.
+   @tt{_char} versions are given by @lib{library(iso_char)}.  The
+   lexical class of a character is given by @pred{code_class/2}, and
+   its type as in the reader by @pred{code_type/2} and
+   @pred{char_type/2}.
 
    @begin{note}
    @bf{Character codes and UTF-8.} A character code is a Unicode code
@@ -279,6 +282,63 @@
 :- '$props'(code_class/2, [impnat=cbool(code_class)]).
 :- else.
 :- impl_defined(code_class/2).
+:- endif.
+
+
+:- export(code_type/2).
+:- doc(code_type(Code, Type), "@var{Code} is a character code of type
+   @var{Type}.  The types classify characters as the reader does (see
+   @ref{Unicode source code}), as in the proposal PIP 0112 (Unicode
+   support for Prolog):
+
+   @begin{description}
+   @item{@tt{prolog_layout}} A layout character: exactly
+     @tt{Pattern_White_Space} (TAB, LF, VT, FF, CR, space, NEL, LRM,
+     RLM, LS and PS).
+   @item{@tt{prolog_end_of_line}} A character that ends a line: LF,
+     VT, FF, CR, NEL (U+0085), LS (U+2028) and PS (U+2029).
+   @item{@tt{end_of_line}} An end of line of ISO-Prolog: LF, VT, FF
+     and CR.
+   @item{@tt{pattern_syntax}} A character of the Unicode property
+     @tt{Pattern_Syntax}, which never changes from one version of
+     Unicode to another.
+   @item{@tt{paren(Close)}} An opening bracket whose closing one is
+     @var{Close}: @tt{(}, @tt{[}, @tt{@{}, and the bracket pairs beyond
+     ASCII (e.g., @tt{〈} and @tt{〉}).
+   @item{@tt{quote(Close)}} An opening quote whose closing one is
+     @var{Close}: the ASCII quotes (@tt{'}, @tt{\"}, @tt{`}, closed by
+     themselves), and the quote pairs beyond ASCII (e.g., @tt{«} and
+     @tt{»}, @tt{“} and @tt{”}).
+   @item{@tt{prolog_var_start}} A character that starts a variable (a
+     capital letter or @tt{_}).
+   @item{@tt{prolog_atom_start}} A character that starts an atom of
+     letters (a small letter).
+   @item{@tt{prolog_identifier_continue}} A character that continues
+     a name (a letter, a digit, @tt{_}, or another character that only
+     continues names).
+   @item{@tt{prolog_symbol}} A symbol character (those that glue, as
+     in @tt{==}).
+   @end{description}
+
+   With an unbound @var{Code}, only @tt{paren(Close)} and
+   @tt{quote(Close)} with a bound @var{Close} are accepted: they give
+   the opening one.").
+:- trust pred code_type(?int, +term).
+:- if(defined(optim_comp)).
+:- '$props'(code_type/2, [impnat=cbool(code_type)]).
+:- else.
+:- impl_defined(code_type/2).
+:- endif.
+
+:- export(char_type/2).
+:- doc(char_type(Char, Type), "@var{Char} is a character of type
+   @var{Type}, as in @pred{code_type/2} (in @tt{paren(Close)} and
+   @tt{quote(Close)}, @var{Close} is a character too).").
+:- trust pred char_type(?atm, +term).
+:- if(defined(optim_comp)).
+:- '$props'(char_type/2, [impnat=cbool(char_type)]).
+:- else.
+:- impl_defined(char_type/2).
 :- endif.
 
 :- export(string_bytes/2).

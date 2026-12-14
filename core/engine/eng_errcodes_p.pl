@@ -105,6 +105,7 @@ domain_code(13, stream_position).
 domain_code(14, stream_property).
 domain_code(15, write_option).
 domain_code(16, operator_specifier).
+domain_code(17, char_type).
 
 existence_code(0, procedure).
 existence_code(1, source_sink).

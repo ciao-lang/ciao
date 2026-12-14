@@ -48,6 +48,39 @@ int rune_lookup_class(int c) {
   return rune_reader_class[rune_table_class(c)];
 }
 
+int rune_close_quote(int c) {
+  for (int i = 0; i < RUNE_QUOTES; i++) {
+    if (rune_quote_open[i] == c) return rune_quote_close[i];
+  }
+  return -1;
+}
+
+int rune_open_quote(int c) {
+  for (int i = 0; i < RUNE_QUOTES; i++) {
+    if (rune_quote_close[i] == c) return rune_quote_open[i];
+  }
+  return -1;
+}
+
+/* Pattern_Syntax (UAX #31), an immutable set: its ranges */
+static const c_rune_t pattern_syntax[][2] = {
+  {0x0021, 0x002F}, {0x003A, 0x0040}, {0x005B, 0x005E}, {0x0060, 0x0060},
+  {0x007B, 0x007E}, {0x00A1, 0x00A7}, {0x00A9, 0x00A9}, {0x00AB, 0x00AC},
+  {0x00AE, 0x00AE}, {0x00B0, 0x00B1}, {0x00B6, 0x00B6}, {0x00BB, 0x00BB},
+  {0x00BF, 0x00BF}, {0x00D7, 0x00D7}, {0x00F7, 0x00F7}, {0x2010, 0x2027},
+  {0x2030, 0x203E}, {0x2041, 0x2053}, {0x2055, 0x205E}, {0x2190, 0x245F},
+  {0x2500, 0x2775}, {0x2794, 0x2BFF}, {0x2E00, 0x2E7F}, {0x3001, 0x3003},
+  {0x3008, 0x3020}, {0x3030, 0x3030}, {0xFD3E, 0xFD3F}, {0xFE45, 0xFE46}
+};
+
+int rune_is_pattern_syntax(c_rune_t c) {
+  for (size_t i = 0; i < sizeof(pattern_syntax)/sizeof(pattern_syntax[0]); i++) {
+    if (c < pattern_syntax[i][0]) return 0;
+    if (c <= pattern_syntax[i][1]) return 1;
+  }
+  return 0;
+}
+
 int rune_open_bracket(int c) {
   for (int i = 0; i < RUNE_PAIRS; i++) {
     if (rune_pair_close[i] == c) return rune_pair_open[i];

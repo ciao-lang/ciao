@@ -134,6 +134,140 @@ CBOOL__PROTO(rune_punct) {
   CBOOL__LASTUNIFY(X(2), MakeSmall(partner < 0 ? c : partner));
 }
 
+/* The types of code_type/2 that are atoms (PIP 0112) */
+static const char *const rune_type_names[] = {
+  "prolog_layout", "prolog_end_of_line", "end_of_line", "pattern_syntax",
+  "prolog_var_start", "prolog_atom_start", "prolog_identifier_continue",
+  "prolog_symbol", NULL
+};
+
+/* C is of the type rune_type_names[K] */
+static bool_t rune_has_type(c_rune_t c, int k) {
+  int cl = get_rune_class(c);
+  switch (k) {
+  case 0: return cl == RUNETY_LAYOUT;
+  case 1: return rune_is_line_end(c);
+  case 2: return c >= 0xa && c <= 0xd;
+  case 3: return rune_is_pattern_syntax(c);
+  case 4: return cl == RUNETY_UPPERCASE;
+  case 5: return cl == RUNETY_LOWERCASE;
+  case 6: return cl == RUNETY_LOWERCASE || cl == RUNETY_UPPERCASE ||
+            cl == RUNETY_DIGIT || cl == RUNETY_IDCONT;
+  default: return cl == RUNETY_SYMBOL;
+  }
+}
+
+/* The closing partner of C as an opening bracket (QUOTE false) or
+   quote (QUOTE true), or -1 */
+static int rune_close_partner(c_rune_t c, bool_t quote) {
+  if (quote) {
+    return (c == '\'' || c == '"' || c == '`') ? c : rune_close_quote(c);
+  }
+  switch (c) {
+  case '(': return ')';
+  case '[': return ']';
+  case '{': return '}';
+  default: return c > 0x7F ? rune_close_bracket(c) : -1;
+  }
+}
+
+/* The opening partner of C as a closing bracket or quote, or -1 */
+static int rune_open_partner(c_rune_t c, bool_t quote) {
+  if (quote) {
+    return (c == '\'' || c == '"' || c == '`') ? c : rune_open_quote(c);
+  }
+  switch (c) {
+  case ')': return '(';
+  case ']': return '[';
+  case '}': return '{';
+  default: return c > 0x7F ? rune_open_bracket(c) : -1;
+  }
+}
+
+/* C is the rune of X: a code, or a one-character atom if CHARS */
+#define CheckGetTypeRune(X,C,ArgNo) ({                                  \
+  if (!chars) {                                                         \
+    CheckGetRune((X),(C),(ArgNo));                                      \
+  } else {                                                              \
+    const unsigned char *s_;                                            \
+    size_t n_;                                                          \
+    if (!TaggedIsATM((X))) ERROR_IN_ARG((X),(ArgNo),ERR_type_error(character)); \
+    s_ = (const unsigned char *)GetString((X));                         \
+    n_ = strlen((const char *)s_);                                      \
+    if (n_ == 0 || rune_utf8_decode(s_, n_, &(C)) != (int)n_) {         \
+      BUILTIN_ERROR(ERR_type_error(character), (X), (ArgNo));           \
+    }                                                                   \
+  }                                                                     \
+})
+
+/* The term for the rune C: a code, or a one-character atom if CHARS */
+static tagged_t type_rune_term(c_rune_t c, bool_t chars) {
+  unsigned char buf[5];
+  if (!chars) return MakeSmall(c);
+  buf[rune_utf8_encode(c, buf)] = '\0';
+  return GET_ATOM((char *)buf);
+}
+
+/* code_type/2 (or char_type/2 if CHARS) */
+static CBOOL__PROTO(rune_type, bool_t chars) {
+  char *const err__name = chars ? "io_basic:char_type" : "io_basic:code_type";
+  const int err__arity = 2;
+  tagged_t t, p;
+  const char *name;
+  c_rune_t c;
+  bool_t quote;
+  int partner;
+
+  DEREF(t, X(1));
+  if (IsVar(t)) BUILTIN_ERROR(ERR_instantiation_error, t, 2);
+  DEREF(X(0), X(0));
+  if (TaggedIsATM(t)) {
+    name = GetString(t);
+    for (int k = 0; rune_type_names[k] != NULL; k++) {
+      if (strcmp(name, rune_type_names[k]) == 0) {
+        CheckGetTypeRune(X(0),c,1);
+        CBOOL__LASTTEST(rune_has_type(c, k));
+      }
+    }
+    BUILTIN_ERROR(ERR_domain_error(char_type), t, 2);
+  }
+  /* paren(Close) or quote(Close) */
+  if (!TaggedIsSTR(t) || FunctorIsBlob(TaggedToHeadfunctor(t)) ||
+      Arity(TaggedToHeadfunctor(t)) != 1) {
+    BUILTIN_ERROR(ERR_domain_error(char_type), t, 2);
+  }
+  name = GetString(FUNCTOR_NAME(TaggedToHeadfunctor(t)));
+  if (strcmp(name, "paren") == 0) {
+    quote = FALSE;
+  } else if (strcmp(name, "quote") == 0) {
+    quote = TRUE;
+  } else {
+    BUILTIN_ERROR(ERR_domain_error(char_type), t, 2);
+  }
+  DEREF(p, *TaggedToArg(t, 1));
+  if (IsVar(X(0))) { /* the opening partner of a closing one */
+    if (IsVar(p)) BUILTIN_ERROR(ERR_instantiation_error, X(0), 1);
+    CheckGetTypeRune(p,c,2);
+    partner = rune_open_partner(c, quote);
+    CBOOL__TEST(partner >= 0);
+    CBOOL__LASTUNIFY(X(0), type_rune_term(partner, chars));
+  }
+  CheckGetTypeRune(X(0),c,1);
+  partner = rune_close_partner(c, quote);
+  CBOOL__TEST(partner >= 0);
+  CBOOL__LASTUNIFY(p, type_rune_term(partner, chars));
+}
+
+/* code_type(Code, Type): Code is of the type Type (PIP 0112) */
+CBOOL__PROTO(code_type) {
+  CBOOL__LASTCALL(rune_type, FALSE);
+}
+
+/* char_type(Char, Type): Char is of the type Type (PIP 0112) */
+CBOOL__PROTO(char_type) {
+  CBOOL__LASTCALL(rune_type, TRUE);
+}
+
 /* '$mark_rune'(Code): Code continues a name but never starts a token
    (a combining mark, ZWNJ, ZWJ), which code_class/2 reports as 6 */
 CBOOL__PROTO(mark_rune) {

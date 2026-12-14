@@ -199,6 +199,13 @@ Engine:
 
 Libraries:
 
+ - NEW: `char_type/2` and `code_type/2` (in `engine(io_basic)`, next to
+   `code_class/2`) classify characters as the reader does, with the
+   types of PIP 0112:
+   `prolog_layout`, `prolog_end_of_line`, `end_of_line`,
+   `pattern_syntax`, `paren(Close)`, `quote(Close)`, and
+   `prolog_var_start`, `prolog_atom_start`,
+   `prolog_identifier_continue`, `prolog_symbol`
  - CHANGED: `clause/2`, `asserta/1`, `assertz/1`, `assert/1` and
    `retract/1` raise the ISO errors: `instantiation_error` for a
    variable head (`clause/2` and `retract/1` failed, `clause/2` with
