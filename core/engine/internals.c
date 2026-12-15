@@ -476,12 +476,18 @@ CBOOL__PROTO(bc_eq_blob, tagged_t t, tagged_t *ptr) {
       return t == MakeSmall(ptr[1]);
     }
     // fprintf(stderr, "eq_blob->bignum\n");
+    /* Compare with the functor of the canonized bignum, as built by
+       bc_make_blob(), not with ptr[0]: bn_scale_bc32() may have left
+       a larger length there (e.g., 3 instead of 2 for 10^20) */
+    f = BlobFunctorBignum(len);
   }
 
-  /* Compare blob from the heap */
+  /* Compare blob from the heap (functor first, so that we do not
+     read past the end of a smaller structure) */
   if (!TaggedIsSTR(t)) return FALSE;
-  for (intmach_t i=ar; i>0; i--) {
-    if (ptr[i-1] != *TaggedToArg(t,i-1)) return FALSE;
+  if (TaggedToHeadfunctor(t) != f) return FALSE;
+  for (intmach_t i=1; i<ar; i++) {
+    if (ptr[i] != *TaggedToArg(t,i)) return FALSE;
   }
   return TRUE;
 }

@@ -150,6 +150,16 @@ static void bn_negate(bignum_t *x) {
    exactly *2 the size of bignum in 32-bit mode. Note that this may
    leave holes in bignums.
 
+   The result is not canonical (it may be longer than the bignum
+   needs), and it must not be canonized here: the length in its
+   functor is what tells the emulator and the bytecode walkers how
+   much to skip to reach the next instruction (LargeSize(), e.g.,
+   dispatch_b in absmach_def.pl), and that size is fixed by the 32-bit
+   compiler (large_heap_usage/2 in wamql.pl), which all the offsets
+   after it depend on. Code that builds or compares a bignum from
+   bytecode must use the canonized length instead (see
+   bn_canonized_length(), bc_make_blob() and bc_eq_blob()).
+
    This function assumes that there is enough space in 'x'. */
 
 #define Word32Positive(W) ((int32_t)(W)>=0)
