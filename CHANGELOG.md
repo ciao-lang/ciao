@@ -617,6 +617,10 @@ Builder and installation:
    the library), and a library that it needs and that is not found was
    not reported; the standard error of `ldd`, where the `ldd` of musl
    writes both, is now read, not shown
+ - FIXED: `ciao wasm:install` of `ciaopp`, when its parallelizer (the
+   optional item `tr_parallel`, which is not distributed) is in the
+   tree: CiaoPP did not load in the playground, since it was packed
+   without it but compiled to use it
 
 Ciao emacs mode:
 

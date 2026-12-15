@@ -260,12 +260,16 @@ dist__ciao_playground() {
 # Custom rules for CiaoPP
 
 # (special case for ciaopp)
+# (the lite version, and no tr_parallel: it is not distributed, so not packed)
 preconf__ciaopp() {
     ciaopp_lite=`ciao configure --get-flag ciaopp:lite`
-    if [ "$ciaopp_lite" = "no" ]; then
+    ciaopp_par=`ciao configure --get-flag ciaopp:tr_parallel`
+    ciaopp_switch="no"
+    if [ "$ciaopp_lite" = "no" ] || [ "$ciaopp_par" = "yes" ]; then
+        ciaopp_switch="yes"
         echo ":: Temporarily switch to ciaopp lite version"
         ciao clean --bin ciaopp
-        ciao configure ciaopp --ciaopp:lite=yes
+        ciao configure ciaopp --ciaopp:lite=yes --ciaopp:tr_parallel=no
         must_rebuild="yes" # force build
     fi
 }
@@ -273,11 +277,11 @@ postbuild__ciaopp() {
     ciaopp --gen-lib-cache # update lib cache
 }
 postconf__ciaopp() {
-    # (switch back to non-lite if needed)
-    if [ "$ciaopp_lite" = "no" ]; then
-        echo ":: Going back to non-lite ciaopp version"
+    # (switch back if needed)
+    if [ "$ciaopp_switch" = "yes" ]; then
+        echo ":: Going back to the previous ciaopp version"
         ciao clean --bin ciaopp
-        ciao configure ciaopp --ciaopp:lite=no
+        ciao configure ciaopp --ciaopp:lite="$ciaopp_lite" --ciaopp:tr_parallel="$ciaopp_par"
         ciao build --bin ciaopp # recompile
         ciaopp --gen-lib-cache # update lib cache
     fi
