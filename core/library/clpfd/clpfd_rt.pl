@@ -158,10 +158,33 @@ A #= B :-
    @var{A} to be different from the interpretation of  @var{B}".
 
 A #\= B :-
+    diseq(A, B),
+    clpfd_posted(A #\= B).
+
+:- pred diseq(?A, ?B) # "Posts @var{A} @tt{#\\\\=} @var{B}. As in
+   @pred{clpfd_tr:trans_fd/2}, @tt{abs(X-Y) #\\\\= C} does not go
+   through @tt{abs(X-Y)}.".
+diseq(A, B) :-
+    absdiff(A, X, Y), !,
+    linearize_fd(X, 'clpfd_rt:#\\='/2-1, Xl),
+    linearize_fd(Y, 'clpfd_rt:#\\='/2-1, Yl),
+    linearize_fd(B, 'clpfd_rt:#\\='/2-2, Bl),
+    fd_constraints:'|a-b|<>c'(Xl, Yl, Bl).
+diseq(A, B) :-
+    absdiff(B, X, Y), !,
+    linearize_fd(A, 'clpfd_rt:#\\='/2-1, Al),
+    linearize_fd(X, 'clpfd_rt:#\\='/2-2, Xl),
+    linearize_fd(Y, 'clpfd_rt:#\\='/2-2, Yl),
+    fd_constraints:'|a-b|<>c'(Xl, Yl, Al).
+diseq(A, B) :-
     linearize_fd(A, 'clpfd_rt:#\\='/2-1, Al),
     linearize_fd(B, 'clpfd_rt:#\\='/2-2, Bl),
-    'a<>b'(Al,Bl),
-    clpfd_posted(A #\= B).
+    'a<>b'(Al,Bl).
+
+:- pred absdiff(?E, -X, -Y) # "@var{E} is @tt{abs(@var{X}-@var{Y})}.".
+absdiff(E, X, Y) :-
+    nonvar(E), E = abs(D),
+    nonvar(D), D = X - Y.
 
 :- export('#<'/2). 
 :- doc('#\\<'/2, "Meta-constraint \"smaller than\".").
@@ -208,6 +231,21 @@ A #>= B :-
     fd_constraints:'a=<b'(Bl,Al),
     clpfd_posted(A #>= B).
 
+
+:- export(eq_value/3).
+:- doc(hide, eq_value/3).
+:- pred eq_value(?A, +Ctx, +V) # "The FD expression @var{A} is equal to
+   the integer @var{V}; errors have context @var{Ctx}. A variable is
+   bound to @var{V} (see @pred{clpfd_tr:trans_fd/2}).".
+eq_value(A, _, V) :-
+    var(A), !,
+    A = V.
+eq_value(A, _, V) :-
+    integer(A), !,
+    A =:= V.
+eq_value(A, Ctx, V) :-
+    linearize_fd(A, Ctx, Al),
+    'a=b'(Al, V).
 
 :- export(linearize_fd/3).
 :- pred linearize_fd(?E, +Ctx, -X) # "@var{X} is an FD term constrained

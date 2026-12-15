@@ -48,7 +48,8 @@
      'a<>b+c'/3,
      'a<>b-c'/3,
      'a<>b+t'/3,
-     'a<>b-t'/3, 
+     'a<>b-t'/3,
+     '|a-b|<>c'/3,
      'a=b//c'/3,
      'a=div(b,c)'/3,
      'a=b mod c'/3,
@@ -293,6 +294,28 @@ reif_bounds(in, B, A, R) :- 'reif_in'(B, A, R).
 
 'a<>b-t'(X, Y, Z) :-
     'a<>b+t'(Y, X, Z).
+
+:- pred '|a-b|<>c'(X, Y, C) # "The distance between @var{X} and
+   @var{Y} is not @var{C}.".
+% With C an integer (e.g., the diagonals of the N-queens) this is
+% two disequalities: the value of X removes those at distance C from
+% the domain of Y, and conversely. Through |X-Y| (as for any other C)
+% nothing would be pruned before X and Y are known, since its bounds
+% give no holes to X-Y, and each change of the bounds of X or Y would
+% propagate through the auxiliary variables.
+'|a-b|<>c'(X, Y, C) :-
+    integer(C), !,
+    '|a-b|<>t'(X, Y, C).
+'|a-b|<>c'(X, Y, C) :-
+    fd_term:new(D),
+    'a-b=c'(X, Y, D),
+    fd_term:new(A),
+    'a=abs(b)'(A, D),
+    'a<>b'(A, C).
+
+'|a-b|<>t'(_, _, T) :- T < 0, !.
+'|a-b|<>t'(X, Y, 0) :- !, 'a<>b'(X, Y).
+'|a-b|<>t'(X, Y, T) :- 'a<>b+t'(X, Y, T), 'a<>b+t'(Y, X, T).
 
 %  - is not monotonic, so it doesn't work ok.
 % diff(X, Y) :+

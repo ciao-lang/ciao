@@ -457,6 +457,12 @@ Libraries:
  - FIXED: `unittest`: tests at the same lines of a module and of a file
    that it includes have each their own results (they shared them, and
    were counted twice: a failure in one showed in both)
+ - IMPROVED: `clpfd`: `abs(X-Y) #\= C`, with `C` an integer when it
+   is called, removes from the domain of `Y` the values at distance
+   `C` of `X` as soon as `X` is known, and conversely.  In compiled
+   constraints, a variable equal to an expression of `+`, `-` and `*`
+   whose variables are integers when it is called (e.g., `D1 #= D0+1`)
+   gets its value, with no constraint posted
 
 Toplevel:
 

@@ -323,6 +323,32 @@ bound_expr(X) :- E = 3+4, X #= E.
    # "A variable bound to an expression, run time.".
 bound_expr_rt(X) :- E = 3+4, G = (X #= E), call(G).
 
+:- test eq_int(X, Y) => (X = 4, Y = 4)
+   # "A variable equal to an expression of integers gets its value.".
+eq_int(X, Y) :- D = 3, X #= D + 1, 2*D - 2 #= Y.
+
+:- test eq_int_dom(X) => (X = 3)
+   # "An FD variable equal to an expression of integers.".
+eq_int_dom(X) :- X in 1..3, D = 5, X #= D - 2.
+
+:- test eq_int_out + fails
+   # "An FD variable equal to an expression of integers out of its domain.".
+eq_int_out :- X in 1..3, D = 5, X #= D + 2.
+
+:- test eq_int_self + fails
+   # "An integer is not equal to itself plus 1.".
+eq_int_self :- X = 2, X #= X + 1.
+
+:- test eq_int_expr(Z) => (Z = 5)
+   # "A variable bound to an expression equal to an expression of
+   integers.".
+eq_int_expr(Z) :- Z in 0..9, E = Z + 1, D = 3, E #= D * 2.
+
+:- test eq_int_err(E) => (E = error(type_error(integer, 1.0),
+                                    'clpfd_rt:#='/2-1))
+   # "A float equal to an expression of integers raises.".
+eq_int_err(E) :- A = 1.0, D = 2, err(A #= D + 1, E).
+
 :- test diseq(L) => (L = [[1,1],[2,0],[3,0],[3,1]])
    # "Disequality with a sum.".
 diseq(L) :-
@@ -635,6 +661,96 @@ abs_all(a(L1,H1,L2,H2), S) :-
     findall([X,Z], (between(L1,H1,X), Z is abs(X), Z >= L2, Z =< H2), T0),
     sort(T0, T1),
     ( S1 == T1 -> S = same ; S = differ(S1, T1) ).
+
+% ---------------------------------------------------------------------------
+% Distance disequality, abs(X-Y) #\= C
+
+:- test absdiff_dom(D) => (D = ((1..2)\/(4..6))\/(8..9))
+   # "abs(X-Y) #\\= C removes the values at distance C of a known X.".
+absdiff_dom(D) :-
+    X in 1..9, Y in 1..9, abs(X-Y) #\= 2, X = 5, fd_dom(Y, D).
+
+:- test absdiff_dom_left(D) => (D = ((1..2)\/(4..6))\/(8..9))
+   # "C #\\= abs(X-Y) removes the values at distance C of a known Y.".
+absdiff_dom_left(D) :-
+    X in 1..9, Y in 1..9, 2 #\= abs(X-Y), Y = 5, fd_dom(X, D).
+
+:- test absdiff_dom_rt(G, X, Y, D) : (G = (abs(X-Y) #\= 2))
+   => (D = ((1..2)\/(4..6))\/(8..9))
+   # "abs(X-Y) #\\= C prunes as well at run time.".
+:- test absdiff_dom_rt(G, X, Y, D) : (G = (2 #\= abs(X-Y)))
+   => (D = ((1..2)\/(4..6))\/(8..9))
+   # "C #\\= abs(X-Y) prunes as well at run time.".
+absdiff_dom_rt(G, X, Y, D) :-
+    X in 1..9, Y in 1..9, call(G), X = 5, fd_dom(Y, D).
+
+:- test absdiff_all(R, S) : (R = -1 .. -1) => (S = same)
+   # "abs(X-Y) #\\= C with a negative C has all the solutions.".
+:- test absdiff_all(R, S) : (R = 0..0) => (S = same)
+   # "abs(X-Y) #\\= 0 has the solutions of X =\\= Y.".
+:- test absdiff_all(R, S) : (R = 2..2) => (S = same)
+   # "abs(X-Y) #\\= C has the solutions of is/2.".
+:- test absdiff_all(R, S) : (R = 0..2) => (S = same)
+   # "abs(X-Y) #\\= C with an FD variable C has the solutions of is/2.".
+absdiff_all(R, S) :-
+    findall([X,Y,C], (X in -2..3, Y in -2..3, C in R, abs(X-Y) #\= C,
+                      label([X,Y,C])), S0),
+    sort(S0, S1),
+    R = CL..CH,
+    findall([X,Y,C], (between(-2,3,X), between(-2,3,Y), between(CL,CH,C),
+                      abs(X-Y) =\= C), T0),
+    sort(T0, T1),
+    ( S1 == T1 -> S = same ; S = differ(S1, T1) ).
+
+:- test absdiff_expr(L) => (L = [1,3,4,5])
+   # "The arguments of abs(X-Y) #\\= C can be expressions.".
+absdiff_expr(L) :-
+    X in 1..5, abs(X+1 - 2*Y) #\= 3, Y = 3, findall(X, label([X]), L).
+
+:- test absdiff_err(E) => (E = error(type_error(evaluable, a/0),
+                                     'clpfd_rt:#\\='/2-1))
+   # "An error in abs(X-Y) has the context of its argument.".
+absdiff_err(E) :- A = a, err(abs(_ - A) #\= 1, E).
+
+:- test absdiff_err_rt(G, E) : (G = (abs(_ - a) #\= 1))
+   => (E = error(type_error(evaluable, a/0), 'clpfd_rt:#\\='/2-1))
+   # "An error in abs(X-Y), run time.".
+:- test absdiff_err_rt(G, E) : (G = (1 #\= abs(_ - a)))
+   => (E = error(type_error(evaluable, a/0), 'clpfd_rt:#\\='/2-2))
+   # "An error in abs(X-Y) on the right, run time.".
+:- test absdiff_err_rt(G, E) : (G = (abs(_ - _) #\= 1.0))
+   => (E = error(type_error(integer, 1.0), 'clpfd_rt:#\\='/2-2))
+   # "An error in the distance, run time.".
+absdiff_err_rt(G, E) :- err(G, E).
+
+:- test absdiff_copy(S) => (S = same)
+   # "A copy keeps abs(X-Y) #\\= C.".
+absdiff_copy(S) :-
+    copy_same((X in 1..4, Y in 1..4, abs(X-Y) #\= 1), [X,Y], S).
+
+:- test queens_abs(N, C) : (N = 6) => (C = 4)
+   # "N-queens with abs(X-Y) #\\= D for the diagonals, N = 6.".
+:- test queens_abs(N, C) : (N = 8) => (C = 92)
+   # "N-queens with abs(X-Y) #\\= D for the diagonals, N = 8.".
+queens_abs(N, C) :-
+    findall(Qs, queens_abs_(N, Qs), L),
+    length(L, C).
+
+queens_abs_(N, Qs) :-
+    length(Qs, N),
+    domain(Qs, 1, N),
+    safe_abs(Qs),
+    labeling([ff], Qs).
+
+safe_abs([]).
+safe_abs([Q|Qs]) :- safe_abs_(Qs, Q, 1), safe_abs(Qs).
+
+safe_abs_([], _, _).
+safe_abs_([Q|Qs], Q0, D0) :-
+    Q0 #\= Q,
+    abs(Q0 - Q) #\= D0,
+    D1 #= D0 + 1,
+    safe_abs_(Qs, Q0, D1).
 
 % ---------------------------------------------------------------------------
 % Reification and propositional connectives

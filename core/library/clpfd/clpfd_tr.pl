@@ -32,6 +32,7 @@
 :- include(.(clpfd_ops)).
 
 :- use_module(library(clpfd/fd_functions), [fd_function/3]).
+:- use_module(library(terms_vars), [term_variables/2]).
 
 %% Fixme, define allowable syntax.
 % clpfd_expr(Var).
@@ -132,14 +133,43 @@ trans_fd_('#>=', A, CA, B, CB, R) :- trans_fd_('#=<', B, CB, A, CA, R).
 %trans_fd(X #= Y, Code) :-
 %        isolate_var(X, Y, ABT, C), !,
 %       compile_fd_expr(ABT, Code, C).
-trans_fd_('#=', A, CA, B, CB, (CodeA, CodeB, fd_constraints:'a=b'(ResA,ResB))) :-
+
+%% A variable equal to an expression of +, - and * (e.g., D1 #= D0+1
+%% in a loop) is given the value of the expression, computed with
+%% is/2, when its variables are integers at run time,
+%% instead of posting the constraint, which would make FD variables of
+%% the variable and of the expression only to bind the former.
+trans_fd_('#=', A, CA, B, CB, Code) :-
     compile_fd_expr(A, CA, CodeA, ResA),
-    compile_fd_expr(B, CB, CodeB, ResB).
+    compile_fd_expr(B, CB, CodeB, ResB),
+    Post = (CodeA, CodeB, fd_constraints:'a=b'(ResA,ResB)),
+    ( var(A), int_valued(B, Test) ->
+        Code = (Test -> V is B, clpfd_rt:eq_value(A, CA, V) ; Post)
+    ; var(B), int_valued(A, Test) ->
+        Code = (Test -> V is A, clpfd_rt:eq_value(B, CB, V) ; Post)
+    ; Code = Post
+    ).
 
 %% Disequality.  Several specialized disequality indexicals are
 %% defined in the indexicals library.  I am not sure they are useful
 %% in general, but I am translating them anyway.
 
+%% |X-Y| #\= C (e.g., the diagonals of the N-queens) does not go
+%% through |X-Y|, whose bounds would prune nothing until X and Y are
+%% known, at the cost of many more propagations (see
+%% fd_constraints:'|a-b|<>c'/3).
+trans_fd_('#\\=', A, CA, B, CB, Code) :-
+    absdiff(A, X, Y), !,
+    compile_fd_expr(X, CA, CodeX, ResX),
+    compile_fd_expr(Y, CA, CodeY, ResY),
+    compile_fd_expr(B, CB, CodeB, ResB),
+    Code = (CodeX, CodeY, CodeB, fd_constraints:'|a-b|<>c'(ResX, ResY, ResB)).
+trans_fd_('#\\=', A, CA, B, CB, Code) :-
+    absdiff(B, X, Y), !,
+    compile_fd_expr(A, CA, CodeA, ResA),
+    compile_fd_expr(X, CB, CodeX, ResX),
+    compile_fd_expr(Y, CB, CodeY, ResY),
+    Code = (CodeA, CodeX, CodeY, fd_constraints:'|a-b|<>c'(ResX, ResY, ResA)).
 trans_fd_('#\\=', A, CA, B, CB, Code) :-
     nonvar(B),
     diseq_special(A, CA, B, CB, Code0), !,
@@ -179,6 +209,36 @@ diseq_special(A, CA, X - Y, CB, Code) :-
     compile_fd_expr(X, CB, CodeX, ResX),
     compile_fd_expr(Y, CB, CodeY, ResY),
     Code = (CodeA, CodeX, CodeY, fd_constraints:'a<>b-c'(ResA,ResX,ResY)).
+
+:- pred int_valued(+E, -Test) # "@var{E} is an integer or an expression
+   of @tt{+}, @tt{-} and @tt{*} whose value is that of @tt{is/2} if the
+   goal @var{Test} succeeds, which tests that its variables are
+   integers.".
+int_valued(E, Test) :-
+    nonvar(E),
+    arith_expr(E),
+    term_variables(E, Vs),
+    int_tests(Vs, Test).
+
+:- pred arith_expr(+E) # "@var{E} is made of variables and integers with
+   @tt{+}, @tt{-} and @tt{*}.".
+arith_expr(E) :- var(E), !.
+arith_expr(E) :- integer(E), !.
+arith_expr(A + B) :- arith_expr(A), arith_expr(B).
+arith_expr(A - B) :- arith_expr(A), arith_expr(B).
+arith_expr(A * B) :- arith_expr(A), arith_expr(B).
+arith_expr(- A) :- arith_expr(A).
+
+:- pred int_tests(+Vs, -Test) # "@var{Test} tests that the variables
+   @var{Vs} are integers.".
+int_tests([], true).
+int_tests([V], integer(V)) :- !.
+int_tests([V|Vs], (integer(V), Test)) :- int_tests(Vs, Test).
+
+:- pred absdiff(+E, -X, -Y) # "@var{E} is @tt{abs(@var{X}-@var{Y})}.".
+absdiff(E, X, Y) :-
+    nonvar(E), E = abs(D),
+    nonvar(D), D = X - Y.
 
 %% Utility predicates: identify integers and variables in order to
 %% select the most appropriate indexical.
