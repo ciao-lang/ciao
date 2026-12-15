@@ -27,6 +27,12 @@ errors; bracket pairs such as `〈〉` read as `{}` does, and quote pairs
 such as `«»` and `‹›` around a text.  Sources that used them unquoted
 must quote them (or use escapes in quoted text).
 
+An escape sequence that ISO does not define (e.g., `\q`, `\_`, `\%`,
+`\=`) in quoted text is a syntax error (see Engine): sources that relied
+on the backslash being dropped must write the character alone, or `\\`
+for a backslash (`'\\=='`, not `'\=='`); the flag `character_escapes`
+set to `sicstus` keeps the old reading.
+
 Engine:
 
  - FIXED: after a query from C (e.g., `ciao_commit_call_term()` in
@@ -137,6 +143,12 @@ Engine:
    `0'` followed by an escape that is not a character (a surrogate, or
    beyond U+10FFFF) is a syntax error, as it was in quoted atoms and
    strings (it read as that number)
+ - CHANGED: an escape sequence that ISO does not define (`\` followed by
+   a character other than those of ISO and the extensions `\e`, `\s`,
+   `\d`, `\c`, `\^`, `\u`, `\U` and layout) is a syntax error, as ISO
+   says (the backslash was dropped: `'\=='` read as `'=='`); with the
+   flag `character_escapes` set to `sicstus` the backslash is still
+   dropped
  - NEW: the bracket pairs beyond ASCII (the opening and closing
    punctuation of BidiMirroring.txt, e.g. `〈〉`, `⟦⟧`, `「」`) read as
    `{}` does, as in PIP 0112 (4.3): `〈a, b〉` is `'〈〉'((a, b))` and

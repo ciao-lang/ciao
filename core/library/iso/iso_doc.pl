@@ -69,9 +69,6 @@
      element that is not a pair (ISO: @tt{type_error(pair, E)}), and
      @pred{term_variables/2} fails for a second argument that is not a
      list (ISO: @tt{type_error(list, L)}).
-   @item The reader ignores the backslash of an escape sequence that
-     ISO does not define (e.g., @tt{'a\\\\qb'} reads as @tt{aqb};
-     ISO: a syntax error).
    @end{itemize}
 
    @section{Implementation-defined features}

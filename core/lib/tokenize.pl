@@ -15,6 +15,9 @@
    @item @tt{\\\\^} starts a @tt{control_escape_char} in a string.
    @item @tt{\\\\c} skips layout in a string.
    @item @tt{\\\\e} = @tt{ESC}, @tt{\\\\d} = @tt{DEL}, @tt{\\\\s} = @tt{SPACE}.
+   @item Any other character after @tt{\\\\} is a syntax error (as in
+     ISO); with the flag @tt{character_escapes} set to @tt{sicstus},
+     the backslash is dropped instead (@tt{'a\\\\qb'} is @tt{aqb}).
    @item @tt{13'23} is 23 in base 13 (same for other bases).
    @item @tt{0'}@tt{'} is accepted as @tt{0'}@tt{'}@tt{'} (if not followed by @tt{'}).
    @item Quoted atoms and strings support Unicode escape
@@ -109,6 +112,7 @@ define_flag(unicode_atoms, [accept, reject], accept).
 %    badatom(string)
 %    illegal_character(code) % a character outside every syntax class
 %    bidi_override(code) % a bidirectional override outside escapes
+%    unknown_escape(code) % the character after the backslash of an unknown escape (an error)
 %    open_bracket(code, code) % an opening bracket beyond ASCII, and its closing one
 %    close_bracket(code) % a closing bracket beyond ASCII
 %    unpaired_bracket(code) % a bracket with no pair (an error)
@@ -128,6 +132,7 @@ token(atom(A)):- atm(A).
 token(badatom(S)):- string(S).
 token(illegal_character(C)):- int(C).
 token(bidi_override(C)):- int(C).
+token(unknown_escape(C)):- int(C).
 token(open_bracket(C, D)):- int(C), int(D).
 token(close_bracket(C)):- int(C).
 token(unpaired_bracket(C)):- int(C).
@@ -401,8 +406,9 @@ read_quoted_(4, 92, Chars, Quote, Dict, S, Tokens) :-
     CEF \== off,
     !,
     getct(Ch, Typ),                
+    escape_error(Typ, Ch, CEF, Tokens, Tokens1),
     escape_sequence(Typ, Ch, CEF, Chars, RestChars, OtTyp, OtCh),
-    read_quoted_(OtTyp, OtCh, RestChars, Quote, Dict, S, Tokens).
+    read_quoted_(OtTyp, OtCh, RestChars, Quote, Dict, S, Tokens1).
 read_quoted_(_Typ, Char, Chars, Quote, _Dict, S, Tokens) :-
     % Do not allow newline if quoting an atom
     Char = 0'\n, Quote = 0'', !,
@@ -439,6 +445,26 @@ text_token(Token, S, Tokens, Tokens0) :-
         Tokens = [Token|Tokens0]
     ; Tokens = [badatom(S)|Tokens0]
     ).
+
+% An unknown escape (the backslash followed by Ch of type Typ) is an
+% error with character_escapes set to iso (ISO); with sicstus, the
+% backslash is dropped
+escape_error(Typ, Ch, iso, [unknown_escape(Ch)|Tokens], Tokens) :-
+    Ch >= 0, \+ known_escape(Typ, Ch), !.
+escape_error(_, _, _, Tokens, Tokens).
+
+known_escape(0, _).                     % continuation (any layout)
+known_escape(4, 0'^).
+known_escape(3, D) :- D =< 0'7.
+known_escape(1, 0'x).
+known_escape(1, 0'u).
+known_escape(2, 0'U).
+known_escape(1, 0'c).
+known_escape(1, L) :- symbolic_control_char(L, _).
+known_escape(_, 0'\\).                 % meta escapes
+known_escape(_, 0'').
+known_escape(_, 0'").
+known_escape(_, 0'`).
 
 escape_sequence(0, _, _, Chars, Chars, Typ, Ch) :- !,
     getct(Ch, Typ).                     % continuation escape sequence
@@ -742,8 +768,9 @@ read_quoted_character(4, 92, N, Dict, Tokens) :- % backslash
     CEF \== off,
     !,
     getct(Ch, Typ),
+    escape_error(Typ, Ch, CEF, Tokens, Tokens1),
     escape_sequence(Typ, Ch, CEF, Chars, [], OtTyp, OtCh),
-    continue_quoted_character(Chars, N, OtTyp, OtCh, Dict, Tokens).
+    continue_quoted_character(Chars, N, OtTyp, OtCh, Dict, Tokens1).
 read_quoted_character(5, 0'', 0'', Dict, Tokens) :-
     current_prolog_flag(character_escapes, iso),
     !,

@@ -293,8 +293,9 @@ ln1(Stream, Ln1) :-
     line_position(Stream, Pos),
     line_count(Stream, L1), Ln1 is L1+sign(Pos).
 
-% A character outside every syntax class, or a bidirectional override
-% (also in quoted text and comments), is the error, wherever it is
+% A character outside every syntax class, a bidirectional override
+% (also in quoted text and comments), or an unknown escape, is the
+% error, wherever it is
 % (the parser cannot read past it, and it would report what it
 % expected there instead); looked for only when the parse failed
 illegal_character_error([]).
@@ -308,6 +309,7 @@ illegal_character_error([T|Ts]) :-
 
 error_token_message(illegal_character(_), 'illegal character').
 error_token_message(bidi_override(_), 'bidi override (write it as an escape)').
+error_token_message(unknown_escape(_), 'unknown escape sequence (a backslash is written \\\\)').
 error_token_message(unpaired_bracket(_), 'bracket with no pair').
 error_token_message(close_quote(_), 'closing quote with no opening one').
 error_token_message(non_ascii_atom(_), 'unquoted atom beyond ASCII (the flag unicode_atoms is reject)').
@@ -790,6 +792,7 @@ token_item(unpaired_bracket(X), $$(S)) :- !, S = [X].
 token_item(quoted_pair(X, Y, Z), $$(S)) :- !, append([X|Z], [Y], S).
 token_item(close_quote(X), $$(S)) :- !, S = [X].
 token_item(non_ascii_atom(X), X) :- !.
+token_item(unknown_escape(X), $$([0'\\,X])) :- !.
 token_item(bidi_override(_), '<bidi override>') :- !. % (not the character: it reorders the text around it)
 token_item(string(X),  $$(S)) :- !, append([0'"|X], """", S).
 token_item(X,          X).
