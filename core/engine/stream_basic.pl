@@ -511,22 +511,46 @@ stream_property_(S, P) :-
     ( '$stream_std_alias'(S, Std) -> K = Std ; K = S ),
     stream_mode(K, Mode),
     '$stream_props'(S, Type, EofAction, Reposition),
-    ( P = file_name(F), current_stream(F, _, S), atom(F), F \== []
-    ; P = mode(Mode)
-    ; P = input, ( Mode = read ; Mode = socket )
-    ; P = output, ( Mode = write ; Mode = append ; Mode = socket )
-    ; P = alias(A), stream_alias_of(K, A)
-    ; P = position('$stream_position'(CharNo, LineNo, LinePos, ByteNo)),
-      character_count(S, CharNo),
-      line_count(S, LineNo),
-      line_position(S, LinePos),
-      stream_byte_position(S, ByteNo)
-    ; P = end_of_stream(E), '$stream_eos'(S, E0), stream_eos(E0, E)
-    ; P = eof_action(E), eof_action_code(E, EofAction)
-    ; P = reposition(R), ( Reposition == 1 -> R = true ; R = false )
-    ; P = type(T), type_code(T, _, Type)
-    ; P = bytes(B), type_code(_, B, Type)
-    ).
+    stream_prop_of(P, S, K, Mode, Type, EofAction, Reposition).
+
+% (a clause for each property, so that a given property leaves no
+% choicepoint)
+stream_prop_of(file_name(F), S, _, _, _, _, _) :-
+    current_stream(F, _, S), atom(F), F \== [].
+stream_prop_of(mode(Mode), _, _, Mode, _, _, _).
+stream_prop_of(input, _, _, Mode, _, _, _) :- input_mode(Mode).
+stream_prop_of(output, _, _, Mode, _, _, _) :- output_mode(Mode).
+stream_prop_of(alias(A), _, K, _, _, _, _) :- stream_alias_of(K, A).
+stream_prop_of(position('$stream_position'(CharNo, LineNo, LinePos, ByteNo)),
+               S, _, _, _, _, _) :-
+    character_count(S, CharNo),
+    line_count(S, LineNo),
+    line_position(S, LinePos),
+    stream_byte_position(S, ByteNo).
+stream_prop_of(end_of_stream(E), S, _, _, _, _, _) :-
+    '$stream_eos'(S, E0), stream_eos(E0, E).
+stream_prop_of(eof_action(E), _, _, _, _, EofAction, _) :-
+    code_eof_action(EofAction, E).
+stream_prop_of(reposition(R), _, _, _, _, _, Reposition) :-
+    ( Reposition == 1 -> R = true ; R = false ).
+stream_prop_of(type(T), _, _, _, Type, _, _) :- code_type(Type, T, _).
+stream_prop_of(bytes(B), _, _, _, Type, _, _) :- code_type(Type, _, B).
+
+input_mode(read).
+input_mode(socket).
+
+output_mode(write).
+output_mode(append).
+output_mode(socket).
+
+% (type_code/3 and eof_action_code/2, indexed by the code)
+code_type(1, text, false).
+code_type(0, text, true).
+code_type(2, binary, true).
+
+code_eof_action(0, error).
+code_eof_action(1, eof_code).
+code_eof_action(2, reset).
 
 stream_mode(user_input, M) :- !, M = read.
 stream_mode(user_output, M) :- !, M = append.
