@@ -508,6 +508,16 @@ static CFUN__PROTO(stream_getrune, c_rune_t, stream_node_t *s) {
   } \
 } while (0)
 
+/* Reading S again after a read saw its end (nothing pending): FALSE
+   if that is reading past the end (eof_action error); with eof_code,
+   TRUE (the end again); with reset, TRUE after clearing the end, so
+   that the read is tried again (ISO 7.10.2.9) */
+static inline bool_t read_after_eof(stream_node_t *s) {
+  if (s->eof_action == EOF_ACTION_ERROR) return FALSE;
+  if (s->eof_action == EOF_ACTION_RESET) s->ops->clear_err(s);
+  return TRUE;
+}
+
 /* Read characters from S as op_type says, counting those taken (a
    terminal counts in root_stream_ptr); returns the last one read,
    RUNE_PAST_EOF when attempting to read past the end of the stream,
@@ -522,7 +532,8 @@ static CFUN__PROTO(readrune, c_rune_t, stream_node_t *s, int op_type, definition
   if (s->isatty) {
     int_address = pred_address;
   } else if (!StreamHasPending(s) && s->ops->at_eof(s)) {
-    return RUNE_PAST_EOF; /* attempt to read past end of stream */
+    if (!read_after_eof(s)) return RUNE_PAST_EOF; /* attempt to read past end of stream */
+    if (s->eof_action == EOF_ACTION_EOF_CODE) return RUNE_EOF;
   }
   while (TRUE) {
     if (s->isatty && CFUN__EVAL(tty_before_read, s, op_type, pred_address)) {
@@ -557,7 +568,8 @@ static CFUN__PROTO(readbyte, int, stream_node_t *s, int op_type,
       return BYTE_PIPE_WAIT;
     }
   } else if (!StreamHasPending(s) && s->ops->at_eof(s)) {
-    return BYTE_PAST_EOF; /* attempt to read past end of stream */
+    if (!read_after_eof(s)) return BYTE_PAST_EOF; /* attempt to read past end of stream */
+    if (s->eof_action == EOF_ACTION_EOF_CODE) return BYTE_EOF;
   }
   i = CFUN__EVAL(stream_getbyte, s);
   if (i == BYTE_PIPE_WAIT) return i;
@@ -927,6 +939,8 @@ CWAIT__PROTO(skip) {
     if (r1 == RUNE_PAST_EOF) {
       PAST_EOF_ERROR_CURRENT_INPUT();
     }
+    /* (eof_code or reset: the end again, never past it) */
+    if (r1 == RUNE_EOF && Input_Stream_Ptr->eof_action != EOF_ACTION_ERROR) break;
   }
 
   CWAIT__PROCEED;
@@ -955,6 +969,8 @@ CWAIT__PROTO(skip2) {
     if (r1 == RUNE_PAST_EOF) {
       BUILTIN_ERROR(ERR_permission_error(input, past_end_of_stream),X(0),1);
     }
+    /* (eof_code or reset: the end again, never past it) */
+    if (r1 == RUNE_EOF && s->eof_action != EOF_ACTION_ERROR) break;
   }
 
   CWAIT__PROCEED;

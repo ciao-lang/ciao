@@ -38,6 +38,12 @@ Engine:
    in every predicate that takes a stream), `eof_action/1` (`error`, the
    default, `eof_code` or `reset`) and `reposition/1`; before, they were
    only in the `iso_strict` package
+ - CHANGED: reading past the end of a stream whose `eof_action` is
+   `eof_code` gives the end again (`-1`, `end_of_file`), and with
+   `reset` (the standard streams) it reads again: so reading past the
+   end of the standard input from a file or a pipe gives the end again
+   (before, `permission_error(input, past_end_of_stream, S)`);
+   `skip_code/1,2` stop at the end of such a stream
  - NEW: `stream_property/2`, `close/2` (with `force/1`) and
    `set_stream_position/2`, as ISO says, in `engine(stream_basic)`;
    before, they were only in the `iso_strict` package
