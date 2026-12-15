@@ -90,7 +90,7 @@ can be written as:
 ```
  
 @noindent
-@em{Body} can expand over several lines but each must have a @tt{\%}
+@em{Body} can expand over several lines but each must have a @tt{%}
 in the first column. For example, the following:
 
 ```

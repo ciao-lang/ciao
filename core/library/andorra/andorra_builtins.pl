@@ -44,7 +44,7 @@
         suspend_andorra(S,LS,X =:= Y,ground(X/Y),builtin)
         ).
 
-'=\=_andorra'(X,L,L1,_,Y):- 
+'=\\=_andorra'(X,L,L1,_,Y):- 
     ( ground(X/Y) -> L=L1, X =\= Y ;
         L=[S|L1],
         varset([X,Y],LS),

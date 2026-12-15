@@ -163,7 +163,7 @@ abolish_module_tables(Module) :-
    using a trie structure.".
 
 :- trust pred new_answer
-   # "@pred{new\_answer/0} adds an answer to the current generator and
+   # "@pred{new_answer/0} adds an answer to the current generator and
    then fails.".
 
 %% with attributes
@@ -190,14 +190,14 @@ tabled_call_attr(PredInit) :-
 
 :- trust pred consume_answer(+SF, +Node, -Space, -AttrVars)
    :: int * int * int * int
-   # "@pred{consume\_answer/4} consumes answers from the
+   # "@pred{consume_answer/4} consumes answers from the
    table. @var{SF} is the substitution factor of the tabled call,
    @var{Node} is the tabled call frame. @var{Space} is a pointer to
    the answer constraint store and @var{AttrVars} are the attributed
    variables of the tabled goal.".
 
 :- trust pred new_answer_attr
-   # "@pred{new\_answer\_attr/0} looks for a previous answer which is
+   # "@pred{new_answer_attr/0} looks for a previous answer which is
    identical up to variable renaming. ".
 
 % :- trust pred lookup_answer(-Root, -Attrs) :: int * int
@@ -216,7 +216,7 @@ tabled_call_attr(PredInit) :-
    tabling trail replay, and '$forward_trail'/2 on untrail (it is C too), but
    a goal outside that closed set still reaches them as predicates. */
 :- trust pred '$pop_ptcp'
-   # "@pred{'$pop\_ptcp'/0} pops an element from ptcp stack.".
+   # "@pred{'$pop_ptcp'/0} pops an element from ptcp stack.".
 
 :- trust pred '$push_ptcp'(+PTCP) :: int
    # "@pred{'$push_ptcp'/1} push a generator pointer on the ptcp stack.".

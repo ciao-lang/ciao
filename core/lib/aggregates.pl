@@ -379,7 +379,7 @@ free_variables(N, Term, Bound, OldList, NewList) :-
 :- pred explicit_binding/4
 
    # "Explicit_binding checks for goals known to existentially
-      quantify one or more variables.  In particular \+ is quite
+      quantify one or more variables.  In particular \\+ is quite
       common.".
 
 explicit_binding(X, _, _, _) :- var(X), !, fail. % space saver

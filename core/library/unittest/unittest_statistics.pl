@@ -158,12 +158,12 @@ summary of the test, previously computed and given as input
 print_statistical_summary(Stats) :-
     Stats = stats(NTotal, NSuccess,NFail,NFailPre,NAborted,NTimeout,NRTCErrors,NXFail,NXPass),
     ( NXFail+NXPass =:= 0 -> SX = ""
-    ; sformat(SX, "XFailed: ~w (~2f\%) XPassed: ~w (~2f\%) ",
+    ; sformat(SX, "XFailed: ~w (~2f%) XPassed: ~w (~2f%) ",
           [NXFail, 100*NXFail/NTotal, NXPass, 100*NXPass/NTotal])
     ),
-    sformat(S, "Passed: ~w (~2f\%) Failed: ~w (~2f\%) " ||
-        "Precond Failed: ~w (~2f\%) Aborted: ~w (~2f\%) " ||
-        "Timeouts: ~w (~2f\%) ~s" ||
+    sformat(S, "Passed: ~w (~2f%) Failed: ~w (~2f%) " ||
+        "Precond Failed: ~w (~2f%) Aborted: ~w (~2f%) " ||
+        "Timeouts: ~w (~2f%) ~s" ||
         "Total: ~w Run-Time Errors: ~w~n}",
         [
             NSuccess, 100*NSuccess/NTotal,

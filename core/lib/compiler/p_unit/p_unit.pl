@@ -138,7 +138,7 @@
 :- doc(bug,"12. Type symbols is not what we want in native_prop").
 :- doc(bug,"13. curr_language/1 is a bit naive.").
 :- doc(bug,"14. Put make_prop_visible/1 to work.").
-:- doc(bug,"15. At least \+ (maybe others?) is not expanded properly.
+:- doc(bug,"15. At least \\+ (maybe others?) is not expanded properly.
     See the current kludge in type_of_goal(imported,_) and
     type_of_goal(metapred,_). This shows up in, e.g., peephole.pl").
 :- doc(bug,"16. Have a look to expansion of basic types. Things are rather

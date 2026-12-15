@@ -49,11 +49,11 @@ predicates outside the module will only be called  when they became the leftmost
     predicate. Conditions @var{Cond} are on variables of arguments
     of @var{Pred}. For example, in:
 @begin{verbatim}
-:- determinate(member(A,B,C), ( A ?\= term(B,[1])  ; C?\=[_|_]) ).
+:- determinate(member(A,B,C), ( A ?\\= term(B,[1])  ; C?\\=[_|_]) ).
 
 member(A,[A|B],B).
 member(A,[B|C],[B|D]) :-
-    A\==B,
+    A\\==B,
     member(A,C,D).
 @end{verbatim}
     the declaration states that a call @tt{member(A,B,C)} is

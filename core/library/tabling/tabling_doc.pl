@@ -144,7 +144,7 @@
    @cite{chico-tclp-flops2012-large} has been modified by a modular
    implementation, called Mod TCLP, which is described in
    @cite{TCLP-tplp2019}. By using the Mod TCLP interface of a
-   constraint solver, e.g., @decl{:- use\_package(t\_clpq)}, the
+   constraint solver, e.g., @decl{:- use_package(t_clpq)}, the
    tabling engine uses the entailment check provided by the constraint
    solver to detect more particular calls / answers.
 
@@ -163,7 +163,7 @@ apply_answer/2
 
 @noindent
    as an API for the tabling engine. Some examples of TCLP interfaces
-   are @tt{different\_constraints}, @tt{t\_clpq}, and @tt{t\_clpr}
+   are @tt{different_constraints}, @tt{t_clpq}, and @tt{t_clpr}
    libraries.  Some examples of the use of TCLP can be found at the
    end of this section (with some examples of the TCLP interface).
 

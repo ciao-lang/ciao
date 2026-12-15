@@ -390,7 +390,7 @@ X=\=Y :- X=\=Y. % (compiled inline, hook for interpreter)
 
    @item @pred{max/2}: maximum of the two arguments.
 
-   @item @pred{pi/0}: the constant @math{\pi} (3.14159...). Result always
+   @item @pred{pi/0}: the constant @math{\\pi} (3.14159...). Result always
    float. @hfill @iso
 
    @end{itemize}

@@ -232,7 +232,7 @@ tag_attrib((Att = Val)) :- atm(Att), string(Val).
    @item{@bf{input(}@em{type}@bf{,}@em{atts}@bf{)}} Specifies an input
    of type @em{type} with a list of attributes @em{atts}.  Possible
    values of @em{type} are @tt{text}, @tt{hidden}, @tt{submit},
-   @tt{reset}, \ldots
+   @tt{reset}, \\ldots
 
    @item{@bf{textinput(}@em{name}@bf{,}@em{atts}@bf{,}@em{text}@bf{)}}
    Specifies an input text area of name @em{name}. @em{text} provides

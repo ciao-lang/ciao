@@ -885,13 +885,13 @@ arith_rel('#>'(arith,arith), (-)).
 arith_rel('#<'(arith,arith), (-)).
 arith_rel('#>='(arith,arith), (-)).
 arith_rel('#=<'(arith,arith), (-)).
-arith_rel('#\='(arith,arith), (-)).
+arith_rel('#\\='(arith,arith), (-)).
 arith_rel('#='(arith,arith), clpfd_rt).
 arith_rel('#>'(arith,arith), clpfd_rt).
 arith_rel('#<'(arith,arith), clpfd_rt).
 arith_rel('#>='(arith,arith), clpfd_rt).
 arith_rel('#=<'(arith,arith), clpfd_rt).
-arith_rel('#\='(arith,arith), clpfd_rt).
+arith_rel('#\\='(arith,arith), clpfd_rt).
 
 % Goal for arithmetic evaluation
 arith_exp_eval(true, V, NFun, Eval) :- Eval = (V is NFun). % using engine(arithmetic)
@@ -917,6 +917,6 @@ arith_rel_goal_clpfd(A<B, '#<'(A,B)).
 arith_rel_goal_clpfd(A>=B, '#>='(A,B)).
 arith_rel_goal_clpfd(A=<B, '#=<'(A,B)).
 arith_rel_goal_clpfd(A=:=B, '#='(A,B)).
-arith_rel_goal_clpfd(A=\=B, '#\='(A,B)).
+arith_rel_goal_clpfd(A=\=B, '#\\='(A,B)).
 
 mexp_pred_eval(N, PA, V, '$meta_exp'(pred(N),PA,V)).

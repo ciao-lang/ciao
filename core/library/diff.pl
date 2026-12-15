@@ -39,7 +39,7 @@ V[1] = 0
 
 For D = 0 to MAX Do
    For k = -D to D in steps of 2 Do
-      If k = -D or (k \= D and V[k-1] < V[k+1] Then
+      If k = -D or (k \\= D and V[k-1] < V[k+1] Then
     x = V[k+1]
       Else
     x = V[k-1] + 1

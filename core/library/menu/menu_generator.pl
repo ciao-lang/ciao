@@ -1120,7 +1120,7 @@ eq(false, Y, V) :- Y == V.
 
 # "@var{Type} is the value returned by the 2nd arg of
   @pred{uni_type}. @var{A} and @var{B} are whatever terms. The
-  semantic is similar to A \== B.".
+  semantic is similar to A \\== B.".
 
 neq(true,  [true|_], []) :- !.
 neq(false, Y,        []) :- !, Y \== [].

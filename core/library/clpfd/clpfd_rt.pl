@@ -164,7 +164,7 @@ A #\= B :-
     clpfd_posted(A #\= B).
 
 :- export('#<'/2). 
-:- doc('#\<'/2, "Meta-constraint \"smaller than\".").
+:- doc('#\\<'/2, "Meta-constraint \"smaller than\".").
 
 :- pred (A #< B) : fd_expr * fd_expr # "Constrains the interpretation of @var{A} to be
 smaller than the interpretation of @var{B}.".
