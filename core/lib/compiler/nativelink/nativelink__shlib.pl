@@ -65,19 +65,11 @@ shlib_refs(F, Refs) :-
             Refs).
 shlib_refs(F, Refs) :-
     get_os('LINUX'), !,
-    % (ldd: every library loaded with F, transitively, resolved)
-    process_call(path(ldd), [F], [stdout(atmlist(Xs)), status(_)]),
-    findall(Ref-File,
-            ( member(X, Xs),
-              atom_codes(X, Cs),
-              Cs = [0'\t|Cs0],
-              append(RefCs, " => "||Cs1, Cs0),
-              atom_codes(Ref, RefCs),
-              ( append("not found"||_, _, Cs1) -> File = not_found
-              ; append(FileCs, " (0x"||_, Cs1), FileCs \== "",
-                atom_codes(File, FileCs)
-              ) ),
-            Refs).
+    % (ldd: every library loaded with F, transitively, resolved; with
+    % its stderr, see ldd_ref/3)
+    process_call(path(ldd), [F],
+                 [stdout(atmlist(Xs)), stderr(stdout), status(_)]),
+    findall(Ref-File, ( member(X, Xs), ldd_ref(X, Ref, File) ), Refs).
 shlib_refs(F, Refs) :-
     get_os('Win32'), !,
     fixed_absolute_file_name(F, '.', Path),
@@ -96,6 +88,28 @@ shlib_refs(F, Refs) :-
 shlib_refs(_, _) :-
     get_os(OS),
     throw(error(os_not_supported(OS), shlib_refs/2)).
+
+% Ref-File for a line X of the output of ldd: "\tRef => File (0x...)"
+% or "\tRef => not found" (glibc), or, from its stderr, "Error loading
+% shared library Ref: Reason (needed by Lib)" (musl, e.g., in Alpine
+% Linux, which reports so, and only so, a library not found); it fails
+% for the other lines, e.g., "Error relocating Lib: Sym: symbol not
+% found" of musl, for each symbol that a library takes from the
+% executable that loads it (as the libraries of foreign code take from
+% the engine), which glibc does not report
+ldd_ref(X, Ref, File) :-
+    atom_codes(X, Cs),
+    ldd_ref_(Cs, RefCs, File),
+    atom_codes(Ref, RefCs).
+
+ldd_ref_("Error loading shared library "||Cs, RefCs, not_found) :-
+    append(RefCs, ": "||_, Cs), !.
+ldd_ref_([0'\t|Cs], RefCs, File) :-
+    append(RefCs, " => "||Cs1, Cs),
+    ( append("not found"||_, _, Cs1) -> File = not_found
+    ; append(FileCs, " (0x"||_, Cs1), FileCs \== "",
+      atom_codes(File, FileCs)
+    ).
 
 pe_import([C|Cs], Name) :-
     ( C = 0'  ; C = 0'\t ), !,

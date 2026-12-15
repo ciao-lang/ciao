@@ -477,6 +477,13 @@ Builder and installation:
    the one before, and the boot stopped with "the compiler does not
    reach a fixpoint"; the stages are now compared with `cmp`, only on
    the files of the bootstrap (thanks to Manuel Hermenegildo)
+ - FIXED: in Alpine Linux (musl), making an executable with foreign
+   code (e.g., `rundaemon`, when building Ciao) printed "Error
+   relocating ...: symbol not found" for each symbol of the engine that
+   its library uses (harmless: the engine provides them when it loads
+   the library), and a library that it needs and that is not found was
+   not reported; the standard error of `ldd`, where the `ldd` of musl
+   writes both, is now read, not shown
 
 Ciao emacs mode:
 
