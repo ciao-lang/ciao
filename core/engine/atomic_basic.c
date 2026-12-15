@@ -421,6 +421,7 @@ static CBOOL__PROTO(prolog_constant_codes,
   int base, k;
   c_rune_t rune;
   tagged_t car, cdr;
+  bool_t partial;
 
   DEREF(X(0),X(0));
   DEREF(X(1),X(1));
@@ -428,11 +429,10 @@ static CBOOL__PROTO(prolog_constant_codes,
     DEREF(X(2),X(2));
   }
 
-  /* atom_chars/2, number_chars/2 with the first argument bound: its
-     characters, as written, unified with the list */
-  if (chars && !IsVar(X(0))) goto construct_list;
-
-  /* Construct a character string (UTF-8) from the input list */
+  /* Construct a character string (UTF-8) from the input list.  A
+     list with variables is written from the first argument
+     (construct_list), after checking the elements that are bound. */
+  partial = FALSE;
   cdr = X(ci);
   s = Atom_Buffer;
   for (i=0; cdr!=atom_nil; i+=k) {
@@ -442,7 +442,12 @@ static CBOOL__PROTO(prolog_constant_codes,
     }
     ENSURE_ATOM_BUFFER(i+3, { s = Atom_Buffer+i; });
     DerefCar(car,cdr);
-    if (IsVar(car)) goto construct_list;
+    if (IsVar(car)) {
+      partial = TRUE;
+      k = 0;
+      DerefCdr(cdr,cdr);
+      continue;
+    }
     if (chars) {
       if (!atom_char_rune(car, &rune)) {
         BUILTIN_ERROR(ERR_type_error(character), car, ci+1);
@@ -459,10 +464,15 @@ static CBOOL__PROTO(prolog_constant_codes,
         BUILTIN_ERROR(ERR_representation_error(character_code), car, ci+1);
       }
     }
-    k = rune_utf8_encode(rune, (unsigned char *)s);
-    s += k;
+    if (partial) {
+      k = 0;
+    } else {
+      k = rune_utf8_encode(rune, (unsigned char *)s);
+      s += k;
+    }
     DerefCdr(cdr,cdr);
   }
+  if (partial) goto construct_list;
   ENSURE_ATOM_BUFFER(i, { s = Atom_Buffer+i; });
   *s++ = '\0';
 
