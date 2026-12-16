@@ -125,11 +125,12 @@ invoke_ciaosh_batch(Cmds) :-
 invoke_ciaosh_batch(Cmds, Opts) :-
     add_config_prolog_flags(Cmds, Cmds2),
     batch_queries(Cmds2, Cmds3),
-    absolute_file_name(ciaobld(ciaosh_batch), Batch),
+    absolute_file_name(ciaobld(ciaosh_batch), Batch,
+        [file_type(source), access(read)]),
     Opts2 = [cfgdefault_eng, stdin(terms(Cmds3))|Opts],
     cpx_process_call(~ciaosh_exec, ['-q', '-f', '-u', Batch], Opts2).
 
-:- use_module(engine(stream_basic), [absolute_file_name/2]).
+:- use_module(engine(stream_basic), [absolute_file_name/3]).
 
 add_config_prolog_flags(Cmds, CmdsR) :-
     set_prolog_flags_from_bundle_flags(SetPrologFlags),
