@@ -1,0 +1,112 @@
+:- module(_, [], [assertions, nativeprops, datafacts]).
+
+:- doc(title, "Tests for absolute_file_name/3 of stream_basic.pl").
+
+:- use_module(engine(stream_basic), [absolute_file_name/3, open/3, close/1]).
+:- use_module(library(dynamic/dynamic_rt), [assertz/1]).
+:- use_module(library(system), [mktemp_in_tmp/2, delete_file/1,
+    make_directory/1, working_directory/2]).
+:- use_module(library(lists), [append/3]).
+
+% The fixture, made once in a temporary directory Root:
+%   a.pl, b/b.pl (a module in its own directory), c/ (empty), g/g.po,
+%   p (no extension), k.txt; n does not exist.
+% Alias tst/1 names Root.  Results are relative to Root (./...).
+
+:- multifile file_search_path/2.
+:- dynamic(file_search_path/2).
+
+:- data fixture_root/1.
+
+fixture(Root) :- fixture_root(Root0), !, Root = Root0.
+fixture(Root) :-
+    mktemp_in_tmp('afn_test_XXXXXX', Root0),
+    delete_file(Root0),
+    make_directory(Root0),
+    working_directory(Old, Root0),
+    working_directory(Root, Root),
+    touch('a.pl'),
+    make_directory(b), touch('b/b.pl'),
+    make_directory(c),
+    make_directory(g), touch('g/g.po'),
+    touch(p),
+    touch('k.txt'),
+    working_directory(_, Old),
+    assertz_fact(fixture_root(Root)),
+    assertz(file_search_path(tst, Root)).
+
+touch(F) :- open(F, write, S), close(S).
+
+% afn(Spec, Options, Rel): absolute_file_name/3 of Spec, relative to the
+% fixture root
+:- export(afn/3).
+afn(Spec, Options, Rel) :-
+    fixture(Root),
+    append(Options, [relative_to(Root)], Options1),
+    absolute_file_name(Spec, Abs, Options1),
+    atom_concat(Root, Rel0, Abs),
+    atom_concat('.', Rel0, Rel).
+
+% No options: the path as given, existing or not
+:- test afn(S, O, R) : (S = a, O = []) => (R = './a') + not_fails.
+:- test afn(S, O, R) : (S = n, O = []) => (R = './n') + not_fails.
+:- test afn(S, O, R) : (S = 'c/', O = []) => (R = './c') + not_fails.
+:- test afn(S, O, R) : (S = tst(n), O = []) => (R = './n') + not_fails
+   # "an alias with no match: the name in its first directory".
+
+% file_type(source): the source search
+:- test afn(S, O, R) : (S = a, O = [file_type(source)]) => (R = './a.pl') + not_fails.
+:- test afn(S, O, R) : (S = b, O = [file_type(source)]) => (R = './b/b.pl') + not_fails
+   # "a module in its own directory".
+:- test afn(S, O, R) : (S = p, O = [file_type(source)]) => (R = './p') + not_fails.
+:- test afn(S, O, R) : (S = n, O = [file_type(source)]) => (R = './n.pl') + not_fails
+   # "nothing found and no check: the first candidate".
+:- test afn(S, O, R) : (S = c, O = [file_type(source)]) => (R = './c.pl') + not_fails
+   # "a directory without its source: the first candidate".
+:- test afn(S, O, R) : (S = tst(b), O = [file_type(source), access(read)]) => (R = './b/b.pl') + not_fails.
+:- test afn(S, O, R) : (S = g, O = [file_type(source), suffix('.po'), access(exist)])
+   => (R = './g/g.po') + not_fails.
+
+% Checks: access(Mode) and file_type(directory)
+:- test afn(S, O, R) : (S = c, O = [file_type(source), access(read)])
+   + exception(error(existence_error(source_sink, c), _)).
+:- test afn(S, O, R) : (S = c, O = [file_type(source), access(read), file_errors(fail)]) + fails.
+:- test afn(S, O, R) : (S = tst(c), O = [file_type(source), access(read), file_errors(fail)]) + fails.
+:- test afn(S, O, R) : (S = a, O = [access(exist), file_errors(fail)]) + fails
+   # "without file_type(source), a.pl is not a candidate of a".
+:- test afn(S, O, R) : (S = 'k.txt', O = [access(read)]) => (R = './k.txt') + not_fails.
+:- test afn(S, O, R) : (S = c, O = [access(exist), file_errors(fail)]) + fails
+   # "a directory is a match only with file_type(directory)".
+:- test afn(S, O, R) : (S = c, O = [file_type(directory)]) => (R = './c') + not_fails.
+:- test afn(S, O, R) : (S = tst(b), O = [file_type(directory)]) => (R = './b') + not_fails.
+:- test afn(S, O, R) : (S = 'k.txt', O = [file_type(directory), file_errors(fail)]) + fails.
+:- test afn(S, O, R) : (S = n, O = [file_type(directory)])
+   + exception(error(existence_error(source_sink, n), _))
+   # "file_type(directory) is always checked".
+
+% relative_to(Dir)
+:- export(afn_in/3).
+% afn_in(Spec, SubDir, Rel): Spec relative to the directory SubDir of
+% the fixture
+afn_in(Spec, SubDir, Rel) :-
+    fixture(Root),
+    atom_concat(Root, '/', Root1),
+    atom_concat(Root1, SubDir, Dir),
+    absolute_file_name(Spec, Abs, [relative_to(Dir)]),
+    atom_concat(Root, Rel0, Abs),
+    atom_concat('.', Rel0, Rel).
+
+:- test afn_in(S, D, R) : (S = a, D = b) => (R = './b/a') + not_fails.
+:- test afn_in(S, D, R) : (S = tst(a), D = b) => (R = './a') + not_fails
+   # "an alias ignores relative_to/1".
+
+% Errors
+:- test afn(S, O, R) : (S = a, O = [bogus])
+   + exception(error(domain_error(absolute_file_name_option, bogus), _)).
+:- test afn(S, O, R) : (S = a, O = [access(bogus)])
+   + exception(error(domain_error(absolute_file_name_option, access(bogus)), _)).
+:- test afn(S, O, R) : (S = a, O = [suffix('.po')])
+   + exception(error(domain_error(absolute_file_name_option, suffix('.po')), _))
+   # "suffix/1 only with file_type(source)".
+:- test afn(S, O, R) : (S = f(a, b), O = [])
+   + exception(error(domain_error(source_sink, f(a, b)), _)).

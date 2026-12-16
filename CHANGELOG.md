@@ -60,6 +60,12 @@ Engine:
    `current_output(S), stream_property(S, alias(user_output))`
  - CHANGED: `absolute_file_name(user, F)` gives the file `user` of the
    current directory, as for any other name (it gave `user`)
+ - NEW: `absolute_file_name/3` in `engine(stream_basic)`, with the
+   options `file_type(source)` (the search for the source of a module,
+   with `opt/1` and `suffix/1`), `file_type(directory)`, `access/1`,
+   `file_errors/1` and `relative_to/1`; without `access/1` or
+   `file_type(directory)`, nothing is checked and the first candidate
+   is returned
  - CHANGED: `absolute_file_name/7` gives a directory as itself when no
    file `Dir/Name` (`Name` the last name of `Dir`) with the suffix is
    inside, or when the suffix is empty (it gave `Dir/Name`, which does

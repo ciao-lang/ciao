@@ -1172,6 +1172,149 @@ file_not_found_error(Spec) :-
     ; fail
     ).
 
+% (called from stream_basic:absolute_file_name/3)
+%
+% The candidates of Spec come from a naming policy (none: Spec itself;
+% file_type(source): the search of '$find_file'/8 with opt(_) and
+% suffix(_)); checks run only if asked, with file_type(directory) or
+% access(Mode).  Without checks, the first candidate is the result,
+% even if no file exists.
+:- export('$absolute_file_name_opts'/3).
+'$absolute_file_name_opts'(Spec, Opts, AbsFile) :-
+    afn_opts(Opts, o(Type, Opt0, Suffix0, Access, FileErrors, RelTo)),
+    afn_policy(Type, Opt0, Suffix0, Opt, Suffix),
+    ( Type == directory -> Check = yes
+    ; Access \== none -> Check = yes
+    ; Check = no
+    ),
+    afn_spec(Spec, RelTo, Name, Where),
+    ( ( Check == no ->
+          afn_first(Where, Name, Opt, Suffix, AbsFile0)
+      ; afn_checked(Where, Name, Opt, Suffix, Type, Access, AbsFile0)
+      ) ->
+        AbsFile = AbsFile0
+    ; afn_not_found(FileErrors, Spec)
+    ).
+
+% o(Type, Opt, Suffix, Access, FileErrors, RelTo), unset fields are
+% variables
+afn_opts(Opts, _) :- var(Opts), !,
+    throw(error(instantiation_error, absolute_file_name/3-3)).
+afn_opts([], O) :- !,
+    O = o(Type, _, _, Access, FileErrors, RelTo),
+    ( var(Type) -> Type = none ; true ),
+    ( var(Access) -> Access = none ; true ),
+    ( var(FileErrors) -> FileErrors = default ; true ),
+    ( var(RelTo) -> RelTo = '.' ; true ).
+afn_opts([X|Xs], O) :- !,
+    afn_opt(X, O),
+    afn_opts(Xs, O).
+afn_opts(Opts, _) :-
+    throw(error(type_error(list, Opts), absolute_file_name/3-3)).
+
+afn_opt(X, _) :- var(X), !,
+    throw(error(instantiation_error, absolute_file_name/3-3)).
+afn_opt(file_type(T), o(Type,_,_,_,_,_)) :- afn_file_type(T), !,
+    afn_set(Type, T).
+afn_opt(opt(X), o(_,Opt,_,_,_,_)) :- atom(X), !,
+    afn_set(Opt, X).
+afn_opt(suffix(X), o(_,_,Suffix,_,_,_)) :- atom(X), !,
+    afn_set(Suffix, X).
+afn_opt(access(M), o(_,_,_,Access,_,_)) :- afn_access_mode(M, _), !,
+    afn_set(Access, M).
+afn_opt(file_errors(E), o(_,_,_,_,FileErrors,_)) :- afn_file_errors(E), !,
+    afn_set(FileErrors, E).
+afn_opt(relative_to(D), o(_,_,_,_,_,RelTo)) :- atom(D), !,
+    afn_set(RelTo, D).
+afn_opt(X, _) :-
+    throw(error(domain_error(absolute_file_name_option, X), absolute_file_name/3-3)).
+
+% (the first occurrence of an option is the one used)
+afn_set(X, V) :- ( var(X) -> X = V ; true ).
+
+afn_file_type(T) :- atom(T), ( T = source -> true ; T = directory ).
+
+afn_file_errors(E) :- atom(E), ( E = error -> true ; E = fail ).
+
+% afn_access_mode(Mode, AccessMode): Mode for access(2)
+afn_access_mode(M, _) :- \+ atom(M), !, fail.
+afn_access_mode(none, -1).
+afn_access_mode(exist, 0).
+afn_access_mode(read, 4).
+afn_access_mode(write, 2).
+afn_access_mode(append, 2).
+afn_access_mode(execute, 1).
+afn_access_mode(search, 1).
+
+% Opt and Suffix: only with file_type(source)
+afn_policy(source, Opt0, Suffix0, Opt, Suffix) :- !,
+    ( var(Opt0) -> opt_suff(Opt) ; Opt = Opt0 ),
+    ( var(Suffix0) -> Suffix = '.pl' ; Suffix = Suffix0 ).
+afn_policy(_, Opt0, Suffix0, '', '') :-
+    ( var(Opt0), var(Suffix0) -> true
+    ; ( nonvar(Opt0) -> X = opt(Opt0) ; X = suffix(Suffix0) ),
+      throw(error(domain_error(absolute_file_name_option, X), absolute_file_name/3-3))
+    ).
+
+% Where Name is looked up: alias(Alias, RelTo) or dir(RelTo) (a
+% relative search path of an alias is relative to RelTo, as is a
+% relative Spec)
+afn_spec(Spec, _, _, _) :- var(Spec), !,
+    throw(error(instantiation_error, absolute_file_name/3-1)).
+afn_spec(Spec, RelTo, Name, alias(Alias, RelTo)) :-
+    functor(Spec, Alias, 1),
+    arg(1, Spec, Name0),
+    slash_to_path(Name0, Name),
+    atom(Name), !.
+afn_spec(Name, RelTo, Name, dir(RelTo)) :-
+    atom(Name), !.
+afn_spec(X, _, _, _) :-
+    throw(error(domain_error(source_sink, X), absolute_file_name/3-1)).
+
+% (nondet) the directories, in order
+afn_dir(dir(Dir), Dir).
+afn_dir(alias(Alias, RelTo), Dir) :-
+    file_search_path(Alias, Dir0),
+    atom(Dir0),
+    ( RelTo = '.' -> Dir = Dir0 ; path_concat(RelTo, Dir0, Dir) ).
+
+% No checks: the first directory where some candidate exists, else the
+% first candidate in the first directory (fails if there is no
+% directory: an alias with no search path)
+afn_first(Where, Name, Opt, Suffix, AbsFile) :-
+    ( afn_dir(Where, Dir),
+      '$find_file'(Dir, Name, Opt, Suffix, true, AbsFile0, _, _) ->
+        AbsFile = AbsFile0
+    ; afn_dir(Where, Dir) ->
+        '$find_file'(Dir, Name, Opt, Suffix, _, Path, _, _),
+        ( atom_concat(_, Suffix, Path) -> AbsFile = Path % (also Suffix='')
+        ; atom_concat(Path, Suffix, AbsFile)
+        )
+    ).
+
+% With checks: the first existing candidate that passes them (a
+% directory is a match only with file_type(directory))
+afn_checked(Where, Name, Opt, Suffix, Type, Access, AbsFile) :-
+    afn_dir(Where, Dir),
+    '$find_file'(Dir, Name, Opt, Suffix, true, AbsFile, _, _),
+    ( file_properties(AbsFile, directory, [], [], [], []) ->
+        Type == directory
+    ; Type \== directory
+    ),
+    afn_access_mode(Access, Mode),
+    ( Mode < 0 -> true ; file_exists(AbsFile, Mode) ),
+    !.
+
+afn_not_found(FileErrors, Spec) :-
+    ( FileErrors == fail -> fail
+    ; FileErrors == error -> afn_existence_error(Spec)
+    ; '$ferror_flag'(on, on) -> afn_existence_error(Spec)
+    ; fail
+    ).
+
+afn_existence_error(Spec) :-
+    throw(error(existence_error(source_sink, Spec), absolute_file_name/3-1)).
+
 % Get (relative) pathname from term notation (e.g., a/b/c -> 'a/b/c').
 % (see pathnames:pathname/1)
 slash_to_path((SubName/Name), Flat) :- !,

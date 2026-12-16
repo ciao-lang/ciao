@@ -44,7 +44,8 @@
 :- else.
 :- use_module(engine(internals), ['$open'/3]).
 :- endif.
-:- use_module(engine(internals), ['$absolute_file_name_checked'/7]).
+:- use_module(engine(internals), ['$absolute_file_name_checked'/7,
+    '$absolute_file_name_opts'/3]).
 
 % ---------------------------------------------------------------------------
 :- export(open/3).
@@ -953,6 +954,49 @@ atm_or_int(X) :- int(X).
 
 absolute_file_name(File, Abs) :-
     absolute_file_name(File, '_opt', '.pl', '.', Abs, _, _).
+
+% ---------------------------------------------------------------------------
+:- export(absolute_file_name/3).
+:- doc(absolute_file_name(Spec, AbsFile, Options), "@var{AbsFile} is
+   the absolute name of @var{Spec}, a relative or absolute path or a
+   @concept{path alias} (see @prop{sourcename/1}).  An alias is looked
+   up in its directories, in order.  @var{Options} is a list of:
+
+   @begin{itemize}
+   @item @tt{file_type(source)}: look for the source of a module:
+     @tt{Spec+Opt+Suffix} (if newer than @tt{Spec+Suffix}),
+     @tt{Spec+Suffix}, @tt{Spec} (if not a directory) and, if
+     @tt{Spec} is a directory, @tt{Spec/Name+Opt+Suffix} and
+     @tt{Spec/Name+Suffix}, where @tt{Name} is the last name of
+     @tt{Spec} (a module in its own directory).
+   @item @tt{opt(Opt)}, @tt{suffix(Suffix)}: with
+     @tt{file_type(source)} only, @tt{Opt} and @tt{Suffix} of the
+     search (by default, @tt{'_opt'} and @tt{'.pl'}).
+   @item @tt{file_type(directory)}: @var{AbsFile} is an existing
+     directory.
+   @item @tt{access(Mode)}: @var{AbsFile} exists and is accessible
+     with @tt{Mode}: @tt{none} (the default: nothing is checked),
+     @tt{exist}, @tt{read}, @tt{write}, @tt{append} (as @tt{write}),
+     @tt{execute} or @tt{search} (as @tt{execute}).
+   @item @tt{file_errors(Mode)}: if no file passes the checks, an
+     existence error (@tt{error}) or failure (@tt{fail}); by default,
+     as the @flag{fileerrors} flag says.
+   @item @tt{relative_to(Dir)}: a relative @var{Spec} (and a relative
+     directory of an alias) is relative to the directory @tt{Dir}
+     instead of the current directory.
+   @end{itemize}
+
+   The checks (@tt{file_type(directory)} and @tt{access(Mode)} other
+   than @tt{none}) skip a candidate that does not pass them, and a
+   directory unless @tt{file_type(directory)} is given.  Without
+   checks, @var{AbsFile} is the first candidate found or, if none
+   exists, the first candidate (in the first directory of an alias).
+   An unknown option is a domain error.").
+
+:- pred absolute_file_name(+sourcename, -atm, +list) + native.
+
+absolute_file_name(Spec, AbsFile, Options) :-
+    '$absolute_file_name_opts'(Spec, Options, AbsFile).
 
 % ---------------------------------------------------------------------------
 :- export(absolute_file_name/7).
