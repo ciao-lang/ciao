@@ -1423,7 +1423,9 @@ find_pl_filename(File, CurrDir, PlName, Base, Dir) :-
     opt_suff(Opt),
     ( '$find_file'(CurrDir, File, Opt, '.pl', true, PlName, Base, Dir) ->
         true
-    ; '$find_file'(CurrDir, File, Opt, '', true, PlName, Base, Dir)
+    ; % (a file with another extension, or none; not a directory)
+      '$find_file'(CurrDir, File, Opt, '', true, PlName, Base, Dir),
+      \+ file_properties(PlName, directory, [], [], [], [])
     ).
 find_pl_filename(File, CurrDir, PlName, Base, Dir) :-
     opt_suff(Opt),

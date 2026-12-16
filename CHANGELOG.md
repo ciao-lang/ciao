@@ -60,6 +60,10 @@ Engine:
    `current_output(S), stream_property(S, alias(user_output))`
  - CHANGED: `absolute_file_name(user, F)` gives the file `user` of the
    current directory, as for any other name (it gave `user`)
+ - CHANGED: `absolute_file_name/7` gives a directory as itself when no
+   file `Dir/Name` (`Name` the last name of `Dir`) with the suffix is
+   inside, or when the suffix is empty (it gave `Dir/Name`, which does
+   not exist)
  - CHANGED: `open/4` gives the ISO errors for its options: an unknown
    option is `domain_error(stream_option, Option)` (it was
    `domain_error(open_option_list, Options)`), a non-list is

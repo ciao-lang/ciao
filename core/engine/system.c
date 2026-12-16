@@ -1910,10 +1910,13 @@ CBOOL__PROTO(prolog_get_numcores)
      Path+Opt+Suffix
      Path+Suffix
      Path
-     Path/Path+Opt+Suffix
-     Path/Path+Suffix
-     Path/Path
-  
+   and, if Suffix is not empty and Path is a directory (e.g., a module
+   in its own directory, Path/Name.pl, where Name is the last name of
+   Path):
+     Path/Name+Opt+Suffix
+     Path/Name+Suffix
+   With an empty Suffix, a directory Path is found as itself.
+
    if any found, unify Found with true, and return in AbsPath, AbsBase
    and AbsDir the appropriate values, else unify Found with false, and
    return in AbsPath, AbsBase and AbsDir the values corresponding to
@@ -1931,6 +1934,7 @@ CBOOL__PROTO(prolog_find_file) {
   char *cp;
   struct stat file_status;
   int64_t t_opt, t_pri;
+  char *dirEnd = NULL; /* end of a directory Path, after looking inside */
 
   DEREF(X(0), X(0));
   if (AtomHasNul(X(0))) {
@@ -2018,9 +2022,21 @@ CBOOL__PROTO(prolog_find_file) {
 
   *bp = 0; /* reset to path (no opt, no suffix) */ 
 
+  if (dirEnd != NULL) {
+    /* nothing in directory Path: back to Path, not found */
+    cp = bp = dirEnd;
+    *cp = 0;
+    goto notFound;
+  }
+
   if(!access(pathBuf, F_OK)){
     stat(pathBuf, &file_status);
     if (S_ISDIR(file_status.st_mode)) {    /* directory */
+      if (!*suffix) {                      /* found itself */
+        CBOOL__UnifyCons(atom_true, X(4));
+        goto giveVals;
+      }
+      dirEnd = cp;
       while (*bp!='/') --bp;               /* duplicate dir name */
       *cp++ = *bp++ ;
       while (*bp!='/')
@@ -2036,7 +2052,7 @@ CBOOL__PROTO(prolog_find_file) {
     }
   }
 
-  /* not found */
+ notFound:
   CBOOL__UnifyCons(atom_fail, X(4));
 
  giveVals:
