@@ -1256,11 +1256,15 @@ afn_policy(_, Opt0, Suffix0, '', '') :-
       throw(error(domain_error(absolute_file_name_option, X), absolute_file_name/3-3))
     ).
 
-% Where Name is looked up: alias(Alias, RelTo) or dir(RelTo) (a
-% relative search path of an alias is relative to RelTo, as is a
-% relative Spec)
+% Where Name is looked up: alias(Alias, RelTo), bundle(Bundle) or
+% dir(RelTo) (a relative search path of an alias is relative to RelTo,
+% as is a relative Spec)
 afn_spec(Spec, _, _, _) :- var(Spec), !,
     throw(error(instantiation_error, absolute_file_name/3-1)).
+afn_spec(at_bundle(Bundle, Name0), _, Name, bundle(Bundle)) :-
+    atom(Bundle),
+    slash_to_path(Name0, Name),
+    atom(Name), !.
 afn_spec(Spec, RelTo, Name, alias(Alias, RelTo)) :-
     functor(Spec, Alias, 1),
     arg(1, Spec, Name0),
@@ -1271,8 +1275,10 @@ afn_spec(Name, RelTo, Name, dir(RelTo)) :-
 afn_spec(X, _, _, _) :-
     throw(error(domain_error(source_sink, X), absolute_file_name/3-1)).
 
-% (nondet) the directories, in order
+% (nondet) the directories, in order (none for an unknown bundle)
 afn_dir(dir(Dir), Dir).
+afn_dir(bundle(Bundle), Dir) :-
+    '$bundle_srcdir'(Bundle, Dir).
 afn_dir(alias(Alias, RelTo), Dir) :-
     file_search_path(Alias, Dir0),
     atom(Dir0),

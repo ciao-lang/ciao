@@ -8,8 +8,7 @@
    code, build areas, compiled code, and documentation) and the
    underlying file system.").
 
-:- use_module(engine(stream_basic),
-    [sourcename/1, absolute_file_name/7, fixed_absolute_file_name/3]).
+:- use_module(engine(stream_basic), [sourcename/1]).
 :- use_module(engine(internals),
     [ciao_wksp/2,
      ciao_root/1,
@@ -154,28 +153,11 @@ bundle_extend_path(ShortPath, F) :-
 :- export(ext_sourcename/1).
 :- regtype ext_sourcename(X) # "@var{X} is an extended symbolic
    reference to a file name (see @regtype{sourcename/1}), which
-   accepts paths of the form @tt{at_bundle(Bundle,RelPath)}.".
+   accepts paths of the form @tt{at_bundle(Bundle,RelPath)} (as
+   @pred{absolute_file_name/3} does).".
 
 ext_sourcename(at_bundle(Bundle, Rel)) :- atm(Bundle), atm(Rel).
 ext_sourcename(X) :- sourcename(X).
-
-:- export(ext_absolute_file_name/3).
-:- pred ext_absolute_file_name(+Path, +CurrDir, -AbsFile) :: ext_sourcename * atm * atm 
-   # "Like @pred{fixed_absolute_file_name/3} but allows @tt{at_bundle(Bundle,RelPath)} paths.".
-
-ext_absolute_file_name(at_bundle(Bundle, RelPath), _CurrDir, AbsFile) :- !,
-    bundle_path(Bundle, RelPath, AbsFile).
-ext_absolute_file_name(Path, CurrDir, AbsFile) :-
-    fixed_absolute_file_name(Path, CurrDir, AbsFile).
-
-:- export(ext_find_pl_filename/3).
-:- pred ext_find_pl_filename(+File, +CurrDir, -AbsFile) :: atm * ext_sourcename * atm
-   # "Resolve a @regtype{ext_sourcename/1},  .".
-
-ext_find_pl_filename(File, CurrDir, AbsFile) :-
-    ( File = at_bundle(Bundle, Rel) -> bundle_path(Bundle, Rel, AbsFile)
-    ; absolute_file_name(File, '', '.pl', CurrDir, _, AbsFile, _)
-    ).
 
 % ---------------------------------------------------------------------------
 
@@ -214,7 +196,9 @@ tidy_rel(Rel, Rel2) :-
 
 :- export(reverse_ext_find_pl_filename/2).
 :- pred reverse_ext_find_pl_filename(+AbsFile, -Spec) :: atm * ext_sourcename
-   # "Find most specific @var{P} such that @tt{ext_find_pl_filename('', P, F)}.".
+   # "Find the most specific @var{Spec} that names @var{AbsFile} (see
+      @pred{absolute_file_name/3}, which takes
+      @tt{at_bundle(Bundle,RelPath)} specs).".
 % E.g.,
 %   .../core/foo/lists.pl => library(lists)
 %     if 'foo' is a 'library path' of 'core' bundle

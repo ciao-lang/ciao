@@ -100,6 +100,25 @@ afn_in(Spec, SubDir, Rel) :-
 :- test afn_in(S, D, R) : (S = tst(a), D = b) => (R = './a') + not_fails
    # "an alias ignores relative_to/1".
 
+% at_bundle(Bundle, Path): Path in the source directory of Bundle
+:- export(afn_ends/3).
+% afn_ends(Spec, Options, End): the result ends with End
+afn_ends(Spec, Options, End) :-
+    absolute_file_name(Spec, Abs, Options),
+    atom_concat(_, End, Abs).
+
+:- test afn_ends(S, O, E) : (S = at_bundle(core, 'lib/lists'), O = [], E = '/core/lib/lists')
+   + not_fails.
+:- test afn_ends(S, O, E) : (S = at_bundle(core, lib/lists), O = [file_type(source), access(read)],
+     E = '/core/lib/lists.pl') + not_fails.
+:- test afn_ends(S, O, E) : (S = at_bundle(core, '.'), O = [file_type(directory)], E = '/core')
+   + not_fails.
+:- test afn_ends(S, O, E) : (S = at_bundle(nosuchbundle, x), O = [], E = x)
+   + exception(error(existence_error(source_sink, at_bundle(nosuchbundle, x)), _))
+   # "an unknown bundle has no directory".
+:- test afn_ends(S, O, E) : (S = at_bundle(nosuchbundle, x), O = [file_errors(fail)], E = x)
+   + fails.
+
 % Errors
 :- test afn(S, O, R) : (S = a, O = [bogus])
    + exception(error(domain_error(absolute_file_name_option, bogus), _)).

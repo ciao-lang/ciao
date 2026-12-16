@@ -102,7 +102,8 @@ src/*.c
 :- use_module(library(system), [file_exists/1]).
 
 :- use_module(library(bundle/bundle_paths),
-    [bundle_path/3, bundle_path/4, ext_absolute_file_name/3]).
+    [bundle_path/3, bundle_path/4]).
+:- use_module(engine(stream_basic), [absolute_file_name/3]).
 :- use_module(engine(system_info),
     [get_so_ext/1, get_a_ext/1, get_os/1, get_arch/1]).
 
@@ -183,7 +184,8 @@ eng_srcdirs(Eng) := [EngSrcDir] :-
 % options Opts: SrcDir, then those of usepath(Spec), resolved from SrcDir
 opts_srcdirs(SrcDir, Opts) := [SrcDir|Others] :-
     findall(Dir, ( member(usepath(Spec), Opts),
-                   ext_absolute_file_name(Spec, SrcDir, Dir) ), Others).
+                   absolute_file_name(Spec, Dir,
+                       [relative_to(SrcDir), file_errors(fail)]) ), Others).
 
 :- export(eng_h_alias/2).
 % Alias for .h files (for #include directives from C)

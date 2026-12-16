@@ -66,6 +66,12 @@ Engine:
    `file_errors/1` and `relative_to/1`; without `access/1` or
    `file_type(directory)`, nothing is checked and the first candidate
    is returned
+ - NEW: `absolute_file_name/3` takes the spec `at_bundle(Bundle, Path)`,
+   `Path` in the source directory of the bundle `Bundle`
+ - REMOVED: `ext_absolute_file_name/3` and `ext_find_pl_filename/3` of
+   `library(bundle/bundle_paths)`: use `absolute_file_name/3`, which
+   takes `at_bundle/2` specs (with `relative_to/1`; for the source,
+   `file_type(source)`)
  - CHANGED: `absolute_file_name/7` gives a directory as itself when no
    file `Dir/Name` (`Name` the last name of `Dir`) with the suffix is
    inside, or when the suffix is empty (it gave `Dir/Name`, which does

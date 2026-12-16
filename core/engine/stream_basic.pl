@@ -958,9 +958,11 @@ absolute_file_name(File, Abs) :-
 % ---------------------------------------------------------------------------
 :- export(absolute_file_name/3).
 :- doc(absolute_file_name(Spec, AbsFile, Options), "@var{AbsFile} is
-   the absolute name of @var{Spec}, a relative or absolute path or a
-   @concept{path alias} (see @prop{sourcename/1}).  An alias is looked
-   up in its directories, in order.  @var{Options} is a list of:
+   the absolute name of @var{Spec}, a relative or absolute path, a
+   @concept{path alias} (see @prop{sourcename/1}), or
+   @tt{at_bundle(Bundle, Path)} (@tt{Path} in the source directory of
+   the bundle @tt{Bundle}).  An alias is looked up in its directories,
+   in order.  @var{Options} is a list of:
 
    @begin{itemize}
    @item @tt{file_type(source)}: look for the source of a module:
@@ -978,9 +980,10 @@ absolute_file_name(File, Abs) :-
      with @tt{Mode}: @tt{none} (the default: nothing is checked),
      @tt{exist}, @tt{read}, @tt{write}, @tt{append} (as @tt{write}),
      @tt{execute} or @tt{search} (as @tt{execute}).
-   @item @tt{file_errors(Mode)}: if no file passes the checks, an
-     existence error (@tt{error}) or failure (@tt{fail}); by default,
-     as the @flag{fileerrors} flag says.
+   @item @tt{file_errors(Mode)}: if no file passes the checks, or
+     there is no directory to look in (an alias with no search path,
+     an unknown bundle), an existence error (@tt{error}) or failure
+     (@tt{fail}); by default, as the @flag{fileerrors} flag says.
    @item @tt{relative_to(Dir)}: a relative @var{Spec} (and a relative
      directory of an alias) is relative to the directory @tt{Dir}
      instead of the current directory.
