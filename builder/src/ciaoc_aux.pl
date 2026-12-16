@@ -613,13 +613,13 @@ exists_and_compilable(Dir) :-
 :- use_module(engine(internals), [dir_cache_name/2]).
 :- use_module(library(source_tree),
     [clean_compiler_output/1, clean_compiler_output_prefix/2]).
-:- use_module(engine(stream_basic), [fixed_absolute_file_name/3, close/1]).
+:- use_module(engine(stream_basic), [absolute_file_name/2, close/1]).
 :- use_module(library(system), [directory_files/2]).
 
 :- export(clean_tree/1).
 % Clean (compilation files in) a directory tree (recursively).
 clean_tree(Dir) :-
-    fixed_absolute_file_name(Dir, '.', AbsDir),
+    absolute_file_name(Dir, AbsDir),
     ( cachedir_prefix(AbsDir, Prefix) ->
         % out-of-tree build
         clean_cachedir_prefix(Prefix)

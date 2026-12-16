@@ -45,7 +45,7 @@ dir_to_bundle(BundleDir, Bundle) :-
 % normal file), using ciao_wksp/2. @var{Rel} is the
 % relative path within the workspace.
 lookup_workspace(File, Wksp, Rel) :-
-    fixed_absolute_file_name(File, '.', Path0),
+    absolute_file_name(File, Path0),
     ( lookup_workspace_(Path0, Wksp1, Rel1) ->
         Wksp = Wksp1, Rel = Rel1
     ; fail
