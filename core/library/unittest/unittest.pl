@@ -478,7 +478,7 @@ check_actions([Action|Actions]) :-
 % ---------------------------------------------------------------------------
 %! # Decide modules to test (frontend)
 
-:- use_module(engine(internals), [opt_suff/1]).
+:- use_module(engine(internals), [opt_suff/1, find_pl_filename/4]).
 :- use_module(library(compiler/c_itf), [module_from_base/2]).
 
 % TODO: keep it simple, use ciaopp for advanced stuff?
@@ -504,13 +504,10 @@ assert_modules_to_test(Target, _Opts) :- var(Target), !,
 assert_modules_to_test(Target, Opts) :- Target = [_|_], !,
     assert_modules_to_test_list(Target, Opts).
 assert_modules_to_test(Target, Opts) :-
-    ( % arg is an alias path
-      current_fact(opt_suff(Suff)),
-      absolute_file_name(Target, Suff, '.pl', '.', AbsFileName, Base, _AbsDir),
-      % (check that it exists, otherwise it may be a directory)
-      file_exists(AbsFileName) ->
+    ( find_pl_filename(Target, AbsFileName, Base, _) -> % a module
         assert_module_under_test(AbsFileName, Base)
-    ; file_exists(Target), file_property(Target, type(directory)) ->
+    ; atom(Target), file_exists(Target),
+      file_property(Target, type(directory)) ->
         ( get_opt(dir_rec, Opts) ->
             assert_modules_to_test_rec(Target, Opts)
         ; message(warning, ['target ', Target, ' is a directory, ignored (use dir_rec option)'])
