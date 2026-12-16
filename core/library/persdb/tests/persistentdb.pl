@@ -22,7 +22,8 @@ command_name(example_dynamic).
 command_name(example_static).
 
 initialize :-
-    ( absolute_file_name(library(persdb), PersDB),
+    ( absolute_file_name(library(persdb), PersDB,
+          [file_type(source), access(read)]),
       atom_concat(Dir, 'persdb.pl', PersDB),
       command_name(Command),
       atom_concat([Dir, 'tests/', Command], WCommand),

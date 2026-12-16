@@ -12,7 +12,7 @@
    ").
 
 
-:- use_module(engine(stream_basic), [absolute_file_name/2]).
+:- use_module(engine(stream_basic), [absolute_file_name/3]).
 :- use_module(library(system), [file_exists/1, using_windows/0, get_tmp_dir/1]).
 :- use_module(library(system_extra), [del_file_nofail/1, file_to_line/2]).
 :- use_module(library(process), [
@@ -182,7 +182,7 @@ process_args(DMod, Opts, ExecPath, ExecArgs) :-
         ExecArgs = ExecArgs0 % TODO: add ActRef (and RegProtocol?) as arguments to actmod_dist:dist_start/3
     ; Code = dynmod(ModSpec) ->
         ExecPath = ~ciaosh_exec,
-        absolute_file_name(ModSpec, ModPath),
+        absolute_file_name(ModSpec, ModPath, [file_type(source), access(read)]),
         term_to_atom(DMod:main([]), Goal), % TODO: pass ActRef (and RegProtocol?) as arguments to actmod_dist:dist_start/3
         ExecArgs = ['-q', '-f', '-u', ModPath, '-e', Goal]
     ; throw(error(unknown_code, actmod_spawn/3))
@@ -323,7 +323,7 @@ actmod_compile_all :-
 actmod_compile(DMod) :-
     ( '$dmod_prop'(DMod, libexec) ->
         '$dmod_src'(DMod, ModSpec),
-        absolute_file_name(ModSpec, ModPath),
+        absolute_file_name(ModSpec, ModPath, [file_type(source), access(read)]),
         atom_concat(ModBase, '.pl', ModPath),
         cmd_build(cmd_def(core, ModBase, DMod, [libexec])),
         actmod_check_bin(DMod)

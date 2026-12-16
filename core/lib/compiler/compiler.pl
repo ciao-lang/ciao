@@ -13,7 +13,7 @@
 :- doc(module, "This module provides a simplified interface to the
    Ciao compiler front-end (see @lib{toplevel} for details).").
 
-:- use_module(engine(stream_basic), [absolute_file_name/2]).
+:- use_module(engine(stream_basic), [absolute_file_name/3]).
 :- use_module(engine(messages_basic), [message/2]).
 :- use_module(library(system), [cd/1, working_directory/2]).
 :- use_module(library(compiler/c_itf)).
@@ -88,12 +88,15 @@ unload(File) :-
     unload_mod(File).
 
 set_debug_mode(File) :-
-    absolute_file_name(File, Source),
+    absolute_file_name(File, Source, [file_type(source), access(read)]),
     (interpret_file(Source), ! ; assertz_fact(interpret_file(Source))).
 
 set_nodebug_mode(File) :-
-    absolute_file_name(File, Source),
-    retractall_fact(interpret_file(Source)).
+    ( absolute_file_name(File, Source,
+          [file_type(source), access(read), file_errors(fail)]) ->
+        retractall_fact(interpret_file(Source))
+    ; true
+    ).
 
 set_debug_module(Mod) :- 
     module_pattern(Mod, MPat),

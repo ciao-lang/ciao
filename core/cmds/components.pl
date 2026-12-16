@@ -1,7 +1,7 @@
 :- module(components,[relevant_files/3],[assertions,hiord,datafacts]).
 
 :- use_module(library(compiler/c_itf), [process_files_from/7, defines_module/2, imports/5, false/1]).
-:- use_module(engine(stream_basic), [absolute_file_name/2]).
+:- use_module(engine(stream_basic), [absolute_file_name/3]).
 :- use_module(library(errhandle), [error_protect/2]).
 :- use_module(library(ctrlcclean), [ctrlc_clean/1]).
 :- use_module(library(aggregates), [findall/3]).  
@@ -42,7 +42,7 @@ relevant_files(Part,Files,G):-
 
 file_names([],[]).
 file_names([F|Files],[B|Bases]):-
-    absolute_file_name(F,B),
+    absolute_file_name(F,B, [file_type(source), access(read)]),
     file_names(Files,Bases).
 
 process([],_AllFiles).
@@ -57,8 +57,8 @@ ok(Base,AllFiles):-
     defines_module(Base, Module),
     imports(Module, Mod2, _F, _A, _EndMod),
     defines_module(Imp, Mod2),
-    absolute_file_name(Base, FSo),
-    absolute_file_name(Imp, FSi),
+    absolute_file_name(Base, FSo, [file_type(source), access(read)]),
+    absolute_file_name(Imp, FSi, [file_type(source), access(read)]),
     member(FSi,AllFiles),
     assertz_fact(reached(FSo, FSi)),
     fail.

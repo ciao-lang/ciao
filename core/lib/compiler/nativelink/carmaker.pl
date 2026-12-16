@@ -26,7 +26,7 @@
     [bundle_path/3, bundle_path/4]).
 :- use_module(library(sh_process), [sh_process_call/3]).
 :- use_module(engine(internals), [ciao_root/1, a_filename/2]).
-:- use_module(engine(stream_basic), [absolute_file_name/2]).
+:- use_module(engine(stream_basic), [absolute_file_name/3]).
 :- use_module(engine(messages_basic), [message/2]).
 :- use_module(library(compiler/nativelink/eng_defs),
     [opts_h_alias/2, opts_srcdirs/3, eng_cfg_path/4]).
@@ -63,7 +63,8 @@ add_static_objs(Opts0, Opts) :-
 
 get_static([], [], []).
 get_static([Spec|Specs], [Base|Bases], [FileA|FilesA]) :-
-    absolute_file_name(Spec, File),
+    absolute_file_name(Spec, File,
+        [file_type(source), access(read), file_errors(fail)]),
     atom_concat(Base, '.pl', File),
     a_filename(Base, FileA),
     file_exists(FileA),

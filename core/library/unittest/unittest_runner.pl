@@ -82,7 +82,8 @@ ciaosh_exec := ~cmd_path(core, plexe, 'ciaosh').
 :- meta_predicate unittest_runner_proc(?, pred(1)).
 unittest_runner_proc(Opts, RecvData) :-
     % Note: we cannot use invoke_ciaosh_batch/2 since it captures stdin
-    absolute_file_name(library(unittest/unittest_runner_common), Runner),
+    absolute_file_name(library(unittest/unittest_runner_common), Runner,
+        [file_type(source), access(read)]),
     cpx_process_call(~ciaosh_exec, ['-q', '-f', '-u', Runner, '-e', 'unittest_runner_batch'], [
         stdin(terms([runner_opts(Opts)])), % TODO: change if we modify read_data/2
         stdout(stream(MsgS)),
