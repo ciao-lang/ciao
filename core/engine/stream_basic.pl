@@ -966,6 +966,8 @@ absolute_file_name(Spec, AbsFile) :-
    @item @tt{opt(Opt)}, @tt{suffix(Suffix)}: with
      @tt{file_type(source)} only, @tt{Opt} and @tt{Suffix} of the
      search (by default, @tt{'_opt'} and @tt{'.pl'}).
+   @item @tt{base(Base)}: with @tt{file_type(source)} only, @tt{Base}
+     is @var{AbsFile} without @tt{Suffix} (if it ends with it).
    @item @tt{file_type(directory)}: @var{AbsFile} is an existing
      directory.
    @item @tt{access(Mode)}: @var{AbsFile} exists and is accessible

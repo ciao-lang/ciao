@@ -68,6 +68,30 @@ afn(Spec, Options, Rel) :-
 :- test afn(S, O, R) : (S = g, O = [file_type(source), suffix('.po'), access(exist)])
    => (R = './g/g.po') + not_fails.
 
+% base(Base): the name without the suffix
+:- export(afn_base/3).
+% afn_base(Spec, Options, RelBase): Base of Spec, relative to the
+% fixture root
+afn_base(Spec, Options, Rel) :-
+    fixture(Root),
+    append(Options, [base(Base), relative_to(Root)], Options1),
+    absolute_file_name(Spec, _, Options1),
+    atom_concat(Root, Rel0, Base),
+    atom_concat('.', Rel0, Rel).
+
+:- test afn_base(S, O, R) : (S = a, O = [file_type(source)]) => (R = './a') + not_fails.
+:- test afn_base(S, O, R) : (S = 'a.pl', O = [file_type(source)]) => (R = './a') + not_fails.
+:- test afn_base(S, O, R) : (S = b, O = [file_type(source)]) => (R = './b/b') + not_fails.
+:- test afn_base(S, O, R) : (S = p, O = [file_type(source)]) => (R = './p') + not_fails
+   # "no suffix: the name itself".
+:- test afn_base(S, O, R) : (S = 'k.txt', O = [file_type(source)]) => (R = './k.txt') + not_fails.
+:- test afn_base(S, O, R) : (S = n, O = [file_type(source)]) => (R = './n') + not_fails
+   # "a made-up name".
+:- test afn_base(S, O, R) : (S = g, O = [file_type(source), suffix('.po')]) => (R = './g/g') + not_fails.
+:- test afn_base(S, O, R) : (S = a, O = [])
+   + exception(error(domain_error(absolute_file_name_option, base(_)), _))
+   # "base/1 only with file_type(source)".
+
 % Checks: access(Mode) and file_type(directory)
 :- test afn(S, O, R) : (S = c, O = [file_type(source), access(read)])
    + exception(error(existence_error(source_sink, c), _)).

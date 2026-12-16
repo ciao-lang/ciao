@@ -1164,14 +1164,15 @@ absolute_file_name_in(Spec, Opt, Suffix, CurrDir, AliasDir, AbsFile, AbsBase, Ab
 % even if no file exists.
 :- export('$absolute_file_name_opts'/3).
 '$absolute_file_name_opts'(Spec, Opts, AbsFile) :-
-    afn_opts(Opts, o(Type, Opt0, Suffix0, Access, FileErrors, RelTo)),
-    afn_policy(Type, Opt0, Suffix0, Opt, Suffix),
+    afn_opts(Opts, o(Type, Opt0, Suffix0, Access, FileErrors, RelTo, Base)),
+    afn_policy(Type, Opt0, Suffix0, Base, Opt, Suffix),
     ( Type == directory -> Check = yes
     ; Access \== none -> Check = yes
     ; Check = no
     ),
     afn_resolve(Spec, RelTo, Check, Opt, Suffix, Type, Access, FileErrors,
-                absolute_file_name/3, AbsFile).
+                absolute_file_name/3, AbsFile),
+    afn_base(Base, Suffix, AbsFile).
 
 % (called from stream_basic:absolute_file_name/2)
 %
@@ -1192,12 +1193,12 @@ afn_resolve(Spec, RelTo, Check, Opt, Suffix, Type, Access, FileErrors, PI, AbsFi
     ; afn_not_found(FileErrors, Spec, PI)
     ).
 
-% o(Type, Opt, Suffix, Access, FileErrors, RelTo), unset fields are
+% o(Type, Opt, Suffix, Access, FileErrors, RelTo, Base), unset fields are
 % variables
 afn_opts(Opts, _) :- var(Opts), !,
     throw(error(instantiation_error, absolute_file_name/3-3)).
 afn_opts([], O) :- !,
-    O = o(Type, _, _, Access, FileErrors, RelTo),
+    O = o(Type, _, _, Access, FileErrors, RelTo, _),
     ( var(Type) -> Type = none ; true ),
     ( var(Access) -> Access = none ; true ),
     ( var(FileErrors) -> FileErrors = default ; true ),
@@ -1210,18 +1211,20 @@ afn_opts(Opts, _) :-
 
 afn_opt(X, _) :- var(X), !,
     throw(error(instantiation_error, absolute_file_name/3-3)).
-afn_opt(file_type(T), o(Type,_,_,_,_,_)) :- afn_file_type(T), !,
+afn_opt(file_type(T), o(Type,_,_,_,_,_,_)) :- afn_file_type(T), !,
     afn_set(Type, T).
-afn_opt(opt(X), o(_,Opt,_,_,_,_)) :- atom(X), !,
+afn_opt(opt(X), o(_,Opt,_,_,_,_,_)) :- atom(X), !,
     afn_set(Opt, X).
-afn_opt(suffix(X), o(_,_,Suffix,_,_,_)) :- atom(X), !,
+afn_opt(suffix(X), o(_,_,Suffix,_,_,_,_)) :- atom(X), !,
     afn_set(Suffix, X).
-afn_opt(access(M), o(_,_,_,Access,_,_)) :- afn_access_mode(M, _), !,
+afn_opt(access(M), o(_,_,_,Access,_,_,_)) :- afn_access_mode(M, _), !,
     afn_set(Access, M).
-afn_opt(file_errors(E), o(_,_,_,_,FileErrors,_)) :- afn_file_errors(E), !,
+afn_opt(file_errors(E), o(_,_,_,_,FileErrors,_,_)) :- afn_file_errors(E), !,
     afn_set(FileErrors, E).
-afn_opt(relative_to(D), o(_,_,_,_,_,RelTo)) :- atom(D), !,
+afn_opt(relative_to(D), o(_,_,_,_,_,RelTo,_)) :- atom(D), !,
     afn_set(RelTo, D).
+afn_opt(base(B), o(_,_,_,_,_,_,Base)) :- !,
+    afn_set(Base, b(B)).
 afn_opt(X, _) :-
     throw(error(domain_error(absolute_file_name_option, X), absolute_file_name/3-3)).
 
@@ -1242,15 +1245,24 @@ afn_access_mode(append, 2).
 afn_access_mode(execute, 1).
 afn_access_mode(search, 1).
 
-% Opt and Suffix: only with file_type(source)
-afn_policy(source, Opt0, Suffix0, Opt, Suffix) :- !,
+% Opt, Suffix and Base: only with file_type(source)
+afn_policy(source, Opt0, Suffix0, _, Opt, Suffix) :- !,
     ( var(Opt0) -> opt_suff(Opt) ; Opt = Opt0 ),
     ( var(Suffix0) -> Suffix = '.pl' ; Suffix = Suffix0 ).
-afn_policy(_, Opt0, Suffix0, '', '') :-
-    ( var(Opt0), var(Suffix0) -> true
-    ; ( nonvar(Opt0) -> X = opt(Opt0) ; X = suffix(Suffix0) ),
+afn_policy(_, Opt0, Suffix0, Base, '', '') :-
+    ( var(Opt0), var(Suffix0), var(Base) -> true
+    ; ( nonvar(Opt0) -> X = opt(Opt0)
+      ; nonvar(Suffix0) -> X = suffix(Suffix0)
+      ; Base = b(B), X = base(B)
+      ),
       throw(error(domain_error(absolute_file_name_option, X), absolute_file_name/3-3))
     ).
+
+% base(B): AbsFile without Suffix (if it ends with it)
+afn_base(Base, _, _) :- var(Base), !.
+afn_base(b(B), Suffix, AbsFile) :-
+    ( atom_concat(B0, Suffix, AbsFile) -> true ; B0 = AbsFile ),
+    B = B0.
 
 % Where Name is looked up: dir(RelTo) for a plain path, alias(Alias,
 % AliasDir) (a relative search path of the alias is relative to
