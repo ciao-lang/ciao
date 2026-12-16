@@ -58,6 +58,8 @@ Engine:
    and `user_output` (an alias can still be given wherever a stream is
    expected); so `current_output(user_output)` fails: use
    `current_output(S), stream_property(S, alias(user_output))`
+ - CHANGED: `absolute_file_name(user, F)` gives the file `user` of the
+   current directory, as for any other name (it gave `user`)
  - CHANGED: `open/4` gives the ISO errors for its options: an unknown
    option is `domain_error(stream_option, Option)` (it was
    `domain_error(open_option_list, Options)`), a non-list is

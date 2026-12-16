@@ -952,8 +952,6 @@ atm_or_int(X) :- int(X).
       @var{RelFileSpec}.".
 
 absolute_file_name(File, Abs) :-
-    File==user, !, Abs=user.
-absolute_file_name(File, Abs) :-
     absolute_file_name(File, '_opt', '.pl', '.', Abs, _, _).
 
 % ---------------------------------------------------------------------------
