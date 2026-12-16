@@ -13,7 +13,7 @@
 ").
 
 :- use_module(library(opendoc)).
-:- use_module(library(streams), [fixed_absolute_file_name/3]).
+:- use_module(engine(stream_basic), [absolute_file_name/2]).
 :- use_module(library(lists), [member/2, append/3]).
 :- use_module(engine(io_basic), [string_bytes/2]).
 
@@ -47,7 +47,7 @@ openpg(PGLoc, Path) :-
     ( Path = '' ->
         opendoc(URL)
     ; PGLoc = local ->
-        Path1 = ~fixed_absolute_file_name(Path, '.'),
+        Path1 = ~absolute_file_name(Path),
         path_split(Path1, _, Name),
         create_site_symlink(Path1, Name),
         URL2 = ~atom_concat(URL, ~atom_concat('#/tmp/', Name)),

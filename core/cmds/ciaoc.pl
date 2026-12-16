@@ -338,7 +338,7 @@ available when invoking @apl{ciaoc}:
 :- use_module(engine(internals),        ['$bootversion'/0,
     po_filename/2, itf_filename/2, asr_filename/2, ast_filename/2,
     docdecl_filename/2]).
-:- use_module(engine(stream_basic),     [fixed_absolute_file_name/3, flush_output/1]).
+:- use_module(engine(stream_basic),     [absolute_file_name/2, flush_output/1]).
 :- use_module(engine(io_basic),         [display/2, nl/1]).
 :- use_module(library(system),          [file_exists/1, delete_file/1]).
 :- use_module(library(lists),           [append/3]).
@@ -762,7 +762,7 @@ is_list_term(L) :- nonvar(L), ( L = [] -> true ; L = [_|T], is_list_term(T) ).
 % (--car-clean) What = clean for the car Dir, the input (see
 % nativelink__car)
 car_clean_what([Dir0], Dir, clean) :- !,
-    fixed_absolute_file_name(Dir0, '.', Dir).
+    absolute_file_name(Dir0, Dir).
 car_clean_what(_, _, _) :-
     message(error, ['--car-clean takes one car directory']),
     fail.
@@ -778,7 +778,7 @@ car_what([File], Dir0, Engine, Cfg, EngOpts, Dir, car(File, EngCar, Cfg, EngOpts
     ),
     % (absolute: the compiler runs in the directory of each module it
     % compiles, and emugen writes in the car then)
-    fixed_absolute_file_name(Dir0, '.', Dir),
+    absolute_file_name(Dir0, Dir),
     engine_car(Engine, EngDir),
     ( Engine == '' -> EngCar = default(EngDir) ; EngCar = given(EngDir) ).
 car_what(_, _, _, _, _, _, _) :-
@@ -830,7 +830,7 @@ clean_mods([]).
 clean_mods([File|Files]) :- clean_mod(File), clean_mods(Files).
 
 clean_mod(File) :-
-    fixed_absolute_file_name(File, '.', AbsFile),
+    absolute_file_name(File, AbsFile),
     ( atom_concat(Base, '.pl', AbsFile) -> true ; Base = AbsFile ),
     ( output_filename(Base, Name),
       file_exists(Name),

@@ -796,7 +796,7 @@ get_tmp_dir(TmpDir) :-
       file_exists(TmpDir0, 2) % 2 is for writing
     ),
     !,
-    fixed_absolute_file_name(TmpDir0, '.', TmpDir). % Normalize
+    absolute_file_name(TmpDir0, TmpDir). % Normalize
 
 try_tmpdir(TmpDir) :- using_windows, !,
     try_tmpdir_win32(TmpDir).
@@ -1170,7 +1170,7 @@ cyg2win_a(Path, WindifiedPath, Swap) :-
 environment variable in POSIX systems and APPDATA in Windows)".
 % TODO: use C function directly
 get_home(H) :-
-    fixed_absolute_file_name('~', '.', H).
+    absolute_file_name('~', H).
 
 % ---------------------------------------------------------------------------
 :- export(find_executable/2). % TODO: use c_find_exec() from system.c (take Prolog as reference)

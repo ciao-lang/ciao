@@ -38,7 +38,7 @@
      getenvstr/2]).
 :- use_module(library(compiler/nativelink/eng_defs), [get_engine_dir/2]).
 :- use_module(engine(system_info), [get_os/1, get_platform/1]).
-:- use_module(engine(stream_basic), [fixed_absolute_file_name/3]).
+:- use_module(engine(stream_basic), [absolute_file_name/2]).
 :- use_module(engine(internals), [ciao_root/1, ciao_path/1]).
 
 % ---------------------------------------------------------------------------
@@ -72,7 +72,7 @@ shlib_refs(F, Refs) :-
     findall(Ref-File, ( member(X, Xs), ldd_ref(X, Ref, File) ), Refs).
 shlib_refs(F, Refs) :-
     get_os('Win32'), !,
-    fixed_absolute_file_name(F, '.', Path),
+    absolute_file_name(F, Path),
     path_split(Path, Dir, _),
     process_call(path(objdump), ['-p', Path],
                  [env(['LC_ALL'='C']), stdout(atmlist(Lines))]),
@@ -129,7 +129,7 @@ win32_resolve_ref(Dir, Ref, Key, File) :-
       path_concat(SearchDir, Ref, Candidate),
       file_exists(Candidate),
       \+ file_property(Candidate, type(directory)) ->
-        fixed_absolute_file_name(Candidate, '.', File)
+        absolute_file_name(Candidate, File)
     ; File = not_found
     ).
 
@@ -144,7 +144,7 @@ win32_search_dll_dir(_, Dir) :-
 win32_system_dir(Dir) :-
     getenvstr('SystemRoot', Cs),
     atom_codes(Path, Cs),
-    fixed_absolute_file_name(Path, '.', Root),
+    absolute_file_name(Path, Root),
     ( path_concat(Root, 'System32', Dir) ; Dir = Root ).
 
 win32_engine_dll(File) :-
