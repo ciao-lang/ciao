@@ -45,7 +45,7 @@
 :- use_module(engine(internals), ['$open'/3]).
 :- endif.
 :- use_module(engine(internals), ['$absolute_file_name_checked'/7,
-    '$absolute_file_name_opts'/3]).
+    '$absolute_file_name_opts'/3, '$absolute_file_name_path'/2]).
 
 % ---------------------------------------------------------------------------
 :- export(open/3).
@@ -934,26 +934,18 @@ atm_or_int(X) :- int(X).
 
 % ---------------------------------------------------------------------------
 :- export(absolute_file_name/2).
-% TODO: Default behavior of this predicate may not be standard, fix
-%   (see fixed_absolute_file_name/3)
-:- doc(absolute_file_name(RelFileSpec, AbsFileSpec), "If
-   @var{RelFileSpec} is an absolute pathname then do an absolute
-   lookup. If @var{RelFileSpec} is a relative pathname then prefix the
-   name with the name of the current directory and do an absolute
-   lookup.  If @var{RelFileSpec} is a path alias, perform the lookup
-   following the path alias rules (see @prop{sourcename/1}). In all
-   cases: if a matching file with suffix @tt{.pl} exists, then
-   @var{AbsFileSpec} will be unified with this file.  Failure to open
-   a file normally causes an exception.  The behaviour can be
-   controlled by the @flag{fileerrors} @concept{prolog flag}.").
+:- doc(absolute_file_name(Spec, AbsFile), "@var{AbsFile} is the
+   absolute name of @var{Spec}, as @pred{absolute_file_name/3} with no
+   options: a relative path is relative to the current directory, an
+   alias names the first of its directories where @var{Spec} exists
+   (else its first directory), and no suffix is added.  Use
+   @tt{absolute_file_name(Spec, AbsFile, [file_type(source)])} to look
+   for the source of a module.").
 
-:- pred absolute_file_name(+RelFileSpec, -AbsFileSpec) 
-   :: sourcename * atm + native
-   # "@var{AbsFileSpec} is the absolute name (with full path) of 
-      @var{RelFileSpec}.".
+:- pred absolute_file_name(+sourcename, -atm) + native.
 
-absolute_file_name(File, Abs) :-
-    absolute_file_name(File, '_opt', '.pl', '.', Abs, _, _).
+absolute_file_name(Spec, AbsFile) :-
+    '$absolute_file_name_path'(Spec, AbsFile).
 
 % ---------------------------------------------------------------------------
 :- export(absolute_file_name/3).

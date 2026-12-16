@@ -1,8 +1,9 @@
 :- module(_, [], [assertions, nativeprops, datafacts]).
 
-:- doc(title, "Tests for absolute_file_name/3 of stream_basic.pl").
+:- doc(title, "Tests for absolute_file_name/2,3 of stream_basic.pl").
 
-:- use_module(engine(stream_basic), [absolute_file_name/3, open/3, close/1]).
+:- use_module(engine(stream_basic), [absolute_file_name/2,
+    absolute_file_name/3, open/3, close/1]).
 :- use_module(library(dynamic/dynamic_rt), [assertz/1]).
 :- use_module(library(system), [mktemp_in_tmp/2, delete_file/1,
     make_directory/1, working_directory/2]).
@@ -83,6 +84,29 @@ afn(Spec, Options, Rel) :-
 :- test afn(S, O, R) : (S = n, O = [file_type(directory)])
    + exception(error(existence_error(source_sink, n), _))
    # "file_type(directory) is always checked".
+
+% absolute_file_name/2: as /3 with no options
+:- export(afn2/2).
+% afn2(Spec, Rel): absolute_file_name/2 of Spec in the fixture root
+afn2(Spec, Rel) :-
+    fixture(Root),
+    working_directory(Old, Root),
+    catch(absolute_file_name(Spec, Abs), E, true),
+    working_directory(_, Old),
+    ( var(E) -> true ; throw(E) ),
+    atom_concat(Root, Rel0, Abs),
+    atom_concat('.', Rel0, Rel).
+
+:- test afn2(S, R) : (S = a) => (R = './a') + not_fails
+   # "no suffix is added".
+:- test afn2(S, R) : (S = 'a.pl') => (R = './a.pl') + not_fails.
+:- test afn2(S, R) : (S = b) => (R = './b') + not_fails
+   # "a directory is itself".
+:- test afn2(S, R) : (S = n) => (R = './n') + not_fails.
+:- test afn2(S, R) : (S = tst(a)) => (R = './a') + not_fails.
+:- test afn2(S, R) : (S = tst('a.pl')) => (R = './a.pl') + not_fails.
+:- test afn2(S, R) : (S = f(a, b))
+   + exception(error(domain_error(source_sink, f(a, b)), absolute_file_name/2-1)).
 
 % relative_to(Dir)
 :- export(afn_in/3).

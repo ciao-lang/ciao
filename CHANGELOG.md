@@ -33,6 +33,10 @@ on the backslash being dropped must write the character alone, or `\\`
 for a backslash (`'\\=='`, not `'\=='`); the flag `character_escapes`
 set to `sicstus` keeps the old reading.
 
+`absolute_file_name/2` no longer looks for a source (see Engine): code
+that relied on it to add `.pl`, or to find `Dir/Dir.pl` for a directory
+`Dir`, must use `absolute_file_name(Spec, F, [file_type(source)])`.
+
 Engine:
 
  - FIXED: after a query from C (e.g., `ciao_commit_call_term()` in
@@ -66,6 +70,10 @@ Engine:
    `file_errors/1` and `relative_to/1`; without `access/1` or
    `file_type(directory)`, nothing is checked and the first candidate
    is returned
+ - CHANGED: `absolute_file_name/2` is `absolute_file_name/3` with no
+   options: the path as given, relative to the current directory, with
+   no suffix added (it was the search for the source of a module: `.pl`
+   added, `Dir/Dir.pl` for a directory `Dir`)
  - NEW: `absolute_file_name/3` takes the spec `at_bundle(Bundle, Path)`,
    `Path` in the source directory of the bundle `Bundle`
  - REMOVED: `ext_absolute_file_name/3` and `ext_find_pl_filename/3` of

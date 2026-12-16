@@ -1170,13 +1170,26 @@ absolute_file_name_in(Spec, Opt, Suffix, CurrDir, AliasDir, AbsFile, AbsBase, Ab
     ; Access \== none -> Check = yes
     ; Check = no
     ),
-    afn_spec(Spec, RelTo, RelTo, absolute_file_name/3, Name, Where),
+    afn_resolve(Spec, RelTo, Check, Opt, Suffix, Type, Access, FileErrors,
+                absolute_file_name/3, AbsFile).
+
+% (called from stream_basic:absolute_file_name/2)
+%
+% absolute_file_name/3 with no options
+:- export('$absolute_file_name_path'/2).
+'$absolute_file_name_path'(Spec, AbsFile) :-
+    afn_resolve(Spec, '.', no, '', '', none, none, default,
+                absolute_file_name/2, AbsFile).
+
+% (errors name PI)
+afn_resolve(Spec, RelTo, Check, Opt, Suffix, Type, Access, FileErrors, PI, AbsFile) :-
+    afn_spec(Spec, RelTo, RelTo, PI, Name, Where),
     ( ( Check == no ->
           afn_first(Where, Name, Opt, Suffix, AbsFile0)
       ; afn_checked(Where, Name, Opt, Suffix, Type, Access, AbsFile0)
       ) ->
         AbsFile = AbsFile0
-    ; afn_not_found(FileErrors, Spec, absolute_file_name/3)
+    ; afn_not_found(FileErrors, Spec, PI)
     ).
 
 % o(Type, Opt, Suffix, Access, FileErrors, RelTo), unset fields are
