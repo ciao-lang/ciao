@@ -1134,42 +1134,25 @@ file_search_path(.,.).
 
 % (called from stream_basic:absolute_file_name/7)
 :- export('$absolute_file_name_checked'/7).
-'$absolute_file_name_checked'(Spec, Opt, Suffix, _CurrDir, AbsFile, AbsBase, AbsDir) :-
-    absolute_file_name_(Spec, Opt, Suffix, _CurrDir, AbsFile, AbsBase, AbsDir).
-
-absolute_file_name_(Spec, Opt, Suffix, CurrDir, AbsFile, AbsBase, AbsDir) :-
+'$absolute_file_name_checked'(Spec, Opt, Suffix, CurrDir, AbsFile, AbsBase, AbsDir) :-
     absolute_file_name_in(Spec, Opt, Suffix, CurrDir, '.', AbsFile, AbsBase, AbsDir).
 
 % TODO: move preds here and reexport/wrap from pathnames
 % (copy of pathnames that can be used before modules are initialized)
 :- include(library(pathnames_boot)).
 
+% A plain path is the result of '$find_file'/8, found or not; an alias
+% or a bundle, the first of its directories where something is found
 % (a relative search path of an alias, e.g., file_search_path(.,.), is
 % relative to AliasDir)
-absolute_file_name_in(Spec, Opt, Suffix, _CurrDir, AliasDir, AbsFile, AbsBase, AbsDir) :-
-    % Test Spec to be an alias (e.g., library(a/b/c)).
-    nonvar(Spec),
-    functor(Spec, Alias, 1),
-    arg(1,Spec,Name0),
-    slash_to_path(Name0, Name),
-    atom(Name), !,
-    ( file_search_path(Alias, Dir0),
-      atom(Dir0),
-      ( AliasDir = '.' -> Dir = Dir0 ; path_concat(AliasDir, Dir0, Dir) ),
+absolute_file_name_in(Spec, Opt, Suffix, CurrDir, AliasDir, AbsFile, AbsBase, AbsDir) :-
+    afn_spec(Spec, CurrDir, AliasDir, absolute_file_name/7, Name, Where),
+    ( Where = dir(Dir) ->
+        '$find_file'(Dir, Name, Opt, Suffix, _, AbsFile, AbsBase, AbsDir)
+    ; afn_dir(Where, Dir),
       '$find_file'(Dir, Name, Opt, Suffix, true, AbsFile, AbsBase, AbsDir) ->
         true
-    ; file_not_found_error(Spec)
-    ).
-absolute_file_name_in(Name, Opt, Suffix, CurrDir, _AliasDir, AbsFile, AbsBase, AbsDir) :-
-    atom(Name), !,
-    '$find_file'(CurrDir, Name, Opt, Suffix, _, AbsFile, AbsBase, AbsDir).
-absolute_file_name_in(X, _, _, _, _, _, _, _) :-
-    throw(error(domain_error(source_sink, X), absolute_file_name/7-1)).
-
-file_not_found_error(Spec) :-
-    ( '$ferror_flag'(on, on) ->
-        throw(error(existence_error(source_sink,Spec), absolute_file_name/7-1))
-    ; fail
+    ; afn_not_found(default, Spec, absolute_file_name/7)
     ).
 
 % (called from stream_basic:absolute_file_name/3)
@@ -1187,13 +1170,13 @@ file_not_found_error(Spec) :-
     ; Access \== none -> Check = yes
     ; Check = no
     ),
-    afn_spec(Spec, RelTo, Name, Where),
+    afn_spec(Spec, RelTo, RelTo, absolute_file_name/3, Name, Where),
     ( ( Check == no ->
           afn_first(Where, Name, Opt, Suffix, AbsFile0)
       ; afn_checked(Where, Name, Opt, Suffix, Type, Access, AbsFile0)
       ) ->
         AbsFile = AbsFile0
-    ; afn_not_found(FileErrors, Spec)
+    ; afn_not_found(FileErrors, Spec, absolute_file_name/3)
     ).
 
 % o(Type, Opt, Suffix, Access, FileErrors, RelTo), unset fields are
@@ -1256,33 +1239,33 @@ afn_policy(_, Opt0, Suffix0, '', '') :-
       throw(error(domain_error(absolute_file_name_option, X), absolute_file_name/3-3))
     ).
 
-% Where Name is looked up: alias(Alias, RelTo), bundle(Bundle) or
-% dir(RelTo) (a relative search path of an alias is relative to RelTo,
-% as is a relative Spec)
-afn_spec(Spec, _, _, _) :- var(Spec), !,
-    throw(error(instantiation_error, absolute_file_name/3-1)).
-afn_spec(at_bundle(Bundle, Name0), _, Name, bundle(Bundle)) :-
+% Where Name is looked up: dir(RelTo) for a plain path, alias(Alias,
+% AliasDir) (a relative search path of the alias is relative to
+% AliasDir) or bundle(Bundle); errors name PI
+afn_spec(Spec, _, _, PI, _, _) :- var(Spec), !,
+    throw(error(instantiation_error, PI-1)).
+afn_spec(at_bundle(Bundle, Name0), _, _, _, Name, bundle(Bundle)) :-
     atom(Bundle),
     slash_to_path(Name0, Name),
     atom(Name), !.
-afn_spec(Spec, RelTo, Name, alias(Alias, RelTo)) :-
+afn_spec(Spec, _, AliasDir, _, Name, alias(Alias, AliasDir)) :-
     functor(Spec, Alias, 1),
     arg(1, Spec, Name0),
     slash_to_path(Name0, Name),
     atom(Name), !.
-afn_spec(Name, RelTo, Name, dir(RelTo)) :-
+afn_spec(Name, RelTo, _, _, Name, dir(RelTo)) :-
     atom(Name), !.
-afn_spec(X, _, _, _) :-
-    throw(error(domain_error(source_sink, X), absolute_file_name/3-1)).
+afn_spec(X, _, _, PI, _, _) :-
+    throw(error(domain_error(source_sink, X), PI-1)).
 
 % (nondet) the directories, in order (none for an unknown bundle)
 afn_dir(dir(Dir), Dir).
 afn_dir(bundle(Bundle), Dir) :-
     '$bundle_srcdir'(Bundle, Dir).
-afn_dir(alias(Alias, RelTo), Dir) :-
+afn_dir(alias(Alias, AliasDir), Dir) :-
     file_search_path(Alias, Dir0),
     atom(Dir0),
-    ( RelTo = '.' -> Dir = Dir0 ; path_concat(RelTo, Dir0, Dir) ).
+    ( AliasDir = '.' -> Dir = Dir0 ; path_concat(AliasDir, Dir0, Dir) ).
 
 % No checks: the first directory where some candidate exists, else the
 % first candidate in the first directory (fails if there is no
@@ -1311,15 +1294,16 @@ afn_checked(Where, Name, Opt, Suffix, Type, Access, AbsFile) :-
     ( Mode < 0 -> true ; file_exists(AbsFile, Mode) ),
     !.
 
-afn_not_found(FileErrors, Spec) :-
+% (FileErrors: error, fail or default, as the fileerrors flag says)
+afn_not_found(FileErrors, Spec, PI) :-
     ( FileErrors == fail -> fail
-    ; FileErrors == error -> afn_existence_error(Spec)
-    ; '$ferror_flag'(on, on) -> afn_existence_error(Spec)
+    ; FileErrors == error -> afn_existence_error(Spec, PI)
+    ; '$ferror_flag'(on, on) -> afn_existence_error(Spec, PI)
     ; fail
     ).
 
-afn_existence_error(Spec) :-
-    throw(error(existence_error(source_sink, Spec), absolute_file_name/3-1)).
+afn_existence_error(Spec, PI) :-
+    throw(error(existence_error(source_sink, Spec), PI-1)).
 
 % Get (relative) pathname from term notation (e.g., a/b/c -> 'a/b/c').
 % (see pathnames:pathname/1)
