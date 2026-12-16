@@ -1028,14 +1028,9 @@ absolute_file_name(Spec, Opt, Suffix, CurrDir, AbsFile, AbsBase, AbsDir) :-
 
 % ---------------------------------------------------------------------------
 :- export(fixed_absolute_file_name/3).
-% TODO: There is a problem with absolute_file_name/?, reported by
-% Paulo Moura (it duplicates the last name -- this is necessary for
-% locating modules but really strange for the end user).
+% (deprecated: use absolute_file_name/3 with relative_to(CurrDir))
 fixed_absolute_file_name(X, CurrDir, Y) :-
-    Dummy = '/(((...D-U-M-M-Y...)))',
-    atom_concat(X, Dummy, X1),
-    absolute_file_name(X1, '_opt', '.pl', CurrDir, Y1, _, _),
-    atom_concat(Y, Dummy, Y1).
+    absolute_file_name(X, Y, [relative_to(CurrDir)]).
 
 % ---------------------------------------------------------------------------
 :- export(stream/1).
