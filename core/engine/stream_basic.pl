@@ -1022,12 +1022,6 @@ absolute_file_name(Spec, Opt, Suffix, CurrDir, AbsFile, AbsBase, AbsDir) :-
     '$absolute_file_name_checked'(Spec, Opt, Suffix, CurrDir, AbsFile, AbsBase, AbsDir).
 
 % ---------------------------------------------------------------------------
-:- export(fixed_absolute_file_name/3).
-% (deprecated: use absolute_file_name/3 with relative_to(CurrDir))
-fixed_absolute_file_name(X, CurrDir, Y) :-
-    absolute_file_name(X, Y, [relative_to(CurrDir)]).
-
-% ---------------------------------------------------------------------------
 :- export(stream/1).
 :- doc(stream/1, "Streams correspond to the file pointers used at
    the operating system level, and usually represent opened files.

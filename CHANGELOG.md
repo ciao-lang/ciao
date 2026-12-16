@@ -80,6 +80,9 @@ Engine:
    `library(bundle/bundle_paths)`: use `absolute_file_name/3`, which
    takes `at_bundle/2` specs (with `relative_to/1`; for the source,
    `file_type(source)`)
+ - REMOVED: `fixed_absolute_file_name/3` of `engine(stream_basic)`:
+   use `absolute_file_name(Spec, F, [relative_to(Dir)])`, or
+   `absolute_file_name/2` when `Dir` is `'.'`
  - CHANGED: `absolute_file_name/7` gives a directory as itself when no
    file `Dir/Name` (`Name` the last name of `Dir`) with the suffix is
    inside, or when the suffix is empty (it gave `Dir/Name`, which does
