@@ -229,10 +229,10 @@ test :- !,
     Dirs1 = [~bundle_path(core, 'library')|Dirs0], runtests_dir(core, 'library'),
     CoreTestsDir = ~bundle_path(core, 'tests'),
     ( exists_and_compilable(CoreTestsDir) ->
-        do_ciaotests(CoreTestsDir, St), Dirs0 = [CoreTestsDir]
-    ; St = 0, Dirs0 = []
+        do_ciaotests(CoreTestsDir, St), Dirs0 = [CoreTestsDir], EngTests = yes
+    ; St = 0, Dirs0 = [], EngTests = no
     ),
-    show_test_stats(Dirs),
+    show_test_stats(Dirs, EngTests),
     % (fails, after the summary, if a test of core/tests did not pass)
     St = 0.
 
@@ -253,12 +253,17 @@ do_ciaotests(CoreTestsDir, St) :-
     ], [status(St)]),
     working_directory(_, ThisDir).
 
-show_test_stats(Target) :-
+% (EngTests = yes: also the tests of engine modules, see
+% core_tests(run_tests))
+show_test_stats(Dirs, EngTests) :-
     normal_message("summary of tests", []),
-    invoke_ciaosh_batch([
-      use_module(library(unittest), [run_tests/3]),
-      run_tests(Target, [dir_rec, onlystats], [show_results])
-    ]).
+    Opts = [dir_rec, onlystats],
+    ( EngTests = yes ->
+        Cmds = [use_module(core_tests(run_tests), [engine_tests/1]),
+                (engine_tests(Es), run_tests([Dirs|Es], Opts, [show_results]))]
+    ; Cmds = [run_tests(Dirs, Opts, [show_results])]
+    ),
+    invoke_ciaosh_batch([use_module(library(unittest), [run_tests/3])|Cmds]).
 
 % TODO: Missing cleaning code! (incomplete)
 %       find . -name '*.po' -exec rm {} \;
