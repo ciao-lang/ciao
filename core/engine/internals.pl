@@ -1140,14 +1140,7 @@ file_search_path(.,.).
 :- export(opt_suff/1).
 opt_suff('_opt').
 
-%:- pred absolute_file_name(+sourcename,+atm,+atm,+atm,-atm,-atm,-atm).
-
 % TODO: define a data types for module spec, slash paths, etc.
-
-% (called from stream_basic:absolute_file_name/7)
-:- export('$absolute_file_name_checked'/7).
-'$absolute_file_name_checked'(Spec, Opt, Suffix, CurrDir, AbsFile, AbsBase, AbsDir) :-
-    absolute_file_name_in(Spec, Opt, Suffix, CurrDir, '.', AbsFile, AbsBase, AbsDir).
 
 % TODO: move preds here and reexport/wrap from pathnames
 % (copy of pathnames that can be used before modules are initialized)
@@ -1156,15 +1149,15 @@ opt_suff('_opt').
 % A plain path is the result of '$find_file'/8, found or not; an alias
 % or a bundle, the first of its directories where something is found
 % (a relative search path of an alias, e.g., file_search_path(.,.), is
-% relative to AliasDir)
-absolute_file_name_in(Spec, Opt, Suffix, CurrDir, AliasDir, AbsFile, AbsBase, AbsDir) :-
-    afn_spec(Spec, CurrDir, AliasDir, absolute_file_name/7, Name, Where),
+% relative to CurrDir)
+absolute_file_name_in(Spec, Opt, Suffix, CurrDir, AbsFile, AbsBase, AbsDir) :-
+    afn_spec(Spec, CurrDir, CurrDir, find_pl_filename/5, Name, Where),
     ( Where = dir(Dir) ->
         '$find_file'(Dir, Name, Opt, Suffix, _, AbsFile, AbsBase, AbsDir)
     ; afn_dir(Where, Dir),
       '$find_file'(Dir, Name, Opt, Suffix, true, AbsFile, AbsBase, AbsDir) ->
         true
-    ; afn_not_found(default, Spec, absolute_file_name/7)
+    ; afn_not_found(default, Spec, find_pl_filename/5)
     ).
 
 % (called from stream_basic:absolute_file_name/3)
@@ -1599,7 +1592,7 @@ find_pl_filename(File, CurrDir, PlName, Base, Dir) :-
     ).
 find_pl_filename(File, CurrDir, PlName, Base, Dir) :-
     opt_suff(Opt),
-    absolute_file_name_in(File, Opt, '.pl', CurrDir, CurrDir, PlName, Base, Dir).
+    absolute_file_name_in(File, Opt, '.pl', CurrDir, PlName, Base, Dir).
 
 % :- export(find_c_filename/4).
 % find_c_filename(File, CName, Base, Dir) :- 

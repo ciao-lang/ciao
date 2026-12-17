@@ -1023,7 +1023,7 @@ get_file_itf(ItfLevel, Base, _Type) :-
         end_doing,
         ( retract_fact(itf_missing_file(Base, File)) -> % (as get_base_name/4)
             retractall_fact(itf_missing_file(Base, _)),
-            throw(error(existence_error(source_sink,File), absolute_file_name/7-1))
+            throw(error(existence_error(source_sink,File), find_pl_filename/5-1))
         ; true
         ),
         assertz_fact(already_have_itf(Base,ItfLevel))
@@ -1191,7 +1191,7 @@ compute_base_name_in(CurrDir, File, Base, PlName, Dir) :-
     set_prolog_flag(fileerrors, OldFE),
     ( OK = yes -> true
     ; throw(error(existence_error(source_sink,File),
-                  absolute_file_name/7-1))
+                  find_pl_filename/5-1))
     ).
 
 file_defines_module(user, user) :- !.

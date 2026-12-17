@@ -44,8 +44,8 @@
 :- else.
 :- use_module(engine(internals), ['$open'/3]).
 :- endif.
-:- use_module(engine(internals), ['$absolute_file_name_checked'/7,
-    '$absolute_file_name_opts'/3, '$absolute_file_name_path'/2]).
+:- use_module(engine(internals), ['$absolute_file_name_opts'/3,
+    '$absolute_file_name_path'/2]).
 
 % ---------------------------------------------------------------------------
 :- export(open/3).
@@ -992,34 +992,6 @@ absolute_file_name(Spec, AbsFile) :-
 
 absolute_file_name(Spec, AbsFile, Options) :-
     '$absolute_file_name_opts'(Spec, Options, AbsFile).
-
-% ---------------------------------------------------------------------------
-:- export(absolute_file_name/7).
-:- doc(absolute_file_name(Spec, Opt, Suffix, CurrDir, AbsFile, AbsBase, AbsDir),
-   "@var{AbsFile} is the absolute name (with full path) of @var{Spec},
-   which has an optional first suffix @var{Opt} and an optional second
-   suffix @var{Suffix}, when the current directory is @var{CurrDir}.
-   @var{AbsBase} is the same as @var{AbsFile}, but without the second
-   suffix, and @var{AbsDir} is the absolute path of the directory where
-   @var{AbsFile} is.  The Ciao compiler invokes this predicate with
-   @var{Opt}=@tt{'_opt'} and @var{Suffix}=@tt{'.pl'} when searching
-   source files.").
-
-:- pred absolute_file_name(+sourcename,+atm,+atm,+atm,-atm,-atm,-atm)
-    + native.
-
-% Error catching for three arguments predicates of absolute_file_name/7
-abs_file_name_check_atom(Arg, Number):-
-    ( atom(Arg) -> 
-        true 
-    ; throw(error(type_error(atom, Arg), absolute_file_name/7-Number))
-    ).
-
-absolute_file_name(Spec, Opt, Suffix, CurrDir, AbsFile, AbsBase, AbsDir) :-
-    abs_file_name_check_atom(Opt, 2),
-    abs_file_name_check_atom(Suffix, 3),
-    abs_file_name_check_atom(CurrDir, 4),
-    '$absolute_file_name_checked'(Spec, Opt, Suffix, CurrDir, AbsFile, AbsBase, AbsDir).
 
 % ---------------------------------------------------------------------------
 :- export(stream/1).

@@ -60,7 +60,7 @@
 %  - <tmp_dir>/test_output_oauto: shares test results between runner
 %    and driver.
 
-:- use_module(library(streams), [open/3, close/1, absolute_file_name/7]).
+:- use_module(library(streams), [open/3, close/1]).
 :- use_module(library(pathnames), [path_concat/3]).
 :- use_module(engine(internals), [opt_suff/1, testin_filename/2, testout_filename/2]).
 :- use_module(library(system_extra), [del_file_nofail/1]).

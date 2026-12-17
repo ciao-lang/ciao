@@ -37,6 +37,13 @@ set to `sicstus` keeps the old reading.
 that relied on it to add `.pl`, or to find `Dir/Dir.pl` for a directory
 `Dir`, must use `absolute_file_name(Spec, F, [file_type(source)])`.
 
+`absolute_file_name/7` is removed (see Engine): for
+`absolute_file_name(Spec, Opt, Suffix, CurrDir, AbsFile, AbsBase,
+AbsDir)` use `absolute_file_name(Spec, AbsFile, [file_type(source),
+opt(Opt), suffix(Suffix), relative_to(CurrDir), base(AbsBase)])` and
+`path_dirname(AbsFile, AbsDir)` (`library(pathnames)`); add
+`access(read)` to check that the file exists, as `/7` did for an alias.
+
 Engine:
 
  - FIXED: after a query from C (e.g., `ciao_commit_call_term()` in
@@ -84,10 +91,11 @@ Engine:
  - REMOVED: `fixed_absolute_file_name/3` of `engine(stream_basic)`:
    use `absolute_file_name(Spec, F, [relative_to(Dir)])`, or
    `absolute_file_name/2` when `Dir` is `'.'`
- - CHANGED: `absolute_file_name/7` gives a directory as itself when no
-   file `Dir/Name` (`Name` the last name of `Dir`) with the suffix is
-   inside, or when the suffix is empty (it gave `Dir/Name`, which does
-   not exist)
+ - REMOVED: `absolute_file_name/7` of `engine(stream_basic)`: use
+   `absolute_file_name/3` with `file_type(source)` (see Upgrading)
+ - CHANGED: the existence error for a module or file to load that is
+   not found names `find_pl_filename/5` (it named
+   `absolute_file_name/7`)
  - CHANGED: `open/4` gives the ISO errors for its options: an unknown
    option is `domain_error(stream_option, Option)` (it was
    `domain_error(open_option_list, Options)`), a non-list is
