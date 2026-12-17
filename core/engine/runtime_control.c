@@ -221,7 +221,7 @@ CBOOL__PROTO(statistics) {
              ciao_stats.wallclockfreq);
 
   //#define DESCRIBE_TAGS 1 /* debug, only for 64-bits */
-#if defined(DESCRIBE_TAGS)
+#if defined(DESCRIBE_TAGS) && tagged__size == 64
   // macos: sysctl machdep.virtual_address_size
   //        (machdep.virtual_address_size: 47)
   // linux: grep -i 'address sizes' /proc/cpuinfo
