@@ -1931,7 +1931,7 @@ static CFUN__PROTO(fast_read_d, int, fr_src_t *src, tagged_t *out) {
   if ((st = CFUN__EVAL(fr_int, &d, &b)) != FR_OK ||
       (st = CFUN__EVAL(fr_int, &d, &v)) != FR_OK ||
       (st = CFUN__EVAL(fr_int, &d, &h)) != FR_OK) goto end;
-  if (b != 0 || v < 0 || h < v || h > ((intmach_t)1 << 40)) { /* (no sessions yet) */
+  if (b != 0 || v < 0 || h < v || (int64_t)h > ((int64_t)1 << 40)) { /* (no sessions yet) */
     st = FR_FAIL;
     goto end;
   }
