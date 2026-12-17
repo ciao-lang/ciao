@@ -1931,7 +1931,10 @@ static CFUN__PROTO(fast_read_d, int, fr_src_t *src, tagged_t *out) {
   if ((st = CFUN__EVAL(fr_int, &d, &b)) != FR_OK ||
       (st = CFUN__EVAL(fr_int, &d, &v)) != FR_OK ||
       (st = CFUN__EVAL(fr_int, &d, &h)) != FR_OK) goto end;
-  if (b != 0 || v < 0 || h < v || (int64_t)h > ((int64_t)1 << 40)) { /* (no sessions yet) */
+  /* (h bounded so that the heap request below, doubled by
+     TEST_HEAP_OVERFLOW, fits in an intmach_t on 32-bit too) */
+  if (b != 0 || v < 0 || h < v || (int64_t)h > ((int64_t)1 << 40) ||
+      h > (INTMACH_MAX/2 - (intmach_t)(CONTPAD)) / (intmach_t)sizeof(tagged_t)) { /* (no sessions yet) */
     st = FR_FAIL;
     goto end;
   }
