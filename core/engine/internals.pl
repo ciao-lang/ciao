@@ -1128,6 +1128,18 @@ file_search_path(Alias, Path) :- '$bundle_alias_path'(Alias, _Bundle, Path).
 file_search_path(.,.).
 :- endif.
 
+% TODO: engine(internals) should not import lib/ or library/ modules
+%
+%   This works because both predicates are impl_defined already in the
+%   engine.
+%:- use_module(library(system), [file_exists/2, file_properties/6]).
+:- import(system, [file_exists/2, file_properties/6]).
+
+:- data opt_suff/1.
+
+:- export(opt_suff/1).
+opt_suff('_opt').
+
 %:- pred absolute_file_name(+sourcename,+atm,+atm,+atm,-atm,-atm,-atm).
 
 % TODO: define a data types for module spec, slash paths, etc.
@@ -1593,12 +1605,6 @@ find_pl_filename(File, CurrDir, PlName, Base, Dir) :-
 % find_c_filename(File, CName, Base, Dir) :- 
 %       absolute_file_name_(File, [], '.c', '.', CName, Base, Dir).
 
-% TODO: engine(internals) should not import lib/ or library/ modules
-%
-%   This works because both predicates are impl_defined already in the
-%   engine.
-%:- use_module(library(system), [file_exists/2, file_properties/6]).
-:- import(system, [file_exists/2, file_properties/6]).
 :- import(system, [c_get_env/2]).
 :- use_module(engine(runtime_control), [prolog_flag/3, set_prolog_flag/2]).
 
@@ -1631,11 +1637,6 @@ glue_suffix(gluecode_c,  '_glue').
 glue_suffix(gluecode_o,  '_glue').
 glue_suffix(gluecode_a,  '').
 glue_suffix(gluecode_so, '').
-
-:- data opt_suff/1.
-
-:- export(opt_suff/1).
-opt_suff('_opt').
 
 :- endif.
 
