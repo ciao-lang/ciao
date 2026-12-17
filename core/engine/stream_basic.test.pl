@@ -6,10 +6,14 @@
     absolute_file_name/3, open/3, close/1]).
 :- use_module(library(dynamic/dynamic_rt), [assertz/1]).
 :- use_module(library(system), [mktemp_in_tmp/2, delete_file/1,
-    make_directory/1, working_directory/2]).
+    make_directory/1, delete_directory/1, working_directory/2]).
 :- use_module(library(lists), [append/3]).
+:- use_module(library(pathnames), [path_concat/3, path_relocate/4]).
+:- use_module(library(dynamic/dynamic_rt), [retract/1]).
+:- use_module(library(port_reify), [once_port_reify/2, port_call/1]).
 
-% The fixture, made once in a temporary directory Root:
+% The fixture, made for each test in a temporary directory Root (and
+% removed after it):
 %   a.pl, b/b.pl (a module in its own directory), c/ (empty), g/g.po,
 %   p (no extension), k.txt; n does not exist.
 % Alias tst/1 names Root.  Results are relative to Root (./...).
@@ -19,8 +23,17 @@
 
 :- data fixture_root/1.
 
-fixture(Root) :- fixture_root(Root0), !, Root = Root0.
-fixture(Root) :-
+fixture(Root) :- fixture_root(Root).
+
+% in_fixture(G): G with the fixture, removed after G (also if G fails
+% or raises)
+in_fixture(G) :-
+    make_fixture,
+    once_port_reify(G, Port),
+    remove_fixture,
+    port_call(Port).
+
+make_fixture :-
     mktemp_in_tmp('afn_test_XXXXXX', Root0),
     delete_file(Root0),
     make_directory(Root0),
@@ -36,17 +49,32 @@ fixture(Root) :-
     assertz_fact(fixture_root(Root)),
     assertz(file_search_path(tst, Root)).
 
+remove_fixture :-
+    retract_fact(fixture_root(Root)),
+    retract(file_search_path(tst, Root)),
+    working_directory(Old, Root),
+    delete_file('a.pl'),
+    delete_file('b/b.pl'), delete_directory(b),
+    delete_directory(c),
+    delete_file('g/g.po'), delete_directory(g),
+    delete_file(p),
+    delete_file('k.txt'),
+    working_directory(_, Old),
+    delete_directory(Root).
+
 touch(F) :- open(F, write, S), close(S).
 
 % afn(Spec, Options, Rel): absolute_file_name/3 of Spec, relative to the
 % fixture root
 :- export(afn/3).
 afn(Spec, Options, Rel) :-
+    in_fixture(afn_(Spec, Options, Rel)).
+
+afn_(Spec, Options, Rel) :-
     fixture(Root),
     append(Options, [relative_to(Root)], Options1),
     absolute_file_name(Spec, Abs, Options1),
-    atom_concat(Root, Rel0, Abs),
-    atom_concat('.', Rel0, Rel).
+    path_relocate(Root, '.', Abs, Rel).
 
 % No options: the path as given, existing or not
 :- test afn(S, O, R) : (S = a, O = []) => (R = './a') + not_fails.
@@ -73,11 +101,13 @@ afn(Spec, Options, Rel) :-
 % afn_base(Spec, Options, RelBase): Base of Spec, relative to the
 % fixture root
 afn_base(Spec, Options, Rel) :-
+    in_fixture(afn_base_(Spec, Options, Rel)).
+
+afn_base_(Spec, Options, Rel) :-
     fixture(Root),
     append(Options, [base(Base), relative_to(Root)], Options1),
     absolute_file_name(Spec, _, Options1),
-    atom_concat(Root, Rel0, Base),
-    atom_concat('.', Rel0, Rel).
+    path_relocate(Root, '.', Base, Rel).
 
 :- test afn_base(S, O, R) : (S = a, O = [file_type(source)]) => (R = './a') + not_fails.
 :- test afn_base(S, O, R) : (S = 'a.pl', O = [file_type(source)]) => (R = './a') + not_fails.
@@ -113,13 +143,15 @@ afn_base(Spec, Options, Rel) :-
 :- export(afn2/2).
 % afn2(Spec, Rel): absolute_file_name/2 of Spec in the fixture root
 afn2(Spec, Rel) :-
+    in_fixture(afn2_(Spec, Rel)).
+
+afn2_(Spec, Rel) :-
     fixture(Root),
     working_directory(Old, Root),
     catch(absolute_file_name(Spec, Abs), E, true),
     working_directory(_, Old),
     ( var(E) -> true ; throw(E) ),
-    atom_concat(Root, Rel0, Abs),
-    atom_concat('.', Rel0, Rel).
+    path_relocate(Root, '.', Abs, Rel).
 
 :- test afn2(S, R) : (S = a) => (R = './a') + not_fails
    # "no suffix is added".
@@ -137,12 +169,13 @@ afn2(Spec, Rel) :-
 % afn_in(Spec, SubDir, Rel): Spec relative to the directory SubDir of
 % the fixture
 afn_in(Spec, SubDir, Rel) :-
+    in_fixture(afn_in_(Spec, SubDir, Rel)).
+
+afn_in_(Spec, SubDir, Rel) :-
     fixture(Root),
-    atom_concat(Root, '/', Root1),
-    atom_concat(Root1, SubDir, Dir),
+    path_concat(Root, SubDir, Dir),
     absolute_file_name(Spec, Abs, [relative_to(Dir)]),
-    atom_concat(Root, Rel0, Abs),
-    atom_concat('.', Rel0, Rel).
+    path_relocate(Root, '.', Abs, Rel).
 
 :- test afn_in(S, D, R) : (S = a, D = b) => (R = './b/a') + not_fails.
 :- test afn_in(S, D, R) : (S = tst(a), D = b) => (R = './a') + not_fails
