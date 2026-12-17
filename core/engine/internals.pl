@@ -1146,20 +1146,6 @@ opt_suff('_opt').
 % (copy of pathnames that can be used before modules are initialized)
 :- include(library(pathnames_boot)).
 
-% A plain path is the result of '$find_file'/8, found or not; an alias
-% or a bundle, the first of its directories where something is found
-% (a relative search path of an alias, e.g., file_search_path(.,.), is
-% relative to CurrDir)
-absolute_file_name_in(Spec, Opt, Suffix, CurrDir, AbsFile, AbsBase, AbsDir) :-
-    afn_spec(Spec, CurrDir, CurrDir, find_pl_filename/5, Name, Where),
-    ( Where = dir(Dir) ->
-        '$find_file'(Dir, Name, Opt, Suffix, _, AbsFile, AbsBase, AbsDir)
-    ; afn_dir(Where, Dir),
-      '$find_file'(Dir, Name, Opt, Suffix, true, AbsFile, AbsBase, AbsDir) ->
-        true
-    ; afn_not_found(default, Spec, find_pl_filename/5)
-    ).
-
 % (called from stream_basic:absolute_file_name/3)
 %
 % The candidates of Spec come from a naming policy (none: Spec itself;
@@ -1581,21 +1567,18 @@ find_pl_filename(File, PlName, Base, Dir) :-
 
 :- export(find_pl_filename/5).
 % Like find_pl_filename/4, as if CurrDir were the current directory
-% (for a relative File and relative search paths of aliases)
-find_pl_filename(File, CurrDir, PlName, Base, Dir) :-
-    % TODO: if file is a path, ok... but if file is a module desc,
-    % this is not correct (= in ciao 1.9)
-    atom(File), !,
-    opt_suff(Opt),
-    ( '$find_file'(CurrDir, File, Opt, '.pl', true, PlName, Base, Dir) ->
-        true
-    ; % (a file with another extension, or none; not a directory)
-      '$find_file'(CurrDir, File, Opt, '', true, PlName, Base, Dir),
-      \+ file_properties(PlName, directory, [], [], [], [])
-    ).
+% (for a relative File and relative search paths of aliases).  As
+% absolute_file_name(File, PlName, [file_type(source), access(exist),
+% file_errors(fail), relative_to(CurrDir), base(Base)]), with Dir the
+% directory of PlName: fails if no source is found.
 find_pl_filename(File, CurrDir, PlName, Base, Dir) :-
     opt_suff(Opt),
-    absolute_file_name_in(File, Opt, '.pl', CurrDir, PlName, Base, Dir).
+    afn_resolve(File, CurrDir, yes, Opt, '.pl', source, none, fail,
+                find_pl_filename/5, PlName),
+    afn_base(b(Base), '.pl', PlName),
+    atom_codes(PlName, Cs),
+    dir_codes(Cs, DirCs),
+    atom_codes(Dir, DirCs).
 
 % :- export(find_c_filename/4).
 % find_c_filename(File, CName, Base, Dir) :- 
