@@ -26,7 +26,7 @@ get_module_filename(pl,Source,FileName):-
     !,
     absolute_file_name(Source, FileName, [file_type(source)]).
 get_module_filename(Type,Source,FileName):-
-    absolute_file_name(Source, _, [file_type(source), access(read), base(Base0)]),
+    absolute_file_name(Source, _, [file_type(source), base(Base0)]),
     (
         atom_concat(Base,'_opt',Base0)
     ;
