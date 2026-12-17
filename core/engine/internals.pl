@@ -1312,16 +1312,19 @@ afn_first(Where, Name, Opt, Suffix, AbsFile) :-
     ).
 
 % With checks: the first existing candidate that passes them (a
-% directory is a match only with file_type(directory))
+% directory is a match only with file_type(directory)).  A candidate
+% found by '$find_file'/8 exists, and with a Suffix it is not a
+% directory, so neither is checked again.
 afn_checked(Where, Name, Opt, Suffix, Type, Access, AbsFile) :-
     afn_dir(Where, Dir),
     '$find_file'(Dir, Name, Opt, Suffix, true, AbsFile, _, _),
-    ( file_properties(AbsFile, directory, [], [], [], []) ->
+    ( Suffix \== '' -> true
+    ; file_properties(AbsFile, directory, [], [], [], []) ->
         Type == directory
     ; Type \== directory
     ),
     afn_access_mode(Access, Mode),
-    ( Mode < 0 -> true ; file_exists(AbsFile, Mode) ),
+    ( Mode =< 0 -> true ; file_exists(AbsFile, Mode) ),
     !.
 
 % (FileErrors: error, fail or default, as the fileerrors flag says)
