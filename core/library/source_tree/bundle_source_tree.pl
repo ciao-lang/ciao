@@ -18,7 +18,7 @@
 
 :- use_module(library(source_tree)).
 :- use_module(library(lists), [append/3]).
-:- use_module(engine(stream_basic), [absolute_file_name/7]).
+:- use_module(engine(stream_basic), [absolute_file_name/3]).
 
 :- export(resolve_modset/2).
 :- pred resolve_modset(ModSet, Xs) # "@var{Xs} is a list of resolved
@@ -33,7 +33,7 @@ resolve_modset(bundle(Bundle), Xs) :- !,
     resolve_modset_list(Xs0, Xs).
 resolve_modset(F, Xs) :- !,
     Xs = [B],
-    absolute_file_name(F, '', '.pl', '.', _, B, _).
+    absolute_file_name(F, _, [file_type(source), opt(''), access(read), base(B)]).
 
 resolve_modset_list([], []).
 resolve_modset_list([F|Fs], Bs) :-

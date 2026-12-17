@@ -76,7 +76,7 @@ get_query(Stream, Query, Dict, VarNames) :-
 
 % TODO: Share the duplicated logic with compiler/c_itf.pl
 do_include(Type, File, ShMod) :-
-    absolute_file_name(File, '_opt', '.pl', '.', SourceFile, SourceBase, _),
+    absolute_file_name(File, SourceFile, [file_type(source), access(read), base(SourceBase)]),
     %
     now_doing_include(Type, SourceFile),
     '$open'(SourceFile, r, Stream),

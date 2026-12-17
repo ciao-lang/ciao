@@ -707,7 +707,7 @@ add_exports(M, F, A, DefType, Meta) :-
 %% ---------------------------------------------------------------------------
 %! ## Compute one layer of related files for preprocessing unit closure
 
-:- use_module(engine(stream_basic), [absolute_file_name/7]).
+:- use_module(engine(stream_basic), [absolute_file_name/3]).
 :- use_module(library(aggregates), [findall/3]).
 :- use_module(library(system), [working_directory/2]).
 :- use_module(library(pathnames), [path_split/3]).
@@ -743,7 +743,7 @@ resolve_imported_path(Base, IM, IMAbs) :-
     file_path(Base, CWD),
     %%jcf% working_directory/2 is needed to evaluate .() notation.
     working_directory(OldCWD, CWD),
-    absolute_file_name(IM, '_opt', '.pl', CWD, _, IMAbs, _),
+    absolute_file_name(IM, _, [file_type(source), access(read), relative_to(CWD), base(IMAbs)]),
     working_directory(_, OldCWD).
 % OLD:
 %       file_path(Base,Path),
@@ -826,7 +826,7 @@ assert_clauses_of(Base, _M) :-
       % belongs to a syntax package
       file_included_by_package(Source)
     ),
-    absolute_file_name(File,'_opt','.pl','.',_,AbsFile,_),
+    absolute_file_name(File, _, [file_type(source), access(read), base(AbsFile)]),
     atom_concat(AbsFile, '.pl', AbsSourceFile),
     asserta_fact(file_included_by_package(AbsSourceFile)),
     fail.
@@ -1938,7 +1938,7 @@ native_to_prop_(NProp,NProp). % TODO: for regtypes, better option?
 % TODO: per module?
 
 :- use_module(engine(runtime_control), [statistics/2]).
-:- use_module(engine(stream_basic), [absolute_file_name/7]).
+:- use_module(engine(stream_basic), [absolute_file_name/3]).
 
 :- pred inject_output_package(A) : atm(A)
    # "Inject the package @var{A} in the current program database (including the
@@ -1954,7 +1954,7 @@ inject_output_package(A) :-
         true
     ; % warning_message("Adding package '~q', required for assertion-based output. Update the package list to remove this warning.",[A]),
       atom_concat('wrap_', A, AWrapper), % TODO: using custom modules (under ciaopp/lib/) include those packages (sometimes as reduced versions)
-      absolute_file_name(library(AWrapper),'_opt','.pl','.',_,File,_),
+      absolute_file_name(library(AWrapper), _, [file_type(source), access(read), base(File)]),
       statistics(runtime,[T0,_]),
       load_package_info(M, File),
       statistics(runtime,[T1,_]),

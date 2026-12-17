@@ -15,7 +15,7 @@
 :- use_module(library(pathnames), [path_basename/2, path_splitext/3]).
 :- use_module(library(compiler/p_unit/p_unit_db), [current_itf/3]).
 :- use_module(engine(internals), [ast_filename/2, user_module_name/2]).
-:- use_module(engine(stream_basic), [absolute_file_name/7]).
+:- use_module(engine(stream_basic), [absolute_file_name/3]).
 
 :- doc(bug,"the get_module_filename/3 predicate name does not
    correspond to the real meaning. It needs a file name without
@@ -24,9 +24,9 @@
 
 get_module_filename(pl,Source,FileName):-
     !,
-    absolute_file_name(Source,'_opt','.pl','.',FileName,_,_).
+    absolute_file_name(Source, FileName, [file_type(source)]).
 get_module_filename(Type,Source,FileName):-
-    absolute_file_name(Source,'_opt','.pl','.',_,Base0,_),
+    absolute_file_name(Source, _, [file_type(source), access(read), base(Base0)]),
     (
         atom_concat(Base,'_opt',Base0)
     ;
@@ -46,7 +46,7 @@ get_module_filename(Type,Source,FileName):-
 get_loaded_module_name(Module,AbsName,AbsBase):-
     just_module_name(Module,MName),
     current_itf(defines_module,MName,Base),
-    absolute_file_name(Base,'_opt','.pl','.',AbsName,AbsBase,_).
+    absolute_file_name(Base, AbsName, [file_type(source), access(read), base(AbsBase)]).
     
 get_extension(asr,'.ast').
 get_extension(reg,'.reg').

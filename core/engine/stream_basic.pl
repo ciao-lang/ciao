@@ -89,9 +89,7 @@ open_internal(FileName, Mode, S, Opts, N) :-
     open_type_code(TypeOpt, BytesOpt, Type, N),
     sub_atom(Mode, 0, 1, M),
     atom_concat(M, Codif, MCodif),
-    ( integer(FileName) -> AbsoluteFileName=FileName
-    ; absolute_file_name(FileName, '', '', '.', AbsoluteFileName, _, _)
-    ),
+    absolute_file_name(FileName, AbsoluteFileName),
     '$open'(AbsoluteFileName, MCodif, S),
     open_set_props(S, Type, EofAction, Reposition, Aliases, N).
 open_internal(_, _, S, _, N) :- nonvar(S), !,

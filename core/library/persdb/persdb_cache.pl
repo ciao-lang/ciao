@@ -84,8 +84,7 @@ create_dir(Dir,DirPerms) :-
 create_dir(Dir,DirPerms) :-
 %        mkpath(Dir).
     % TODO: Why? document
-    working_directory(CurrDir,CurrDir),
-    absolute_file_name(Dir,'','',CurrDir,AbsDir,_,_),
+    absolute_file_name(Dir, AbsDir),
     ( DirPerms = default -> 
         mkpath(AbsDir)
     ; mkpath(AbsDir),

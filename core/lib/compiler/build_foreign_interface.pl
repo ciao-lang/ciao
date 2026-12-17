@@ -569,7 +569,8 @@ get_foreign_files__2(Dir, Base, Decls, FFiles, OFiles, SOFile, AFile) :-
 
 absolute_base_names(_, [], _Suff, [], []) :- !.
 absolute_base_names(Dir, [File|Files], Suff, [AbsFile|AbsFiles], [AbsBase|AbsBases]) :-
-    absolute_file_name(File, [], Suff, Dir,  AbsFile, AbsBase1, _),
+    absolute_file_name(File, AbsFile, [file_type(source), opt(''), suffix(Suff),
+        access(read), relative_to(Dir), base(AbsBase1)]),
     ( AbsBase1 = AbsFile ->
         pathnames:path_splitext(AbsFile, AbsBase, _)
     ; AbsBase = AbsBase1

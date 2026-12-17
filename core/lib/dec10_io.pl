@@ -44,7 +44,7 @@ see(File) :-
     ;   current_fact(current_file_stream(_, read, S)),
         File=S -> true
     ;   current_fact(current_file_stream(File, read, S)) -> true
-    ;   absolute_file_name(File, '', '', '.', AbsFileName, _, _),
+    ;   absolute_file_name(File, AbsFileName),
         '$open'(AbsFileName, r, S), 
         assertz_fact(current_file_stream(File, read, S))
     ),
@@ -69,7 +69,7 @@ tell(File) :-
     ;   current_fact(current_file_stream(_, write, S)),
         File=S -> true
     ;   current_fact(current_file_stream(File, write, S)) -> true
-    ;   absolute_file_name(File, '', '', '.', AbsFileName, _, _),
+    ;   absolute_file_name(File, AbsFileName),
         '$open'(AbsFileName, w, S), 
         assertz_fact(current_file_stream(File, write, S))
     ),

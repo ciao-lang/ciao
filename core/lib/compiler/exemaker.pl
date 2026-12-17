@@ -871,7 +871,7 @@ create_exec_(ExecName, PoFiles) :-
 % a symlink starts another process (readlink).
 % TODO: native .exe stubs for win32?
 exec_prefix(header) :-
-    absolute_file_name(library(compiler/header), '', '', '.', Header, _, _),
+    absolute_file_name(library(compiler/header), Header, [access(read)]),
     copy_stdout(Header).
 exec_prefix(engine) :-
     current_prolog_flag(exec_target, EngCfg),

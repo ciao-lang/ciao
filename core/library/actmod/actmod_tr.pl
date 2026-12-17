@@ -90,7 +90,7 @@ decl_tr(dist_start(G), Cs, M) :- !, % Default startup goal (for a distributed no
 
 :- import(c_itf, [module_from_base/2]). % TODO: export?
 :- use_module(library(system), [file_exists/1]).
-:- use_module(engine(stream_basic), [absolute_file_name/7]).
+:- use_module(engine(stream_basic), [absolute_file_name/3]).
 
 decl_use_active_module(ModSpec, Imports, Opts, Cs, M) :-
     lookup_actmod_files(ModSpec, DMod, StubPath, StubSpec),
@@ -131,7 +131,7 @@ decl_use_active_module(ModSpec, Imports, Opts, Cs, M) :-
 %   so that the compiled module does not depend on the location of the
 %   tree; the absolute StubPath is used only if ModSpec has no such form.
 lookup_actmod_files(ModSpec, DMod, StubPath, StubSpec) :-
-    absolute_file_name(ModSpec, '_opt', '.pl', '.', _FileName, FileBase, _AbsDir),
+    absolute_file_name(ModSpec, _, [file_type(source), base(FileBase)]),
     module_from_base(FileBase, DMod),
     stub_base(FileBase, StubPath),
     ( stub_spec(ModSpec, StubSpec0) -> StubSpec = StubSpec0
