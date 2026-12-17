@@ -1671,10 +1671,11 @@ has_so(X) :- '$has_so'(X).
 
 lib_file(bundle(Bundle, Rel), File) :- !,
     ( '$bundle_srcdir'(Bundle, Dir) -> true
-    ; Bundle == core, ciao_root(Root), Root \== '' ->
-        % (core before the bundles are registered: at the Ciao root, as
-        % exemaker's bundle_rel/3 names it then)
-        path_concat(Root, 'core', Dir)
+    ; ( Bundle = core ; Bundle = builder ),
+      ciao_root(Root), Root \== '' ->
+        % (core and builder before the bundles are registered: at the
+        % Ciao root, as exemaker's bundle_rel/3 names them then)
+        path_concat(Root, Bundle, Dir)
     ; fail
     ),
     path_concat(Dir, Rel, File).
@@ -1802,7 +1803,7 @@ last_slash([C|Cs], Dir) :-
 % The version of the .po and .itf files (also in the header of the .itf,
 % see c_itf:itf_version/1: a bump recompiles every module).  Keep it
 % equal to BYTECODE_VERSION_MAX in ciao/qread.h.
-poversion(version(71)).
+poversion(version(72)).
 
 :- endif.
 

@@ -392,19 +392,14 @@ skipOnlib(Base) :-
 % ---------------------------------------------------------------------------
 % Classification of modules
 %
-%   lib ---> under /core/lib (see c_itf:lib_rel/2)
+%   lib ---> under core/lib* or builder/src (see c_itf:lib_rel/2)
 %   boot --> needed for booting the system (see c_itf:boot_base/1)
 
 in_lib_or_boot(Base) :-
     boot_base(Base),
     !.
 in_lib_or_boot(Base) :-
-    ciao_root(CiaoRoot),
-    atom_concat(CiaoRoot, Name, Base),
-    ( atom_concat('/core/lib', _, Name) -> true % In lib/ or library/
-    ; atom_concat('/core/engine/', _, Name) -> true % In engine/
-    ; fail
-    ).
+    lib_rel(Base, _).
 
 % ---------------------------------------------------------------------------
 
@@ -594,21 +589,21 @@ dyn_load(Base, Module, Lds, Lds_) :-
 % File is Rel in the source directory of a registered Bundle (the
 % innermost one), as internals:'$load_lib'/4 finds it wherever the
 % bundle is; before the bundles are registered (e.g., the boot of a
-% fresh tree), a file under core at the Ciao root is of bundle core (as
-% internals:lib_file/2 finds it then, and as setup_paths/0 places the
-% library and engine aliases)
+% fresh tree), a file under core or builder at the Ciao root is of that
+% bundle (as internals:lib_file/2 finds it then; for core, as
+% setup_paths/0 places the library and engine aliases)
 bundle_rel(File, Bundle, Rel) :-
     findall(N-(B-R), ( '$bundle_srcdir'(B, Dir),
-                       atom_concat(Dir, '/', DirS),
-                       atom_concat(DirS, R, File),
+                       path_get_relative(Dir, File, R),
                        atom_length(Dir, N) ), Ms),
     ( Ms = [_|_] ->
         max_match(Ms, _-(Bundle-Rel))
     ; \+ '$bundle_srcdir'(core, _),
+      ( Bundle = core ; Bundle = builder ),
       ciao_root(Root),
-      atom_concat(Root, '/core/', CoreDir),
-      atom_concat(CoreDir, Rel, File),
-      Bundle = core
+      path_concat(Root, Bundle, Dir),
+      path_get_relative(Dir, File, Rel) ->
+        true
     ).
 
 % (for the error of a file in no bundle: the message items of what

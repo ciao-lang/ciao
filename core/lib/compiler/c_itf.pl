@@ -2688,24 +2688,28 @@ compile_ldlibs(Base, Module, Mode) :-
     ).
 
 % Lib (defining LibMod, of interface hash H when Base was compiled) is
-% loaded at run time by Base: a module of core/lib* (see lib_rel/2),
-% however Base imports it
-module_lib(Base, library(Rel), LibMod, H) :-
+% loaded at run time by Base: a module of core/lib* or builder/src (see
+% lib_rel/2), however Base imports it
+module_lib(Base, Lib, LibMod, H) :-
     uses_or_adds(Base, File),
     base_name(File, LibBase),
-    lib_rel(LibBase, Rel),
+    lib_rel(LibBase, Lib),
     defines_module(LibBase, LibMod),
     ( dep_hash(Base, File, H0) -> H = H0 ; dep_hash_now(File, H) ).
 
 :- export(lib_rel/2).
 % Base is a module of core/lib or core/library (both on the library
-% alias) not needed to boot (see boot_base/1), Rel its path there:
-% executables load it at run time as library(Rel) (see exemaker)
-lib_rel(Base, Rel) :-
+% alias), or of builder/src (imported by some of them), not needed to
+% boot (see boot_base/1): executables load it at run time as Lib,
+% library(Rel) or bundle(builder, Rel) (see exemaker and
+% internals:'$load_lib'/4)
+lib_rel(Base, Lib) :-
     ciao_root(CiaoRoot),
     atom_concat(CiaoRoot, Name, Base),
-    ( atom_concat('/core/lib/', Rel, Name) -> true
-    ; atom_concat('/core/library/', Rel, Name) -> true
+    ( atom_concat('/core/lib/', Rel, Name) -> Lib = library(Rel)
+    ; atom_concat('/core/library/', Rel, Name) -> Lib = library(Rel)
+    ; atom_concat('/builder/', Rel, Name),
+      atom_concat('src/', _, Rel) -> Lib = bundle(builder, Rel)
     ),
     \+ boot_base(Base).
 
