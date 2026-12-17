@@ -1,5 +1,5 @@
 :- module(lattice_ops,
-    [lat_subsumptive/1, lat_fold_op/1,
+    [lat_subsumptive/1, lat_fold_op/1, lat_closure_name/3,
      lat_join/5, lat_fold_all/6, lat_fold_init/2, lat_fold_step/4,
      lat_positions/2, lat_index_key/3, lat_replace_arg/4],
     [assertions, hiord]).
@@ -40,6 +40,9 @@
    module takes it as a CLOSURE (@pred{lat_join/5}'s @var{Join}, called as
    @tt{Join(Old, New, Res)}) rather than reaching for a multifile
    predicate, so it does not depend on the client that happens to use it.
+   A declaration names the predicate by its name or by its indicator
+   (@tt{lattice(or/3)}, @tt{po(leq/2)}): @pred{lat_closure_name/3} reads
+   both, for either backend.
 
    @section{Indexes}
 
@@ -69,6 +72,16 @@ lat_subsumptive(po).
    they are not idempotent, so storage-time folding would double-count.".
 lat_fold_op(sum).
 lat_fold_op(count).
+
+:- pred lat_closure_name(Spec, Arity, Name) # "@var{Spec}, the argument of
+   @tt{lattice(Spec)} (@var{Arity} 3) or @tt{po(Spec)} (@var{Arity} 2), names
+   the predicate @var{Name}/@var{Arity}: written either as the name alone or
+   as the predicate indicator @tt{Name/Arity}.  Fails for anything else,
+   including an indicator of another arity.".
+lat_closure_name(Spec, _, Name) :- atom(Spec), !, Name = Spec.
+lat_closure_name(Spec, Arity, Name) :-
+    nonvar(Spec), Spec = N/A, atom(N), A == Arity,
+    Name = N.
 
 % ---------------------------------------------------------------------------
 % The join

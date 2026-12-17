@@ -7,6 +7,10 @@ Upgrading: recompile the modules that use `clpr` (delete their `.po` and
 are not recompiled by themselves: with the old `.po` files they can give
 wrong answers or not terminate.
 
+Also recompile the modules with a `:- table` declaration that aggregates
+a single argument with `lattice(Join)`: with the old `.po` files their
+tables have no answers.
+
 Character codes are Unicode code points (they were the bytes of UTF-8,
 see Engine): code that took code lists, `get_code/2` or `atom_length/2`
 as bytes must use `string_bytes/2`, `atom_bytes/2` or the byte
@@ -605,6 +609,22 @@ Libraries:
    constraints, a variable equal to an expression of `+`, `-` and `*`
    whose variables are integers when it is called (e.g., `D1 #= D0+1`)
    gets its value, with no constraint posted
+ - FIXED: `tabling`: answer subsumption with `lattice(Join)` at a single
+   argument lost the value built by the join when it was neither the
+   old value nor the new one (e.g., a term `or(Old, New)`), and kept the
+   old one; with several lattice arguments, a call joined the answers
+   of the table again, which nested the old values into the result
+   (`or(or(a,or(a,b)),...)`) for a join that does not absorb them; and
+   two moded declarations with `lattice(Join)` in one module (or two
+   with `po(Leq)`) warned that the clauses of `tabling_rt:$agg_join/4`
+   (or `$agg_leq/3`) were discontiguous.  Since the value built is now
+   kept, a join that builds a larger term each time (`or(Old, New)`)
+   does not terminate where the derivations have a cycle: see the
+   documentation of `tabling` for what it needs of a join
+ - NEW: `tabling`: the join of `lattice(Join)` and the order of
+   `po(Leq)` can also be written as predicate indicators
+   (`lattice(or/3)`, `po(leq/2)`; another arity is an error at compile
+   time)
 
 Toplevel:
 

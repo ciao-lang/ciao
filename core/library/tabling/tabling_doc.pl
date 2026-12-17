@@ -131,11 +131,43 @@
    a user lattice, e.g. set union) and @tt{po(Leq)} (the maximal answers
    under a partial order, e.g. a Pareto frontier), which fold as answers
    are stored, and @tt{sum} and @tt{count}, which fold the stored answers
-   when the table is read.  Several positions may be aggregated when each
-   is @tt{min}, @tt{max} or @tt{lattice(Join)}: they fold independently,
-   per index.  Answers agree on an index when they are variants there, and
-   an answer finds its index with one lookup, so its cost does not grow
-   with the number of indexes.  @lib{tabling/lattice_ops} has the details.
+   when the table is read.  @var{Join} and @var{Leq} are predicates of the
+   module, named either by their name or by their predicate indicator:
+   @tt{lattice(or)} or @tt{lattice(or/3)}, @tt{po(leq)} or
+   @tt{po(leq/2)}.  @var{Join} is called as @tt{Join(Old, New, Joined)},
+   with the value kept so far and the new one, and what it returns is
+   kept, even when it is neither of them (e.g. a term @tt{or(Old, New)}
+   building a formula; but see below); @var{Leq} as @tt{Leq(A, B)}, true
+   when @var{A} is below @var{B}.  Several positions
+   may be aggregated when each is @tt{min}, @tt{max} or
+   @tt{lattice(Join)}: they fold independently, per index.  Answers agree
+   on an index when they are variants there, and an answer finds its index
+   with one lookup, so its cost does not grow with the number of indexes.
+   @lib{tabling/lattice_ops} has the details.
+
+   @var{Join} should be the join of a lattice.  Two things depend on it:
+
+   @begin{itemize}
+   @item @em{Termination}.  Each time the value kept for an index changes,
+     the derivations that used it are tried again with the new one, until
+     no value changes.  So @var{Join} must reach a fixpoint: joining a
+     value with itself, or with one that it already includes, must give it
+     back, identical (@pred{==/2}), as the join of a lattice does (it is
+     idempotent and absorptive), and a value must not be able to grow
+     forever.  For example, the union of sets of nodes of a graph reaches
+     one, if each set is written in one way only, e.g. as a sorted list.  A
+     join that builds terms does not: if @tt{V} is @tt{or(Old, New)},
+     joining @tt{New} again gives @tt{or(V, New)}, a new value.  With such
+     a join a call terminates only where the derivations are finite, that
+     is, where no answer depends on itself: the formula of the paths
+     between two nodes can be built over an acyclic graph, but over a cycle
+     it grows without end.
+   @item @em{The value a call gets}.  It is the last one recorded for the
+     index, and a table records a value only once.  So @var{Join} must be
+     monotone: it must not go back to a value that it has left.  For
+     example, with a join that always returns @tt{New}, the answers
+     @tt{a}, @tt{b} and @tt{a}, in this order, give @tt{b}, not @tt{a}.
+   @end{itemize}
 
    @section{Tabled Constraint Logic Programming}
 

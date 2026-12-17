@@ -286,15 +286,20 @@ abolish_all_tables :- agg_forget_all, '$abolish_all_tables'.
 % aggregate is the module's entailment (tclp_aggregates); without it it is
 % answer subsumption over the answer store, here:
 %
-%   - every derivation ends in '$agg_store'/2, which keeps the FRONTIER of the
-%     table it is producing into -- the best answer per index, or the maximal
-%     antichain for po -- and SUCCEEDS only for an improvement.  So new_answer
+%   - every derivation ends in '$agg_fold'/3 (the joins: min, max and
+%     lattice) or '$agg_store'/2 (po), which keep the FRONTIER of the table it
+%     is producing into -- the join of the answers per index, or the maximal
+%     antichain for po -- and SUCCEED only for an improvement.  So new_answer
 %     records nothing else, and a re-derivation of something worse ends the
-%     derivation: that is what makes a cyclic program with min terminate.
-%   - the DRIVER reads the table through '$agg_call'/2, which folds the
-%     answers it holds.  The store cannot remove a superseded answer, so the
-%     fold is what a call sees; it also gives sum and count, which are not
-%     lattice operations and must be folded at read time anyway.
+%     derivation: that is what makes a cyclic program with min terminate.  A
+%     join records the JOINED answer, which need not be the one derived
+%     (lattice(or) joining e(a,b) into e(a,c) gives or(e(a,c),e(a,b))).
+%   - the DRIVER reads the table through '$agg_call'/2.  The store cannot
+%     remove a superseded answer, so the call reads, per index, the last
+%     answer recorded for a join (the frontier: each one recorded is the join
+%     of those before it), the antichain for po, and the fold of the
+%     contributions for sum and count, which are not lattice operations and
+%     must be folded at read time anyway.
 %
 % Both work on a trie map from an answer's index (lat_index_key/3) to what the
 % index keeps, so an answer costs one lookup however many indexes the table
@@ -306,9 +311,10 @@ abolish_all_tables :- agg_forget_all, '$abolish_all_tables'.
 % relaxation re-feeds whatever improves.
 %
 % The algebra is library(tabling/lattice_ops), shared with the copying backend.
-% Several aggregated positions (joins only) fold independently per index, so
-% the kept tuple may be no derivation's: '$agg_fold'/3 hands the folded values
-% to the producer's head, and the generator records that tuple.
+% A join may build a value no derivation has (a lattice's), and several
+% aggregated positions (joins only) fold independently per index, so the kept
+% tuple may be no derivation's: '$agg_fold'/3 hands the folded values to the
+% producer's head, and the generator records that tuple.
 :- use_module(library(tabling/lattice_ops),
     [lat_join/5, lat_fold_init/2, lat_fold_step/4, lat_fold_op/1,
      lat_index_key/3, lat_replace_arg/4, lat_positions/2]).
@@ -323,36 +329,26 @@ abolish_all_tables :- agg_forget_all, '$abolish_all_tables'.
 % as long as the table): a predicate's tables are per call variant, and one
 % shared frontier would reject the answers of a call with bound arguments
 % (p(1), when another table's best is 2), leaving that table empty.  It maps
-% each index to its best answer, or for po to its antichain, a list.
+% each index to its joined answer, or for po to its antichain, a list.
 agg_frontier(Fr) :-
     '$gen_table'(Id),
     ( agg_idx(Id, Fr0) -> Fr = Fr0
     ; trie_new(Fr), assertz_fact(agg_idx(Id, Fr)) ).
 
 :- pred '$agg_store'(Goal, Specs) # "Fold @var{Goal} into the frontier of the
-   table being produced; succeed iff it is an improvement, so that the
-   new_answer after it records only those.".
+   table being produced, for one @tt{po}, @tt{sum} or @tt{count} position;
+   succeed iff it is an improvement, so that the new_answer after it records
+   only those.  (A join is folded by @pred{'$agg_fold'/3}: the answer it
+   records need not be @var{Goal}.)".
 % sum and count are NOT lattice operations -- there is no idempotent join, so
 % subsuming at storage time would lose contributions (and re-deriving one would
 % double-count it).  Their answers are stored raw and folded at read time.
 '$agg_store'(_, [_-Op]) :- lat_fold_op(Op), !.
-'$agg_store'(Goal, [Pos-Op]) :-
+'$agg_store'(Goal, [Pos-po(_)]) :-
     agg_frontier(Fr),
     functor(Goal, F, A),
     lat_index_key([Pos], Goal, K),
-    ( Op = po(_) -> agg_store_po(Fr, K, F/A, Goal, Pos)
-    ; agg_store_join(Fr, K, F/A, Goal, Pos, Op) ).
-
-% min/max/lattice: one best answer per index.  A tightening replaces it, and
-% the new_answer that follows re-feeds the consumers of the old one.
-agg_store_join(Fr, K, FA, New, Pos, Op) :-
-    ( trie_lookup(Fr, K, Old) ->
-        arg(Pos, Old, OldV), arg(Pos, New, NewV),
-        agg_join(Op, FA-Pos, OldV, NewV, Joined),
-        Joined == NewV, NewV \== OldV             % an improvement, not a repeat
-    ; true
-    ),
-    trie_insert(Fr, K, New).
+    agg_store_po(Fr, K, F/A, Goal, Pos).
 
 % A lattice's join is bridged per predicate AND position (tabling_tr): two
 % lattice positions may use different joins.
@@ -402,7 +398,7 @@ agg_read(Specs, FA, As, Folded) :-
     trie_destroy(T).
 
 % po keeps every maximal answer, sum and count a total per index, and the
-% joins one answer per index, folded position by position.
+% joins one answer per index: the last one recorded.
 agg_read_mode([Pos-Op], fold(Op, Pos)) :- lat_fold_op(Op), !.
 agg_read_mode([Pos-po(_)], po(Pos)) :- !.
 agg_read_mode(_, join).
@@ -413,14 +409,21 @@ agg_read_all([X|Xs], Mode, Ps, Specs, FA, T) :-
     agg_read_one(Mode, Specs, FA, T, K, X),
     agg_read_all(Xs, Mode, Ps, Specs, FA, T).
 
-agg_read_one(join, Specs, FA, T, K, X) :-
-    ( trie_lookup(T, K, Acc0) ->
-        agg_fold_all(Specs, FA, Acc0, X, Vals, no, Changed),
-        ( Changed == yes ->
-            agg_set_vals(Specs, Vals, Acc0, Acc),
-            trie_insert(T, K, Acc)
-        ; true )
-    ; trie_insert(T, K, X) ).
+% A join's answers were folded as they were recorded ('$agg_fold'/3): each is
+% the join of the frontier with a derivation, and is recorded only if it moved
+% the frontier, so an index's last answer is its frontier, and the table hands
+% the answers out in the order they were recorded.  Joining them again would
+% join each answer with the ones it already includes: harmless for min and
+% max, but a lattice whose join is not absorptive on terms (or(X,Y) built
+% from X and Y) would nest the old value into the result again.
+%
+% This assumes that the join is monotone, as a lattice's is: the frontier never
+% goes back to a value that it has left.  If it did (a join that always gives
+% the new value, with a, b and a), the answer would be a variant of one that the
+% table already has, it would not be recorded again, and the last answer would
+% be another one (b).
+agg_read_one(join, _, _, T, K, X) :-
+    trie_insert(T, K, X).
 agg_read_one(po(Pos), _, FA, T, K, X) :-
     ( trie_lookup(T, K, Olds) -> true ; Olds = [] ),
     ( agg_po_add(Olds, FA, Pos, X, Kept) -> trie_insert(T, K, Kept) ; true ).
@@ -456,7 +459,8 @@ agg_read_out(fold(_, Pos), T, X) :-
     ; G = G1
     ).
 
-% ---- several aggregated positions (min/max/lattice only) ----
+% ---- the joins: min/max/lattice, at one position or several ----
+% (one min or max position alone is '$agg_store_c'/3's, in C)
 
 :- pred '$agg_fold'(Goal, Specs, Vals) # "Fold @var{Goal}'s aggregated
    values into the frontier of the table being produced, position by

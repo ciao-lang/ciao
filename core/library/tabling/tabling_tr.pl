@@ -8,6 +8,7 @@
 :- use_module(library(lists), [reverse/2, append/3, length/2, member/2]).
 :- use_module(library(messages), [error_message/2]).
 :- use_module(library(tabling/tabling_names), [producer_name/2, producer_qname/3]).
+:- use_module(library(tabling/lattice_ops), [lat_closure_name/3]).
 
 :- dynamic 'trans$tabled'/2, 'trans$default'/1.
 
@@ -15,6 +16,8 @@
 :- dynamic 'trans$slavedecl'/2.
 :- dynamic agg_modes/2.        % agg_modes(Name/Arity, Specs): answer subsumption
                                % without TCLP (Specs as lattice_ops takes them)
+:- dynamic agg_bridge_decl/1.  % agg_bridge_decl(PA): the module declares PA
+                               % (bridge_decl/3)
 :- dynamic trans_conexpanding/0.
 
 :- dynamic module/1, module_name/1.
@@ -39,6 +42,7 @@ do_term_expansion(0, _, Module) :-
     assert('trans$tabled'(0, 0)), retractall('trans$tabled'(_, _)),
     retractall('trans$slavedecl'(_, _)),
     retractall(agg_modes(_, _)),
+    retractall(agg_bridge_decl(_)),
     assert('trans$default'((prolog))),
     (
         Module = user(_) ->
@@ -57,6 +61,7 @@ do_term_expansion(end_of_file, Tail0, _) :- !,
     retractall('trans$tab'(_, _)),
     retractall('trans$slavedecl'(_, _)),
     retractall(agg_modes(_, _)),
+    retractall(agg_bridge_decl(_)),
     retractall(module_name(_)),
     ( tclp_actived ->
         write_multifile_info(Tail0)
@@ -249,7 +254,7 @@ expand_command_moded(Pred, Clauses0, Clauses) :-
                       [Name/Arity]),
         Clauses0 = Clauses1
     ;
-        agg_specs(Arg, 1, Specs),
+        agg_specs(Arg, 1, Name/Arity, Specs),
         agg_decl(Name/Arity, Specs, Arg, Clauses0, Clauses1)
     ),
     expand_command_table_one(Name/Arity, Clauses1, Clauses).
@@ -262,14 +267,16 @@ expand_command_moded(Pred, Clauses0, Clauses) :-
 % dropping it there kills the derivations that depend on it (p(3) :- p(0) with
 % max), where the relaxation to the fixpoint re-feeds what improves.
 %
-% Several positions are folded independently, per index, as the copying backend
-% does, so the kept tuple need not be any one derivation's (max score AND min
-% cost per team).  The producer's head then carries fresh variables at those
-% positions, and '$agg_fold'/3 binds them to the folded values: the answer the
-% generator records is the folded tuple (convert_tabled_clause_/3).  Only joins
-% fold that way; sum/count fold at read time and po keeps an antichain, each
-% over ONE position.  lattice(Join)/po(Leq) are bridged into the module, a
-% join per position.
+% A join keeps, per index, the join of the answers so far, which need not be
+% any one derivation's: a lattice's join can build a new value (or(X, Y)), and
+% several positions are folded independently, as the copying backend does (max
+% score AND min cost per team).  The producer's head then carries fresh
+% variables at those positions, and '$agg_fold'/3 binds them to the folded
+% values: the answer the generator records is the folded tuple
+% (convert_tabled_clause_/3).  Only joins fold that way (one min or max
+% position alone is kept in C, by '$agg_store_c'/3); sum/count fold at read
+% time and po keeps an antichain, each over ONE position ('$agg_store'/2).
+% lattice(Join)/po(Leq) are bridged into the module, a join per position.
 agg_decl(_, [], _, Clauses, Clauses) :- !.   % :- table p(_, _): plain tabling
 agg_decl(FA, Specs, _, Clauses, Clauses) :-
     Specs = [_,_|_], \+ join_specs(Specs), !,
@@ -301,29 +308,51 @@ agg_bridges([Pos-Op|Specs], FA, Cs0, Cs) :-
     agg_bridge(FA, Pos, Op, Cs0, Cs1),
     agg_bridges(Specs, FA, Cs1, Cs).
 
-agg_bridge(FA, Pos, lattice(J), [(:- multifile 'tabling_rt:$agg_join'/4),
-                                 ('tabling_rt:$agg_join'(FA-Pos, Old, New, Res) :- JoinGoal)
-                                | Cs], Cs) :- !,
+agg_bridge(FA, Pos, lattice(J), Cs0, Cs) :- !,
+    bridge_decl('tabling_rt:$agg_join'/4, Cs0,
+                [('tabling_rt:$agg_join'(FA-Pos, Old, New, Res) :- JoinGoal) | Cs]),
     JoinGoal =.. [J, Old, New, Res].
-agg_bridge(FA, _, po(L), [(:- multifile 'tabling_rt:$agg_leq'/3),
-                          ('tabling_rt:$agg_leq'(FA, X, Y) :- LeqGoal)
-                         | Cs], Cs) :- !,
+agg_bridge(FA, _, po(L), Cs0, Cs) :- !,
+    bridge_decl('tabling_rt:$agg_leq'/3, Cs0,
+                [('tabling_rt:$agg_leq'(FA, X, Y) :- LeqGoal) | Cs]),
     LeqGoal =.. [L, X, Y].
 agg_bridge(_, _, _, Cs, Cs).
 
-% The aggregated positions of a moded spec, as lattice_ops takes them.
-agg_specs([], _, []).
-agg_specs([Mode|Ms], Pos, Specs) :-
-    ( nonvar(Mode), agg_op(Mode, Op) -> Specs = [Pos-Op|Specs0] ; Specs = Specs0 ),
+% A module's bridges are clauses of one predicate, each emitted where its
+% `:- table' declaration stands, with the drivers in between: declared once
+% per module, multifile and discontiguous.
+bridge_decl(PA, Cs0, Cs) :-
+    ( agg_bridge_decl(PA) -> Cs0 = Cs
+    ; assert(agg_bridge_decl(PA)),
+      Cs0 = [(:- multifile PA), (:- discontiguous PA) | Cs]
+    ).
+
+% The aggregated positions of a moded spec, as lattice_ops takes them.  A
+% lattice's join and a po's order are predicates of the module, written as a
+% name or as a predicate indicator (lattice(or/3), po(leq/2)).  Anything else
+% is refused, and the position is not aggregated.
+agg_specs([], _, _, []).
+agg_specs([Mode|Ms], Pos, FA, Specs) :-
+    ( var(Mode) -> Specs = Specs0
+    ; agg_op(Mode, Op) -> Specs = [Pos-Op|Specs0]
+    ; agg_closure_arity(Mode, Ar) ->
+        error_message("~w: ~w at argument ~w: the predicate must be named as Name or Name/~w; not aggregated",
+                      [FA, Mode, Pos, Ar]),
+        Specs = Specs0
+    ; Specs = Specs0
+    ),
     Pos1 is Pos + 1,
-    agg_specs(Ms, Pos1, Specs0).
+    agg_specs(Ms, Pos1, FA, Specs0).
 
 agg_op(min, min).
 agg_op(max, max).
 agg_op(sum, sum).
 agg_op(count, count).
-agg_op(lattice(J), lattice(J)).
-agg_op(po(L), po(L)).
+agg_op(lattice(J), lattice(N)) :- lat_closure_name(J, 3, N).
+agg_op(po(L), po(N)) :- lat_closure_name(L, 2, N).
+
+agg_closure_arity(lattice(_), 3).
+agg_closure_arity(po(_), 2).
 
 expand_command_table_one(Pspec, Clauses0, Clauses) :-
     (
@@ -388,15 +417,15 @@ convert_tabled_clause_(Head, Body, (NewHead :- NBody)) :-
             get_pred_init(Head, SlaveGoal),
             append(NBlist0, ['$agg_store_c'(SlaveGoal, Pos, Code)], NBlist)
         ;
-            agg_modes(P/A, [Spec]) ->
-            NewHead = NewHead0,
-            get_pred_init(Head, SlaveGoal),
-            append(NBlist0, ['$agg_store'(SlaveGoal, [Spec])], NBlist)
-        ;
-            agg_modes(P/A, Specs) ->        % several positions: see agg_decl/5
+            agg_modes(P/A, Specs), join_specs(Specs) ->   % see agg_decl/5
             fold_head(Specs, NewHead0, NewHead, Vals),
             get_pred_init(Head, SlaveGoal),
             append(NBlist0, ['$agg_fold'(SlaveGoal, Specs, Vals)], NBlist)
+        ;
+            agg_modes(P/A, [Spec]) ->       % po, sum, count
+            NewHead = NewHead0,
+            get_pred_init(Head, SlaveGoal),
+            append(NBlist0, ['$agg_store'(SlaveGoal, [Spec])], NBlist)
         ;
             NewHead = NewHead0,
             NBlist = NBlist0
