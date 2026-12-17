@@ -104,12 +104,22 @@ concat_ext(ext(Ext), X) := ~atom_concat(X, Ext).
 
 :- export(site_root_dir/1).
 % Files for HTTP serving
+% (an existence error if bundle core has no directory, as
+% data_root_dir/1)
 site_root_dir := Path :-
     Bundle = core, % TODO: allow any bundle
-    Path = ~bundle_path(Bundle, builddir, 'site').
+    ( bundle_path(Bundle, builddir, 'site', Path0) ->
+        Path = Path0
+    ; throw(error(existence_error(bundle, Bundle), site_root_dir/1))
+    ).
 
 :- export(data_root_dir/1).
 % Files for per-bundle persistence
+% (an existence error if bundle core has no directory: no Ciao root,
+% e.g., a static executable run outside the tree without CIAOROOT)
 data_root_dir := Path :-
     Bundle = core, % TODO: allow any bundle
-    Path = ~bundle_path(Bundle, builddir, 'data').
+    ( bundle_path(Bundle, builddir, 'data', Path0) ->
+        Path = Path0
+    ; throw(error(existence_error(bundle, Bundle), data_root_dir/1))
+    ).
