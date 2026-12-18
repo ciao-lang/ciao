@@ -14,6 +14,11 @@
 :- use_module(engine(io_basic)).
 :- use_module(engine(runtime_control)).
 :- use_module(engine(hiord_rt), [call/1, call/2]). % (call/N too)
+:- if(defined(optim_comp)).
+% (the run-time expansion of call/1,2 on a goal not known at compile
+% time calls these, as with the hiord package)
+:- use_module(engine(rt_exp), [rt_pgcall/2, rt_modexp/4, rt_exp/6]).
+:- endif.
 
 % TODO: reexport or include "use_module"s here
 :- use_module(library(classic/classic_predicates)).
