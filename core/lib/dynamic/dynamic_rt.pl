@@ -182,10 +182,10 @@ assert(Clause, Ref) :-
 :- if(defined(optim_comp)).
 dynamic_clauses(CL, Head, Body, Goal) :-
     ( canonical_clause(CL, Head, Body) ->
-        '$check_dynamic'(Head, Goal)
+        dynamic_head(Head, modify, Goal)
     ; CL = '\6\clause_error'(H, X), callable(H) ->
         % (a body goal X not callable, see 'peval metacast<clause>')
-        '$check_dynamic'(H, Goal),
+        dynamic_head(H, modify, Goal),
         throw(error(type_error(callable, X), Goal-1))
     ; throw(error(type_error(clause, CL), Goal-1))
     ).
@@ -290,7 +290,7 @@ wellformed_body(Goal, _, Goal) :-
 :- if(defined(optim_comp)).
 retract(CL) :-
     canonical_clause(CL, Head, Body), 
-    '$check_dynamic'(Head, retract/1),
+    dynamic_head(Head, modify, retract/1),
     '$erase_nb'(Head, Body).
 :- else.
 retract(Clause) :-
@@ -337,7 +337,7 @@ retractall(H) :-
     retractall_(H).
 
 retractall_(Head) :-
-    '$check_dynamic'(Head, retractall/1),
+    dynamic_head(Head, modify, retractall/1),
     '$erase_nb'(Head, _Body),
     fail.
 retractall_(_).
@@ -373,6 +373,7 @@ retractall_(_).
 :- if(defined(optim_comp)).
 abolish(F/A) :-
     functor(Head, F, A), !,
+    ( dynamic_head(Head, modify, abolish/1) -> true ; true ), % (static: an error; undefined: nothing to do)
     abolish_data_of(Head),
     '$abolish'(Head).
 :- else.
@@ -452,7 +453,7 @@ abolish_data_of(_).
 :- if(defined(optim_comp)).
 clause(Head, Body) :-
     nonvar(Head),
-    '$check_dynamic'(Head, clause/2),
+    dynamic_head(Head, access, clause/2),
     '$current_nb'(Head, Body).
 :- else.
 clause(HEAD, Body) :-
@@ -554,7 +555,7 @@ copy_args(I, From, To) :-
 :- if(defined(optim_comp)).
 clause(Head, Body, Ref) :-
     % TODO: fix! head cannot be a variable because of the meta expansion... should meta expansions be moded?
-    '$check_dynamic'(Head, clause/3),
+    dynamic_head(Head, access, clause/3),
     '$current_nb_ref'(Head, Body, Ref).
 :- else.
 clause(HEAD, Body, Ref) :-
@@ -628,7 +629,21 @@ clause(HEAD, Body, Ref) :-
 
 :- if(defined(optim_comp)).
 %
-:- use_module(engine(rt_exp), ['$check_dynamic'/2]).
+:- use_module(engine(rt_exp), ['$check_dynamic'/2, '$predicate_property'/3]).
+
+% The predicate of Head is dynamic; if it is static, the ISO
+% permission error of Action (modify or access); fails if it is not
+% defined
+dynamic_head(Head, _Action, Goal) :-
+    '$check_dynamic'(Head, Goal), !.
+dynamic_head(Head, Action, Goal) :-
+    functor(Head, MF, A),
+    '$predicate_property'(MF/A, _, _),
+    ( module_split(MF, _, F) -> true ; F = MF ),
+    ( Action = access ->
+        throw(error(permission_error(access, private_procedure, F/A), Goal))
+    ; throw(error(permission_error(modify, static_procedure, F/A), Goal))
+    ).
 :- reexport(engine(rt_exp), [
     current_predicate/1,
     current_predicate/2,
