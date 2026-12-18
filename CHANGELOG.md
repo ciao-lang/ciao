@@ -302,8 +302,10 @@ Libraries:
    `retract/1` raise the ISO errors: `instantiation_error` for a
    variable head (`clause/2` and `retract/1` failed, `clause/2` with
    a message), and `type_error(callable, X)` for a head or a body goal
-   X that is not callable (they failed, or raised `type_error(clause,
-   _)`)
+   X that is not callable, also inside control constructs (they
+   failed, raised `type_error(clause, _)`, or added a clause that
+   raised the error when called); `retract/1` of such a clause fails
+   (it raised `type_error(atom, X)`)
  - CHANGED: `clause/2` on a static procedure raises the ISO
    `permission_error(access, private_procedure, F/A)` (it raised
    `permission_error(modify, static_procedure, 'M:F'/A)`)

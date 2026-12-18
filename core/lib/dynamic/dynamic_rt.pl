@@ -181,27 +181,30 @@ assert(Clause, Ref) :-
 
 :- if(defined(optim_comp)).
 dynamic_clauses(CL, Head, Body, Goal) :-
-    ( canonical_clause(CL, Head, Body0),
-      wellformed_body(Body0, +, Body) ->
+    ( canonical_clause(CL, Head, Body) ->
         '$check_dynamic'(Head, Goal)
+    ; CL = '\6\clause_error'(H, X), callable(H) ->
+        % (a body goal X not callable, see 'peval metacast<clause>')
+        '$check_dynamic'(H, Goal),
+        throw(error(type_error(callable, X), Goal-1))
     ; throw(error(type_error(clause, CL), Goal-1))
     ).
 :- else.
 dynamic_clauses(Clause, Root, Ptr0, Goal) :-
     check_var_head(Clause, Goal),
     term_to_meta(CL, Clause),
-    ( canonical_clause(CL, Head, Body0),
-      wellformed_body(Body0, +, Body) ->
+    ( canonical_clause(CL, Head, Body) ->
         dynamic1(Head, Goal),
         '$compile_term'([Head|Body], Ptr0), 
         '$current_clauses'(Head, Root)
     ; clause_error(CL, Goal)
     ).
-:- endif.
 
 % (ISO errors: the clause as the meta-expansion gives it: a variable,
 % or a clause with a variable head, arrives as it is; another term
-% that is not callable, wrapped as '$:'(T))
+% that is not callable, wrapped as '$:'(T); a clause whose body has a
+% goal X that is not callable, as '\6\clause_error'(H, X), see
+% expand_clause/5 in mexpand.pl)
 
 % Clause is a variable or has a variable head
 check_var_head(Clause, Goal) :-
@@ -211,39 +214,22 @@ check_var_head(Clause, Goal) :-
     ).
 
 % The error of clause CL (expanded) that is not well formed: its head
-% or a goal of its body not callable (the first one), else
-% type_error(clause, CL)
+% not callable, else its predicate static, else a goal of its body not
+% callable, else type_error(clause, CL)
 clause_error(CL, Goal) :-
-    ( CL = (H :- B) -> true ; H = CL, B = true ),
+    ( CL = '\6\clause_error'(H, X) -> true
+    ; CL = (H :- _) -> true
+    ; H = CL
+    ),
     ( \+ callable(H) -> throw(error(type_error(callable, H), Goal-1))
-    ; body_culprit(B, X) -> throw(error(type_error(callable, X), Goal-1))
+    ; nonvar(X) ->
+        ( '$predicate_property'(H, _, _) -> dynamic1(H, Goal) ; true ),
+        throw(error(type_error(callable, X), Goal-1))
     ; throw(error(type_error(clause, CL), Goal-1))
     ).
+:- endif.
 
-% X is the first goal of body B (expanded: control constructs may be
-% qualified with basiccontrol) that is not callable
-body_culprit(B, _) :- var(B), !, fail.
-body_culprit(B, X) :- body_control(B, A1, A2), !,
-    ( body_culprit(A1, X) -> true ; body_culprit(A2, X) ).
-body_culprit(B, X) :- unary_control(B, A1), !,
-    body_culprit(A1, X).
-body_culprit(B, B) :- \+ callable(B).
-
-body_control(G, A1, A2) :-
-    functor(G, F, 2), binary_control(F), !,
-    arg(1, G, A1), arg(2, G, A2).
-
-binary_control(',').
-binary_control(';').
-binary_control('->').
-binary_control('basiccontrol:,').
-binary_control('basiccontrol:;').
-binary_control('basiccontrol:->').
-
-unary_control(G, A1) :-
-    functor(G, F, 1), ( F = '\\+' ; F = 'basiccontrol:\\+' ), !,
-    arg(1, G, A1).
-
+canonical_clause(CL, _, _) :- nonvar(CL), CL = '\6\clause_error'(_, _), !, fail.
 canonical_clause((H :- B), H, B) :- !,
     functor(H, F, _),
     atom(F).
@@ -311,6 +297,10 @@ retract(Clause) :-
     check_var_head(Clause, retract/1),
     term_to_meta(CL, Clause),
     ( canonical_clause(CL, Head, Body) -> true
+    ; CL = '\6\clause_error'(Head, _), callable(Head) ->
+        % (no clause has a goal that is not callable)
+        retract_dynamic(Head),
+        fail
     ; clause_error(CL, retract/1)
     ),
     retract_dynamic(Head),

@@ -32,6 +32,9 @@ body_expansion(QM:G, M, QM0, Mode, NG) :- !,
         body_expansion(G, M, QM, Mode, NG)
     ; body_expansion(hiord_rt:call(QM:G), M, QM0, Mode, NG)
     ).
+body_expansion(A, _M, _QM, assert, _NA) :- number(A), !,
+    % (not callable, in the body of a clause to assert: see expand_clause/5)
+    throw('\6\noncallable'(A)).
 %% (special for p_unit -- not needed with unexpand_control)
 %
 % body_expansion((A,B), M, QM, Mode, (NA,NB)):- ciaopp_expansion, !,
@@ -355,9 +358,18 @@ scan_goal_(if(A,B,C), NeedRT) :- !,
 scan_goal_(_:G, NeedRT) :- !, scan_goal_(G, NeedRT).
 scan_goal_(G, _NeedRT) :- functor(G, F, _), atom(F).
 
-expand_clause((H:-B), M, QM, Mode, (NH:-NB)):- !,
+% (for assert, a body with a goal X that is not callable expands to
+% '\6\clause_error'(NH, X), for the assert predicates to report it
+% without walking the clause again)
+expand_clause((H:-B), M, QM, Mode, NC):- !,
     atom_expansion_add_goals(H, M, QM, Mode, NH, no, no),
-    body_expansion(B, M, QM, Mode, NB).
+    ( Mode == assert ->
+        catch((body_expansion(B, M, QM, Mode, NB), NC = (NH:-NB)),
+              '\6\noncallable'(X),
+              NC = '\6\clause_error'(NH, X))
+    ; body_expansion(B, M, QM, Mode, NB),
+      NC = (NH:-NB)
+    ).
 expand_clause(H, M, QM, Mode, NH):- !,
     atom_expansion_add_goals(H, M, QM, Mode, NH, no, no).
 

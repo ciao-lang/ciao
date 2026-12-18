@@ -114,6 +114,9 @@ decomp_retract(Clause, Term, Goal, ClHead, ClBody, SrcHead, SrcBody) :-
     check_head(ClHead, Goal-1, SrcHead),
     clause_head_and_body(Term, true, _, SrcBody).
 
+% (a body goal not callable, see expand_clause/5 in mexpand.pl: the
+% check of the source body reports it)
+clause_head_and_body('\6\clause_error'(H, _), T, H, T) :- !.
 clause_head_and_body((H :- B),_T, H, B) :- !.
 clause_head_and_body(H, True, H, True).
 
