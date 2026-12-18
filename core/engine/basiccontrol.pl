@@ -29,7 +29,7 @@
 %   of the system and most of them cannot be redefined.
 
 :- use_module(engine(internals), ['$unknown'/2, '$current_instance'/5, '$unlock_predicate'/1,
-    '$predicate_property'/3, term_to_meta/2]).
+    '$predicate_property'/3, term_to_meta/2, module_concat/3]).
 :- use_module(engine(hiord_rt), ['$meta_call'/1, '$nodebug_call'/1]).
 :- use_module(engine(messages_basic), [message/2]).
 :- use_module(engine(runtime_control), [module_split/3]).
@@ -255,8 +255,21 @@ metacall_cond(X) :-
     metacall(X, Cut, interpret).
 
 metacall2(interpret, X) :- '$meta_call'(X).
+metacall2(undefined, X) :- user_multifile(X, Y), !, '$meta_call'(Y).
 metacall2(undefined, X) :- '$unknown'(F, F), do_undefined(F, X).
 metacall2(debug, X) :- debug_trace_(X).
+
+% User code (files with no module declaration, and the toplevel) sees the
+% multifile predicates that it does not declare: Y is the goal X of the
+% module user for the multifile predicate of that name, if there is one.
+% It is found when called, since the files can be loaded in any order.
+user_multifile(X, Y) :-
+    functor(X, MF, _),
+    module_split(MF, user, F),
+    X =.. [_|Args],
+    Y0 =.. [F|Args],
+    module_concat(multifile, Y0, Y),
+    '$predicate_property'(Y, _, _), !.
 
 % (only in debug mode, see '$debugger_mode'/0; without the debugger the
 % goal is called without tracing)

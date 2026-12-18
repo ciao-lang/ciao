@@ -75,6 +75,14 @@
    name space of multifile predicates is independent, as if they
    belonged to the special module @tt{multifile}.
 
+   Files with no module declaration (and the toplevel) need the
+   @decl{multifile/1} declaration only to add clauses: when they call a
+   predicate that they do not define, import, or declare, and that no
+   other such file defines, the call is to the multifile predicate of
+   that name, if there is one in the program.  Each of these calls looks
+   the predicate up when it is executed; declaring it multifile in the
+   file that calls it avoids that cost.
+
    A multifile predicate that its module exports belongs instead to
    that module.  The modules that import it call it as any imported
    predicate (they need no @decl{multifile/1} declaration), and add
