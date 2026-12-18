@@ -8,7 +8,13 @@
     mod_declaration/1,
     mod_declaration_in_mode/2,
     proc_declaration/4,
-    proc_declaration_in_mode/5,
+    proc_declarations/4,
+    proc_declarations_in_mode/5,
+    exported_pred/1,
+    add_exported_pred/1,
+    emit_exported/1,
+    pred_bits/3,
+    pred_bits_props/3,
     emit_load_term/1,
     cleanup_compilation_data/0
    ], [assertions,nortchecks,dcg,datafacts]).
@@ -21,7 +27,7 @@
 :- use_module(library(terms), [atom_concat/2]).
 :- use_module(library(write), [portray_clause/2]). % for wamql.pl, 'wam' compile_file_emit
 :- use_module(library(lists), 
-    [append/3, length/2, dlist/3, list_lookup/3,
+    [append/3, length/2, dlist/3, list_lookup/3, member/2,
      contains1/2, nocontainsx/2, contains_ro/2, nonsingle/1,
      intset_insert/3, intset_delete/3, intset_in/2, intset_sequence/3]).
 :- use_module(engine(internals), 
@@ -210,16 +216,77 @@ mod_declaration_in_mode(Mode, Mod) :-
 
 
 proc_declaration(Decl, P, F, A) :-
+    proc_declarations([Decl], P, F, A).
+
+% F/A (the predicate P) has the properties Decls (multifile, dynamic,
+% concurrent): one step of the .po defines it with all of them, unless it
+% is defined already
+proc_declarations(Decls, P, F, A) :-
+    \+ current_fact('$predicate'(P,F/A,_)),
+    \+ current_fact('$compiled'(P,_,_)), !,
+    sort(Decls, Props),
+    compile_file_emit(declare_predicate(F/A, Props)),
+    asserta_fact('$predicate'(P,F/A,Props)).
+proc_declarations(Decls, P, F, A) :-
+    ( member(Decl, Decls),
+        proc_declaration_(Decl, P, F, A),
+        fail
+    ; true
+    ).
+
+proc_declaration_(Decl, P, F, A) :-
     \+ (Decl = multifile, current_fact('$predicate'(P,F/A,_))),
     \+ current_fact('$compiled'(P,_,_)), !,
     compile_file_emit(set_property(P,Decl)).
-proc_declaration(Decl, _P, F, A) :-
+proc_declaration_(Decl, _P, F, A) :-
     message(warning, [Decl,' ',~~(F/A),' - declaration ignored']).
 
-proc_declaration_in_mode(Mode, Decl, P, F, A) :-
+proc_declarations_in_mode(Mode, Decls, P, F, A) :-
     asserta_fact(compiler_mode(Mode), Ref),
-    proc_declaration(Decl, P, F, A),
+    proc_declarations(Decls, P, F, A),
     erase(Ref).
+
+% The module being compiled exports PredName (F/A, with the module)
+:- data exported_pred/1.
+
+add_exported_pred(PredName) :- assertz_fact(exported_pred(PredName)).
+
+% P is exported and no step of the .po defines it (it is written in C)
+emit_exported(P) :-
+    compiler_out(Out),
+    ql_emit_directive('internals:$set_property'(P, exported), _, _, Out).
+
+% Bits is the second argument of '$define_predicate'/2 for a predicate
+% compiled in Mode with the properties Props (keep it equal to DEFBIT_*
+% in ciao/eng.h)
+pred_bits(Mode, Props, Bits) :-
+    mode_bits(Mode, Bits0),
+    props_bits(Props, Bits0, Bits).
+
+% The reverse, for the definition steps of a .po
+pred_bits_props(Bits, Mode, Props) :-
+    ( Bits /\ 0x20 =\= 0 -> Mode = profiled ; Mode = unprofiled ),
+    ( Bits /\ 0x10 =\= 0 -> Props = [exported|Props1] ; Props = Props1 ),
+    ( Bits /\ 0x4 =\= 0 -> Props1 = [multifile|Props2] ; Props1 = Props2 ),
+    ( Bits /\ 0x2 =\= 0 -> Props2 = [concurrent]
+    ; Bits /\ 0x1 =\= 0 -> Props2 = [dynamic]
+    ; Props2 = []
+    ).
+
+mode_bits(unprofiled, 0).
+mode_bits(profiled, 0x20).
+mode_bits(interpreted, 0x40).
+
+props_bits([], Bits, Bits).
+props_bits([Prop|Props], Bits0, Bits) :-
+    prop_bits(Prop, PropBits),
+    Bits1 is Bits0 \/ PropBits,
+    props_bits(Props, Bits1, Bits).
+
+prop_bits(dynamic, 0x1).
+prop_bits(concurrent, 0x3).
+prop_bits(multifile, 0x4).
+prop_bits(exported, 0x10).
 
 % T, written as is to the compiler output: the engine runs it as a goal
 % when it loads the .po (or reads it as data: the '$archive'/2 term of a
@@ -235,6 +302,7 @@ cleanup_compilation_data :-
     retractall_fact(compiler_out(_)),
     retractall_fact('$compiled'(_,_,_)),
     retractall_fact('$predicate'(_,_,_)),
+    retractall_fact(exported_pred(_)),
     retractall_fact('$qlval'(_,_)).
 
 :- include(wamql).

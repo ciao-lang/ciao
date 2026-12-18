@@ -76,11 +76,11 @@ CBOOL__PROTO(nd_current_predicate)
 
 static unsigned int predicate_property_bits(definition_t *d) {
   return
-    /* (d->properties.public     ?  0x1 : 0) | */
       (d->properties.concurrent ?  0x1 : 0)
     | (d->properties.dynamic    ?  0x2 : 0)
     | (d->properties.wait       ?  0x4 : 0)
     | (d->properties.multifile  ?  0x8 : 0)
+    | (d->properties.exported   ? 0x10 : 0)
     ;
 }
 

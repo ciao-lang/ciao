@@ -2443,6 +2443,7 @@ compiler_pass(Source, Base, Module, Mode, OK) :-
     flatten_mod_name(Module, FlatModule), % TODO: use flat name in more places?
     compile_set_currmod(Mode, FlatModule),
     retractall_fact(translated_hook_decl(Module, _, _, _)),
+    compile_exports(Base, Module, Mode),
     compile_multifile_decls(Base, Module, Mode),
     compile_dyn_decls(Base, Module, Mode),
     activate_translation(Base, Module, add_clause_trans),
@@ -2863,6 +2864,27 @@ flatten_mod_name(Module0, Module) :-
 % ---------------------------------------------------------------------------
 :- doc(section, "_Compile declarations").
 
+% The predicates that Module exports are marked when they are defined
+% (see pred_bits/3 in pl2wam); those written in C, here
+compile_exports(Base, Module, Mode) :-
+    direct_export(Base, F, A, DefType, _),
+      module_concat(Module, F, MF),
+      add_exported_pred(MF/A), % in pl2wam
+      DefType = implicit,
+        functor(MP, MF, A),
+        compile_exported_c(Mode, MP),
+    fail.
+compile_exports(_, _, _).
+
+compile_exported_c(ql(_), P) :- !,
+    emit_exported(P). % in pl2wam
+compile_exported_c(wam, _) :- !.
+compile_exported_c(incoreql(_), P) :- !,
+    emit_exported(P),
+    '$set_property'(P, exported).
+compile_exported_c(_, P) :-
+    '$set_property'(P, exported).
+
 compile_multifile_decls(Base, Module, Mode) :-
     def_multifile(Base, F, A, D),
       ( direct_export(Base, F, A, _, _) -> % (the module's own)
@@ -2870,9 +2892,8 @@ compile_multifile_decls(Base, Module, Mode) :-
       ; module_concat(multifile, F, MF)
       ),
       functor(MP, MF, A),
-      compile_decl(Mode, multifile, MP, MF, A, Module),
-      low_dyn_decl(D, D0),
-        compile_decl(Mode, D0, MP, MF, A, Module),
+      multifile_decls(D, Decls),
+      compile_decls(Mode, Decls, MP, MF, A, Module),
     fail.
 compile_multifile_decls(Base, Module, Mode) :-
     % the multifile predicates of other modules with clauses here
@@ -2887,20 +2908,23 @@ compile_multifile_decls(_, _, _).
 compile_hook_decls(Base, QM, F, A, Module, Mode) :-
     module_concat(QM, F, MF),
     functor(MP, MF, A),
-    compile_decl(Mode, multifile, MP, MF, A, Module),
     ( hook_owner(Base, F, A, QM, OBase),
-      def_multifile(OBase, F, A, D),
-      low_dyn_decl(D, D0) ->
-        compile_decl(Mode, D0, MP, MF, A, Module)
-    ; true
-    ).
+      def_multifile(OBase, F, A, D) ->
+        multifile_decls(D, Decls)
+    ; Decls = [multifile]
+    ),
+    compile_decls(Mode, Decls, MP, MF, A, Module).
+
+% (the declarations of a multifile predicate of type D)
+multifile_decls(D, [multifile, D0]) :- low_dyn_decl(D, D0), !.
+multifile_decls(_, [multifile]).
 
 compile_dyn_decls(Base, Module, Mode) :-
     dyn_decl(Base, F, A, D),
       low_dyn_decl(D, D0),
       module_concat(Module, F, MF),
       functor(MP, MF, A),
-      compile_decl(Mode, D0, MP, MF, A, Module),
+      compile_decls(Mode, [D0], MP, MF, A, Module),
     fail.
 compile_dyn_decls(_, _, _).
 
@@ -2928,15 +2952,20 @@ low_deftype(concurrent, concurrent).
 :- data mod_pred/2. % MODULE loaded predicate HEAD
 :- endif.
 
-compile_decl(ql(_), Decl, P, F, A,_Module) :- !,
-    proc_declaration(Decl, P, F, A). % in pl2wam
-compile_decl(wam, Decl, P, F, A,_Module) :- !,
-    proc_declaration(Decl, P, F, A).
-compile_decl(incoreql(Pr), Decl, P, F, A, Module) :- !,
-    proc_declaration_in_mode(ql(Pr), Decl, P, F, A),
-    incore_decl_pred(Decl, P, F, A, incore(Pr), Module).
-compile_decl(Mode, Decl, P, F, A, Module) :-
-    incore_decl_pred(Decl, P, F, A, Mode, Module).
+compile_decls(ql(_), Decls, P, F, A,_Module) :- !,
+    proc_declarations(Decls, P, F, A). % in pl2wam
+compile_decls(wam, Decls, P, F, A,_Module) :- !,
+    proc_declarations(Decls, P, F, A).
+compile_decls(incoreql(Pr), Decls, P, F, A, Module) :- !,
+    proc_declarations_in_mode(ql(Pr), Decls, P, F, A),
+    incore_decls_pred(Decls, P, F, A, incore(Pr), Module).
+compile_decls(Mode, Decls, P, F, A, Module) :-
+    incore_decls_pred(Decls, P, F, A, Mode, Module).
+
+incore_decls_pred([], _, _, _, _, _).
+incore_decls_pred([Decl|Decls], P, F, A, Mode, Module) :-
+    ( incore_decl_pred(Decl, P, F, A, Mode, Module) -> true ; true ),
+    incore_decls_pred(Decls, P, F, A, Mode, Module).
 
 incore_decl_pred(Decl, P, F, A,_Mode,_Module) :-
     incore_mode_of(P, _), !,
@@ -2944,9 +2973,7 @@ incore_decl_pred(Decl, P, F, A,_Mode,_Module) :-
 incore_decl_pred(multifile, P, F, A, Mode, Module) :- !,
     ( '$predicate_property'(P, _, Bits) ->
         check_multifile_type(Module, F, A, Bits)
-    ; incore_internal_mode(Mode, IM),
-      '$define_predicate'(F/A, IM),
-      '$set_property'(P, multifile)
+    ; define_pred(F/A, Mode, [multifile])
     ).
 :- if(defined(use_renamed_multifile)).
 incore_decl_pred(Dynamic, P,_F,_A,_Mode,Module) :- % dynamic or concurrent
@@ -2988,6 +3015,14 @@ dynmode_has_bit(concurrent, Bits) :- Bits/\1 =:= 1.
 
 incore_internal_mode(interpreted, interpreted).
 incore_internal_mode(incore(Profiling), Profiling).
+
+% Define the predicate F/A in Mode, with the properties Props (and
+% exported, if the module being compiled exports it)
+define_pred(F/A, Mode, Props) :-
+    incore_internal_mode(Mode, IM),
+    ( exported_pred(F/A) -> Props1 = [exported|Props] ; Props1 = Props ),
+    pred_bits(IM, Props1, Bits),
+    '$define_predicate'(F/A, Bits).
 
 % ---------------------------------------------------------------------------
 :- doc(section, "_Add multifile clauses (at runtime)").
@@ -3064,6 +3099,11 @@ incore_mode(CurrMode, Head, _, Mode) :-
     asserta_fact(incore_mode_of(Head0, Mode)).
 :- else.
 incore_mode(CurrMode, Head, Module, Mode) :-
+    incore_mode_props(CurrMode, [], Head, Module, Mode).
+
+% (the same, for a predicate with the properties Props)
+incore_mode_props(_, _, Head, _, Mode) :- incore_mode_of(Head, Mode), !.
+incore_mode_props(CurrMode, Props, Head, Module, Mode) :-
     functor(Head, F, A),
     functor(Head0, F, A),
     ( '$predicate_property'(Head0, _Enter, Bits) ->
@@ -3075,11 +3115,10 @@ incore_mode(CurrMode, Head, Module, Mode) :-
           '$abolish_multifile'(Head0, FlatModule),
           ( '$predicate_property'(Head0, Enter, _) ->
               % TODO: horrible hack: keep existing mode just in case the code was marked for debugging and interpreted mode was forced (or viceversa); otherwise we may drop definitions
-              mode_from_enter(Enter, Mode)
+              mode_from_enter(Enter, Mode),
+              ( member(exported, Props) -> '$set_property'(Head0, exported) ; true )
           ; % abolished due to empty clauses, redefine
-            incore_internal_mode(CurrMode, IM),
-            '$define_predicate'(F/A, IM),
-            '$set_property'(Head0, multifile),
+            define_pred(F/A, CurrMode, [multifile|Props]),
             Mode = CurrMode
           )
       ; ( retract_fact(mod_pred(Module0, Head0)) -> % TODO: linear search! (rare case)
@@ -3089,12 +3128,10 @@ incore_mode(CurrMode, Head, Module, Mode) :-
         error_in_lns(_,_,warning, ['predicate ',~~(F/A),' from ',Place,
                                    ' is being redefined']),
         '$abolish'(Head0),
-        incore_internal_mode(CurrMode, IM),
-        '$define_predicate'(F/A, IM),
+        define_pred(F/A, CurrMode, Props),
         Mode = CurrMode
       )
-    ; incore_internal_mode(CurrMode, IM),
-      '$define_predicate'(F/A, IM),
+    ; define_pred(F/A, CurrMode, Props),
       Mode = CurrMode
     ),
     asserta_fact(incore_mode_of(Head0, Mode)).
@@ -3948,9 +3985,10 @@ ql_step('internals:$define_predicate'(N/A, Profiling), Module) :-
     incore_mode(incore(Profiling), Head, Module, Mode),
     handle_multifile_ql(Mode, Head, Profiling, Module).
 :- else.
-ql_step('internals:$define_predicate'(N/A, Profiling), Module) :-
+ql_step('internals:$define_predicate'(N/A, Bits), Module) :-
     functor(Head, N, A), !,
-    incore_mode(incore(Profiling), Head, Module, _Mode).
+    pred_bits_props(Bits, Profiling, Props), % in pl2wam
+    incore_mode_props(incore(Profiling), Props, Head, Module, _Mode).
 :- endif.
 :- if(defined(use_renamed_multifile)).
 ql_step('internals:$define_predicate'(Pred, Profiling), Module) :-

@@ -585,8 +585,8 @@ bit_decl(1, (concurrent)).
 bit_decl(2, (dynamic)).
 bit_decl(4, (wait)).
 bit_decl(8, (multifile)).
+bit_decl(16, (exported)).
 
-% TODO: Prop=exported cannot be implemented until '$exported' is added
 predicate_property_mod(IM, _EM, _F, _N, Prop) :-
     Prop = imported_from(IM).
 predicate_property_mod(_IM, EM, F, N, Prop) :-

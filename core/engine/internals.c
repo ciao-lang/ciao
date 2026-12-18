@@ -913,7 +913,7 @@ static CVOID__PROTO(make_undefined, definition_t *f) {
   f->time_spent = 0;
 #endif
 
-  /*f->properties.public = 0;*/
+  /* (exported is kept: a dynamic predicate can be defined again) */
   f->properties.wait = 0;
   f->properties.multifile = 0;
   f->properties.dynamic = 0;
@@ -1083,33 +1083,51 @@ CBOOL__PROTO(abolish_multifile, definition_t *f, tagged_t mod) {
 #endif
 }
 
+/* Make the (interpreted) predicate f dynamic, or concurrent */
+static void set_dynamic(definition_t *f, bool_t concurrent) {
+  f->properties.dynamic = 1;
+  f->properties.concurrent = concurrent;
+  f->code.intinfo->behavior_on_failure =
+#if defined(USE_THREADS)
+    concurrent ? CONC_OPEN : DYNAMIC;
+#else
+    DYNAMIC;
+#endif
+}
+
 /* Define or reinitialize a predicate.
    X(0): predicate spec
-   X(1): mode term
+   X(1): DEFBIT_* bits (from a .po), or a mode term
 
-   X(1) is interpreted here as:
+   A mode term is interpreted here as:
      unprofiled  -> ENTER_COMPACTCODE
      profiled    -> ENTER_PROFILEDCODE
      any other accepted mode term (currently interpreted or consult)
                   -> ENTER_INTERPRETED
 
    If the predicate is already marked multifile, it is left unchanged and
-   succeeds here. Otherwise, any previous definition is first made
-   undefined, and the predicate is then initialized either as interpreted
-   code or as an incore compiled predicate according to X(1). */
+   succeeds here (only DEFBIT_EXPORTED is added). Otherwise, any previous
+   definition is first made undefined, and the predicate is then
+   initialized either as interpreted code or as an incore compiled
+   predicate according to X(1), with the properties of the bits. */
 CBOOL__PROTO(define_predicate)
 {
   definition_t *f;
   enter_instr_t type;
+  intmach_t bits = 0;
+  bool_t has_bits;
   intmach_t current_mem = total_mem_count;
 
   DEREF(X(0),X(0));
   if ((f=parse_definition(X(0)))==NULL)
     USAGE_FAULT("$define_predicate: bad 1st arg");
 
-  /*if (f->properties.public) return FALSE;*/
+  DEREF(X(1),X(1));
+  has_bits = TaggedIsSmall(X(1));
+  if (has_bits) bits = GetSmall(X(1));
 
   if (f->properties.multifile){   /* DCG */
+    if (bits & DEFBIT_EXPORTED) f->properties.exported = 1;
     INC_MEM_PROG(total_mem_count - current_mem);
     return TRUE;
   }
@@ -1119,10 +1137,15 @@ CBOOL__PROTO(define_predicate)
   
   num_of_predicates++;      /* Decremented by make_undefined(), if called */
 
-  DEREF(X(1),X(1));
-  type = (X(1)==atom_unprofiled ?  ENTER_COMPACTCODE :
-          X(1)==atom_profiled   ? ENTER_PROFILEDCODE :
-          ENTER_INTERPRETED);
+  if (has_bits) {
+    type = ((bits & (DEFBIT_INTERPRETED|DEFBIT_DYNAMIC)) ? ENTER_INTERPRETED :
+            (bits & DEFBIT_PROFILED) ? ENTER_PROFILEDCODE :
+            ENTER_COMPACTCODE);
+  } else {
+    type = (X(1)==atom_unprofiled ?  ENTER_COMPACTCODE :
+            X(1)==atom_profiled   ? ENTER_PROFILEDCODE :
+            ENTER_INTERPRETED);
+  }
 
   switch (type) {
   case ENTER_INTERPRETED:
@@ -1145,6 +1168,11 @@ CBOOL__PROTO(define_predicate)
     f->properties.var = 0;
     SetEnterInstr(f,type);
     break;
+  }
+  if (has_bits) {
+    f->properties.exported = (bits & DEFBIT_EXPORTED) != 0;
+    f->properties.multifile = (bits & DEFBIT_MULTIFILE) != 0;
+    if (bits & DEFBIT_DYNAMIC) set_dynamic(f, (bits & DEFBIT_CONCURRENT) != 0);
   }
   INC_MEM_PROG(total_mem_count - current_mem);
   return TRUE;
@@ -1305,6 +1333,14 @@ CBOOL__PROTO(set_property)
   enter_instr_t type;
 
   DEREF(X(0),X(0));
+  DEREF(X(1),X(1));
+  if (X(1)==atom_exported) {
+    /* (of any kind, also in C, maybe not defined yet) */
+    f = find_definition(predicates_location,X(0),&junk,TRUE);
+    if (f == NULL) return FALSE;
+    f->properties.exported = 1;
+    return TRUE;
+  }
   f = find_definition(predicates_location,X(0),&junk,FALSE);
   if (f == NULL) return FALSE;
   type = f->predtyp;
@@ -1313,33 +1349,16 @@ CBOOL__PROTO(set_property)
       (type == ENTER_INTERPRETED && f->code.intinfo->first))
     return FALSE;
 
-  DEREF(X(1),X(1));
-  /*
-    if (X(1)==atom_public)
-    f->properties.public = 1;
-    else
-    f->properties.public = 0;
-  */
   if (X(1)==atom_wait) {
     f->properties.wait = 1;
     SetEnterInstr(f,type);
   } else if ((X(1)==atom_dynamic) || (X(1) == atom_concurrent)) {  /* MCL */
-    f->properties.dynamic = 1;
-    f->properties.concurrent = X(1) == atom_concurrent;            /* MCL */
-
     if (type != ENTER_INTERPRETED) {          /* Change it to interpreted */
       incoreinfo_free(f->code.incoreinfo);
       f->code.incoreinfo = NULL; // TODO:[oc-merge] needed?
       init_interpreted(f);
     }
-
-    /* In any case, set the runtime behavior */
-    f->code.intinfo->behavior_on_failure =
-#if defined(USE_THREADS)
-      f->properties.concurrent ? CONC_OPEN : DYNAMIC;
-#else
-      DYNAMIC;
-#endif
+    set_dynamic(f, X(1) == atom_concurrent);                       /* MCL */
   } else if (X(1)==atom_multifile) {
     f->properties.multifile = 1;
   }

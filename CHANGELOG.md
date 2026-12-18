@@ -274,12 +274,17 @@ Engine:
    variables overwrote the C stack, and a large term was read past the
    heap (1,000,000 integers read back as a longer list, 10,000,000
    crashed)
- - CHANGED: the `.po` and `.itf` version is 71 (every module is compiled
+ - CHANGED: the `.po` and `.itf` version is 73 (every module is compiled
    again), and that of `.asr` 1.3.4
  - FIXED: user files (with no module declaration) and the toplevel call
    multifile predicates that they do not declare, as in ISO, where the
    directive is only needed to add clauses (they raised an existence
    error); modules still need the declaration (GitHub #33)
+ - NEW: `predicate_property/2` gives `exported` for the predicates that
+   their module exports
+ - IMPROVED: one step of the `.po` defines a predicate with all its
+   properties (it was one more for each of `multifile`, `dynamic` and
+   `concurrent`)
 
 Libraries:
 

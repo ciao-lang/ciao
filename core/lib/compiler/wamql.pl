@@ -760,8 +760,8 @@ ql_compile_file_emit(clause(Pred/_,Code,ProfileData,TypeKey,Data), Stream) :- !,
     define_predicate_mode(Mode),
     ql_emit_directive('internals:$compiled_clause'(Pred,Goal,Mode,Data),
                       Dic, Sdic, Stream).
-ql_compile_file_emit(declare_predicate(Pred), Stream) :- !,
-    ql_declare_predicate(Pred, Goal),
+ql_compile_file_emit(declare_predicate(Pred, Props), Stream) :- !,
+    ql_declare_predicate(Pred, Props, Goal),
     ql_emit_directive(Goal, _, _, Stream).
 ql_compile_file_emit(clause(Pred,Clause), Stream) :- !,
     ql_emit_directive('internals:$interpreted_clause'(Pred, Clause), _, _, Stream).
@@ -777,10 +777,10 @@ ql_compile_file_emit(_, _).                     % ignore others
 ql_record_predicate(0, F, Pred) :-
     current_fact('$predicate'(F,Pred,_)), !.
 ql_record_predicate(0, F, Pred) :- !,
-    compile_file_emit(declare_predicate(Pred)),
+    compile_file_emit(declare_predicate(Pred, [])),
     asserta_fact('$predicate'(F,Pred,[])).
 ql_record_predicate(1, _, Pred) :- !,
-    compile_file_emit(declare_predicate(Pred)).
+    compile_file_emit(declare_predicate(Pred, [])).
 ql_record_predicate(_, _, _).
 
 ql_add_prop(F, Pred, Prop) :-
@@ -789,12 +789,14 @@ ql_add_prop(F, Pred, Prop) :-
     sort([Prop|Props0], Props),
     asserta_fact('$predicate'(F,Pred,Props)).
 ql_add_prop(F, Pred, Prop) :-
-    compile_file_emit(declare_predicate(Pred)),
+    compile_file_emit(declare_predicate(Pred, [])),
     asserta_fact('$predicate'(F,Pred,[Prop])).
 
  
-ql_declare_predicate(Pred, 'internals:$define_predicate'(Pred, Mode)) :-
-    define_predicate_mode(Mode).
+ql_declare_predicate(Pred, Props, 'internals:$define_predicate'(Pred, Bits)) :-
+    define_predicate_mode(Mode),
+    ( exported_pred(Pred) -> Props1 = [exported|Props] ; Props1 = Props ),
+    pred_bits(Mode, Props1, Bits).
 
 ql_emit_mode_version(wam, Stream) :-
     poversion(V), % in engine(internals)
@@ -871,8 +873,8 @@ incore_ql_compile_file_emit(clause(Pred/_,Code,ProfileData,TypeKey,Data), Stream
     '$compiled_clause'(Pred, Obj, Mode, Data),
     ql_emit_directive('internals:$compiled_clause'(Pred,Goal,Mode,Data),
                       Dic, Sdic, Stream).
-incore_ql_compile_file_emit(declare_predicate(Pred), Stream) :- !,
-    ql_declare_predicate(Pred, Goal),
+incore_ql_compile_file_emit(declare_predicate(Pred, Props), Stream) :- !,
+    ql_declare_predicate(Pred, Props, Goal),
     ql_emit_directive(Goal, _, _, Stream).
 incore_ql_compile_file_emit(clause(Pred,Clause), Stream) :- !,
     '$interpreted_clause'(Pred, Clause),
@@ -1254,19 +1256,23 @@ wam_compile_file_emit(predicate(Pred,_,Code), Stream) :- !,
     write_code(Code, '   ['),
     display(']).'), nl, nl,
     set_output(Cout).
-wam_compile_file_emit(declare_predicate(_), _) :- !.
+wam_compile_file_emit(declare_predicate(Pred, Props), Stream) :- !,
+    ( member(Prop, Props), wam_emit_prop(Prop, Pred, Stream), fail ; true ).
 wam_compile_file_emit(set_property(Key, Prop), Stream) :- !,
     functor(Key, N, A),
-    Goal =.. [Prop,N/A],
     ql_add_prop(Key, N/A, Prop),
-    current_output(Cout),
-    set_output(Stream),
-    display(':- '), displayq(Goal), display('.'), nl,
-    set_output(Cout).
+    wam_emit_prop(Prop, N/A, Stream).
 wam_compile_file_emit(declare_clause(Name/Ar,No), _) :- !,
     get_key(Name, Ar, F),
     ql_record_predicate(No, F, Name/Ar).
 wam_compile_file_emit(_, _).                    %ignore others
+
+wam_emit_prop(Prop, Pred, Stream) :-
+    Goal =.. [Prop,Pred],
+    current_output(Cout),
+    set_output(Stream),
+    display(':- '), displayq(Goal), display('.'), nl,
+    set_output(Cout).
 
 write_code([], _) :- !.
 write_code([Insn|Insns], Del) :-

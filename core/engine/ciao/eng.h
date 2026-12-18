@@ -2004,6 +2004,17 @@ union definfo_ {
   void *proc;
 };
 
+/* The second argument of '$define_predicate'/2 in a .po: the kind (the
+   default is compiled code) and properties of the predicate.  Keep them
+   equal to pred_bits/3 in library(compiler/pl2wam); the first three are
+   those of optim-comp. */
+#define DEFBIT_DYNAMIC     0x1 /* (and interpreted) */
+#define DEFBIT_CONCURRENT  0x2 /* (with DEFBIT_DYNAMIC) */
+#define DEFBIT_MULTIFILE   0x4
+#define DEFBIT_EXPORTED   0x10
+#define DEFBIT_PROFILED   0x20
+#define DEFBIT_INTERPRETED 0x40
+
 struct definition_ {
   enter_instr_t enter_instr;
   short arity; /*  */
@@ -2016,7 +2027,7 @@ struct definition_ {
   struct {
     unsigned int spy:1;
     unsigned int breakp:1;
-    /* unsigned int public:1; */
+    unsigned int exported:1;                /* exported by its module */
                       /* concurrent obeys declaration and implies dynamic */
     unsigned int concurrent:1;      /* 1 if wait on it, 0 if closed (MCL) */
     unsigned int wait:1;                             /* obeys declaration */
@@ -2237,6 +2248,7 @@ extern tagged_t atom_wait;
 extern tagged_t atom_dynamic;
 extern tagged_t atom_concurrent;
 extern tagged_t atom_multifile;
+extern tagged_t atom_exported;
 extern tagged_t atom_user;
 extern tagged_t atom_att;
 

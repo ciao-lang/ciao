@@ -213,6 +213,7 @@ tagged_t atom_concurrent;       /* "concurrent" */
 tagged_t atom_wait;             /* "wait" */
 tagged_t atom_dynamic;          /* "dynamic" */
 tagged_t atom_multifile;                /* "multifile" */
+tagged_t atom_exported;                 /* "exported" */
 tagged_t atom_user;            /* "user" */
 tagged_t atom_att;             /* "att" */
 
@@ -839,7 +840,6 @@ definition_t *define_c_mod_predicate(char *module,
   Release_slock(prolog_predicates_l);
 
   /* Previously in the else-part (DCG) */
-  /*func->properties.public = public;*/
   SetEnterInstr(func,ENTER_C);
   func->code.proc = (void *)procedure;
 
@@ -1566,6 +1566,7 @@ void init_once(void) {
   atom_wait = GET_ATOM("wait");
   atom_dynamic = GET_ATOM("dynamic");
   atom_multifile = GET_ATOM("multifile");
+  atom_exported = GET_ATOM("exported");
   atom_user = GET_ATOM("user");
   atom_att = GET_ATOM("att");
 

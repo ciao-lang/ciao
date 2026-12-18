@@ -1055,6 +1055,7 @@ pred_mode(consult).
 pred_mode(interpreted).
 pred_mode(profiled).
 pred_mode(unprofiled).
+pred_mode(Bits) :- int(Bits). % (DEFBIT_* in ciao/eng.h)
 
 :- export('$set_property'/2).
 :- trust pred '$set_property'(Head,Prop) : (cgoal(Head), pred_property(Prop)).
@@ -1065,6 +1066,7 @@ pred_property(multifile).
 pred_property(dynamic).
 pred_property(concurrent).
 pred_property(wait).
+pred_property(exported).
 
 :- export('$current_predicate'/2).
 :- trust pred '$current_predicate'(V,Pred) : cgoal(Pred). %jcf% No info about V.
@@ -1803,7 +1805,7 @@ last_slash([C|Cs], Dir) :-
 % The version of the .po and .itf files (also in the header of the .itf,
 % see c_itf:itf_version/1: a bump recompiles every module).  Keep it
 % equal to BYTECODE_VERSION_MAX in ciao/qread.h.
-poversion(version(72)).
+poversion(version(73)).
 
 :- endif.
 
