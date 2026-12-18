@@ -3,6 +3,7 @@
 :- doc(title, "Tests for atomic_basic.pl").
 
 :- use_module(engine(atomic_basic)).
+:- use_module(engine(io_basic), [display/2, nl/1]).
 
 :- test atom_codes(A,B): (A='año') => (B = "año") + (not_fails, is_det).
 
@@ -94,3 +95,314 @@ flt_base(10).
 :- test atom_number(A, B) : ( A = '0.Nan' ) => ( B = 0.Nan ).
 
 %atom_number(A,B) :- atomic_basic:atom_number(A,B).
+
+% ---------------------------------------------------------------------------
+% Bignums in base 16 (with 32-bit and 64-bit bytecode digits)
+
+:- export(bn_number_codes16/0).
+:- test bn_number_codes16 + not_fails
+   # "number_codes/3 in base 16 of bignums of 1 to 5 digits".
+bn_number_codes16 :-
+    bn_hex(0x1234, "1234"), % smallint32; smallint64
+    bn_hex(0x12345678, "12345678"), % bn32 1; smallint64
+    bn_hex(0x123456789abc, "123456789abc"), % bn32 2; smallint64
+    bn_hex(0x123456789abcdef0, "123456789abcdef0"), % bn32 2; bc64 1
+    bn_hex(0x123456789abcdef01234, "123456789abcdef01234"), % bn32 3; bc64 2
+    bn_hex(0x123456789abcdef012345678, "123456789abcdef012345678"), % bn32 3; bc64 2
+    bn_hex(0x123456789abcdef0123456789abc, "123456789abcdef0123456789abc"), % bn32 4; bc64 2
+    bn_hex(0x123456789abcdef0123456789abcdef0, "123456789abcdef0123456789abcdef0"), % bn32 4; bc64 2
+    bn_hex(0x123456789abcdef0123456789abcdef01234, "123456789abcdef0123456789abcdef01234"), % bn32 5; bc64 3
+    %
+    bn_hex(-0x1234, "-1234"), % smallint32; smallint64
+    bn_hex(-0x12345678, "-12345678"), % bn32 1; smallint64
+    bn_hex(-0x123456789abc, "-123456789abc"), % bn32 2; smallint64
+    bn_hex(-0x123456789abcdef0, "-123456789abcdef0"), % bn32 2; bc64 1
+    bn_hex(-0x123456789abcdef01234, "-123456789abcdef01234"), % bn32 3; bc64 2
+    bn_hex(-0x123456789abcdef012345678, "-123456789abcdef012345678"), % bn32 3; bc64 2
+    bn_hex(-0x123456789abcdef0123456789abc, "-123456789abcdef0123456789abc"), % bn32 4; bc64 2
+    bn_hex(-0x123456789abcdef0123456789abcdef0, "-123456789abcdef0123456789abcdef0"), % bn32 4; bc64 2
+    bn_hex(-0x123456789abcdef0123456789abcdef01234, "-123456789abcdef0123456789abcdef01234"). % bn32 5; bc64 3
+
+bn_hex(X, Cs) :-
+    number_codes(X, 16, Cs0),
+    ( Cs0 = Cs -> true
+    ; atom_codes(A0, Cs0), atom_codes(A, Cs),
+      display(user_error, wrong_hex(A0, expected(A))), nl(user_error),
+      fail
+    ).
+
+% ---------------------------------------------------------------------------
+% Floats to text: number_codes/2 writes the shortest digits that read
+% back as the same float (cases of the Ryu algorithm, in Prolog syntax)
+
+% Flt is written as Cs, and Cs reads back as Flt
+check_d2s(Cs, Flt) :-
+    number_codes(Flt, Ds),
+    ( Ds = Cs -> true
+    ; atom_codes(A, Cs), atom_codes(B, Ds),
+      display(user_error, wrong_output(A, B)), nl(user_error),
+      fail
+    ),
+    number_codes(Flt2, Ds),
+    ( Flt2 = Flt -> true
+    ; display(user_error, wrong_roundtrip(Flt, Flt2)), nl(user_error),
+      fail
+    ).
+
+:- export(d2s_basic/0).
+:- test d2s_basic + not_fails # "Zeros, one, infinities and NaN".
+d2s_basic :-
+    check_d2s("0.0", 0.0),
+    check_d2s("-0.0", -0.0),
+    check_d2s("1.0", 1.0),
+    check_d2s("-1.0", -1.0),
+%    number_codes(Nan, "0.Nan"),
+%    check_d2s("0.Nan", Nan), % 1.5NaN
+    check_d2s("0.Nan", 0.Nan), % 1.5NaN
+    check_d2s("-0.Nan", -0.Nan), % -1.5NaN
+    check_d2s("0.Inf", 0.Inf), % 1.0Inf
+    check_d2s("-0.Inf", -0.Inf). % -1.0Inf
+
+:- export(d2s_switch_to_subnormal/0).
+:- test d2s_switch_to_subnormal + not_fails # "The smallest normal float".
+d2s_switch_to_subnormal :-
+    check_d2s("2.2250738585072014e-308", 2.2250738585072014e-308).
+
+:- export(d2s_min_and_max/0).
+:- test d2s_min_and_max + not_fails # "The largest float and the smallest subnormal".
+d2s_min_and_max :-
+    check_d2s("1.7976931348623157e308", 1.7976931348623157e308),
+    check_d2s("5.0e-324", 5.0e-324).
+
+:- export(d2s_lots_of_trailing_zeros/0).
+:- test d2s_lots_of_trailing_zeros + not_fails # "A float with many trailing zeros".
+d2s_lots_of_trailing_zeros :-
+    check_d2s("2.9802322387695312e-8", 2.98023223876953125e-8).
+
+:- export(d2s_regression/0).
+:- test d2s_regression + not_fails # "Regression cases".
+d2s_regression :-
+    check_d2s("-21098088986959630.0", -2.109808898695963e16),
+    check_d2s("4.940656e-318", 4.940656e-318),
+    check_d2s("1.18575755e-316", 1.18575755e-316),
+    check_d2s("2.989102097996e-312", 2.989102097996e-312),
+    check_d2s("9060801153433600.0", 9.0608011534336e15),
+    check_d2s("4708356024711512000.0", 4.708356024711512e18),
+    check_d2s("9409340012568248000.0", 9.409340012568248e18),
+    check_d2s("1.2345678", 1.2345678).
+
+:- export(d2s_looks_like_pow5/0).
+:- test d2s_looks_like_pow5 + not_fails # "Mantissas that are multiples of a power of 5".
+d2s_looks_like_pow5 :-
+    % These numbers have a mantissa that is a multiple of the largest power of 5 that fits,
+    % and an exponent that causes the computation for q to result in 22, which is a corner
+    % case for Ryu.
+    check_d2s("5.764607523034235e39", 5.764607523034235e39),
+    check_d2s("1.152921504606847e40", 1.152921504606847e40),
+    check_d2s("2.305843009213694e40", 2.305843009213694e40).
+
+:- export(d2s_output_length/0).
+:- test d2s_output_length + not_fails # "Outputs of 1 to 17 digits".
+d2s_output_length :-
+    check_d2s("1.0", 1.0), % already tested in Basic
+    check_d2s("1.2", 1.2),
+    check_d2s("1.23", 1.23),
+    check_d2s("1.234", 1.234),
+    check_d2s("1.2345", 1.2345),
+    check_d2s("1.23456", 1.23456),
+    check_d2s("1.234567", 1.234567),
+    check_d2s("1.2345678", 1.2345678), % already tested in Regression
+    check_d2s("1.23456789", 1.23456789),
+    check_d2s("1.234567895", 1.234567895), % 1.234567890 would be trimmed
+    check_d2s("1.2345678901", 1.2345678901),
+    check_d2s("1.23456789012", 1.23456789012),
+    check_d2s("1.234567890123", 1.234567890123),
+    check_d2s("1.2345678901234", 1.2345678901234),
+    check_d2s("1.23456789012345", 1.23456789012345),
+    check_d2s("1.234567890123456", 1.234567890123456),
+    check_d2s("1.2345678901234567", 1.2345678901234567),
+    % Test 32-bit chunking
+    check_d2s("4.294967294", 4.294967294), % 2^32 - 2
+    check_d2s("4.294967295", 4.294967295), % 2^32 - 1
+    check_d2s("4.294967296", 4.294967296), % 2^32
+    check_d2s("4.294967297", 4.294967297), % 2^32 + 1
+    check_d2s("4.294967298", 4.294967298). % 2^32 + 2
+
+% Test min, max shift values in shiftright128
+:- export(d2s_min_max_shift/0).
+:- test d2s_min_max_shift + not_fails # "Minimum and maximum shifts".
+d2s_min_max_shift :-
+    check_d2s("1.7800590868057611e-307", 1.7800590868057611e-307),
+    check_d2s("2.8480945388892175e-306", 2.8480945388892175e-306),
+    check_d2s("2.446494580089078e-296", 2.446494580089078e-296),
+    check_d2s("4.8929891601781557e-296", 4.8929891601781557e-296),
+    check_d2s("18014398509481984.0", 1.8014398509481984e16),
+    check_d2s("36028797018963964.0", 3.6028797018963964e16),
+    check_d2s("2.900835519859558e-216", 2.900835519859558e-216),
+    check_d2s("5.801671039719115e-216", 5.801671039719115e-216),
+    check_d2s("3.196104012172126e-27", 3.196104012172126e-27).
+
+:- export(d2s_small_integers/0).
+:- test d2s_small_integers + not_fails # "Integral floats up to 2^53".
+d2s_small_integers :-
+    check_d2s("9007199254740991.0", 9007199254740991.0), % 2^53-1
+    check_d2s("9007199254740992.0", 9007199254740992.0), % 2^53
+    %
+    check_d2s("1.0", 1.0e+0),
+    check_d2s("12.0", 1.2e+1),
+    check_d2s("123.0", 1.23e+2),
+    check_d2s("1234.0", 1.234e+3),
+    check_d2s("12345.0", 1.2345e+4),
+    check_d2s("123456.0", 1.23456e+5),
+    check_d2s("1234567.0", 1.234567e+6),
+    check_d2s("12345678.0", 1.2345678e+7),
+    check_d2s("123456789.0", 1.23456789e+8),
+    check_d2s("1234567890.0", 1.23456789e+9),
+    check_d2s("1234567895.0", 1.234567895e+9),
+    check_d2s("12345678901.0", 1.2345678901e+10),
+    check_d2s("123456789012.0", 1.23456789012e+11),
+    check_d2s("1234567890123.0", 1.234567890123e+12),
+    check_d2s("12345678901234.0", 1.2345678901234e+13),
+    check_d2s("123456789012345.0", 1.23456789012345e+14),
+    check_d2s("1234567890123456.0", 1.234567890123456e+15),
+    % 10^i
+    check_d2s("1.0", 1.0e+0),
+    check_d2s("10.0", 1.0e+1),
+    check_d2s("100.0", 1.0e+2),
+    check_d2s("1000.0", 1.0e+3),
+    check_d2s("10000.0", 1.0e+4),
+    check_d2s("100000.0", 1.0e+5),
+    check_d2s("1000000.0", 1.0e+6),
+    check_d2s("10000000.0", 1.0e+7),
+    check_d2s("100000000.0", 1.0e+8),
+    check_d2s("1000000000.0", 1.0e+9),
+    check_d2s("10000000000.0", 1.0e+10),
+    check_d2s("100000000000.0", 1.0e+11),
+    check_d2s("1000000000000.0", 1.0e+12),
+    check_d2s("10000000000000.0", 1.0e+13),
+    check_d2s("100000000000000.0", 1.0e+14),
+    check_d2s("1000000000000000.0", 1.0e+15),
+    % 10^15 + 10^i
+    check_d2s("1000000000000001.0", 1.000000000000001e15),
+    check_d2s("1000000000000010.0", 1.00000000000001e15),
+    check_d2s("1000000000000100.0", 1.0000000000001e15),
+    check_d2s("1000000000001000.0", 1.000000000001e15),
+    check_d2s("1000000000010000.0", 1.00000000001e15),
+    check_d2s("1000000000100000.0", 1.0000000001e15),
+    check_d2s("1000000001000000.0", 1.000000001e15),
+    check_d2s("1000000010000000.0", 1.00000001e15),
+    check_d2s("1000000100000000.0", 1.0000001e15),
+    check_d2s("1000001000000000.0", 1.000001e15),
+    check_d2s("1000010000000000.0", 1.00001e15),
+    check_d2s("1000100000000000.0", 1.0001e15),
+    check_d2s("1001000000000000.0", 1.001e15),
+    check_d2s("1010000000000000.0", 1.01e15),
+    check_d2s("1100000000000000.0", 1.1e15),
+    % Largest power of 2 <= 10^(i+1)
+    check_d2s("8.0", 8.0),
+    check_d2s("64.0", 64.0),
+    check_d2s("512.0", 512.0),
+    check_d2s("8192.0", 8192.0),
+    check_d2s("65536.0", 65536.0),
+    check_d2s("524288.0", 524288.0),
+    check_d2s("8388608.0", 8388608.0),
+    check_d2s("67108864.0", 67108864.0),
+    check_d2s("536870912.0", 536870912.0),
+    check_d2s("8589934592.0", 8589934592.0),
+    check_d2s("68719476736.0", 68719476736.0),
+    check_d2s("549755813888.0", 549755813888.0),
+    check_d2s("8796093022208.0", 8796093022208.0),
+    check_d2s("70368744177664.0", 70368744177664.0),
+    check_d2s("562949953421312.0", 562949953421312.0),
+    check_d2s("9007199254740992.0", 9007199254740992.0),
+    % 1000 * (Largest power of 2 <= 10^(i+1))
+    check_d2s("8000.0", 8.0e+3),
+    check_d2s("64000.0", 64.0e+3),
+    check_d2s("512000.0", 512.0e+3),
+    check_d2s("8192000.0", 8192.0e+3),
+    check_d2s("65536000.0", 65536.0e+3),
+    check_d2s("524288000.0", 524288.0e+3),
+    check_d2s("8388608000.0", 8388608.0e+3),
+    check_d2s("67108864000.0", 67108864.0e+3),
+    check_d2s("536870912000.0", 536870912.0e+3),
+    check_d2s("8589934592000.0", 8589934592.0e+3),
+    check_d2s("68719476736000.0", 68719476736.0e+3),
+    check_d2s("549755813888000.0", 549755813888.0e+3),
+    check_d2s("8796093022208000.0", 8796093022208.0e+3).
+
+% ---------------------------------------------------------------------------
+% Roundtrip checks
+
+:- export(d2s_roundtrip/0).
+:- test d2s_roundtrip + not_fails # "Floats that read back from shorter digits".
+d2s_roundtrip :-
+    T1 is 44410+61129*1.0e20,
+    check_d2s("6.1129e24", T1),
+    check_d2s("6.1129e24", 6.1129e24),
+    check_d2s("6.1129e24", 6.1129000000000001e24),
+    T2 is 38901+52676*1.0e20,
+    check_d2s("5.2676e24", T2),
+    check_d2s("5.2676e24", 5.2676e+24),
+    check_d2s("5.2676e24", 5.2676000000000001e+24),
+    check_d2s("5.2676e24", 5.2676000000000002e+24),
+    check_d2s("5.2676e24", 5.2676000000000004e+24).
+
+% ---------------------------------------------------------------------------
+% Human readable formatting
+
+:- export(d2s_formatting/0).
+:- test d2s_formatting + not_fails # "Plain or exponent notation".
+d2s_formatting :-
+    check_d2s("1.0e-8", 1.0e-8),
+    check_d2s("1.0e-7", 1.0e-7),
+    check_d2s("0.000001", 1.0e-6),
+    check_d2s("0.00001", 1.0e-5),
+    check_d2s("0.0001", 1.0e-4),
+    check_d2s("0.001", 1.0e-3),
+    check_d2s("0.01", 1.0e-2),
+    check_d2s("0.1", 1.0e-1),
+    check_d2s("1.0", 1.0),
+    check_d2s("10.0", 1.0e1),
+    check_d2s("100.0", 1.0e2),
+    check_d2s("1000.0", 1.0e3),
+    check_d2s("100000000000000.0", 1.0e14),
+    check_d2s("1000000000000000.0", 1.0e15),
+    check_d2s("10000000000000000.0", 1.0e16),
+    check_d2s("100000000000000000.0", 1.0e17),
+    check_d2s("1000000000000000000.0", 1.0e18),
+    check_d2s("10000000000000000000.0", 1.0e19),
+    check_d2s("100000000000000000000.0", 1.0e20),
+    check_d2s("1.0e21", 1.0e21),
+    check_d2s("1.0e80", 1.0e80),
+    check_d2s("1.000000000000001", 1.000000000000001),
+    check_d2s("10.00000000000001", 1.000000000000001e1),
+    check_d2s("100.0000000000001", 1.000000000000001e2),
+    check_d2s("1000.000000000001", 1.000000000000001e3),
+    check_d2s("100000000000000.1", 1.000000000000001e14),
+    check_d2s("1000000000000001.0", 1.000000000000001e15),
+    check_d2s("10000000000000010.0", 1.000000000000001e16),
+    check_d2s("100000000000000100.0", 1.000000000000001e17),
+    check_d2s("1000000000000001000.0", 1.000000000000001e18),
+    check_d2s("10000000000000010000.0", 1.000000000000001e19),
+    check_d2s("100000000000000100000.0", 1.000000000000001e20),
+    check_d2s("1.000000000000001e21", 1.000000000000001e21),
+    check_d2s("1.000000000000001e80", 1.000000000000001e80),
+    check_d2s("4.80351e25", 4.80351e25),
+    check_d2s("4.80351e25", 4.8035100000000004e25).
+
+% ---------------------------------------------------------------------------
+
+:- export(d2s_precision/0).
+:- test d2s_precision + not_fails # "Sums that are not exact".
+d2s_precision :-
+    T1 is 0.1+0.2,
+    check_d2s("0.30000000000000004", T1),
+    T2 is 0.1+0.7,
+    check_d2s("0.7999999999999999", T2),
+    check_d2s("0.7999999999999999", 7.999999999999999e-1),
+    check_d2s("0.7999999999999999", 0.79999999999999993),
+    check_d2s("0.8", 0.8),
+    check_d2s("1.0", 1.0),
+    check_d2s("0.7", 0.7),
+    check_d2s("0.1", 0.1),
+    check_d2s("0.3", 0.3).
