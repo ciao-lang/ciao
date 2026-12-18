@@ -265,6 +265,7 @@ CBOOL__PROTO(trie_get_sf, trie_store_t *st, TrNode ans_node,
   } while (0)
 CFUN__PROTO(trie_find_term, TrNode, TrNode node, tagged_t term);
 CFUN__PROTO(trie_get_term, tagged_t, TrNode node);
+CFUN__PROTO(trie_get_term_live, tagged_t, TrNode node, intmach_t live);
 
 /* Path length leaf->root, and the heap-cell bound for rebuilding it. */
 intmach_t trie_path_len(TrNode node);

@@ -693,6 +693,7 @@ CVOID__PROTO(stack_overflow) {
      choicepoint (eng.h), so the engine relocates them itself, whether or not
      the client registered gc_ext_hooks. */
   AssignRelocPtrOnArea(StackFReg, reloc_factor, OnStack);
+  UpdateUncond(); /* read from StackFReg if w->choice is frozen */
 #endif
   if (reloc_factor != 0 && gc_ext_hooks != NULL) {
     CVOID__CALL((*gc_ext_hooks->reloc_stack_ptrs), reloc_factor);
@@ -1026,6 +1027,7 @@ CVOID__PROTO(heap_overflow, intmach_t pad) {
 #if defined(FROZEN_SEGMENTS)
     /* engine-owned frontier; see stack_overflow */
     CVOID__CALL(gc_reloc_frontier, &HeapFReg, &reloc_factor);
+    UpdateUncond(); /* read from HeapFReg if w->choice is frozen */
 #endif
     if (reloc_factor != 0 && gc_ext_hooks != NULL) {
       CVOID__CALL((*gc_ext_hooks->walk_heap_frontiers), gc_reloc_frontier, &reloc_factor);

@@ -757,6 +757,14 @@ CFUN__PROTO(trie_find_term, TrNode, TrNode node, tagged_t term) {
 
 CFUN__PROTO(trie_get_term, tagged_t, TrNode node)
 {
+  return trie_get_term_live(Arg, node, 0);
+}
+
+/* As trie_get_term, for a caller that holds terms in X(0..live-1): they
+   survive the collection, or the move of the heap, that reserving the room
+   may take.  The caller reads them after the call, not before. */
+CFUN__PROTO(trie_get_term_live, tagged_t, TrNode node, intmach_t live)
+{
   struct trie_scratch *ts = trie_ts(w);
   GAPEND_LO(ts->vars, ts->term);
   GAPEND_HI(ts->args, ts->term);
@@ -766,7 +774,8 @@ CFUN__PROTO(trie_get_term, tagged_t, TrNode node)
 
   tagged_t term;
 
-  ENSURE_HEAP_CELLS(trie_ncells(node));
+  TEST_HEAP_OVERFLOW(w->heap_top,
+                     trie_ncells(node)*sizeof(tagged_t) + CONTPAD, live);
   term = trie_get(Arg, ts, node, ts->args.base - ts->args.cur, &node);
 
   return term;

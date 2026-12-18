@@ -489,6 +489,15 @@ CBOOL__PROTO(trie_put_c) {
   CBOOL__LASTUNIFY(X(3), MakeSmall(isnew));
 }
 
+/* Rebuild the term at LEAF and unify it with X(I), where X(0..LIVE-1) are the
+   caller's arguments.  The register is read once the term is built: making
+   room for it may move the heap.  (So not CBOOL__UNIFY(X(I), trie_get_term()),
+   which may read X(I) first, and whose reserve keeps no register.) */
+static CBOOL__PROTO(ts_unify_leaf, intmach_t i, TrNode leaf, intmach_t live) {
+  tagged_t t = trie_get_term_live(Arg, leaf, live);
+  CBOOL__LASTUNIFY(X(i), t);
+}
+
 /* '$trie_lookup'(+Trie,+Key,-Value) semidet */
 CBOOL__PROTO(trie_lookup_c) {
   if (functor_trie_2 == (tagged_t)0) return FALSE;
@@ -499,7 +508,7 @@ CBOOL__PROTO(trie_lookup_c) {
   if (kleaf == NULL) return FALSE; /* absent */
   TrNode vleaf = TrNode_child(kleaf);
   if (vleaf == NULL) return FALSE; /* defensive */
-  CBOOL__LASTUNIFY(X(2), trie_get_term(Arg, vleaf));
+  CBOOL__LASTCALL(ts_unify_leaf, 2, vleaf, 3);
 }
 
 /* '$trie_contains'(+Trie,+Key) semidet */
@@ -530,10 +539,10 @@ CBOOL__PROTO(trie_nth_c) {
   intmach_t i = GetSmall(X(1));
   if (i < 0 || i >= h->n_entries) return FALSE;
   TrNode kleaf = h->entries[i];
-  /* Bind Key into X(2) before reconstructing Value, so a GC during the second
-     trie_get_term keeps Key alive (X(2) is a root). */
-  CBOOL__UNIFY(X(2), trie_get_term(Arg, kleaf));
-  CBOOL__LASTUNIFY(X(3), trie_get_term(Arg, TrNode_child(kleaf)));
+  /* Bind Key into X(2) before reconstructing Value, so a GC while rebuilding
+     it keeps Key alive (X(2) is live there). */
+  CBOOL__CALL(ts_unify_leaf, 2, kleaf, 4);
+  CBOOL__LASTCALL(ts_unify_leaf, 3, TrNode_child(kleaf), 4);
 }
 
 /* --------------------------------------------------------------------------- */
@@ -653,14 +662,15 @@ CBOOL__PROTO(trie_add_id_c) {
 CBOOL__PROTO(nd_trie_gen_c);
 static try_node_t *address_nd_trie_gen = NULL;
 
-/* Bind entry i's key and value into X(1)/X(2).  Key first, so a GC inside the
-   second trie_get_term keeps it alive as a root -- as trie_nth_c does. */
+/* Bind entry i's key and value into X(1)/X(2).  Key first, so a GC while
+   rebuilding the value keeps it alive -- as trie_nth_c does.  X(0..5) are the
+   enumerator's. */
 static CBOOL__PROTO(tg_yield, trie_handle_t *h, intmach_t i, bool_t want_val) {
   TrNode kleaf = h->entries[i];
   if (!want_val)                       /* set use: the value is always `true' */
-    CBOOL__LASTUNIFY(X(1), trie_get_term(Arg, kleaf));
-  CBOOL__UNIFY(X(1), trie_get_term(Arg, kleaf));
-  CBOOL__LASTUNIFY(X(2), trie_get_term(Arg, TrNode_child(kleaf)));
+    CBOOL__LASTCALL(ts_unify_leaf, 1, kleaf, 6);
+  CBOOL__CALL(ts_unify_leaf, 1, kleaf, 6);
+  CBOOL__LASTCALL(ts_unify_leaf, 2, TrNode_child(kleaf), 6);
 }
 
 static CBOOL__PROTO(trie_gen_nd, bool_t want_val) {
@@ -789,10 +799,13 @@ static CBOOL__PROTO(tgu_yield, trie_handle_t *h, intmach_t i,
                     h->sf_arity, h->sf_cells, 0, NULL);
   }
   if (m > 0) {                                    /* flat: no rebuild at all */
+    /* unless X(skreg) is a variable: room for tu_flat_unify's, as above */
+    TEST_HEAP_OVERFLOW(w->heap_top,
+                       (m + 1) * (intmach_t)sizeof(tagged_t) + CONTPAD, nlive);
     if (CBOOL__SUCCEED(tu_flat_unify, kleaf, m, X(skreg))) CBOOL__PROCEED;
     CBOOL__FAIL;
   }
-  CBOOL__LASTUNIFY(X(skreg), trie_get_term(Arg, kleaf)); /* general fallback */
+  CBOOL__LASTCALL(ts_unify_leaf, skreg, kleaf, nlive); /* general fallback */
 }
 
 static try_node_t *address_nd_trie_gen_unify = NULL;
@@ -977,7 +990,7 @@ CBOOL__PROTO(trie_key_skel_lookup_c) {
   if (vleaf == NULL) CBOOL__FAIL;                  /* defensive */
   CBOOL__UNIFY(X(3), skel);
   CBOOL__UNIFY(X(4), MakeSmall(na));
-  CBOOL__LASTUNIFY(X(2), trie_get_term(Arg, vleaf));
+  CBOOL__LASTCALL(ts_unify_leaf, 2, vleaf, 5);
 }
 
 /* trie_key_skel_enter(+Key, +Goal, -Id, -Skel, -NAttrs, -IsNew): one walk of
@@ -1048,7 +1061,7 @@ CBOOL__PROTO(trie_key_lookup_c) {
   if (kleaf == NULL) CBOOL__FAIL;                  /* absent */
   TrNode vleaf = TrNode_child(kleaf);
   if (vleaf == NULL) CBOOL__FAIL;                  /* defensive */
-  CBOOL__LASTUNIFY(X(2), trie_get_term(Arg, vleaf));
+  CBOOL__LASTCALL(ts_unify_leaf, 2, vleaf, 3);
 }
 
 CBOOL__PROTO(trie_key_insert_c) {

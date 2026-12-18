@@ -50,6 +50,13 @@ Engine:
    foreign code, or a call of a tabled predicate with constraints,
    `active_tclp`), the next error of a builtin in C (e.g., a type error
    in `is/2`) was a segmentation violation, also inside `catch/3`
+ - FIXED: when the heap (or the local stack) was moved to a larger area
+   while a tabled call was evaluated, later bindings could be missed
+   when backtracking, and the call lost answers with no error
+ - FIXED: `trie_lookup/3`, `trie_gen/2,3` and `trie_nth/3` left their
+   result unbound, or were a segmentation violation, when the heap had
+   to grow to hold it; this also lost values of tables with
+   `lattice(Join)` or `po(Leq)` (e.g., sets of some thousand elements)
  - NEW: `open/4` takes the ISO options `type/1` (`text`, the default, or
    `binary`), `alias/1` (the alias names the stream until it is closed,
    in every predicate that takes a stream), `eof_action/1` (`error`, the
