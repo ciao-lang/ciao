@@ -4,13 +4,42 @@
 :- doc(author,"The Ciao Development Team").
 
 :- doc(module,"This module implements a basic set of term checking
-   utilities.").
+   utilities. None of the checks binds any variable.
 
-:- doc(appendix,"Currently, @pred{ask/2} and @pred{instance/2} are
-   exactly the same. However, @pred{ask/2} is intended to be more
-   general, since it is also applicable to constraint domains
-   (although not yet implemented): i.e., for the particular case of
-   Herbrand terms, @pred{ask/2} is just @pred{instance/2}.").
+   @section{Is a term more general than another one?}
+
+   Two predicates check it, with the arguments in different order. They
+   only differ when some variable occurs in both terms:
+
+   @begin{itemize}
+
+   @item @tt{subsumes_term(General, Specific)} (ISO) takes it as the same
+     variable in both. It tells whether @tt{General = Specific} would
+     leave @tt{Specific} as it is. Use it before unifying both terms.
+
+   @item @tt{instance(Specific, General)} takes it as two different
+     variables, as if @tt{General} was renamed first. It tells whether
+     @tt{Specific} is a particular case of @tt{General}. Use it to
+     compare terms as patterns, and as a property in assertions (e.g.,
+     @tt{=> instance(X, f(_,_))}).
+
+   @end{itemize}
+
+   For example:
+
+@begin{verbatim}
+?- subsumes_term(f(A,B), f(a,C)).   % yes
+?- instance(f(a,C), f(A,B)).        % yes
+
+?- subsumes_term(g(X), g(f(X))).    % no: X = f(X) would change g(f(X))
+?- instance(g(f(X)), g(X)).         % yes: g(f(X)) is a case of g(_)
+@end{verbatim}
+
+   When no variable occurs in both terms they give the same answer, and
+   @pred{instance/2} can be faster: it visits @tt{Specific} only as far
+   as @tt{General} goes. If some variable of @tt{General} matches another
+   term, @pred{subsumes_term/2} also visits the whole @tt{Specific}, to
+   see that the variable is not there.").
 
 :- use_module(engine(basiccontrol)).
 :- use_module(engine(term_basic)).
@@ -71,8 +100,9 @@ varpair(X,X,N,N).
 
 :- export(ask/2).
 :- doc(ask(Term1,Term2),"@var{Term1} and @var{Term2} unify without
-    producing bindings for the variables of @var{Term1}. I.e.,
-    @tt{instance(@var{Term1},@var{Term2})} holds.").
+    producing bindings for the variables of @var{Term1}. It is the same
+    as @pred{instance/2} (it is intended for constraint domains too, but
+    this is not implemented).").
 :- if(defined(optim_comp)).
 :- '$props'(ask/2, [impnat=cbool(cinstance)]).
 :- else.
@@ -82,7 +112,10 @@ ask(A, B) :- '$instance'(A, B).
 
 :- export(instance/2).
 :- trust prop instance(Term1,Term2) + native
-    # "@var{Term1} is an instance of @var{Term2}.".
+    # "@var{Term1} is an instance of @var{Term2}: some replacement of the
+      variables of @var{Term2} makes it identical to @var{Term1}. The
+      variables that occur in both terms are taken as different ones
+      (see @pred{subsumes_term/2} otherwise).".
 :- if(defined(optim_comp)).
 :- '$props'(instance/2, [impnat=cbool(cinstance)]).
 :- else.
@@ -91,11 +124,16 @@ instance(A, B) :- '$instance'(A, B).
 
 :- export(subsumes_term/2).
 :- pred subsumes_term(Term1,Term2) + iso
-    # "@var{Term2} is an instance of @var{Term1}.".
+    # "There is a substitution that makes @var{Term1} identical to
+      @var{Term2} and does not change @var{Term2}: unifying both terms
+      would not bind the variables of @var{Term2}, nor unify two of
+      them. A variable that occurs in both terms is the same one (e.g.,
+      @tt{subsumes_term(X, f(X))} fails; see @pred{instance/2}
+      otherwise).".
 :- if(defined(optim_comp)).
-subsumes_term(A, B) :- instance(B, A).
+:- '$props'(subsumes_term/2, [impnat=cbool(csubsumes)]).
 :- else.
-subsumes_term(A, B) :- '$instance'(B, A).
+:- impl_defined(subsumes_term/2).
 :- endif.
 
 /*

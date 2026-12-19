@@ -288,6 +288,14 @@ Engine:
 
 Libraries:
 
+ - FIXED: `subsumes_term/2` as in ISO Cor.2 when both terms share
+   variables: `subsumes_term(X, f(X))` and `subsumes_term(f(X,X), f(_,X))`
+   fail (they succeeded); the manual described it as an instance check
+   (GitHub #84)
+ - FIXED: `instance/2` (and `ask/2`) gave wrong answers when both terms
+   share variables, as in `instance(f(_,X), f(X,X))`, and took small
+   integers for variables, as in `instance(f(_,0), f(Y,Y))` (both fail
+   now)
  - NEW: `char_type/2` and `code_type/2` (in `engine(io_basic)`, next to
    `code_class/2`) classify characters as the reader does, with the
    types of PIP 0112:

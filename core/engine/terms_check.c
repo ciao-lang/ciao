@@ -12,184 +12,198 @@
 #endif
 
 /* ------------------------------------------------------------------------- */
-/* instance */
-/* TODO: optimize, port to improlog, make it work with cyclic terms */
+/* instance/2 and subsumes_term/2 */
+/* TODO: port to improlog, make it work with cyclic terms */
 
-static CBOOL__PROTO(cinstance_args_aux,
-                    arity_t arity, tagged_t *pt1, tagged_t *pt2,
-                    tagged_t *x1, tagged_t *x2, intmach_t *n);
-static CBOOL__PROTO(cinstance_aux, tagged_t x1, tagged_t x2, intmach_t *n);
+/* Both compare a term x with a more general one, y.  A variable of y is
+   bound, during the check, to a record with the term it stands for.  If
+   it occurs in x too, the record is there just that variable: thus y is
+   seen as renamed apart from x, with no copy.
 
-CBOOL__PROTO(cinstance_args, arity_t arity, tagged_t *pt1, tagged_t *pt2, intmach_t *n) {
-  tagged_t x1;
-  tagged_t x2;
-  CBOOL__CALL(cinstance_args_aux, arity, pt1, pt2, &x1, &x2, n);
-  CBOOL__LASTCALL(cinstance_aux, x1, x2, n);
-}
+   The records are on the heap, above its top (nothing else is created).
+   The first word is a structure pointer to itself, so that the 'functor'
+   of a record is different from that of any term or other record. */
+typedef struct var_rec_ {
+  tagged_t mark; /* VarRecMark of this record */
+  tagged_t value; /* subterm of x */
+  tagged_t var; /* variable of y (bound to mark) */
+} var_rec_t;
 
-// TODO:[oc-merge] missing 2* in OC
+#define VarRecMark(R) Tagp(STR, (tagged_t *)(R))
+#define IsVarRecMark(X) (TaggedToHeadfunctor((X)) == (X)) /* (X an STR) */
+#define VarRec(X) ((var_rec_t *)TaggedToPointer((X)))
+
+typedef struct match_ {
+  var_rec_t *top; /* next record */
+  var_rec_t *end; /* end of the space for records */
+  bool_t no_space; /* (the check failed because of it) */
+  bool_t bound; /* a variable of y stands for another term */
+  bool_t subsumes; /* for subsumes_term/2 */
+} match_t;
+
 #if defined(OPTIM_COMP)
-#define ENSURE_CHOICE(Pad) { \
-  if (ChoiceCharDifference(w->choice,G->trail_top) < (Pad)) \
-    CVOID__CALL(choice_overflow,2*(Pad),TRUE); \
-}
+#define BLOB_EQ(X,Y) compare_blob(TagpPtr(STR, (X)), TagpPtr(STR, (Y)))
 #else
-#define ENSURE_CHOICE(Pad) { \
-  if (ChoiceYounger(ChoiceOffset(w->choice,(Pad)),G->trail_top)) \
-    choice_overflow(Arg,2*(Pad)*sizeof(tagged_t),TRUE); \
+static inline bool_t blob_eq(tagged_t x, tagged_t y) {
+  for (intmach_t i = LargeArity(TaggedToHeadfunctor(x))-1; i>0; i--) {
+    if (*TaggedToArg(x,i) != *TaggedToArg(y,i)) return FALSE;
+  }
+  return TRUE;
 }
+#define BLOB_EQ(X,Y) blob_eq((X),(Y))
 #endif
 
-static CBOOL__PROTO(cinstance_args_aux,
-                    arity_t arity,
-                    tagged_t *pt1, tagged_t *pt2,
-                    tagged_t *x1, tagged_t *x2,
-                    intmach_t *n) {
-  tagged_t t1 = ~0;
-  tagged_t t2 = ~0;
+/* (to skip the calls for these, the most common arguments) */
+#define IsSimple(X) (TaggedIsATM((X)) || TaggedIsSmall((X)))
 
-  /* Terminating unification of complex structures: Forward args of pt2 to
-     args of pt1 using choice stack as value cell.  When done, reinstall
-     values. */
+/* For x and y with the same tag: PT1, PT2 and ARITY of their arguments;
+   returns if they have none, or if their functors are different */
+#define ARGS_OR_RETURN(X, Y, PT1, PT2, ARITY) \
+  Sw_NUMorATM_LST_STR((X), { \
+    CBOOL__LASTTEST((X) == (Y)); \
+  }, { \
+    (ARITY) = 2; \
+    (PT1) = TaggedToCar((X)); \
+    (PT2) = TaggedToCar((Y)); \
+  }, { \
+    tagged_t f_ = TaggedToHeadfunctor((X)); \
+    CBOOL__TEST(f_ == TaggedToHeadfunctor((Y))); \
+    if (FunctorIsBlob(f_)) CBOOL__LASTTEST(BLOB_EQ((X), (Y))); \
+    (ARITY) = Arity(f_); \
+    (PT1) = TaggedToArg((X),1); \
+    (PT2) = TaggedToArg((Y),1); \
+  })
 
-  /* really: < 2*arity */
-  ENSURE_CHOICE(2*CHOICEPAD);
+/* x and y are identical */
+static CBOOL__PROTO(same_term, tagged_t x, tagged_t y) {
+  tagged_t *pt1;
+  tagged_t *pt2;
+  arity_t arity;
 
-  for (; arity>0; --arity) {
-    t1 = *pt1;
-    t2 = *pt2;
-    if (arity>1) {
-      CBOOL__CALL(cinstance_aux, t1, t2, n);
-    }
+ in:
+  DEREF(x, x);
+  DEREF(y, y);
+  if (x == y) CBOOL__PROCEED; /* (also variables and records) */
+  CBOOL__TEST(!IsVar(x) && !IsVar(y) && TaggedSameTag(x, y));
+  ARGS_OR_RETURN(x, y, pt1, pt2, arity);
+  for (; arity>1; --arity) {
+    if (!(*pt1 == *pt2 && IsSimple(*pt1))) CBOOL__CALL(same_term, *pt1, *pt2);
     pt1 = HeapCharOffset(pt1, sizeof(tagged_t));
     pt2 = HeapCharOffset(pt2, sizeof(tagged_t));
   }
-
-  *x1 = t1;
-  *x2 = t2;
-
-  ENSURE_CHOICE(CHOICEPAD);
-  CBOOL__PROCEED;
+  x = *pt1;
+  y = *pt2;
+  goto in;
 }
 
-CBOOL__PROTO(cinstance) {
-  tagged_t t1;
-  // tagged_t t2;
+/* x is an instance of y */
+static CBOOL__PROTO(match_term, tagged_t x, tagged_t y, match_t *m) {
   tagged_t *pt1;
   tagged_t *pt2;
-  bool_t result;
-  intmach_t n = 0;
-
-  // t1 = X(0);
-  // t2 = X(1);
-
-  /* create a choice point to undo temporary bindings */
-  CVOID__CALL(push_choicept, fail_alt);
-
-  /* check if X(0) is an instance of X(1) */
-  result = CBOOL__SUCCEED(cinstance_aux, X(0), X(1), &n);
-
-  /* untrail temporary bindings */
-  /* TODO: merge with untrail in copy_it */
-  pt1 = pt2 = TrailTopUnmark(w->choice->trail_top); /* untrail */
-  while (TrailYounger(G->trail_top,pt2)) {
-    t1 = *pt2; /* old var */
-    pt2++;
-    *TaggedToPointer(t1) = t1;
-  }
-  G->trail_top = pt1;
-
-  /* remove the choice point */
-  CVOID__CALL(pop_choicept);
-
-  CBOOL__LASTTEST(result);
-}
-
-static CBOOL__PROTO(cinstance_aux, tagged_t x1, tagged_t x2, intmach_t *n) {
-  tagged_t u, v, nt;
+  arity_t arity;
 
  in:
-  u=x1;
-  v=x2;
+  DEREF(x, x);
+  DEREF(y, y);
+  if (IsVar(y)) {
+    var_rec_t *r = m->top;
+    CBOOL__TEST(x == y || !TaggedIsCVA(y)); /* CVAs stand for themselves */
+    if (r+1 > m->end) {
+      m->no_space = TRUE;
+      CBOOL__FAIL;
+    }
+    m->top++;
+    r->mark = VarRecMark(r);
+    r->value = x;
+    r->var = y;
+    *TaggedToPointer(y) = r->mark;
+    if (x != y) m->bound = TRUE;
+    CBOOL__PROCEED;
+  }
+  if (TaggedIsSTR(y) && IsVarRecMark(y)) {
+    CBOOL__LASTCALL(same_term, x, VarRec(y)->value);
+  }
+  /* (their variables must be seen for instance/2; for subsumes_term/2,
+     no_bound_vars() sees them) */
+  if (x == y && m->subsumes) CBOOL__PROCEED;
+  CBOOL__TEST(!IsVar(x) && TaggedSameTag(x, y));
+  ARGS_OR_RETURN(x, y, pt1, pt2, arity);
+  for (; arity>1; --arity) {
+    if (!(*pt1 == *pt2 && IsSimple(*pt1))) CBOOL__CALL(match_term, *pt1, *pt2, m);
+    pt1 = HeapCharOffset(pt1, sizeof(tagged_t));
+    pt2 = HeapCharOffset(pt2, sizeof(tagged_t));
+  }
+  x = *pt1;
+  y = *pt2;
+  goto in;
+}
 
-  /* note that if deref(u) == deref(v), the following code must do nothing */
+/* No variable in x stands for another term (see match_term()) */
+static CBOOL__PROTO(no_bound_vars, tagged_t x) {
+  tagged_t *pt;
+  arity_t arity;
 
-  nt = MakeSmall(*n);
-  DerefSw_HVA_CVA_SVA_Other(u, {
-    DerefSw_HVA_CVA_SVA_Other(v, {
-      /* HVA x HVA */ BindHVA(v, nt); if (u != v) { BindHVA(u, nt); } goto var_win;
-    }, {
-      /* HVA x CVA */ goto lose; /* CVAs are not supported */
-    }, {
-      /* HVA x SVA */ BindSVA(v, nt); if (u != v) { BindHVA(u, nt); } goto var_win;
-    }, {
-      /* HVA x NVA */ goto lose;
-    });
+ in:
+  DEREF(x, x);
+  if (IsVar(x)) CBOOL__PROCEED;
+  Sw_NUMorATM_LST_STR(x, {
+    CBOOL__PROCEED;
   }, {
-    /* CVA x _ */ goto lose; /* CVAs are not supported */
+    arity = 2;
+    pt = TaggedToCar(x);
   }, {
-    DerefSw_HVA_CVA_SVA_Other(v, {
-      /* SVA x HVA */ BindHVA(v, nt); if (u != v) { BindSVA(u, nt); } goto var_win;
-    }, {
-      /* SVA x CVA */ goto lose; /* CVAs are not supported */
-    }, {
-      /* SVA x SVA */ BindSVA(v, nt); if (u != v) { BindSVA(u, nt); } goto var_win;
-    }, {
-      /* SVA x NVA */ goto lose;
-    });
-  }, {
-    DerefSw_HVA_CVA_SVA_Other(v, {
-      /* NVA x HVA */ BindHVA(v,u); goto win;
-    }, {
-      /* NVA x CVA */ goto lose; /* CVAs are not supported */
-    }, {
-      /* NVA x SVA */ BindSVA(v,u); goto win;
-    }, { /* NVA x NVA */
-      if (u == v) { /* same NVA */
-        goto win;
-      } else if (!TaggedSameTag(u, v)) { /* not the same type? */
-        goto lose;
-      } else {
-        Sw_NUMorATM_LST_STR(u, { /* NUM ATM */
-          /* fail */
-          goto lose;
-        }, {
-          /* LST x LST */
-          CBOOL__CALL(cinstance_args_aux, 2, TaggedToCar(u), TaggedToCar(v), &x1, &x2, n);
-          goto in;
-        }, {
-          /* STR x STR */
-          tagged_t f = TaggedToHeadfunctor(u);
-          tagged_t t1 = TaggedToHeadfunctor(v);
-          if (f != t1) {
-            goto lose;
-          } else {
-            if (FunctorIsBlob(t1)) { /* STRBlob x STRBlob */
-#if defined(OPTIM_COMP)
-              CBOOL__TEST(compare_blob(TagpPtr(STR, u), TagpPtr(STR, v)));
-#else
-              for (intmach_t i = LargeArity(t1)-1; i>0; i--) {
-                if (*TaggedToArg(u,i) != *TaggedToArg(v,i)) goto lose;
-              }
-#endif
-              goto win;
-            } else { /* STRStruct x STRStruct */
-              CBOOL__CALL(cinstance_args_aux, Arity(t1), TaggedToArg(u,1), TaggedToArg(v,1), &x1, &x2, n);
-              goto in;
-            }
-          }
-        });
-      }
-    });
+    tagged_t f = TaggedToHeadfunctor(x);
+    if (f == x) { /* a record */
+      tagged_t v;
+      DEREF(v, VarRec(x)->value);
+      CBOOL__LASTTEST(v == x);
+    }
+    if (FunctorIsBlob(f)) CBOOL__PROCEED;
+    arity = Arity(f);
+    pt = TaggedToArg(x,1);
   });
+  for (; arity>1; --arity) {
+    if (!IsSimple(*pt)) CBOOL__CALL(no_bound_vars, *pt);
+    pt = HeapCharOffset(pt, sizeof(tagged_t));
+  }
+  x = *pt;
+  goto in;
+}
 
- var_win:
-  (*n)++;
-  goto win;
+/* X(0) is an instance of X(1) or, if subsumes, subsumes_term(X(0), X(1)) */
+static CBOOL__PROTO(check_instance, bool_t subsumes) {
+  while (1) {
+    var_rec_t *r = (var_rec_t *)G->heap_top;
+    match_t m = {
+      .top = r,
+      .end = (var_rec_t *)Heap_End,
+      .no_space = FALSE,
+      .bound = FALSE,
+      .subsumes = subsumes
+    };
+    tagged_t x = subsumes ? X(1) : X(0);
+    tagged_t y = subsumes ? X(0) : X(1);
+    bool_t ok = CBOOL__SUCCEED(match_term, x, y, &m);
+    if (ok && subsumes && m.bound) ok = CBOOL__SUCCEED(no_bound_vars, x);
+    /* unbind the variables */
+    for (; r < m.top; r++) {
+      *TaggedToPointer(r->var) = r->var;
+    }
+    if (!m.no_space) CBOOL__LASTTEST(ok);
+    /* more space and again */
+    CVOID__CALL(explicit_heap_overflow, 2*HeapCharDifference(G->heap_top, m.top)+CALLPAD, 2);
+  }
+}
 
- win:
-  /* two non variables */
-  CBOOL__PROCEED;
- lose:
-  CBOOL__FAIL;
+/* instance(X(0), X(1)): X(0) is an instance of X(1), whatever the names
+   of their variables are */
+CBOOL__PROTO(cinstance) {
+  CBOOL__LASTCALL(check_instance, FALSE);
+}
+
+/* subsumes_term(X(0), X(1)) (ISO Cor.2 8.2.4): a substitution makes X(0)
+   identical to X(1), and leaves X(1) as it is: none of the variables of
+   X(0) that stand for another term is in X(1) */
+CBOOL__PROTO(csubsumes) {
+  CBOOL__LASTCALL(check_instance, TRUE);
 }
