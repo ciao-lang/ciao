@@ -447,16 +447,8 @@ current_module(Module) :- '$current_module'(Module).
 :- export(module_split/3).
 % The reverse of internals:module_concat/3
 % TODO: move together with internals:module_concat/3?
-% TODO: inefficient, write in C
 % TODO: adopt a hash-table approach like in optim_comp
-module_split(MF, M, F) :-
-    atom_codes(MF, MFc),
-    append(Mc, [0':|Fc], MFc), !,
-    atom_codes(M, Mc),
-    atom_codes(F, Fc).
-
-append([], Ys, Ys).
-append([X|Xs], Ys, [X|Zs]) :- append(Xs, Ys, Zs).
+module_split(MF, M, F) :- '$module_split'(MF, M, F).
 
 % ---------------------------------------------------------------------------
 :- export(predicate_property/2).

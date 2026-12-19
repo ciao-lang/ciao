@@ -236,6 +236,7 @@ tagged_t functor_lst;
 tagged_t functor_cut;
 tagged_t functor_minus;
 tagged_t functor_slash;
+tagged_t functor_colon;
 tagged_t functor_and;
 tagged_t functor_functor;
 tagged_t functor_tagged;
@@ -1211,6 +1212,7 @@ CBOOL__PROTO(prolog_string_bytes);
 CBOOL__PROTO(prolog_sub_atom);
 CBOOL__PROTO(prolog_atom_concat);
 CBOOL__PROTO(nd_atom_concat); /* TODO: .pl decl should have a pair */
+CBOOL__PROTO(prolog_module_split);
 CBOOL__PROTO(prolog_name);
 CBOOL__PROTO(prolog_number_codes_2);
 CBOOL__PROTO(prolog_number_codes_3);
@@ -1608,6 +1610,7 @@ void init_once(void) {
   functor_cut = deffunctor("!",0);
   functor_minus = deffunctor("-",2);
   functor_slash = deffunctor("/",2);
+  functor_colon = deffunctor(":",2);
   functor_and = deffunctor(",",2);
   functor_functor = deffunctor("functor",1);
   functor_tagged = deffunctor("tagged",1);
@@ -2043,6 +2046,8 @@ void init_once(void) {
   define_c_mod_predicate("internals","$current_predicate",2,current_predicate);
   define_c_mod_predicate("internals","$predicate_property",3,predicate_property);
   define_c_mod_predicate("internals","$current_clauses",2,current_clauses);
+  define_c_mod_predicate("internals","$unqualify_goal",3,unqualify_goal);
+  define_c_mod_predicate("internals","$module_split",3,prolog_module_split);
   define_c_mod_predicate("internals","$module_is_static",1,module_is_static);
   define_c_mod_predicate("internals","$set_currmod",1,set_currmod);
   define_c_mod_predicate("internals","$first_instance",2,first_instance);

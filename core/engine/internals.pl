@@ -1076,6 +1076,21 @@ pred_property(exported).
 :- trust pred '$predicate_property'(Head,Entry,Bits) => cgoal * int * int.
 :- impl_defined('$predicate_property'/3).
 
+:- export('$module_split'/3).
+:- doc('$module_split'(MF, M, F), "The atom @var{MF} is @tt{M:F}, split
+   at its first @tt{:} (it fails if @var{MF} has none).").
+:- trust pred '$module_split'(+MF, ?M, ?F) => atm * atm * atm.
+:- impl_defined('$module_split'/3).
+
+:- export('$unqualify_goal'/3).
+:- doc('$unqualify_goal'(Goal, Head, G), "@var{G} is the source form of
+   the goal @var{Goal} (with the functor @tt{M:p}) of a compiled clause
+   of the predicate of @var{Head}: without @tt{M:} if @tt{M} is the
+   module of @var{Head} or @lib{basiccontrol}, otherwise qualified with
+   @tt{M}. It is @var{Goal} if it has no @tt{M:}.").
+:- trust pred '$unqualify_goal'(+Goal, +Head, ?G).
+:- impl_defined('$unqualify_goal'/3).
+
 :- export('$module_is_static'/1).
 :- trust pred '$module_is_static'(M) => atm(M).
 :- impl_defined('$module_is_static'/1).

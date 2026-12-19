@@ -2271,6 +2271,7 @@ extern tagged_t functor_lst;
 extern tagged_t functor_cut;
 extern tagged_t functor_minus;
 extern tagged_t functor_slash;
+extern tagged_t functor_colon;
 extern tagged_t functor_and;
 extern tagged_t functor_functor;
 extern tagged_t functor_tagged;

@@ -932,6 +932,29 @@ CBOOL__PROTO(prolog_atom_concat) {
   }
 }
 
+#if !defined(OPTIM_COMP)
+/* '$module_split'(+MF, ?M, ?F): the atom MF is M:F, split at its first
+   ':' (fail if it has none). */
+CBOOL__PROTO(prolog_module_split) {
+  ERR__FUNCTOR("internals:$module_split", 3);
+  char *s, *p;
+  intmach_t n, m;
+
+  DEREF(X(0),X(0));
+  if (!TaggedIsATM(X(0))) { ERROR_IN_ARG(X(0),1,ERR_type_error(atom)); }
+
+  s = GetString(X(0));
+  n = GetAtomLen(X(0));
+  p = memchr(s, ':', n); /* (':' is not part of a longer UTF-8 character) */
+  CBOOL__TEST(p != NULL);
+  m = p - s;
+
+  CBOOL__UnifyCons(GET_ATOM_L(s, m),X(1));
+  CBOOL__UnifyCons(GET_ATOM_L(s + m + 1, n - m - 1),X(2));
+  CBOOL__PROCEED;
+}
+#endif
+
 /* Nondet support for atom_concat/3 (X(3): the byte offset of the
    split, at each character of X(2) and at its end) */
 CBOOL__PROTO(nd_atom_concat) {

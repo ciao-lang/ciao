@@ -16,6 +16,7 @@
 #include <ciao/basiccontrol.h>
 #include <unistd.h>
 #include <stddef.h> /* ptrdiff_t */
+#include <string.h> /* memchr, memcmp */
 #endif
 
 // #if !defined(OPTIM_COMP) /* due to PRED_HOOK() */
@@ -184,6 +185,81 @@ int_info_t *find_int_info(tagged_t head) {
     }
   }
   return NULL; 
+}
+#endif
+
+#if !defined(OPTIM_COMP)
+/* The functor (an atom, with or without arity) of the callable T */
+static inline tagged_t callable_functor(tagged_t t) {
+  return (TaggedIsATM(t) ? t :
+          TaggedIsLST(t) ? functor_lst :
+          TaggedToHeadfunctor(t));
+}
+
+/* '$unqualify_goal'(+Goal, +Head, ?G): G is the source form of the goal
+   Goal ('M:p'(...)) of a compiled clause of the predicate of Head:
+   p(...) if M is the module of Head or basiccontrol (the control
+   constructs), M:p(...) otherwise; Goal itself if it has no M.  */
+CBOOL__PROTO(unqualify_goal) {
+  ERR__FUNCTOR("internals:$unqualify_goal", 3);
+  tagged_t f, hf, g, gm;
+  tagged_t *h, *pt;
+  char *s, *hs, *p;
+  intmach_t n, m, ar, i;
+  bool_t same;
+
+  DEREF(X(0),X(0));
+  DEREF(X(1),X(1));
+  if (IsVar(X(0)) || IsNumber(X(0))) {
+    ERROR_IN_ARG(X(0),1,ERR_type_error(atom));
+  }
+  if (IsVar(X(1)) || IsNumber(X(1))) {
+    ERROR_IN_ARG(X(1),2,ERR_type_error(callable));
+  }
+
+  f = callable_functor(X(0));
+  s = GetString(f);
+  n = GetAtomLen(f);
+  p = memchr(s, ':', n); /* (as in '$module_split'/3) */
+  if (p == NULL) CBOOL__LASTUNIFY(X(0),X(2));
+  m = p - s;
+
+  hf = callable_functor(X(1));
+  hs = GetString(hf);
+  same = ((m == strlen("basiccontrol") && memcmp(s, "basiccontrol", m) == 0) ||
+          (GetAtomLen(hf) > m && hs[m] == ':' && memcmp(s, hs, m) == 0));
+
+  ar = TaggedIsATM(X(0)) ? 0 : Arity(f);
+  g = GET_ATOM_L(s + m + 1, n - m - 1);
+  gm = same ? 0 : GET_ATOM_L(s, m);
+
+  TEST_HEAP_OVERFLOW(G->heap_top, (ar + 1 + 3)*sizeof(tagged_t)+CONTPAD, 3);
+  h = G->heap_top;
+  if (ar > 0) {
+    /* (X(0) is not a list: its functor has a ':') */
+    pt = TaggedToArg(X(0), 1);
+    f = SetArity(g, ar);
+    if (f == functor_lst) {
+      g = Tagp(LST, h);
+    } else {
+      g = Tagp(STR, h);
+      HeapPush(h, f);
+    }
+    for (i = 0; i < ar; i++) {
+      tagged_t a;
+      RefHeapNext(a, pt);
+      HeapPush(h, a);
+    }
+  }
+  if (!same) {
+    tagged_t q = Tagp(STR, h);
+    HeapPush(h, functor_colon);
+    HeapPush(h, gm);
+    HeapPush(h, g);
+    g = q;
+  }
+  G->heap_top = h;
+  CBOOL__LASTUNIFY(g, X(2));
 }
 #endif
 
