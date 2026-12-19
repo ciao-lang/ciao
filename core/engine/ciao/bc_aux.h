@@ -524,7 +524,7 @@ static CVOID__PROTO(c_term_mark,
                     intmach_t *maxtemps,
                     intmach_t *bsize,
                     tagged_t **trail_origo);
-static CVOID__PROTO(c_term_trail_push,
+static CFUN__PROTO(c_term_trail_push, tagged_t,
                     tagged_t t,
                     tagged_t **trail_origo);
 
@@ -561,7 +561,7 @@ static CVOID__PROTO(c_term_trail_push,
  /* *trail_origo;*/                         /* Inited in compile_term_aux */
 
 
-static CVOID__PROTO(c_term_trail_push, tagged_t t, tagged_t **trail_origo);
+static CFUN__PROTO(c_term_trail_push, tagged_t, tagged_t t, tagged_t **trail_origo);
 static CVOID__PROTO(c_term_mark,
                     tagged_t t, intmach_t temps,
                     intmach_t *hsize, intmach_t *maxtemps, intmach_t *bsize, tagged_t **trail_origo);
@@ -573,7 +573,9 @@ CBOOL__PROTO(compile_term, worker_t **new_worker);
 CFUN__PROTO(compile_term_aux, instance_t *,
             tagged_t head, tagged_t body, worker_t **new_worker);
 
-static CVOID__PROTO(c_term_trail_push, tagged_t t, tagged_t **trail_origo) {
+/* Push t; returns t, relocated if it is a mark (an address in the trail)
+   and the trail has moved */
+static CFUN__PROTO(c_term_trail_push, tagged_t, tagged_t t, tagged_t **trail_origo) {
   if (!ChoiceDifference(w->choice,w->trail_top)) {
     tagged_t *tr = w->trail_top;
     intmach_t reloc;
@@ -590,8 +592,10 @@ static CVOID__PROTO(c_term_trail_push, tagged_t t, tagged_t **trail_origo) {
       TrailDec(tr);
       *TaggedToPointer(*tr) += reloc; // (tr points to the popped element)
     }
+    if (t & QTAGMASK) t += reloc;
   }
   TrailPush(w->trail_top,t);
+  return t;
 }
 
 //#define Tr(Str) fprintf(stderr, "%s\n", (Str));
@@ -686,8 +690,8 @@ static CVOID__PROTO(c_term_mark,
   }
  var_size:
   if (t & TagBitCVA) { /* CVA */
-    *TaggedToPointer(t) = Tagp(ATM,w->trail_top)|QTAGMASK|2;
-    c_term_trail_push(Arg,t,trail_origo);
+    c_term_trail_push(Arg,t,trail_origo); /* (may move the trail) */
+    *TaggedToPointer(t) = Tagp(ATM,w->trail_top-1)|QTAGMASK|2;
     /* unify_variable + xi + get_constraint + xj + 2*u */
     Tr("m:x");
     Tr("m:o+x");
@@ -698,14 +702,15 @@ static CVOID__PROTO(c_term_mark,
                FTYPE_size(f_x)+
                FTYPE_size(f_o)+
                FTYPE_size(f_o));
+    *hsize += sizeof(tagged_t); /* (its two fields are counted as a list) */
     if (*maxtemps < temps) {
       *maxtemps = temps;
     }
     t = Tagp(LST,TaggedToGoal(t));
     goto start;
   } else { /* HVA */
-    *TaggedToPointer(t) = Tagp(ATM,w->trail_top)|QTAGMASK;
-    c_term_trail_push(Arg,t,trail_origo);
+    c_term_trail_push(Arg,t,trail_origo); /* (may move the trail) */
+    *TaggedToPointer(t) = Tagp(ATM,w->trail_top-1)|QTAGMASK;
     /* unify_variable + xi */
     Tr("m:x");
     *bsize += FTYPE_size(f_x);
@@ -799,7 +804,7 @@ static CBOOL__PROTO(c_term,
         EMITtok(f_x, Xop(Xreg));
         EMITtok(f_x, Xop(TaggedToPointer(t) - *trail_origo));
         if (t&2) { /* enqueue constraint */
-          c_term_trail_push(Arg,t,trail_origo);
+          t = c_term_trail_push(Arg,t,trail_origo);
         }
         *TaggedToPointer(*TaggedToPointer(t)) |= 3;
       } else { /* get_value */
@@ -878,7 +883,7 @@ static CBOOL__PROTO(c_term,
           EMIT(UNIFY_X_VARIABLE);
           EMITtok(f_x, Xop(TaggedToPointer(t) - *trail_origo));
           if (t&2)      /* enqueue constraint */
-            c_term_trail_push(Arg,t,trail_origo);
+            t = c_term_trail_push(Arg,t,trail_origo);
           *TaggedToPointer(*TaggedToPointer(t)) |= 3;
         } else { /* unify_value */
           Tr("e:o+x");
@@ -1052,6 +1057,7 @@ CFUN__PROTO(compile_term_aux, instance_t *,
   }
   w->trail_top = pt2;
   x_variables = pt2-trail_origo;
+  maxtemps++; /* the last argument needs one if another is compound too */
 
                                 /* ensure enough X registers */
   if (x_variables+maxtemps > reg_bank_size) {

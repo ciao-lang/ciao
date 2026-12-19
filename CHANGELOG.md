@@ -60,6 +60,15 @@ Engine:
  - FIXED: a tabled call with constraints (`active_tclp`) lost answers,
    or was a segmentation violation, when the garbage collector ran or
    the heap was moved while the projection hooks of its store ran
+ - FIXED: `findall/3` and assert of a term with many variables could
+   crash the engine or make a wrong copy, if the trail had to grow (e.g.,
+   with a list of 5000 attributed variables) or, for attributed
+   variables, if the heap was nearly full; programs with large `clpq` or
+   `clpr` stores crashed, also with the search rules `sr/bf` and `sr/af`
+ - FIXED: `findall/3` and assert of a term with more than about 245
+   variables that appear several times could give the error "term too
+   large in assert or record" (e.g., `length(L, 300), findall(L-L, true,
+   _)`)
  - NEW: `open/4` takes the ISO options `type/1` (`text`, the default, or
    `binary`), `alias/1` (the alias names the stream until it is closed,
    in every predicate that takes a stream), `eof_action/1` (`error`, the
