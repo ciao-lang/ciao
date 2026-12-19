@@ -16,6 +16,7 @@
 #endif
 
 #include <math.h>
+#include <float.h> /* DBL_EPSILON */
 #include <limits.h>
 
 /* Compatibility with non-clang compilers */
@@ -1347,6 +1348,16 @@ CFUN__PROTO(fu1_acos, tagged_t, tagged_t x0) {
    dispatched from evaluate()'s atom branch. */
 CFUN__PROTO(fu0_pi, tagged_t) {
   CFUN__LASTCALL(flt64_to_blob_GC, M_PI);
+}
+
+/* e/0: the base of the natural logarithms (as pi/0) */
+CFUN__PROTO(fu0_e, tagged_t) {
+  CFUN__LASTCALL(flt64_to_blob_GC, M_E);
+}
+
+/* epsilon/0: the difference between 1.0 and the next float (as pi/0) */
+CFUN__PROTO(fu0_epsilon, tagged_t) {
+  CFUN__LASTCALL(flt64_to_blob_GC, DBL_EPSILON);
 }
 
 /* atan2(Y,X) = atan(Y,X) (ISOcor2) */

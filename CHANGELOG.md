@@ -285,6 +285,8 @@ Engine:
  - IMPROVED: one step of the `.po` defines a predicate with all its
    properties (it was one more for each of `multifile`, `dynamic` and
    `concurrent`)
+ - NEW: evaluable constants `e/0` and `epsilon/0` (the difference between
+   1.0 and the next float) (GitHub #21)
 
 Libraries:
 

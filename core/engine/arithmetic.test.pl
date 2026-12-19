@@ -133,3 +133,14 @@ ftoi( 7.0, i( 7, 7, 7, 7, 7)).
 ftoi( 7.2, i( 7, 8, 7, 7, 7)).
 ftoi( 7.5, i( 7, 8, 8, 7, 7)).
 ftoi( 7.8, i( 7, 8, 8, 7, 7)).
+
+% ---------------------------------------------------------------------------
+% Constants (pi/0 is in the iso_tests bundle)
+
+:- export(constants/0).
+:- test constants + (not_fails, no_exception) # "e/0 and epsilon/0".
+constants :-
+    E is e, E == 2.718281828459045, 1.0 =:= log(e), E =:= exp(1),
+    Eps is epsilon, Eps == 2.220446049250313e-16,
+    1.0+epsilon > 1.0, 1.0+epsilon/2 =:= 1.0,
+    X = e, 5.43656365691809 =:= 2*X. % (also at run time)

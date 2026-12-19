@@ -393,6 +393,12 @@ X=\=Y :- X=\=Y. % (compiled inline, hook for interpreter)
    @item @pred{pi/0}: the constant @math{\\pi} (3.14159...). Result always
    float. @hfill @iso
 
+   @item @pred{e/0}: the base of the natural logarithms (2.71828...).
+   Result always float.
+
+   @item @pred{epsilon/0}: the difference between 1.0 and the next float
+   (2.22...e-16). Result always float.
+
    @end{itemize}
 
    In addition to these functors, a list of just a number evaluates to
@@ -452,6 +458,8 @@ arithexpression(atan(X)) :- arithexpression(X).
 arithexpression(atan(X,Y)) :- arithexpression(X), arithexpression(Y).
 arithexpression(atan2(X,Y)) :- arithexpression(X), arithexpression(Y).
 arithexpression(pi).
+arithexpression(e).
+arithexpression(epsilon).
 %arithexpression(gcd(X,Y)) :- arithexpression(X), arithexpression(Y).
 arithexpression([X]) :- arithexpression(X).
 arithexpression(X) :- intexpression(X).
