@@ -25,6 +25,12 @@
 
    @end{itemize}
 
+   None of them tells whether @tt{Specific} has the very same variables
+   as @tt{General}: that is @pred{==/2}. In particular, the property
+   @tt{instance(X, f(Y))} in an assertion only says that @tt{X} is of the
+   form @tt{f(_)}, not that its argument is the variable @tt{Y} of the
+   head.
+
    For example:
 
 @begin{verbatim}
@@ -33,13 +39,28 @@
 
 ?- subsumes_term(g(X), g(f(X))).    % no: X = f(X) would change g(f(X))
 ?- instance(g(f(X)), g(X)).         % yes: g(f(X)) is a case of g(_)
+
+?- T = f(Z), instance(T, f(Y)).     % yes
+?- T = f(Z), T == f(Y).             % no: Z and Y are different
 @end{verbatim}
 
    When no variable occurs in both terms they give the same answer, and
    @pred{instance/2} can be faster: it visits @tt{Specific} only as far
    as @tt{General} goes. If some variable of @tt{General} matches another
    term, @pred{subsumes_term/2} also visits the whole @tt{Specific}, to
-   see that the variable is not there.").
+   see that the variable is not there.
+
+   Each predicate can be defined with the other one (these definitions
+   are equivalent, but slower):
+
+@begin{verbatim}
+instance(S, G)      :- copy_term(G, G1), subsumes_term(G1, S).
+subsumes_term(G, S) :- instance(S-S, G-S).
+@end{verbatim}
+
+   In the first one, @tt{G1} has no variable in common with @tt{S}. In
+   the second one, the same replacement of variables has to make @tt{G}
+   identical to @tt{S} and leave @tt{S} as it is.").
 
 :- use_module(engine(basiccontrol)).
 :- use_module(engine(term_basic)).
@@ -56,45 +77,15 @@
 
 :- export(variant/2).
 :- doc(variant(Term1,Term2),"@var{Term1} and @var{Term2} are
-   identical up to renaming.").
-
-/* Not safe! E.g.: variant(p('$VAR'(0),X),p(Y,'$VAR'(0)))
-variant(Term1,Term2) :-
-    \+ \+
-    (  numbervars(Term1,0,N),
-       numbervars(Term2,0,N),
-       Term1 == Term2
-    ).
-*/
-
-variant(Term1,Term2) :-
-    samevarpositions(Term1,Term2,VarDic,[]),
-    \+ \+ numbervarpairs(VarDic,0).
-
-samevarpositions(X,Y,Dic,Dic0):- var(X), !, var(Y), Dic=[X=Y|Dic0].
-samevarpositions(X,Y,Dic,Dic0):- atomic(X), !, X==Y, Dic=Dic0.
-samevarpositions(X,Y,Dic,Dic0):-
-    nonvar(Y),
-    functor(X,F,A),
-    functor(Y,F,A),
-    samevarpositions_(0,A,X,Y,Dic,Dic0).
-
-samevarpositions_(A,A,_,_,Dic,Dic):- !.
-samevarpositions_(I,A,X,Y,Dic,Dic1):-
-    I1 is I+1,
-    arg(I1,X,X1),
-    arg(I1,Y,Y1),
-    samevarpositions(X1,Y1,Dic,Dic0),
-    samevarpositions_(I1,A,X,Y,Dic0,Dic1).
-
-numbervarpairs([X=Y|VarDic],N):-
-    varpair(X,Y,N,N1),
-    numbervarpairs(VarDic,N1).
-numbervarpairs([],_).
-
-varpair(X,Y,N,N1):- var(X), !, X=N, X=Y, N1 is N+1.
-varpair(X,Y,N,N1):- var(Y), !, Y=N, X=Y, N1 is N+1.
-varpair(X,X,N,N).
+   identical up to renaming: each one is an instance of the other (see
+   @pred{instance/2}; thus a variable that occurs in both terms is taken
+   as two different ones). Attributed variables are like any other
+   variable here (their attributes are not compared).").
+:- if(defined(optim_comp)).
+:- '$props'(variant/2, [impnat=cbool(cvariant)]).
+:- else.
+:- impl_defined(variant/2).
+:- endif.
 
 % ---------------------------------------------------------------------------
 

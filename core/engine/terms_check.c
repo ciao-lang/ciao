@@ -12,7 +12,7 @@
 #endif
 
 /* ------------------------------------------------------------------------- */
-/* instance/2 and subsumes_term/2 */
+/* instance/2, subsumes_term/2, and variant/2 */
 /* TODO: port to improlog, make it work with cyclic terms */
 
 /* Both compare a term x with a more general one, y.  A variable of y is
@@ -39,6 +39,7 @@ typedef struct match_ {
   bool_t no_space; /* (the check failed because of it) */
   bool_t bound; /* a variable of y stands for another term */
   bool_t subsumes; /* for subsumes_term/2 */
+  bool_t variant; /* for variant/2 */
 } match_t;
 
 #if defined(OPTIM_COMP)
@@ -107,7 +108,8 @@ static CBOOL__PROTO(match_term, tagged_t x, tagged_t y, match_t *m) {
   DEREF(y, y);
   if (IsVar(y)) {
     var_rec_t *r = m->top;
-    CBOOL__TEST(x == y || !TaggedIsCVA(y)); /* CVAs stand for themselves */
+    /* CVAs stand for themselves (but for variant/2, as any other) */
+    CBOOL__TEST(x == y || !TaggedIsCVA(y) || m->variant);
     if (r+1 > m->end) {
       m->no_space = TRUE;
       CBOOL__FAIL;
@@ -170,8 +172,9 @@ static CBOOL__PROTO(no_bound_vars, tagged_t x) {
   goto in;
 }
 
-/* X(0) is an instance of X(1) or, if subsumes, subsumes_term(X(0), X(1)) */
-static CBOOL__PROTO(check_instance, bool_t subsumes) {
+/* X(0) is an instance of X(1) or, if rev, X(1) of X(0); for
+   subsumes_term(X(0), X(1)) if subsumes; for variant/2 if variant */
+static CBOOL__PROTO(check_instance, bool_t rev, bool_t subsumes, bool_t variant) {
   while (1) {
     var_rec_t *r = (var_rec_t *)G->heap_top;
     match_t m = {
@@ -179,10 +182,11 @@ static CBOOL__PROTO(check_instance, bool_t subsumes) {
       .end = (var_rec_t *)Heap_End,
       .no_space = FALSE,
       .bound = FALSE,
-      .subsumes = subsumes
+      .subsumes = subsumes,
+      .variant = variant
     };
-    tagged_t x = subsumes ? X(1) : X(0);
-    tagged_t y = subsumes ? X(0) : X(1);
+    tagged_t x = rev ? X(1) : X(0);
+    tagged_t y = rev ? X(0) : X(1);
     bool_t ok = CBOOL__SUCCEED(match_term, x, y, &m);
     if (ok && subsumes && m.bound) ok = CBOOL__SUCCEED(no_bound_vars, x);
     /* unbind the variables */
@@ -198,12 +202,18 @@ static CBOOL__PROTO(check_instance, bool_t subsumes) {
 /* instance(X(0), X(1)): X(0) is an instance of X(1), whatever the names
    of their variables are */
 CBOOL__PROTO(cinstance) {
-  CBOOL__LASTCALL(check_instance, FALSE);
+  CBOOL__LASTCALL(check_instance, FALSE, FALSE, FALSE);
 }
 
 /* subsumes_term(X(0), X(1)) (ISO Cor.2 8.2.4): a substitution makes X(0)
    identical to X(1), and leaves X(1) as it is: none of the variables of
    X(0) that stand for another term is in X(1) */
 CBOOL__PROTO(csubsumes) {
-  CBOOL__LASTCALL(check_instance, TRUE);
+  CBOOL__LASTCALL(check_instance, TRUE, TRUE, FALSE);
+}
+
+/* variant(X(0), X(1)): each one is an instance of the other */
+CBOOL__PROTO(cvariant) {
+  CBOOL__CALL(check_instance, FALSE, FALSE, TRUE);
+  CBOOL__LASTCALL(check_instance, TRUE, FALSE, TRUE);
 }

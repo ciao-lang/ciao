@@ -288,6 +288,10 @@ Engine:
 
 Libraries:
 
+ - FIXED: `variant/2` (`library(terms_check)`) gave wrong answers when
+   both terms share variables: `variant(f(_,X), f(X,X))` succeeded and
+   `variant(f(_,Y), f(Y,_))` failed; it does not bind attributed
+   variables (their hooks were called). It is also faster
  - FIXED: `subsumes_term/2` as in ISO Cor.2 when both terms share
    variables: `subsumes_term(X, f(X))` and `subsumes_term(f(X,X), f(_,X))`
    fail (they succeeded); the manual described it as an instance check

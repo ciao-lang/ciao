@@ -1199,6 +1199,7 @@ CBOOL__PROTO(spypoint);
 /* terms_check.c */
 CBOOL__PROTO(cinstance);
 CBOOL__PROTO(csubsumes);
+CBOOL__PROTO(cvariant);
 /* atomic_basic.c */ 
 CBOOL__PROTO(prolog_atom_codes);
 CBOOL__PROTO(prolog_atom_length);
@@ -1777,6 +1778,7 @@ void init_once(void) {
 
   define_c_mod_predicate("terms_check","$instance",2,cinstance);
   define_c_mod_predicate("terms_check","subsumes_term",2,csubsumes);
+  define_c_mod_predicate("terms_check","variant",2,cvariant);
 
                                 /* atomic_basic.c */
 
