@@ -287,6 +287,9 @@ Engine:
    `concurrent`)
  - NEW: evaluable constants `e/0` and `epsilon/0` (the difference between
    1.0 and the next float) (GitHub #21)
+ - FIXED: the context of the errors of `tan/1`, `asin/1`, `acos/1`,
+   `atan/2`, `atan2/2`, `(^)/2`, `div/2`, `max/2` and `min/2` is `is/2`,
+   as for the other functions (it was an internal predicate)
 
 Libraries:
 

@@ -223,6 +223,29 @@ X=\=Y :- X=\=Y. % (compiled inline, hook for interpreter)
 :- '$props'('$cos'/2, [impnat=cfun(fu1_cos,yes)]). % (ISO) 
 :- export('$atan'/2).
 :- '$props'('$atan'/2, [impnat=cfun(fu1_atan,yes)]). % (ISO) 
+:- export('$tan'/2).
+:- '$props'('$tan'/2, [impnat=cfun(fu1_tan,yes)]).
+:- export('$asin'/2).
+:- '$props'('$asin'/2, [impnat=cfun(fu1_asin,yes)]).
+:- export('$acos'/2).
+:- '$props'('$acos'/2, [impnat=cfun(fu1_acos,yes)]).
+:- export('$atan2'/3).
+:- '$props'('$atan2'/3, [impnat=cfun(fu2_atan2,yes)]).
+:- export('$^'/3).
+:- '$props'('$^'/3, [impnat=cfun(fu2_intpow,yes)]).
+:- export('$div'/3).
+:- '$props'('$div'/3, [impnat=cfun(fu2_div,yes)]).
+:- export('$max'/3).
+:- '$props'('$max'/3, [impnat=cfun(fu2_max,yes)]).
+:- export('$min'/3).
+:- '$props'('$min'/3, [impnat=cfun(fu2_min,yes)]).
+% (constants: the compiler unfolds their values; for '$eval_arith'/2)
+:- export('$pi'/1).
+:- '$props'('$pi'/1, [impnat=cfun(fu0_pi,yes)]).
+:- export('$e'/1).
+:- '$props'('$e'/1, [impnat=cfun(fu0_e,yes)]).
+:- export('$epsilon'/1).
+:- '$props'('$epsilon'/1, [impnat=cfun(fu0_epsilon,yes)]).
 
 % TODO: write in Prolog, obtain c funtion name using pred props
 :- export('$eval_arith'/2). % TODO: NOT A EXPORT BUT A INTERNAL ENTRY
@@ -262,6 +285,19 @@ X=\=Y :- X=\=Y. % (compiled inline, hook for interpreter)
     ;'sin'/1->fu1_sin
     ;'cos'/1->fu1_cos
     ;'atan'/1->fu1_atan
+    ;'tan'/1->fu1_tan
+    ;'asin'/1->fu1_asin
+    ;'acos'/1->fu1_acos
+    ;'atan2'/2->fu2_atan2
+    ;'atan'/2->fu2_atan2
+    ;'^'/2->fu2_intpow
+    ;'div'/2->fu2_div
+    ;'max'/2->fu2_max
+    ;'min'/2->fu2_min
+    ;'xor'/2->fu2_xor
+    ;'pi'/0->fu0_pi
+    ;'e'/0->fu0_e
+    ;'epsilon'/0->fu0_epsilon
     ))]).
 :- endif.
 
@@ -533,6 +569,14 @@ intexpression([X]) :- intexpression(X).
 '$internal_error_where_term'('arithmetic:$sin', 2, _, 'arithmetic:is'/2-2).
 '$internal_error_where_term'('arithmetic:$cos', 2, _, 'arithmetic:is'/2-2).
 '$internal_error_where_term'('arithmetic:$atan', 2, _, 'arithmetic:is'/2-2).
+'$internal_error_where_term'('arithmetic:$tan', 2, _, 'arithmetic:is'/2-2).
+'$internal_error_where_term'('arithmetic:$asin', 2, _, 'arithmetic:is'/2-2).
+'$internal_error_where_term'('arithmetic:$acos', 2, _, 'arithmetic:is'/2-2).
+'$internal_error_where_term'('arithmetic:$atan2', 3, _, 'arithmetic:is'/2-2).
+'$internal_error_where_term'('arithmetic:$^', 3, _, 'arithmetic:is'/2-2).
+'$internal_error_where_term'('arithmetic:$div', 3, _, 'arithmetic:is'/2-2).
+'$internal_error_where_term'('arithmetic:$max', 3, _, 'arithmetic:is'/2-2).
+'$internal_error_where_term'('arithmetic:$min', 3, _, 'arithmetic:is'/2-2).
 
 % ---------------------------------------------------------------------------
 % TODO:[JF] New arithmetic functions, integrated into is/2 !

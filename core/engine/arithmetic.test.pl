@@ -4,6 +4,7 @@
 
 :- use_module(engine(io_basic), [display/2, nl/1]).
 :- use_module(library(between), [between/3]).
+:- use_module(engine(exceptions), [catch/3]).
 
 % ---------------------------------------------------------------------------
 % Bignums (eng_bignum.c)
@@ -144,3 +145,18 @@ constants :-
     Eps is epsilon, Eps == 2.220446049250313e-16,
     1.0+epsilon > 1.0, 1.0+epsilon/2 =:= 1.0,
     X = e, 5.43656365691809 =:= 2*X. % (also at run time)
+
+% ---------------------------------------------------------------------------
+% Errors are those of is/2, not of the internal predicates
+
+:- export(error_context/0).
+:- test error_context + (not_fails, no_exception)
+   # "Errors in the arguments of functions: their context is is/2".
+error_context :-
+    ctx(sin(a)), ctx(tan(a)), ctx(asin(a)), ctx(acos(a)), ctx(atan(a,1)),
+    ctx(atan2(a,1)), ctx(a^2), ctx(div(a,2)), ctx(max(a,1)), ctx(min(a,1)),
+    ctx(xor(a,1)).
+
+ctx(E) :-
+    catch(_ is E, error(Err, Ctx), true),
+    Err == type_error(evaluable, a/0), Ctx == 'arithmetic:is'/2-2.
