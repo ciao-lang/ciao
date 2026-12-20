@@ -147,11 +147,11 @@ current_debugged(Ms) :- findall(M, current_fact(debug_mod(M)), Ms).
    reloaded} after marking it, for all this to occur. In other words,
    the proper sequence to debug module @tt{m} is:
 
-   @begin{itemize}
-   ?- debug_module(m).  % Mark module m for debugging.
-   ?- use_module(m).    % Load module m in debugging mode.
-   ?- trace.            % Turn debugger on in, e.g., tracing mode.
-   @end{itemize}
+@begin{verbatim}
+?- debug_module(m).  % Mark module m for debugging.
+?- use_module(m).    % Load module m in debugging mode.
+?- trace.            % Turn debugger on in, e.g., tracing mode.
+@end{verbatim}
 
    This allows selecting which parts of the program are being debugged
    at the module level. It also allows having some modules loaded

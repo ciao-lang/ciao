@@ -51,7 +51,7 @@ path_is_basename(Path) :-
 :- export(path_is_root/1).
 :- pred path_is_root(+Path) :: pathname
    # "@var{Path} is a root directory (normalized into @tt{/} or
-     @tt{//}) (equivalent to @tt{\\+ Path = '', path_split(Path, Path,
+     @tt{//}) (equivalent to @tt{\\\\+ Path = '', path_split(Path, Path,
      '')}".
 
 path_is_root(Path) :-

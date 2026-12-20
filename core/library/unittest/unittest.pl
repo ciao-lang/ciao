@@ -20,7 +20,7 @@
    also provides some special properties that are convenient when
    writing tests and the corresponding run-time support.
 
-@subsection{Writing test assertions}
+@section{Writing test assertions}
 @cindex{writing unit tests}
 
    As described in @ref{The Ciao assertion language} a @index{test
@@ -153,7 +153,7 @@ print_animals([(Name, Type) | Rest]) :-
     print_animals(Rest).
 @end{verbatim}
    
-@subsection{Unit tests as examples}
+@section{Unit tests as examples}
 
    The special property @tt{example} can be used to mark the unit test
    as an example, so that it is documented as such in manuals. The
@@ -166,7 +166,7 @@ print_animals([(Name, Type) | Rest]) :-
     => (B = c(2, 3)) + (not_fails, is_det, example).
 @end{verbatim}
 
-@subsection{Running unit tests}
+@section{Running unit tests}
 
 There are several ways to run the unit tests @cindex{running unit tests}:
 
@@ -184,7 +184,7 @@ ciao test
   also be done from a program, provided it imports this module.
 @end{itemize}
 
-@subsection{Combination with run-time tests}
+@section{Combination with run-time tests}
 
    These tests can be combined with the run-time checking of other
    assertions present in the involved modules. This can be done by
@@ -193,7 +193,7 @@ ciao test
    dynamically during the execution of the tests and can detect
    additional errors.
 
-@subsection{Integration tests}
+@section{Integration tests}
 
    If you need to write tests for predicates that are spread over
    several modules, but work together, it may be useful to create a

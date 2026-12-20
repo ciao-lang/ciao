@@ -29,7 +29,7 @@
    See @cite{ciao-modules-cl2000} for a detailed description of the
    Ciao module system.
 
-   @subsubsection{Visibility rules}
+   @section{Visibility rules}
 
    The module system in Ciao is, as in most Prolog implementations,
    @em{procedure based}.  This means that predicate names are local to
@@ -53,7 +53,7 @@
    qualification cannot be used for gaining access to predicates that
    have not been imported, nor for defining clauses of other modules.
 
-   @subsubsection{Files with no module declaration ('user' files)}
+   @section{Files with no module declaration ('user' files)}
 
    All predicates defined in files with no module declaration belong
    to a special module called @cindex{user module} @tt{user}, from
@@ -66,7 +66,7 @@
    discouraged.  Many attractive compilation features of Ciao cannot
    be supported for @tt{user} modules.
 
-   @subsubsection{Multifile predicates}
+   @section{Multifile predicates}
 
    The case of multifile predicates (defined with the declaration
    @decl{multifile/1}) is also special.  Multifile predicates can be
@@ -104,7 +104,7 @@ shapes:area(square(L), A) :- A is L*L.
    exported too (clauses and @pred{assertz/1} from any of those modules
    reach the same predicate).
 
-   @subsubsection{Basic directives}
+   @section{Basic directives}
 
    Unlike in other Prolog systems, directives in Ciao are not goals to
    be @em{executed} by the compiler or top level. Instead, they are
@@ -121,7 +121,7 @@ shapes:area(square(L), A) :- A is L*L.
    them). Also, packages may define new directives via code
    translations.
 
-   @subsubsection{Libraries imported by default ('builtins')}
+   @section{Libraries imported by default ('builtins')}
 
    While in Ciao there are no 'built-in' predicates (i.e., predicates
    whose load cannot be avoided or that that cannot be redefined --see

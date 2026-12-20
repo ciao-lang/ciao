@@ -8,7 +8,7 @@
    instances. The address of this registry active moduel is given by
    the @tt{--reg-addr} option.
 
-   @subsection{Example name server}
+   @section{Example name server}
 
    See @file{examples/nameserver/nameserver.pl} for an example
    implementation of a name server. In this example the addresses of
