@@ -291,6 +291,8 @@ Engine:
    `sub_atom/5` for the last position; `sub_atom/5` computes the lengths
    that it can instead of searching, and creates no atoms when the
    sub-atom is known (GitHub #37)
+ - FIXED: `arg/3` gives a domain error for any negative position (it
+   failed with big integers) (GitHub #129)
  - FIXED: the context of the errors of `tan/1`, `asin/1`, `acos/1`,
    `atan/2`, `atan2/2`, `(^)/2`, `div/2`, `max/2` and `min/2` is `is/2`,
    as for the other functions (it was an internal predicate)

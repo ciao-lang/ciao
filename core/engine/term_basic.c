@@ -900,9 +900,9 @@ CFUN__PROTO(fu2_arg, tagged_t, tagged_t number, tagged_t term) {
     Sw_NUM_Large_Other(number, {
       i = GetSmall(number);
     }, {
-      /* large number, saturate to max arity plus 1 so that we can
+      /* large number, saturate to -1 or max arity plus 1 so that we can
          continue checking the other arguments */
-      i = MAXARITY1 + 1;
+      i = bn_positive(TaggedToBignum(number)) ? MAXARITY1 + 1 : -1;
     }, {
       BUILTIN_ERROR(ERR_type_error(integer), number, 1);
     });
