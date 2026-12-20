@@ -1406,6 +1406,20 @@ static CVOID__PROTO(compress_heap);
   TG_Put(shunt__x, DEST); \
 } while(0);
 
+/* BlobFunctorSizeAligned(f), for the walks over the whole heap segment.
+   With a constant size for floats the address of the next cell does not
+   depend on the functor just read, so that the reads of consecutive
+   (dead) floats can overlap.  The empty asm keeps the test as a branch
+   (__builtin_expect is not enough): as a conditional select the address
+   would depend on f again. */
+static inline intmach_t walk_blob_size(functor_t f) {
+  if (FunctorIsFloat(f)) {
+    __asm__ volatile("");
+    return BlobFunctorSizeAligned(BlobFunctorFlt64);
+  }
+  return BlobFunctorSizeAligned(f);
+}
+
 static CVOID__PROTO(shunt_variables) {
   choice_t *cp;
   choice_t *prevcp;
@@ -1523,7 +1537,7 @@ static CVOID__PROTO(shunt_variables) {
     while (HeapYounger(GCNodeGlobalTop(cp),pt)) {
       TG_Fetch(pt);
       if (BlobHF(TG_Val(pt))) {
-        PtrCharInc(pt, BlobFunctorSizeAligned(TG_Val(pt))+2*sizeof(functor_t));
+        PtrCharInc(pt, walk_blob_size(TG_Val(pt))+2*sizeof(functor_t));
       } else {
         if (!shunt__isTrailed(pt)) {
           if (TG_Val(pt) == Tagp(CVA, pt)) { /* v is an unbound CVA */
@@ -2316,7 +2330,7 @@ static CVOID__PROTO(compress_heap) {
 #else
       if ((!TG_IsR(curr)) && BlobHF(TG_Val(curr))) { /* a box tail */
 #endif
-        extra = BlobFunctorSizeAligned(TG_Val(curr))+sizeof(functor_t);
+        extra = walk_blob_size(TG_Val(curr))+sizeof(functor_t);
         PtrCharInc(curr, -extra); /* skip to box header */
         TG_Fetch(curr);
         if (TG_IsM(curr)) {
