@@ -137,3 +137,17 @@ translation_has(From, Part) :-
    + not_fails
    # "Items of the same kind are still one list, also with empty lines
       between them, and both kinds of numbered items are of one kind.".
+
+:- test translate(From, To) :
+       (From = "Up to version\n1.26, or\n4.4.3) and\n3.7 MB.\n")
+   => (To = "Up to version 1.26, or 4.4.3) and 3.7 MB.")
+   + not_fails
+   # "A line of text can start with a number with a dot in it (it used to
+      be taken for a numbered item).".
+
+:- test translate(From, To) :
+       (From = "1.\tone\n2.\n   two\n")
+   => (To = "@begin{enumerate}\n@item{1} one\n@item{2} two\n@end{enumerate}\n")
+   + not_fails
+   # "The number of an item can also be followed by a tab or the end of
+      the line.".

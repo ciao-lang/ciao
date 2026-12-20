@@ -752,8 +752,9 @@ match_front_cmd(Cmd) --> sc_str("-# "), !, % "Fix font-lock
 % A numbered item (Num.)
 % Note: at least one digit is required. match_num//1 also matches the
 % empty string. Without this a paragraph opening with an ellipsis
-% ('... and then') was read as an item with no number.
-match_front_cmd(Cmd) --> match_num(N), { N = [_|_] }, sc_char(0'.), !,
+% ('... and then') was read as an item with no number. The dot must end
+% the word, so that a line of text can start with '1.5' or '4.4.3)'.
+match_front_cmd(Cmd) --> match_num(N), { N = [_|_] }, sc_char(0'.), word_end, !,
     { Cmd = 'item_num'(N) }.
 % A quotation line (> ...)
 match_front_cmd(Cmd) --> sc_str("> "), !,
@@ -851,6 +852,11 @@ table_align(yes, yes, c).
 table_align(no,  yes, r).
 table_align(yes, no,  l).
 table_align(no,  no,  none).
+
+% Before a blank or the end of the line (not consumed).
+word_end --> sc_peek(0' ), !.
+word_end --> sc_peek(0'\t), !.
+word_end --> at_line_end.
 
 % At the end of the line (not consumed), ignoring trailing blanks.
 at_line_end --> \+ \+ ( skip_blanks_nonl, ( sc_nl ; sc_empty ) ).
