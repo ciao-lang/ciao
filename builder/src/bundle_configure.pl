@@ -300,7 +300,7 @@ shell_plain(C) :- member(C, "_-+.,/:=@%").
 
 % (' as '\'' inside single quotes)
 shell_quote([]) := [].
-shell_quote([0''|Cs]) := ~append("'\\''", ~shell_quote(Cs)) :- !.
+shell_quote([0'''|Cs]) := ~append("'\\''", ~shell_quote(Cs)) :- !.
 shell_quote([C|Cs]) := [C|~shell_quote(Cs)].
 
 :- export(config_show_input/1).

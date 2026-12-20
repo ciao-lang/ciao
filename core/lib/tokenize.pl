@@ -338,9 +338,9 @@ read_tokens_solo(0'}, Dict, ['}'|Tokens]) :-
 read_tokens_solo(0'", Dict, Tokens) :-  % "string"
     getct(Ch, Typ),
     read_quoted(Typ, Ch, 0'", Dict, Tokens).
-read_tokens_solo(0'', Dict, Tokens) :- % 'atom'
+read_tokens_solo(0''', Dict, Tokens) :- % 'atom'
     getct(Ch, Typ),
-    read_quoted(Typ, Ch, 0'', Dict, Tokens).
+    read_quoted(Typ, Ch, 0''', Dict, Tokens).
 
 % read_name(Typ, Char, String, LastCh, LastTyp)
 % reads a sequence of letters, digits, and underscores, and returns
@@ -411,7 +411,7 @@ read_quoted_(4, 92, Chars, Quote, Dict, S, Tokens) :-
     read_quoted_(OtTyp, OtCh, RestChars, Quote, Dict, S, Tokens1).
 read_quoted_(_Typ, Char, Chars, Quote, _Dict, S, Tokens) :-
     % Do not allow newline if quoting an atom
-    Char = 0'\n, Quote = 0'', !,
+    Char = 0'\n, Quote = 0''', !,
     Chars = [],
     quoted_token(Quote, S, Tokens, Tokens1),
     Tokens1 = [unexpected(Char)].
@@ -431,7 +431,7 @@ read_quoted_end(NextTyp, NextCh, Quote, [], Dict, S, Tokens) :-
     quoted_token(Quote, S, Tokens, Tokens0),
     read_tokens(NextTyp, NextCh, Dict, Tokens0).
 
-quoted_token(0'', S, Tokens, Tokens0) :- !,
+quoted_token(0''', S, Tokens, Tokens0) :- !,
     atom_token(S, Token), Tokens = [Token|Tokens0].
 quoted_token(0'", S, Tokens, Tokens0) :- !,
     text_token(string(S), S, Tokens, Tokens0).
@@ -462,7 +462,7 @@ known_escape(2, 0'U).
 known_escape(1, 0'c).
 known_escape(1, L) :- symbolic_control_char(L, _).
 known_escape(_, 0'\\).                 % meta escapes
-known_escape(_, 0'').
+known_escape(_, 0''').
 known_escape(_, 0'").
 known_escape(_, 0'`).
 
@@ -612,7 +612,7 @@ read_after_0(1, 0'o, N, Dict, Tokens) :- !,
 read_after_0(1, 0'x, N, Dict, Tokens) :- !,
     read_based_int(16, S, EndTyp, EndCh),
     based_int_or_atom(S, 16, 0'x, N, EndTyp, EndCh, Dict, Tokens).
-read_after_0(5, 0'', N, Dict, Tokens) :- !,
+read_after_0(5, 0''', N, Dict, Tokens) :- !,
     getct(Ch, Typ),
     read_quoted_character(Typ, Ch, N, Dict, Tokens).
 read_after_0(Typ, Ch, 0, Dict, Tokens) :-
@@ -624,7 +624,7 @@ read_digits(3, D, [D|S], S0, N, Dict, Tokens) :- !,
 read_digits(4, 0'., S, S0, N, Dict, Tokens) :- !,
     getct(Ch, Typ),
     read_after_period(Typ, Ch, S, S0, N, Dict, Tokens).
-read_digits(5, 0'', [], S0, N, Dict, Tokens) :-
+read_digits(5, 0''', [], S0, N, Dict, Tokens) :-
     number_codes(Base, 10, S0),
     Base >= 2,
     Base =< 36, !,
@@ -758,7 +758,7 @@ based_int_or_atom(S, Base, _, N, Typ, Ch, Dict, Tokens) :-
 
 based_int_or_quoted([], Base, Base, Typ, Ch, Dict, Tokens) :- !,
     % not based int, start of quoted atom
-    read_quoted(Typ, Ch, 0'', Dict, Tokens).
+    read_quoted(Typ, Ch, 0''', Dict, Tokens).
 based_int_or_quoted(S, Base, N, Typ, Ch, Dict, Tokens) :-
     number_codes(N, Base, S),
     read_tokens(Typ, Ch, Dict, Tokens).
@@ -771,7 +771,7 @@ read_quoted_character(4, 92, N, Dict, Tokens) :- % backslash
     escape_error(Typ, Ch, CEF, Tokens, Tokens1),
     escape_sequence(Typ, Ch, CEF, Chars, [], OtTyp, OtCh),
     continue_quoted_character(Chars, N, OtTyp, OtCh, Dict, Tokens1).
-read_quoted_character(5, 0'', 0'', Dict, Tokens) :-
+read_quoted_character(5, 0''', 0''', Dict, Tokens) :-
     current_prolog_flag(character_escapes, iso),
     !,
     getct(Ch, Typ),
@@ -794,7 +794,7 @@ continue_quoted_character([N], N, Typ, Ch, Dict, Tokens) :-
 scalar_value(C) :-
     C >= 0, C =< 0x10FFFF, \+ (C >= 0xD800, C =< 0xDFFF).
 
-read_another_quote(5, 0'', Dict, Tokens) :- !,
+read_another_quote(5, 0''', Dict, Tokens) :- !,
     getct(Ch, Typ),
     read_tokens(Typ, Ch, Dict, Tokens).
 read_another_quote(Typ, Ch, Dict, Tokens) :- % Accept also only a "'"

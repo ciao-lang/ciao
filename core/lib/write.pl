@@ -564,7 +564,7 @@ write_atom(pattern_syntax, Atom, Ci, Co) :-
     ( solo_outside_pattern_syntax(Atom) ->
         Co = 2'001,
         maybe_space(Ci, Co),
-        put_code(0''), display(Atom), put_code(0'')
+        put_code(0'''), display(Atom), put_code(0''')
     ; write_atom(true, Atom, Ci, Co)
     ).
 

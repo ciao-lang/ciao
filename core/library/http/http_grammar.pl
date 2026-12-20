@@ -102,7 +102,7 @@ http_token_symb(0'#) --> "#".
 http_token_symb(0'$) --> "$".
 http_token_symb(0'%) --> "%".
 http_token_symb(0'&) --> "&".
-http_token_symb(0'') --> "'".
+http_token_symb(0''') --> "'".
 http_token_symb(0'*) --> "*".
 http_token_symb(0'+) --> "+".
 http_token_symb(0'-) --> "-".

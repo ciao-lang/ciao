@@ -804,7 +804,7 @@ html_value(V,_Dict) -->
     html_quoted_string(0'",V).
 html_value(V,_Dict) -->
     "'", !,
-    html_quoted_string(0'',V).
+    html_quoted_string(0''',V).
 html_value(V,_Dict) --> html_lax_value(V).
 
 html_quoted_string(Q, []) --> [Q], !.
@@ -928,7 +928,7 @@ xml_value(V,_Dict) -->
     xml_quoted_string(0'",V).
 xml_value(V,_Dict) -->
     "'", !,
-    xml_quoted_string(0'',V).
+    xml_quoted_string(0''',V).
 xml_value(V,_Dict) --> % This is not correct syntax
     xml_bad_value(V).
 
