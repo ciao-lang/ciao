@@ -94,7 +94,7 @@ write_term(Term, OptList) :-
     write_term_internal(Term, OptList, 2).
 
 write_term_internal(Term, OptList, N) :-
-    Default = options(false,false,false,false,1000000),
+    Default = options(false,false,false,false,1000000,[]),
     compute_options(OptList, N, Default, 1200, Options0, Priority),
     last_pattern_syntax_solo(OptList, false, PSS),
     quote_solo(PSS, Options0, Options),
@@ -108,8 +108,8 @@ last_pattern_syntax_solo([Opt|Opts], PSS0, PSS) :-
 
 % With quoted(true) and pattern_syntax_solo(true), the quote mode is
 % pattern_syntax (see write_atom/4)
-quote_solo(true, options(true,IO,NV,Pr,Li), Options) :- !,
-    Options = options(pattern_syntax,IO,NV,Pr,Li).
+quote_solo(true, options(true,IO,NV,Pr,Li,VNs), Options) :- !,
+    Options = options(pattern_syntax,IO,NV,Pr,Li,VNs).
 quote_solo(_, Options, Options).
 
 
@@ -169,6 +169,14 @@ quote_solo(_, Options, Options).
  PIP 0112).  Default value is @tt{false} (@pred{write_canonical/1}
  sets it).
 
+ @item @bf{variable_names(}@em{list}@bf{):} @em{list} is a list of
+ @tt{Name=Var} pairs, with @tt{Name} an atom, as @pred{read_term/2} gives
+ it: each variable @tt{Var} is output as its @tt{Name}, without quotes
+ (whatever the characters of @tt{Name}).  If a variable is more than once
+ in the list, the first name is used; pairs where @tt{Var} is not a
+ variable are ignored.  The list is traversed for each variable that is
+ output.  Default value is @tt{[]}.
+
 @end{itemize}").
 
 write_option(quoted(Qt)) :- boolean(Qt).
@@ -178,6 +186,10 @@ write_option(portrayed(Pr)) :- boolean(Pr).
 write_option(max_depth(MD)) :- integer(MD), MD >= 0.
 write_option(priority(Prio)) :- integer(Prio), Prio >= 1, Prio =< 1200.
 write_option(pattern_syntax_solo(PSS)) :- boolean(PSS).
+write_option(variable_names(VNs)) :- var_names(VNs).
+
+var_names([]).
+var_names([Name=_|VNs]) :- atom(Name), var_names(VNs).
 
 compute_options(V, N, _, _, _, _) :- var(V), !,
     throw(error(instantiation_error, write_term/N-N)).
@@ -190,24 +202,46 @@ compute_options(Opts, N, _, _, _, _) :-
 
 one_opt(V, N, _, _, _, _) :- var(V), !,
     throw(error(instantiation_error, write_term/N-N)).
-one_opt(quoted(Qt),     _, options(_ ,IO,NV,Pr,Li), Prio,
-                       options(Qt,IO,NV,Pr,Li), Prio) :- boolean(Qt), !.
-one_opt(ignore_ops(IO), _, options(Qt,_ ,NV,Pr,Li), Prio,
-                       options(Qt,IO,NV,Pr,Li), Prio) :- ignore_ops_flag(IO), !.
-one_opt(numbervars(NV), _, options(Qt,IO,_, Pr,Li), Prio,
-                       options(Qt,IO,NV,Pr,Li), Prio) :- boolean(NV), !.
-one_opt(portrayed(Pr),  _, options(Qt,IO,NV,_, Li), Prio,
-                       options(Qt,IO,NV,Pr,Li), Prio) :- boolean(Pr), !.
-one_opt(max_depth(MD),  _, options(Qt,IO,NV,Pr,_ ), Prio,
-                       options(Qt,IO,NV,Pr,Li), Prio) :-
+one_opt(quoted(Qt),     _, options(_ ,IO,NV,Pr,Li,VNs), Prio,
+                       options(Qt,IO,NV,Pr,Li,VNs), Prio) :- boolean(Qt), !.
+one_opt(ignore_ops(IO), _, options(Qt,_ ,NV,Pr,Li,VNs), Prio,
+                       options(Qt,IO,NV,Pr,Li,VNs), Prio) :- ignore_ops_flag(IO), !.
+one_opt(numbervars(NV), _, options(Qt,IO,_, Pr,Li,VNs), Prio,
+                       options(Qt,IO,NV,Pr,Li,VNs), Prio) :- boolean(NV), !.
+one_opt(portrayed(Pr),  _, options(Qt,IO,NV,_, Li,VNs), Prio,
+                       options(Qt,IO,NV,Pr,Li,VNs), Prio) :- boolean(Pr), !.
+one_opt(max_depth(MD),  _, options(Qt,IO,NV,Pr,_ ,VNs), Prio,
+                       options(Qt,IO,NV,Pr,Li,VNs), Prio) :-
                        integer(MD), MD >= 0, !,
                        (MD = 0 -> Li = 1000000; Li = MD).
 one_opt(priority(Prio), _, Opts, _, Opts, Prio) :-
     integer(Prio), Prio >= 1, Prio =< 1200, !.
 one_opt(pattern_syntax_solo(PSS), _, Opts, Prio, Opts, Prio) :-
     boolean(PSS), !. % (see last_pattern_syntax_solo/3)
+one_opt(variable_names(VNs), N, options(Qt,IO,NV,Pr,Li,_), Prio,
+                       options(Qt,IO,NV,Pr,Li,VNs), Prio) :-
+    check_var_names(VNs, VNs, N), !.
 one_opt(Opt, N, _, _, _, _) :-
     throw(error(domain_error(write_option, Opt), write_term/N-N)).
+
+% Check the value VNs (all of it: AllVNs) of variable_names/1
+check_var_names(VNs, AllVNs, N) :-
+    ( var(VNs) -> Error = instantiation_error
+    ; VNs = [] -> true
+    ; VNs = [VN|VNs1] ->
+        ( var(VN) -> Error = instantiation_error
+        ; VN = (Name=_) ->
+            ( var(Name) -> Error = instantiation_error
+            ; atom(Name) -> check_var_names(VNs1, AllVNs, N)
+            ; Error = domain_error(write_option, variable_names(AllVNs))
+            )
+        ; Error = domain_error(write_option, variable_names(AllVNs))
+        )
+    ; Error = domain_error(write_option, variable_names(AllVNs))
+    ),
+    ( var(Error) -> true
+    ; throw(error(Error, write_term/N-N))
+    ).
 
 :- prop boolean(Bool)
     # "@var{Bool} is either the atom @tt{true} or the atom @tt{false}.".
@@ -242,7 +276,7 @@ write_canonical(Stream, Term) :-
 write_canonical(Term) :-
     canonical_quick(Term), !.
 write_canonical(Term) :-
-    Options = options(pattern_syntax,true,false,false,1000000),
+    Options = options(pattern_syntax,true,false,false,1000000,[]),
     write_out(Term, Options, 1200, 0, 0, '(', 2'100, _).
 
 :- pred print(@Stream, ?Term): stream * term
@@ -256,7 +290,7 @@ print(Stream, Term) :-
     # "Behaves like @tt{current_output(S), print(S,Term)}.".
 
 print(Term) :-
-    Options = options(false,false,true,true,1000000),
+    Options = options(false,false,true,true,1000000,[]),
     write_out(Term, Options, 1200, 0, 0, '(', 2'100, _).
 
 :- pred printq(@Stream, ?Term): stream * term
@@ -270,7 +304,7 @@ printq(Stream, Term) :-
     # "Behaves like @tt{current_output(S), printq(S,Term)}.".
 
 printq(Term) :-
-    Options = options(true,false,true,true,1000000),
+    Options = options(true,false,true,true,1000000,[]),
     write_out(Term, Options, 1200, 0, 0, '(', 2'100, _).
 
 :- trust pred write(@Stream, ?Term): stream * term + (iso, is_det)
@@ -285,7 +319,7 @@ write(Stream, Term) :-
 write(Term) :-
     write_quick(Term), !.
 write(Term) :-
-    Options = options(false,false,true,false,1000000),
+    Options = options(false,false,true,false,1000000,[]),
     write_out(Term, Options, 1200, 0, 0, '(', 2'100, _).
 
 :- trust pred writeq(@Stream, ?Term): stream * term + (iso, is_det)
@@ -301,7 +335,7 @@ writeq(Stream, Term) :-
 writeq(Term) :-
     writeq_quick(Term), !.
 writeq(Term) :-
-    Options = options(true,false,true,false,1000000),
+    Options = options(true,false,true,false,1000000,[]),
     write_out(Term, Options, 1200, 0, 0, '(', 2'100, _).
 
 %   writes a parenthesis if the context demands it.
@@ -392,30 +426,20 @@ variable like an unbound variable, e.g. @tt{_673}.".
       and succeed, or do nothing and fail.  In the latter case, the default
       printer (@tt{write/1}) will print the @var{Term}.".
 
-% this clause is for attributed variables -- DMCAI -- ATTRVARS
-%
-write_out(Term, Options,  _, _, _, _, _, 2'000) :-
-    get_attribute(Term,M),
-    Options = options(_,_,_,true,_),
-    ( \+ portray_attribute(M,Term) ->
-          fail               % portray_attribute might bind variables
-    ; true
-    ),
-    !.
-write_out(Term, _, _, _, _, _, Ci, 2'000) :-
+write_out(Term, Options, _, _, _, _, Ci, Co) :-
     var(Term), !,
-    maybe_space(Ci, 2'000),
-    displayq(Term).
+    Options = options(_,_,_,Pr,_,VNs),
+    write_var(VNs, Pr, Term, Ci, Co).
 write_out(_, Options, _, _, Depth, _, Ci, 2'010) :-
-    Options = options(_,_,_,_,Limit),
+    Options = options(_,_,_,_,Limit,_),
     Depth >= Limit, !,
     maybe_space(Ci, 2'010),
     display(...).
 write_out('$VAR'(N), Options, _, _, _, _, Ci, Co) :-
-    Options = options(_,_,true,_,_),
+    Options = options(_,_,true,_,_,_),
     write_VAR(N, Ci, Co), !.
 write_out(Term, Options, _, _, _, _, _, 2'000) :-
-    Options = options(_,_,_,true,_),
+    Options = options(_,_,_,true,_,_),
     (   \+ portray(Term) ->
         fail                 % portray might bind variables
     ;   true
@@ -425,12 +449,12 @@ write_out(Atom, Options, _, PrePrio, _, Lpar, _, 2'100) :-
     current_prefixop(Atom, P, _),
     P =< PrePrio, !,
     display(Lpar),
-    Options = options(Quote,_,_,_,_),
+    Options = options(Quote,_,_,_,_,_),
     write_atom(Quote, Atom, 2'100, _),
     put_code(0')).
 write_out(Atom, Options, _, _, _, _, Ci, Co) :-
     atom(Atom), !,
-    Options = options(Quote,_,_,_,_),
+    Options = options(Quote,_,_,_,_,_),
     write_atom(Quote, Atom, Ci, Co).
 write_out(N, _, _, _, _, _, Ci, 2'000) :-
     number(N), !,
@@ -442,7 +466,7 @@ write_out(N, _, _, _, _, _, Ci, 2'000) :-
     ),
     displayq(N).
 write_out(Term, Options, _, _, Depth, _, Ci, 2'100) :-
-    Options = options(Quote,true,_,_,_), % Ignore lists and operators
+    Options = options(Quote,true,_,_,_,_), % Ignore lists and operators
     functor(Term, Atom, Arity), !,
     write_atom(Quote, Atom, Ci, _),
     Depth1 is Depth+1,
@@ -474,7 +498,7 @@ write_out([Head|Tail], Options, _, _, Depth, _, _, 2'100) :- !,
     write_out(Head, Options, 999, 0, Depth1, '(', 2'100, _),
     write_tail(Tail, Options, Depth1).
 write_out(Term, Options, _, _, Depth, _, Ci, 2'100) :-
-    Options = options(Quote,ops,_,_,_), % Ignore operators
+    Options = options(Quote,ops,_,_,_,_), % Ignore operators
     functor(Term, Atom, Arity), !,
     write_atom(Quote, Atom, Ci, _),
     Depth1 is Depth+1,
@@ -490,7 +514,7 @@ write_out((A,B), Options, Prio, _, Depth, Lpar, Ci, Co) :- !,
 write_out(Term, Options, Prio, PrePrio, Depth, Lpar, Ci, Co) :-
     functor(Term, F, N),
     Depth1 is Depth+1,
-    Options = options(Quote,_,_,_,_),
+    Options = options(Quote,_,_,_,_,_),
     write_out_(N, F, Term, Quote, Options, Prio, PrePrio, Depth1, Lpar, Ci, Co).
 
 write_out_(1, F, Term, Quote, Options, Prio, _, Depth, Lpar, Ci, Co) :-
@@ -526,6 +550,42 @@ write_out_(2, F, Term, Quote, Options, Prio, PrePrio, Depth, Lpar, Ci, Co) :-
 write_out_(N, F, Term, Quote, Options, _, _, Depth, _, Ci, 2'100) :-
     write_atom(Quote, F, Ci, _),
     write_args(0, N, Term, Options, Depth).
+
+% A variable: its name in variable_names/1, if it has one (also when it
+% has attributes); else as portray_attribute/2 prints it, if it does
+write_var([VN|VNs], Pr, Var, Ci, Co) :-
+    ( find_var_name([VN|VNs], Var, Name) ->
+        write_atom(false, Name, Ci, Co)
+    ; write_unnamed_var(Pr, Var, Ci, Co)
+    ).
+write_var([], Pr, Var, Ci, Co) :-
+    write_unnamed_var(Pr, Var, Ci, Co).
+
+write_unnamed_var(true, Var, _, 2'000) :-
+    get_attribute(Var, M), % ATTRVARS (DMCAI)
+    ( \+ portray_attribute(M, Var) ->
+        fail               % portray_attribute might bind variables
+    ; true
+    ),
+    !.
+write_unnamed_var(_, Var, Ci, 2'000) :-
+    maybe_space(Ci, 2'000),
+    displayq(Var).
+
+% (as write_var/5, without portray_attribute/2)
+write_tail_var(Var, Options, Co) :-
+    Options = options(_,_,_,_,_,VNs),
+    ( find_var_name(VNs, Var, Name) ->
+        write_atom(false, Name, 2'100, Co)
+    ; Co = 2'000,
+      displayq(Var)
+    ).
+
+% The first name of Var in the list
+find_var_name([Name0=Var0|VNs], Var, Name) :-
+    ( Var0 == Var -> Name = Name0
+    ; find_var_name(VNs, Var, Name)
+    ).
 
 write_VAR(N, Ci, 2'000) :-
     integer(N), N >= 0, !,
@@ -589,7 +649,7 @@ solo_outside_pattern_syntax(Atom) :-
 %   all told in SynStyle, LexStyle, given that DoneSoFar have already been written.
 
 write_args(0, _, _, Options, Depth) :-
-    Options = options(_,_,_,_,Limit),
+    Options = options(_,_,_,_,Limit,_),
     Depth >= Limit, !,
     put_code(0'(), display(...),    put_code(0')).
 write_args(N, N, _, _, _) :- !,
@@ -609,15 +669,15 @@ write_sep(_) :- put_code(0',).
 %   write_tail(Tail, Options, Depth)
 %   writes the tail of a list given Options, Depth.
 
-write_tail(Var, _, _) :-                        %  |var]
+write_tail(Var, Options, _) :-                  %  |var]
     var(Var), !,
     put_code(0'|),
-    displayq(Var),
+    write_tail_var(Var, Options, _),
     put_code(0']).
 write_tail([], _, _) :- !,                      %  ]
     put_code(0']).
 write_tail(_, Options, Depth) :-
-    Options = options(_,_,_,_,Limit),
+    Options = options(_,_,_,_,Limit,_),
     Depth >= Limit, !,
     put_code(0'|),
     display(...),
@@ -632,16 +692,16 @@ write_tail(Other, Options, Depth) :-    %  |junk]
     write_out(Other, Options, 999, 0, Depth, '(', 2'100, _),
     put_code(0']).
 
-write_string_tail(Var, _, _, 2'000) :-
+write_string_tail(Var, Options, _, Co) :-
     var(Var), !,
     put_code(0'"),
     put_code(0'|),
     put_code(0'|),
-    displayq(Var).
+    write_tail_var(Var, Options, Co).
 write_string_tail([], _, _, 2'100) :- !,
     put_code(0'").
 write_string_tail(_, Options, Depth, 2'010) :-
-    Options = options(_,_,_,_,Limit),
+    Options = options(_,_,_,_,Limit,_),
     Depth >= Limit, !,
     put_code(0'"),  % end string with '"'
     put_code(0'|),
@@ -796,17 +856,17 @@ portray_clause1(:-(Command)) :-
     'list clauses'(Body, :-(Key), 4, Co),
     write_fullstop(Co).
 portray_clause1((Pred:-Body)) :- !,
-    write_out(Pred, options(true,false,true,false,1000000), 1199, 1200, -1, '(', 2'100, Ci), % writeq
+    write_out(Pred, options(true,false,true,false,1000000,[]), 1199, 1200, -1, '(', 2'100, Ci), % writeq
     (   Body=true -> write_fullstop(Ci)
     ;   'list clauses'(Body, 0, 4, Co),
         write_fullstop(Co)
     ).
 portray_clause1('-->'(Pred, Body)) :- !,
-    write_out(Pred, options(true,false,true,false,1000000), 1199, 1200, -1, '(', 2'100, _), % writeq
+    write_out(Pred, options(true,false,true,false,1000000,[]), 1199, 1200, -1, '(', 2'100, _), % writeq
     'list clauses'(Body, 2, 4, Co),
     write_fullstop(Co).
 portray_clause1(Pred) :-
-    write_out(Pred, options(true,false,true,false,1000000), 1200, 0, -1, '(', 2'100, Ci), % writeq
+    write_out(Pred, options(true,false,true,false,1000000,[]), 1200, 0, -1, '(', 2'100, Ci), % writeq
     write_fullstop(Ci).
 
 write_fullstop(Ci) :-
@@ -837,7 +897,7 @@ write_fullstop(Ci) :-
     display(' --> !').
 'list clauses'(Goal, L, D, Co) :-
     'list magic'(L, D),
-    write_out(Goal, options(true,false,true,false,1000000), 999, 0, -1, '(', 2'100, Co). % writeq
+    write_out(Goal, options(true,false,true,false,1000000,[]), 999, 0, -1, '(', 2'100, Co). % writeq
 
 
 'list magic'(0, D) :-

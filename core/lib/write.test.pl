@@ -12,11 +12,12 @@
    @tt{\"...\"||[...]} form.  Either way the term reads back
    unchanged.").
 
-:- use_module(library(write), [writeq/2, write/2]).
+:- use_module(library(write), [writeq/2, write/2, write_term/3]).
 :- use_module(library(read), [read/2]).
 :- use_module(library(format_to_string), [format_to_string/3]).
 :- use_module(library(system), [mktemp_in_tmp/2, delete_file/1]).
 :- use_module(library(between), [between/3]).
+:- use_module(library(freeze), [freeze/2]).
 :- use_module(engine(stream_basic)).
 :- use_module(engine(io_basic), [get_code/2]).
 :- use_module(engine(runtime_control), [push_prolog_flag/2, pop_prolog_flag/1]).
@@ -133,3 +134,42 @@ read_codes(S, Cs) :-
 :- test same_in_format_to_string(Cs) : (Cs = [0'A,0xDCE9,0'B]) + not_fails
    # "The code of a byte that is not valid UTF-8, written outside the
       string by both.".
+
+% ---------------------------------------------------------------------------
+:- doc(section, "Write option variable_names/1").
+
+:- pred written_with(Term, Opts, Codes) # "@pred{write_term/3} writes
+   @var{Codes}.".
+
+written_with(Term, Opts, Codes) :-
+    mktemp_in_tmp('writetestXXXXXX', File),
+    open(File, write, S),
+    write_term(S, Term, Opts),
+    close(S),
+    file_codes(File, Codes0),
+    delete_file(File),
+    Codes0 == Codes.
+
+:- test names_attributed + not_fails
+   # "A variable with attributes; its goals do not run.".
+
+names_attributed :-
+    freeze(X, fail),
+    written_with(f(X), [variable_names(['X'=X]), portrayed(true)], "f(X)").
+
+:- test names_string_tail + not_fails
+   # "The variable at the end of a string.".
+
+names_string_tail :-
+    push_prolog_flag(write_strings, on),
+    written_with([0'a|X], [variable_names(['X'=X])], "\"a\"||X"),
+    pop_prolog_flag(write_strings).
+
+:- test names_spaces + not_fails
+   # "Names are spaced as atoms.".
+
+names_spaces :-
+    VNs = [variable_names(['X'=X, (+)=Y])],
+    written_with(- X, VNs, "-X"),
+    written_with(1+Y, VNs, "1+ +"),
+    written_with((X is X), VNs, "X is X").
