@@ -122,22 +122,11 @@ static CFUN__PROTO(compare__2, int, tagged_t x1, tagged_t x2) {
         /* otherwise, compare bits (this is lexicographical ordering) */
         union {
           flt64_t f;
-          tagged_t p[sizeof(flt64_t)/sizeof(tagged_t)];
+          uint64_t bits;
         } u1, u2;
-        u1.f = f1;
-        u2.f = f2;
-        //
-        u1.f = -u1.f;
-        u2.f = -u2.f;
-#if LOG2_bignum_size == 5
-        if (u1.p[0] == u2.p[0]) {
-          CFUN__PROCEED(u1.p[1] < u2.p[1] ? -1 : u1.p[1] > u2.p[1] ? 1 : 0);
-        } else {
-          CFUN__PROCEED(u1.p[0] < u2.p[0] ? -1 : /*u1.p[0] > u2.p[0] ?*/ 1 /*: 0*/);
-        }
-#elif LOG2_bignum_size == 6
-        CFUN__PROCEED(u1.p[0] < u2.p[0] ? -1 : u1.p[0] > u2.p[0] ? 1 : 0);
-#endif
+        u1.f = -f1;
+        u2.f = -f2;
+        CFUN__PROCEED(u1.bits < u2.bits ? -1 : u1.bits > u2.bits ? 1 : 0);
       }
     }
   case 2: /* INT, INT */
