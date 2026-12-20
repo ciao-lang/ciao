@@ -55,6 +55,9 @@
    @item A predicate indicator whose arity exceeds the limit is
      @tt{representation_error(max_procedure_arity)} (ISO has a single
      @tt{max_arity}).
+   @item The flag @tt{double_quotes} has one more value, @tt{string}
+     (experimental), besides @tt{codes}, @tt{chars} and @tt{atom}.
+     ISO asks for a domain error.
    @end{itemize}
 
    Pending differences may be fixed in future versions:

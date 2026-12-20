@@ -78,8 +78,8 @@
     @item{@flag{double_quotes}} (ISO) Controls how a double-quoted
     @tt{\"...\"} string token is read: @tt{codes} (the default) reads it
     as a list of character codes, @tt{chars} as a list of one-char atoms,
-    @tt{atom} as an atom, and @tt{string} as a Ciao string term
-    '@tt{\\\\6\\\\string}'.
+    @tt{atom} as an atom, and @tt{string} (not in ISO, experimental) as
+    a Ciao string term '@tt{\\\\6\\\\string}'.
 
     @item{@flag{read_string_data_type}} (Deprecated; prefer
     @tt{double_quotes=string}.) When enabled, strings are read
