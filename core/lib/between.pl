@@ -21,13 +21,22 @@
     numbers.".
 
 between(Min, Max, N) :- integer(N), !, N >= Min, N =< Max.
+between(Min, Max, V) :- integer(Min), integer(Max), !, % (common case)
+    var(V),
+    Min =< Max,
+    between_nd(V, Min, Max).
 between(Min, Max, V) :- var(V),
     IntMin is ceiling(Min),
     IntMin =< Max,
-    between_nd(V, IntMin, Max).
+    ( integer(Max) -> IntMax = Max
+    ; Max =:= 0.Inf -> IntMax = Max % (never reached)
+    ; IntMax is floor(Max)
+    ),
+    between_nd(V, IntMin, IntMax).
 
-between_nd(Min, Min, _Max).
-between_nd(N,   Min, Max) :-
-    NMin is Min+1,
-    NMin =< Max,
-    between_nd(N, NMin, Max).
+% (no choicepoint is left for the last value)
+between_nd(V, N, Max) :- N >= Max, !, V = N.
+between_nd(N, N, _Max).
+between_nd(V, N, Max) :-
+    N1 is N+1,
+    between_nd(V, N1, Max).
