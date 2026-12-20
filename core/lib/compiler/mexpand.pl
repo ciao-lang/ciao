@@ -25,6 +25,10 @@ body_expansion(V, M, QM, Mode, NA) :- var(V), !,
         this_module(internals), NA = V
     ; Mode = assert, this_module(c_itf) ->
         fail
+    ; this_module(internals), \+ current_fact(goal_trans(M,_,_)) ->
+        % (at run time: the expansion of hiord_rt:call(V) below, without
+        % looking for call/1 among all the imports of M)
+        meta_expansion_arg1(V, goal, M, -, Mode, true, NV, NA, 'hiord_rt:call'(NV))
     ; body_expansion(hiord_rt:call(V), M, QM, Mode, NA)
     ).
 body_expansion(QM:G, M, QM0, Mode, NG) :- !,
