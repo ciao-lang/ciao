@@ -43,7 +43,8 @@
 :- use_module(library(tokenize)).
 :- use_module(library(dict)).
 :- use_module(library(operators)).
-:- use_module(library(lists), [list_insert/2, dlist/3, length/2, append/3]).
+:- use_module(library(lists), [dlist/3, length/2, append/3]).
+:- use_module(library(sort), [keysort/2]).
 
 % TODO: Can this reader be implemented deterministically?
 %   The reader can do backtracking at some points:
@@ -161,8 +162,7 @@ read_term_aux(Options, Stream, N, X) :-
     current_input(CurIn),
     last_unicode_atoms(Options, default, UA),
     read_internal_ua(UA, X, Stream, CurIn, VarDict, Tokens, Lns, read_term/N),
-    extract_vars(Vs, Tokens),
-    extract_names(Ns, Ss, VarDict).
+    extract_vars(Vs, Ns, Ss, Tokens, VarDict).
 
 % The value of the last option unicode_atoms/1 (if any)
 last_unicode_atoms([], UA, UA).
@@ -231,23 +231,81 @@ option(unicode_atoms(M), _, _, _, _, _, _) :- nonvar(M), unicode_atoms_mode(M), 
 option(Op, _, _, _, _, _, Arg) :-
     throw(error(domain_error(read_option,Op),read_term/Arg-Arg)).
 
-extract_vars(V, _) :- var(V), !. % No need of computing it
-extract_vars(variables(Vs), Tokens) :-
-    extract_vars2(Tokens, Vs1), Vs = Vs1.
+% The options variables/1 (Vs), variable_names/1 (Ns) and singletons/1
+% (Ss), in the order of the first occurrence of each variable in the
+% tokens (ISO).  The names come from the variable dictionary.  Costs as
+% sorting the variable tokens.
+extract_vars(Vs, Ns, Ss, _, _) :- var(Vs), var(Ns), var(Ss), !. % not asked
+extract_vars(Vs, Ns, Ss, Tokens, VarDict) :-
+    var_tokens(Tokens, 0, VPs0),
+    keysort(VPs0, VPs1),
+    first_positions(VPs1, VPs), % (Var-Pos, sorted by variable)
+    ( var(Vs) -> true
+    ; flip_pairs(VPs, PVs0),
+      keysort(PVs0, PVs),
+      pairs_values(PVs, Vs1),
+      Vs = variables(Vs1)
+    ),
+    ( var(Ns), var(Ss) -> true
+    ; dic_names(VarDict, VNs0, []),
+      keysort(VNs0, VNs),
+      name_positions(VNs, VPs, PNs0),
+      keysort(PNs0, PNs),
+      pairs_values(PNs, Names),
+      names_singletons(Names, Ns1, Ss1),
+      Ns = variable_names(Ns1),
+      Ss = singletons(Ss1)
+    ).
 
-extract_vars2([], Vs) :-
-    list(Vs), !.
-extract_vars2([var(V,_)|Tokens], Vs) :- !,
-    list_insert(Vs, V),
-    extract_vars2(Tokens, Vs).
-extract_vars2([_|Tokens], Vs) :-
-    extract_vars2(Tokens, Vs).
-    
-extract_names(Ns, Ss, _) :- var(Ns), var(Ss), !. % No need of computing it
-extract_names(variable_names(Ns), singletons(Ss), VarDict) :-
-    extract_names2(VarDict, Ns1, [], Ss1, []),
-    Ns = Ns1, Ss = Ss1.
+% Var-Pos for each variable token, Pos its position
+var_tokens([], _, []).
+var_tokens([T|Ts], I, VPs) :-
+    ( T = var(V,_) ->
+        VPs = [V-I|VPs1], I1 is I+1
+    ; VPs = VPs1, I1 = I
+    ),
+    var_tokens(Ts, I1, VPs1).
 
+% The first pair of each variable (pairs sorted by variable, stable)
+first_positions([], []).
+first_positions([V-I|VPs], [V-I|VPs1]) :-
+    skip_var(VPs, V, VPs2),
+    first_positions(VPs2, VPs1).
+
+skip_var([V1-_|VPs], V, VPs1) :- V1 == V, !,
+    skip_var(VPs, V, VPs1).
+skip_var(VPs, _, VPs).
+
+flip_pairs([], []).
+flip_pairs([K-V|KVs], [V-K|VKs]) :- flip_pairs(KVs, VKs).
+
+pairs_values([], []).
+pairs_values([_-V|KVs], [V|Vs]) :- pairs_values(KVs, Vs).
+
+% Var-n(Name=Var, Single) for each variable in the dictionary
+dic_names(D, VNs, VNs) :- var(D), !.
+dic_names(dic(Str,[Var|Sing],L,R), VNs, VNs0) :-
+    dic_names(L, VNs, [Var-n(Name=Var,Single)|VNs1]),
+    name(Name, Str),
+    ( var(Sing) -> Single = true ; Single = false ),
+    dic_names(R, VNs1, VNs0).
+
+% Pos-N for each Var-N, with the position of Var in VPs (both sorted by
+% variable); '$none' (after the numbers) if Var is not in the tokens
+name_positions([], _, []).
+name_positions([V-N|VNs], VPs, [P-N|PNs]) :-
+    var_position(VPs, V, P, VPs1),
+    name_positions(VNs, VPs1, PNs).
+
+var_position([], _, '$none', []).
+var_position([V1-I|VPs], V, P, VPs1) :-
+    compare(O, V1, V),
+    ( O = (<) -> var_position(VPs, V, P, VPs1)
+    ; O = (=) -> P = I, VPs1 = VPs
+    ; P = '$none', VPs1 = [V1-I|VPs]
+    ).
+
+% The names and the singletons in the dictionary D, in its order
 extract_names2(D, Ns, Ns, Ss, Ss) :- var(D), !.
 extract_names2(dic(Str,[Var|Sing],L,R), Ns, Ns_, Ss, Ss_) :-
     extract_names2(L, Ns, Ns1, Ss, Ss1),
@@ -259,6 +317,11 @@ extract_names2(dic(Str,[Var|Sing],L,R), Ns, Ns_, Ss, Ss_) :-
     ; Ss1 = Ss2
     ),
     extract_names2(R, Ns2, Ns_, Ss2, Ss_).
+
+names_singletons([], [], []).
+names_singletons([n(Eq,Single)|Names], [Eq|Ns], Ss) :-
+    ( Single = true -> Ss = [Eq|Ss1] ; Ss = Ss1 ),
+    names_singletons(Names, Ns, Ss1).
 
 read_internal(Answer, Stream, CurIn, Variables, Tokens, Lines, Predicate) :-
     catch(read_internal(Answer, Stream, CurIn, Variables, Tokens, Lines),
@@ -557,7 +620,8 @@ read_curly_rest(S0, ParentVars, Out, S) :-
     ; syntax_error(['. or operator expected'], S1)
     ).
 
-% Add item to list (for curly block)
+% Add item to list (for curly block; its names are in the order of the
+% dictionary, as there are no tokens to order them)
 add_item(item(Lines, Term, Variables0), Out, Rest) :-
     Lines = lines(Ln0, Ln1),
     extract_names2(Variables0, VarNames, [], Singletons, []),
