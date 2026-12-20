@@ -2,10 +2,12 @@
 
 :- module(dict,[dictionary/1, dictionary/5, dic_node/2,
              dic_lookup/3, dic_lookup/4,
-             dic_get/3, dic_replace/4,
+             dic_get/3, dic_replace/4, dic_from_list/2,
              old_or_new/1,
              non_empty_dictionary/1],
            [assertions, nortchecks, isomodes]).
+
+:- use_module(library(sort), [keysort/2]).
 
 :- doc(title,"Dictionaries").
 
@@ -13,7 +15,15 @@
 
 :- doc(module,"This module provides predicates for implementing
    dictionaries. Such dictionaries are currently implemented as
-   ordered binary trees of key-value pairs.").
+   ordered binary trees of key-value pairs.
+
+   Adding elements does not balance the tree: with keys that come in
+   order, an operation costs up to the number of elements.
+   @pred{dic_from_list/2} builds a balanced one.
+
+   Keys are ordered by @pred{compare/3}.  They can be variables if they
+   are not bound, nor their attributes changed, while the dictionary is
+   in use (that would change their order).").
 
 :- prop dictionary(D) + regtype # "@var{D} is a dictionary.".
 
@@ -105,3 +115,32 @@ dic_replace_(<, Key, Val, _, Val1, L1, R, Val1, L2, R) :-
     dic_replace(L1, Key, Val, L2).
 dic_replace_(>, Key, Val, _, Val1, L, R1, Val1, L, R2) :-
     dic_replace(R1, Key, Val, R2).
+
+:- pred dic_from_list(+KVs, -D) => dictionary(D)
+       # "@var{D} is a balanced dictionary with the key-value pairs of the
+      list @var{KVs} (@tt{K-V}); if a key is repeated, with its first
+      value.  Costs as sorting @var{KVs}.".
+
+dic_from_list(KVs, D) :-
+    keysort(KVs, KVs1), % (stable)
+    first_values(KVs1, KVs2, 0, N),
+    build_dic(N, KVs2, _, D).
+
+% One pair for each key, and the number of pairs
+first_values([], [], N, N).
+first_values([K-V|KVs], [K-V|KVs1], N0, N) :-
+    N1 is N0+1,
+    skip_key(KVs, K, KVs2),
+    first_values(KVs2, KVs1, N1, N).
+
+skip_key([K1-_|KVs], K, KVs1) :- K1 == K, !,
+    skip_key(KVs, K, KVs1).
+skip_key(KVs, _, KVs).
+
+% D has the first N pairs of KVs; KVs1 is the rest
+build_dic(0, KVs, KVs1, _) :- !, KVs1 = KVs.
+build_dic(N, KVs, KVs1, dic(K,V,L,R)) :-
+    NL is N>>1,
+    NR is N-NL-1,
+    build_dic(NL, KVs, [K-V|KVs2], L),
+    build_dic(NR, KVs2, KVs1, R).

@@ -12,6 +12,7 @@
 
 :- use_module(library(operators)).
 :- use_module(library(sort)).
+:- use_module(library(dict), [dic_from_list/2, dic_get/3]).
 :- use_module(engine(internals), ['$atom_mode'/2]).
 :- use_module(engine(stream_basic)).
 :- use_module(engine(io_basic)).
@@ -174,8 +175,8 @@ quote_solo(_, Options, Options).
  it: each variable @tt{Var} is output as its @tt{Name}, without quotes
  (whatever the characters of @tt{Name}).  If a variable is more than once
  in the list, the first name is used; pairs where @tt{Var} is not a
- variable are ignored.  The list is traversed for each variable that is
- output.  Default value is @tt{[]}.
+ variable are ignored.  The list is sorted once; finding the name of a
+ variable costs the logarithm of its length.  Default value is @tt{[]}.
 
 @end{itemize}").
 
@@ -220,9 +221,10 @@ one_opt(priority(Prio), _, Opts, _, Opts, Prio) :-
     integer(Prio), Prio >= 1, Prio =< 1200, !.
 one_opt(pattern_syntax_solo(PSS), _, Opts, Prio, Opts, Prio) :-
     boolean(PSS), !. % (see last_pattern_syntax_solo/3)
-one_opt(variable_names(VNs), N, options(Qt,IO,NV,Pr,Li,_), Prio,
+one_opt(variable_names(VNs0), N, options(Qt,IO,NV,Pr,Li,_), Prio,
                        options(Qt,IO,NV,Pr,Li,VNs), Prio) :-
-    check_var_names(VNs, VNs, N), !.
+    check_var_names(VNs0, VNs0, N), !,
+    var_names_dic(VNs0, VNs).
 one_opt(Opt, N, _, _, _, _) :-
     throw(error(domain_error(write_option, Opt), write_term/N-N)).
 
@@ -234,6 +236,16 @@ unbound_opt(portrayed(V)) :- var(V).
 unbound_opt(max_depth(V)) :- var(V).
 unbound_opt(priority(V)) :- var(V).
 unbound_opt(pattern_syntax_solo(V)) :- var(V).
+
+% The dictionary from each variable to its name ([] if none)
+var_names_dic(VNs, Dic) :-
+    var_name_pairs(VNs, KVs),
+    ( KVs = [] -> Dic = [] ; dic_from_list(KVs, Dic) ).
+
+var_name_pairs([], []).
+var_name_pairs([Name=V|VNs], KVs) :-
+    ( var(V) -> KVs = [V-Name|KVs1] ; KVs = KVs1 ),
+    var_name_pairs(VNs, KVs1).
 
 % Check the value VNs (all of it: AllVNs) of variable_names/1
 check_var_names(VNs, AllVNs, N) :-
@@ -564,13 +576,13 @@ write_out_(N, F, Term, Quote, Options, _, _, Depth, _, Ci, 2'100) :-
 
 % A variable: its name in variable_names/1, if it has one (also when it
 % has attributes); else as portray_attribute/2 prints it, if it does
-write_var([VN|VNs], Pr, Var, Ci, Co) :-
-    ( find_var_name([VN|VNs], Var, Name) ->
+write_var([], Pr, Var, Ci, Co) :- !,
+    write_unnamed_var(Pr, Var, Ci, Co).
+write_var(VNs, Pr, Var, Ci, Co) :-
+    ( dic_get(VNs, Var, Name) ->
         write_atom(false, Name, Ci, Co)
     ; write_unnamed_var(Pr, Var, Ci, Co)
     ).
-write_var([], Pr, Var, Ci, Co) :-
-    write_unnamed_var(Pr, Var, Ci, Co).
 
 write_unnamed_var(true, Var, _, 2'000) :-
     get_attribute(Var, M), % ATTRVARS (DMCAI)
@@ -586,16 +598,10 @@ write_unnamed_var(_, Var, Ci, 2'000) :-
 % (as write_var/5, without portray_attribute/2)
 write_tail_var(Var, Options, Co) :-
     Options = options(_,_,_,_,_,VNs),
-    ( find_var_name(VNs, Var, Name) ->
+    ( VNs = dic(_,_,_,_), dic_get(VNs, Var, Name) ->
         write_atom(false, Name, 2'100, Co)
     ; Co = 2'000,
       displayq(Var)
-    ).
-
-% The first name of Var in the list
-find_var_name([Name0=Var0|VNs], Var, Name) :-
-    ( Var0 == Var -> Name = Name0
-    ; find_var_name(VNs, Var, Name)
     ).
 
 write_VAR(N, Ci, 2'000) :-
