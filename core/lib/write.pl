@@ -202,6 +202,8 @@ compute_options(Opts, N, _, _, _, _) :-
 
 one_opt(V, N, _, _, _, _) :- var(V), !,
     throw(error(instantiation_error, write_term/N-N)).
+one_opt(Opt, N, _, _, _, _) :- unbound_opt(Opt), !,
+    throw(error(instantiation_error, write_term/N-N)).
 one_opt(quoted(Qt),     _, options(_ ,IO,NV,Pr,Li,VNs), Prio,
                        options(Qt,IO,NV,Pr,Li,VNs), Prio) :- boolean(Qt), !.
 one_opt(ignore_ops(IO), _, options(Qt,_ ,NV,Pr,Li,VNs), Prio,
@@ -223,6 +225,15 @@ one_opt(variable_names(VNs), N, options(Qt,IO,NV,Pr,Li,_), Prio,
     check_var_names(VNs, VNs, N), !.
 one_opt(Opt, N, _, _, _, _) :-
     throw(error(domain_error(write_option, Opt), write_term/N-N)).
+
+% A write option whose value is unbound
+unbound_opt(quoted(V)) :- var(V).
+unbound_opt(ignore_ops(V)) :- var(V).
+unbound_opt(numbervars(V)) :- var(V).
+unbound_opt(portrayed(V)) :- var(V).
+unbound_opt(max_depth(V)) :- var(V).
+unbound_opt(priority(V)) :- var(V).
+unbound_opt(pattern_syntax_solo(V)) :- var(V).
 
 % Check the value VNs (all of it: AllVNs) of variable_names/1
 check_var_names(VNs, AllVNs, N) :-

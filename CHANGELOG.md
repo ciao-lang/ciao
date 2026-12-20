@@ -298,6 +298,9 @@ Engine:
  - FIXED: `number_codes/2` and `number_chars/2` accept all the escapes in
    a character code (e.g., `0'\x41\`, `0'\7\`) and the quote `0'''`, as
    `read/1`
+ - FIXED: an option of `write_term/2,3` or `open/4` with an unbound value
+   (e.g., `quoted(_)`, `type(_)`) gives an instantiation error (it was
+   taken as `true`, or gave a domain error)
  - NEW: write option `variable_names/1` (ISO Cor.3): writes variables
    with the given names (GitHub #91)
  - FIXED: `atom_codes/2`, `atom_chars/2`, `number_codes/2`,

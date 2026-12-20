@@ -114,7 +114,7 @@ open_opts(Opts, _, N, _, _, _, _) :- var(Opts), !,
     throw(error(instantiation_error, open/N-4)).
 open_opts([], _, _, Codif, Codif, Props, Props) :- !.
 open_opts([Opt|Opts], AllOpts, N, Codif0, Codif, Props0, Props) :- !,
-    ( var(Opt) ->
+    ( ( var(Opt) ; unbound_open_opt(Opt) ) ->
         throw(error(instantiation_error, open/N-4))
     ; open_iso_opt(Opt, Props0, Props1, N) ->
         Codif1 = Codif0
@@ -125,6 +125,16 @@ open_opts([Opt|Opts], AllOpts, N, Codif0, Codif, Props0, Props) :- !,
     open_opts(Opts, AllOpts, N, Codif1, Codif, Props1, Props).
 open_opts(_, AllOpts, N, _, _, _, _) :-
     throw(error(type_error(list, AllOpts), open/N-4)).
+
+% An option of open/4 whose value is unbound
+unbound_open_opt(type(V)) :- var(V).
+unbound_open_opt(bytes(V)) :- var(V).
+unbound_open_opt(eof_action(V)) :- var(V).
+unbound_open_opt(reposition(V)) :- var(V).
+unbound_open_opt(encoding(V)) :- var(V).
+unbound_open_opt(alias(V)) :- var(V).
+unbound_open_opt(lock(V)) :- var(V).
+unbound_open_opt(lock_nb(V)) :- var(V).
 
 open_iso_opt(type(T), open_props(_, B, E, R, As), open_props(T, B, E, R, As), _) :-
     nonvar(T), stream_type(T), !.
