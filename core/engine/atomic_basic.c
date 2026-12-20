@@ -756,6 +756,11 @@ CBOOL__PROTO(prolog_sub_atom) {
   bo = AtomRuneOffset(X(0), b);
   eo = AtomRuneOffset(X(0), b+atom_length);
 
+  DEREF(X(3),X(3));
+  if (TaggedIsATM(X(3))) { /* compare, do not create an atom */
+    CBOOL__LASTTEST((intmach_t)GetAtomLen(X(3)) == eo-bo &&
+                    memcmp(GetString(X(3)), s+bo, eo-bo) == 0);
+  }
   CBOOL__LASTUNIFY(GET_ATOM_L(s+bo, eo-bo),X(3));
 }
 

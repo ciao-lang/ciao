@@ -88,22 +88,33 @@ sub_atom(Atom, Before, Length, After, Sub_atom) :-
         throw(error(type_error(atom, Sub_atom), sub_atom/5-5))
     ; true
     ),
-    ( var(Sub_atom) ->
-        atom_length(Atom, L),
-        between(0, L, Before),
-        L1 is L-Before,
-        between(0, L1, Length),
-        After is L1-Length,
-        sub_atom(Atom, Before, Length, Sub_atom)
-    ; atom_length(Atom, L),
-        atom_length(Sub_atom, SL),
-        Length = SL,
-        R is L-Length,
-        R >= 0,
-        between(0, R, Before),
-        After is R-Before,
-        sub_atom(Atom, Before, Length, Sub_atom)
-    ).
+    ( var(Sub_atom) -> true
+    ; atom_length(Sub_atom, SL), Length = SL
+    ),
+    atom_length(Atom, N),
+    subatom_split(Before, Length, After, N),
+    sub_atom(Atom, Before, Length, Sub_atom).
+
+% Before+Length+After = N, by increasing Before, then Length.  Only
+% enumerates the values that cannot be computed from the known ones.
+subatom_split(Before, Length, After, N) :- integer(Before), !,
+    R is N-Before,
+    subatom_split2(Length, After, R).
+subatom_split(Before, Length, After, N) :- integer(Length), !,
+    R is N-Length,
+    subatom_split2(Before, After, R).
+subatom_split(Before, Length, After, N) :- integer(After), !,
+    R is N-After,
+    subatom_split2(Before, Length, R).
+subatom_split(Before, Length, After, N) :-
+    between(0, N, Before),
+    R is N-Before,
+    subatom_split2(Length, After, R).
+
+% X+Y = N, by increasing X
+subatom_split2(X, Y, N) :- integer(X), !, Y is N-X, Y >= 0.
+subatom_split2(X, Y, N) :- integer(Y), !, X is N-Y, X >= 0.
+subatom_split2(X, Y, N) :- between(0, N, X), Y is N-X.
 
 % An index argument (Before/Length/After) of sub_atom/5 must be a
 % non-negative integer when instantiated (ISOcore#8.16.2.3).
