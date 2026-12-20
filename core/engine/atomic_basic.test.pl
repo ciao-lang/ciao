@@ -83,6 +83,33 @@ flt_base(10).
 :- test number_codes(A, B, C) : ( A = 19.26, B = 10 ) => C = "19.26".
 :- test number_codes(A, B, C) : ( B = 10, C = "19.26" ) => A = 19.26.
 
+:- export(char_code_escapes/0).
+:- test char_code_escapes + not_fails
+   # "Escapes in a character code (0'c), as read/1".
+char_code_escapes :-
+    check_code("0'\\x1F600\\", 0x1F600),
+    check_code("0'\\x10FFFF\\", 0x10FFFF),
+    check_code("0'\\u00e9", 0xe9),
+    check_code("0'\\U0001F600", 0x1F600),
+    check_code("-0'\\101\\", -65),
+    check_code("0'\\s", 32),
+    check_code("0'\\'", 39),
+    check_code("0'''", 39),
+    check_code("0'\\x110000\\", error), % not a character
+    check_code("0'\\xffffffffffffffff\\", error),
+    check_code("0'\\xD800\\", error), % a surrogate
+    check_code("0'\\uD800", error),
+    check_code("0'\\u00e", error), % too few digits
+    check_code("0'\\8\\", error),
+    check_code("0'\\x41", error), % not closed
+    check_code("0'\\x41\\1", error), % text after it
+    check_code("0'''1", error),
+    check_code("0'\\", error).
+
+check_code(Cs, X) :-
+    catch(number_codes(N, Cs), error(syntax_error(_), _), N = error),
+    N == X.
+
 % :- export(valid_base/1).
 % :- prop valid_base/1 + regtype # "Valid numeric base to convert
 %    numbers to strings or atoms".

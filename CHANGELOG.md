@@ -295,6 +295,9 @@ Engine:
    failed with big integers) (GitHub #129)
  - FIXED: `number_codes/2` and `number_chars/2` accept comments before the
    number, and layout after the minus sign, as `read/1` (GitHub #132)
+ - FIXED: `number_codes/2` and `number_chars/2` accept all the escapes in
+   a character code (e.g., `0'\x41\`, `0'\7\`) and the quote `0'''`, as
+   `read/1`
  - FIXED: `atom_codes/2`, `atom_chars/2`, `number_codes/2`,
    `number_chars/2` and `name/2` do not loop with a cyclic list; they
    raise `representation_error(term)` (GitHub #132)

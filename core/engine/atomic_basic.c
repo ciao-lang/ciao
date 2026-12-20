@@ -220,24 +220,51 @@ static bool_t utf8_is_boundary(const char *s, intmach_t n, intmach_t i) {
   return j == i;
 }
 
-/* Map an ISO single-character escape (the character after a backslash,
-   e.g. the 'n' in 0'\n) to its character code, or -1 if it is not a
-   recognized single-char escape (hex/octal escapes are not handled). */
-static int single_char_escape(int e) {
-  switch (e) {
-  case 'a': return 7;   /* alert */
-  case 'b': return 8;   /* backspace */
-  case 'f': return 12;  /* form feed */
-  case 'n': return 10;  /* newline */
-  case 'r': return 13;  /* carriage return */
-  case 't': return 9;   /* horizontal tab */
-  case 'v': return 11;  /* vertical tab */
-  case '\\': return '\\';
-  case '\'': return '\'';
-  case '"': return '"';
-  case '`': return '`';
-  default: return -1;
+/* Read the escape sequence at S (the text after the backslash, e.g. the
+   "n" in 0'\n, or "x41\" in 0'\x41\) as the reader does.  Returns the
+   text after it, with the character code in *CODE; or NULL if it is not
+   an escape sequence, or if the code is not a character. */
+static const char *char_escape(const char *s, int *code) {
+  int base, n, d;
+  c_rune_t r = 0;
+  switch (*s) {
+  case 'a': *code = 7; return s+1;   /* alert */
+  case 'b': *code = 8; return s+1;   /* backspace */
+  case 't': *code = 9; return s+1;   /* horizontal tab */
+  case 'n': *code = 10; return s+1;  /* newline */
+  case 'v': *code = 11; return s+1;  /* vertical tab */
+  case 'f': *code = 12; return s+1;  /* form feed */
+  case 'r': *code = 13; return s+1;  /* carriage return */
+  case 'e': *code = 27; return s+1;  /* escape (not in ISO) */
+  case 's': *code = 32; return s+1;  /* space (not in ISO) */
+  case 'd': *code = 127; return s+1; /* delete (not in ISO) */
+  case '\\': case '\'': case '"': case '`':
+    *code = *s; return s+1;
+  case 'x': base = 16; n = 0; s++; break; /* \xH...\ */
+  case 'u': base = 16; n = 4; s++; break; /* \uHHHH */
+  case 'U': base = 16; n = 8; s++; break; /* \UHHHHHHHH */
+  default: base = 8; n = 0; break;        /* \O...\ */
   }
+  /* exactly N digits, or (N=0) at least one and a closing backslash */
+  const char *digs = s;
+  for (; n==0 || s-digs<n; s++) {
+    if (*s>='0' && *s<='9') d = *s-'0';
+    else if (*s>='a' && *s<='f') d = *s-'a'+10;
+    else if (*s>='A' && *s<='F') d = *s-'A'+10;
+    else break;
+    if (d>=base) break;
+    r = r*base+d;
+    if (r>0x10FFFF) return NULL;
+  }
+  if (n==0) {
+    if (s==digs || *s!='\\') return NULL;
+    s++;
+  } else if (s-digs<n) {
+    return NULL;
+  }
+  if (r>=0xD800 && r<=0xDFFF) return NULL; /* (a surrogate) */
+  *code = r;
+  return s;
 }
 
 /* string_to_number() tries to convert the string pointed to by AtBuf in a
@@ -309,15 +336,20 @@ CBOOL__PROTO(string_to_number,
           CBOOL__PROCEED;
         }
         CBOOL__FAIL;
-      } else if (c1=='\'') { /* 0'c : code of a single character or escape */
+      } else if (c1=='\'') { /* 0'c : code of a character or escape */
         int cc = (unsigned char)*(s+1);
-        if (cc=='\\') { /* 0'\n and other single-char escape sequences */
-          int code = single_char_escape((unsigned char)*(s+2));
-          if (code >= 0 && *(s+3)=='\0') {
+        if (cc=='\\') { /* 0'\n, 0'\x41\ */
+          int code;
+          const char *e = char_escape(s+2, &code);
+          if (e!=NULL && *e=='\0') {
             *strnum = MakeSmall(sign ? -code : code);
             CBOOL__PROCEED;
           }
-          CBOOL__FAIL; /* hex/octal/multi-char escapes: not handled here */
+          CBOOL__FAIL;
+        }
+        if (cc=='\'' && *(s+2)=='\'' && *(s+3)=='\0') { /* 0''' : a quote */
+          *strnum = MakeSmall(sign ? -'\'' : '\'');
+          CBOOL__PROCEED;
         }
         if (cc!=0) { /* (a character, in UTF-8) */
           c_rune_t r;
