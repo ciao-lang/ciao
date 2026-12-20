@@ -293,6 +293,11 @@ Engine:
    sub-atom is known (GitHub #37)
  - FIXED: `arg/3` gives a domain error for any negative position (it
    failed with big integers) (GitHub #129)
+ - FIXED: `number_codes/2` and `number_chars/2` accept comments before the
+   number, and layout after the minus sign, as `read/1` (GitHub #132)
+ - FIXED: `atom_codes/2`, `atom_chars/2`, `number_codes/2`,
+   `number_chars/2` and `name/2` do not loop with a cyclic list; they
+   raise `representation_error(term)` (GitHub #132)
  - FIXED: the context of the errors of `tan/1`, `asin/1`, `acos/1`,
    `atan/2`, `atan2/2`, `(^)/2`, `div/2`, `max/2` and `min/2` is `is/2`,
    as for the other functions (it was an internal predicate)

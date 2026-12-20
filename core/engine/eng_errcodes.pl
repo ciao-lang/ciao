@@ -152,7 +152,8 @@ representation_err(X) := ~'$keytable'(X, [
     case(character_code, 6),
     case(nan_or_inf_to_integer, 7),
     case(max_atom_length, 8),
-    case(c_string, 9)
+    case(c_string, 9),
+    case(term, 10) % (a cyclic term)
 ]).
 
 :- pred evaluation_err/2 + lowentrymacrofuncons([iany], intmach, '_evaluation_err').

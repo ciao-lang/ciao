@@ -9,6 +9,27 @@
 
 %atom_codes(A,B) :- atomic_basic:atom_codes(A,B).
 
+% (GitHub #132)
+:- export(codes_cyclic/1).
+:- test codes_cyclic(L) : (L = [0'a|L])
+   + exception(error(representation_error(term), _))
+   # "A cyclic list, from its first element".
+:- test codes_cyclic(L) : (L = [0'a,0'b,0'c,0'd,0'e|L1], L1 = [0'f,0'g,0'h|L1])
+   + exception(error(representation_error(term), _))
+   # "A cyclic list, from a later element".
+:- test codes_cyclic(L) : (L = [_|L])
+   + exception(error(representation_error(term), _))
+   # "A cyclic list, with variables".
+codes_cyclic(L) :- atom_codes(_, L).
+
+:- export(name_layout/0).
+:- test name_layout + not_fails
+   # "Layout text with comments is for number_codes/2, not for name/2".
+name_layout :-
+    name(A, "- 1"), atom(A),
+    name(B, "/**/1"), atom(B),
+    number_codes(C, "- 1"), C == -1.
+
 :- export(flt_base/1).
 flt_base(10).
 

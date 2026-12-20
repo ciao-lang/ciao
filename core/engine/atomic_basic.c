@@ -402,6 +402,43 @@ CVOID__PROTO(number_to_string, tagged_t term, int base) {
   }
 }
 
+/* Skip layout text: blanks and comments (a comment that is not closed
+   takes the rest of S) */
+static char *skip_layout(char *s) {
+  for (;;) {
+    if (*s==' '||*s=='\t'||*s=='\n'||*s=='\r'||*s=='\f'||*s=='\v') {
+      s++;
+    } else if (*s=='%') {
+      while (*s!='\0' && *s!='\n') s++;
+    } else if (*s=='/' && s[1]=='*') {
+      char *e = strstr(s+2, "*/");
+      if (e==NULL) return s+strlen(s);
+      s = e+2;
+    } else {
+      return s;
+    }
+  }
+}
+
+/* The number in S as read/1 reads it, with layout text before it and
+   after the minus sign ("- 1", "'-'1"), as a string for
+   string_to_number (a suffix of S, which may be modified) */
+static char *skip_number_layout(char *s) {
+  char *n;
+  s = skip_layout(s);
+  if (*s=='-') {
+    n = s+1;
+    if (*n=='/') return s; /* (not a comment: a symbol atom -/...) */
+  } else if (strncmp(s, "'-'", 3)==0) {
+    n = s+3;
+  } else {
+    return s;
+  }
+  n = skip_layout(n)-1;
+  *n = '-';
+  return n;
+}
+
 /* Note: The ci parameter indicates where are the String argument.  If
    ci = 2, then there are 3 parameters, indicating that the second
    parameter could be the numeric base.
@@ -422,6 +459,8 @@ static CBOOL__PROTO(prolog_constant_codes,
   c_rune_t rune;
   tagged_t car, cdr;
   bool_t partial;
+  tagged_t seen; /* a previous cell, to find a cyclic list */
+  uintmach_t cells, next_seen;
 
   DEREF(X(0),X(0));
   DEREF(X(1),X(1));
@@ -434,12 +473,19 @@ static CBOOL__PROTO(prolog_constant_codes,
      (construct_list), after checking the elements that are bound. */
   partial = FALSE;
   cdr = X(ci);
+  seen = atom_nil;
+  cells = 0;
+  next_seen = 1;
   s = Atom_Buffer;
   for (i=0; cdr!=atom_nil; i+=k) {
     if (IsVar(cdr)) goto construct_list;
     if (!TaggedIsLST(cdr)) {
       BUILTIN_ERROR(ERR_type_error(list),X(ci),ci+1);
     }
+    if (cdr == seen) { /* (the error is copied: it cannot have the list) */
+      BUILTIN_ERROR(ERR_representation_error(term),atom_nil,ci+1);
+    }
+    if (++cells == next_seen) { seen = cdr; next_seen *= 2; }
     ENSURE_ATOM_BUFFER(i+3, { s = Atom_Buffer+i; });
     DerefCar(car,cdr);
     if (IsVar(car)) {
@@ -518,7 +564,9 @@ static CBOOL__PROTO(prolog_constant_codes,
       //printf("--9--\n");
       BUILTIN_ERROR(ERR_domain_error(source_sink),X(1),2); // TODO:[JF] add new radix error
     }
-    if (CBOOL__SUCCEED(string_to_number, Atom_Buffer, base, (ci==1), &result, ci+1)) {
+    s = Atom_Buffer;
+    if (!atomp && ci==1) s = skip_number_layout(s); /* (not in name/2) */
+    if (CBOOL__SUCCEED(string_to_number, s, base, (ci==1), &result, ci+1)) {
       CBOOL__LASTUNIFY(result, X(0));
     }
     if (!atomp && ci==1) {

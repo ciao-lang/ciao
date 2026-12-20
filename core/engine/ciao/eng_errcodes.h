@@ -120,6 +120,7 @@
 #define _representation_err__nan_or_inf_to_integer 7
 #define _representation_err__max_atom_length 8
 #define _representation_err__c_string 9
+#define _representation_err__term 10 // (a cyclic term)
 
 #define _evaluation_err(KEY) _evaluation_err__##KEY
 #define _evaluation_err__float_overflow 0
