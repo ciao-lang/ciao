@@ -194,52 +194,6 @@ static CFUN__PROTO(evaluate, tagged_t, tagged_t v) {
 
 /* --------------------------------------------------------------------------- */
 
-#if defined(OPTIM_COMP)
-#if IntvalRequires64
-/* intval_t = int64_t */
-#define BIGNUM_FOR_INTVAL_SIZE sizeof(functor_t) + sizeof(int64_t)
-#else
-/* intval_t = int32_t */
-#if defined(ALIGN_BLOB_64)
-#define BIGNUM_FOR_INTVAL_SIZE sizeof(functor_t) + sizeof(int32_t) + sizeof(int32_t)
-#else
-#define BIGNUM_FOR_INTVAL_SIZE sizeof(functor_t) + sizeof(int32_t)
-#endif
-#endif
-#endif
-
-/* declare a local bignum for ENSURE_BIGNUM */
-#if defined(OPTIM_COMP)
-#define DECL_BIGNUM_FOR_INTVAL(XB) char XB[BIGNUM_FOR_INTVAL_SIZE]
-#else
-#define DECL_BIGNUM_FOR_INTVAL(XB) tagged_t XB[2]
-#endif
-
-/* pre: BN_X0 is STR(blob(bignum)) or NUM */
-#if defined(OPTIM_COMP)
-#define ENSURE_BIGNUM(BN_X, BN_XB, BN_XP) ({ \
-  if (TaggedIsSTR((BN_X))) { \
-    BN_XP = (bignum_t *)TagpPtr(STR,(BN_X)); \
-  } else { /* TaggedIsSmall((BN_X)) */ \
-    intval_t i; \
-    char *ptr = &BN_XB[0]; \
-    tagged_t *h = (tagged_t *)ptr; \
-    i = GetSmall((BN_X)); \
-    IntvalToBlobnm(h, i); \
-    BN_XP = (bignum_t *)ptr; \
-  } \
-})
-#else
-#define ENSURE_BIGNUM(BN_X, BN_XB, BN_XP) ({ \
-  if (TaggedIsSTR((BN_X))) { \
-    BN_XP = TaggedToBignum((BN_X)); \
-  } else { /* TaggedIsSmall((BN_X)) */ \
-    BN_XB[0] = MakeFunctorFix; \
-    BN_XB[1] = GetSmall((BN_X)); \
-    BN_XP = (bignum_t *)BN_XB; \
-  } \
-})
-#endif
 
 CFUN__PROTO(bn_call2, tagged_t, bn_fun2_t f, tagged_t x0, tagged_t y0) {
   bignum_size_t req;

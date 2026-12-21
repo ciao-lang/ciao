@@ -328,6 +328,11 @@ Engine:
    digits asked for; at most 1023 were written (GitHub #105)
  - FIXED: `float/1` of a large integer gives the nearest float (ties to
    even); it could be one unit away (GitHub #77)
+ - FIXED: `random/3` with integer bounds gives each number of the
+   interval with the same probability, also with bignum bounds (it gave
+   0) and wide intervals; it fails if `Up < Low`.  The integers drawn
+   after `srandom/1` with a given seed are not the same as before
+   (GitHub #76)
  - NEW: write option `variable_names/1` (ISO Cor.3): writes variables
    with the given names (GitHub #91)
  - FIXED: `atom_codes/2`, `atom_chars/2`, `number_codes/2`,

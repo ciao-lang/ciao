@@ -43,20 +43,9 @@ typedef intmach_t bnlen_t;
 #define HalfUnit (BNSIZE>>1)
 #define HalfMask (BNMAX>>HalfUnit) /* 0x0..0f..f */
 
-#define BignumRawLength(b) (*(functor_t *)(b))
-#define BignumSetRawLength(b,v) ((*(functor_t *)(b)) = (v))
-#define BignumLength(b) FunctorBignumValue(BignumRawLength(b))
-#define BignumSetLength(b,l) BignumSetRawLength(b, BlobFunctorBignum(l))
 
 /* --------------------------------------------------------------------------- */
 
-/* Access functions to bignum units (index 1 is the first element) */
-#if !defined(OPTIM_COMP)
-#define Bn(X,N) X[N]
-#else
-#define BnStart (sizeof(functor_t)-sizeof(bignum_t))
-#define Bn(X,N) (*((bignum_t *)((char *)(X)+BnStart+(N)*sizeof(bignum_t))))
-#endif
 
 /* Access functions to bignum half units (index 0 is the first element) */
 #if !defined(OPTIM_COMP)

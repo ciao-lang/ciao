@@ -208,4 +208,71 @@ static inline CFUN__PROTO(bn_finish, tagged_t) {
   Out = CFUN__EVAL(bn_finish);                          \
 })
 
+/* --------------------------------------------------------------------------- */
+/* Layout of a bignum: a header with its length (in bignum_t units),
+   then its units (two's complement, least significant first) */
+
+#define BignumRawLength(b) (*(functor_t *)(b))
+#define BignumSetRawLength(b,v) ((*(functor_t *)(b)) = (v))
+#define BignumLength(b) FunctorBignumValue(BignumRawLength(b))
+#define BignumSetLength(b,l) BignumSetRawLength(b, BlobFunctorBignum(l))
+
+/* Access functions to bignum units (index 1 is the first element) */
+#if !defined(OPTIM_COMP)
+#define Bn(X,N) X[N]
+#else
+#define BnStart (sizeof(functor_t)-sizeof(bignum_t))
+#define Bn(X,N) (*((bignum_t *)((char *)(X)+BnStart+(N)*sizeof(bignum_t))))
+#endif
+
+/* --------------------------------------------------------------------------- */
+/* A small integer as a bignum in a local buffer (for the bn_* functions) */
+
+#if defined(OPTIM_COMP)
+#if IntvalRequires64
+/* intval_t = int64_t */
+#define BIGNUM_FOR_INTVAL_SIZE sizeof(functor_t) + sizeof(int64_t)
+#else
+/* intval_t = int32_t */
+#if defined(ALIGN_BLOB_64)
+#define BIGNUM_FOR_INTVAL_SIZE sizeof(functor_t) + sizeof(int32_t) + sizeof(int32_t)
+#else
+#define BIGNUM_FOR_INTVAL_SIZE sizeof(functor_t) + sizeof(int32_t)
+#endif
+#endif
+#endif
+
+/* declare a local bignum for ENSURE_BIGNUM */
+#if defined(OPTIM_COMP)
+#define DECL_BIGNUM_FOR_INTVAL(XB) char XB[BIGNUM_FOR_INTVAL_SIZE]
+#else
+#define DECL_BIGNUM_FOR_INTVAL(XB) tagged_t XB[2]
+#endif
+
+/* pre: BN_X0 is STR(blob(bignum)) or NUM */
+#if defined(OPTIM_COMP)
+#define ENSURE_BIGNUM(BN_X, BN_XB, BN_XP) ({ \
+  if (TaggedIsSTR((BN_X))) { \
+    BN_XP = (bignum_t *)TagpPtr(STR,(BN_X)); \
+  } else { /* TaggedIsSmall((BN_X)) */ \
+    intval_t i; \
+    char *ptr = &BN_XB[0]; \
+    tagged_t *h = (tagged_t *)ptr; \
+    i = GetSmall((BN_X)); \
+    IntvalToBlobnm(h, i); \
+    BN_XP = (bignum_t *)ptr; \
+  } \
+})
+#else
+#define ENSURE_BIGNUM(BN_X, BN_XB, BN_XP) ({ \
+  if (TaggedIsSTR((BN_X))) { \
+    BN_XP = TaggedToBignum((BN_X)); \
+  } else { /* TaggedIsSmall((BN_X)) */ \
+    BN_XB[0] = MakeFunctorFix; \
+    BN_XB[1] = GetSmall((BN_X)); \
+    BN_XP = (bignum_t *)BN_XB; \
+  } \
+})
+#endif
+
 #endif /* _CIAO_ENG_BIGNUM_H */

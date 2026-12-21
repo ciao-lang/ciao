@@ -16,7 +16,10 @@
 
 :- trust pred random(+int,+int,-int) + foreign_low(prolog_random3)
     # "If @var{Low} and @var{Up} are integers, @var{Number} is an
-      integer.".
+      integer, each of the interval with the same probability (it
+      fails if @var{Up} < @var{Low}).  Costs a few draws of 31 bits for
+      each 31 bits of @var{Up}-@var{Low} (less than two tries on
+      average).".
 
 :- trust pred random(+flt,+num,-flt).
 :- trust pred random(+int,+flt,-flt).

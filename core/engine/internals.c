@@ -542,8 +542,6 @@ intmach_t get_integer(tagged_t t) {
 
 #define TaggedToArg(X,N) HeapOffset(TagpPtr(STR,X),N)
 #define TaggedToHeadfunctor(X) (*TagpPtr(STR,X))
-#define BignumRawLength(b) (*(functor_t *)(b))
-#define BignumLength(b) FunctorBignumValue(BignumRawLength(b))
 
 #if 0
   SwBlob(t, functor, { /* STR(blob(float)) */

@@ -1,6 +1,8 @@
 #include <stdlib.h>
 
 #include <ciao/eng.h>
+#include <ciao/eng_bignum.h>
+#include <ciao/eng_gc.h>
 
 
 /*
@@ -39,8 +41,10 @@ static long win32_random(void) {
 #define random win32_random
 #define srandom srand
 #define RANDOM_MAX ((RAND_MAX + 1L) * (RAND_MAX + 1L) - 1)
+#define RANDOM_BITS 30 /* (RAND_MAX is 2^15-1) */
 #else
 #define RANDOM_MAX 2147483647 /* the range of random() (POSIX) */
+#define RANDOM_BITS 31
 #endif
 
 /* This is for RANDOM in [0 1)
@@ -61,6 +65,76 @@ CBOOL__PROTO(prolog_random) {
   CBOOL__LASTUNIFY(BoxFloat(RANDOM),X(0));
 }
 
+/* A random bignum unit */
+static bignum_t random_unit(void) {
+  bignum_t u = 0;
+  for (int got = 0; got < (int)(8*sizeof(bignum_t)); got += RANDOM_BITS) {
+    u = (u << RANDOM_BITS) | (bignum_t)random();
+  }
+  return u;
+}
+
+/* random/3 with integer bounds X(0) and X(1), one of them a bignum:
+   v in [0, X(1)-X(0)] is drawn as for small bounds, with the bn_*
+   functions for the subtraction and the addition.  As the arithmetic
+   does, they work above the heap top: the result of the addition at
+   the heap top (closed by bn_finish), then the difference and v as
+   temporaries; room for the three is made first (the bounds stay in
+   X(0) and X(1), which are roots if the heap is collected) */
+static CBOOL__PROTO(random3_bignum) {
+  DECL_BIGNUM_FOR_INTVAL(lb);
+  DECL_BIGNUM_FOR_INTVAL(ub);
+  bignum_t *low, *up;
+  ENSURE_BIGNUM(X(0), lb, low);
+  ENSURE_BIGNUM(X(1), ub, up);
+  intmach_t n = BignumLength(low);
+  if (BignumLength(up) > n) n = BignumLength(up);
+  /* bytes of each of the three: the difference has at most n+1 units,
+     v one more, and their sum one more than that; the bn_* functions
+     ask for room for the header twice (bn_finish copies it after the
+     units) */
+  size_t bytes = sizeof(functor_t) + (n+4)*sizeof(bignum_t);
+  bytes = (bytes + sizeof(tagged_t) - 1) / sizeof(tagged_t) * sizeof(tagged_t);
+  if (HeapCharAvailable(G->heap_top) < (intmach_t)(3*bytes + CONTPAD)) {
+    CVOID__CALL(explicit_heap_overflow, (3*bytes + CONTPAD)*2, 3);
+    ENSURE_BIGNUM(X(0), lb, low);
+    ENSURE_BIGNUM(X(1), ub, up);
+  }
+  char *h = (char *)G->heap_top;
+  bignum_t *range = (bignum_t *)(h + bytes);
+  bignum_t *v = (bignum_t *)(h + 2*bytes);
+  if (bn_subtract(up, low, range, v) != 0) {
+    SERIOUS_FAULT("random/3: miscalculated size of bignum");
+  }
+  intmach_t rl = BignumLength(range);
+  if ((signed_bignum_t)Bn(range, rl) < 0) CBOOL__FAIL; /* up < low */
+  /* t: the top nonzero unit of the range (0 if the range is 0) */
+  intmach_t t = rl;
+  while (t > 0 && Bn(range, t) == 0) t--;
+  /* v: units 1..t random (unit t with the bits of the range's), and a
+     0 unit above (positive), drawn again while v > range */
+  bignum_t topmask = 0;
+  if (t > 0) {
+    int lz = __builtin_clzll((unsigned long long)Bn(range, t)) - (64 - 8*(int)sizeof(bignum_t));
+    topmask = (lz == 0) ? ~(bignum_t)0 : (((bignum_t)1 << (8*sizeof(bignum_t) - lz)) - 1);
+  }
+  for (;;) {
+    for (intmach_t i = 1; i <= t; i++) Bn(v, i) = random_unit();
+    if (t > 0) Bn(v, t) &= topmask;
+    Bn(v, t+1) = 0;
+    BignumSetLength(v, t+1);
+    /* v <= range? (from the top unit) */
+    intmach_t i = t;
+    while (i > 0 && Bn(v, i) == Bn(range, i)) i--;
+    if (i == 0 || Bn(v, i) < Bn(range, i)) break;
+  }
+  /* low+v at the heap top, below the temporaries */
+  if (bn_add(low, v, (bignum_t *)h, range) != 0) {
+    SERIOUS_FAULT("random/3: miscalculated size of bignum");
+  }
+  CBOOL__LASTUNIFY(CFUN__EVAL(bn_finish), X(2));
+}
+
 CBOOL__PROTO(prolog_random3)
 {
   ERR__FUNCTOR("random:random", 3);
@@ -74,19 +148,29 @@ CBOOL__PROTO(prolog_random3)
     ERROR_IN_ARG(X(1),2,ERR_type_error(number));
   }
 
-  DEREF(X(2),X(2));
-  if (!IsVar(X(2))) {
-    BUILTIN_ERROR(ERR_instantiation_error,atom_nil,3);
-  }
-
   if (IsInteger(X(0)) && IsInteger(X(1))) {
-    intmach_t low = TaggedToIntmach(X(0));
-    intmach_t up  = TaggedToIntmach(X(1));
-    /* former (uses low order bits, which very often are not that random):
-    intmach_t r = low+(random() % (up-low+1));
-    */
-    intmach_t r = low + (intmach_t)(RANDOM*(up-low+1));
-    CBOOL__LASTUNIFY(IntvalToTagged(r), X(2));
+    if (!TaggedIsSmall(X(0)) || !TaggedIsSmall(X(1))) {
+      CBOOL__LASTCALL(random3_bignum);
+    }
+    intmach_t low = GetSmall(X(0));
+    intmach_t up  = GetSmall(X(1));
+    if (up < low) CBOOL__FAIL;
+    /* a uniform v in [0, up-low]: as many random bits as up-low has,
+       drawn again while v > up-low (less than 2 draws on average) */
+    uint64_t range = (uint64_t)up - (uint64_t)low;
+    uint64_t v = 0;
+    if (range > 0) {
+      int b = 64 - __builtin_clzll(range);
+      uint64_t mask = (b == 64) ? ~(uint64_t)0 : (((uint64_t)1 << b) - 1);
+      do {
+        v = 0;
+        for (int got = 0; got < b; got += RANDOM_BITS) {
+          v = (v << RANDOM_BITS) | (uint64_t)random();
+        }
+        v &= mask;
+      } while (v > range);
+    }
+    CBOOL__LASTUNIFY(IntvalToTagged(low + (intmach_t)v), X(2));
   } else{
     flt64_t low = TaggedToFloat(X(0));
     flt64_t up  = TaggedToFloat(X(1));
@@ -104,7 +188,7 @@ CBOOL__PROTO(prolog_srandom) {
   } else if (IsInteger(X(0))) {
     srandom((int)GetSmall(X(0)));
   } else {
-    ERROR_IN_ARG(X(1),1,ERR_type_error(integer));
+    ERROR_IN_ARG(X(0),1,ERR_type_error(integer));
   }
 
   return TRUE;
