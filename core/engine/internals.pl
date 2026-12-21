@@ -1091,6 +1091,15 @@ pred_property(exported).
 :- trust pred '$unqualify_goal'(+Goal, +Head, ?G).
 :- impl_defined('$unqualify_goal'/3).
 
+:- export('$unqualify_body'/3).
+:- doc('$unqualify_body'(Body, Head, B), "@var{B} is the source form of
+   the compiled body @var{Body} of a clause of the predicate of
+   @var{Head}: each goal as in @pred{'$unqualify_goal'/3}, and the
+   control constructs without the module @lib{basiccontrol}.  It fails
+   if a goal of @var{Body} is a variable.").
+:- trust pred '$unqualify_body'(+Body, +Head, ?B).
+:- impl_defined('$unqualify_body'/3).
+
 :- export('$module_is_static'/1).
 :- trust pred '$module_is_static'(M) => atm(M).
 :- impl_defined('$module_is_static'/1).

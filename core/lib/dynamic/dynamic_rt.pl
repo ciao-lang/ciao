@@ -513,18 +513,24 @@ clause(HEAD, Body) :-
 % TODO: drop GM: when G alone resolves to the same predicate in M (as
 %   written in the source); needs the module system's import and
 %   export declarations at run time.
-requalify_body(V, _H, _K, Out) :- var(V), !, Out = V.
-requalify_body('basiccontrol:,'(A, B), H, K, Out) :- !,
+requalify_body('basiccontrol:true', _H, _K, Out) :- !, Out = true. % (a fact)
+requalify_body(RawBody, H, K, Out) :-
+    ( '$unqualify_body'(RawBody, H, Out0) -> Out = Out0 % (no variable goal)
+    ; requalify_body_(RawBody, H, K, Out)
+    ).
+
+requalify_body_(V, _H, _K, Out) :- var(V), !, Out = V.
+requalify_body_('basiccontrol:,'(A, B), H, K, Out) :- !,
     requalify_conj(A, B, H, K, Out).
-requalify_body('basiccontrol:;'(A, B), H, K, (A1 ; B1)) :- !,
-    requalify_body(A, H, K, A1), requalify_body(B, H, K, B1).
-requalify_body('basiccontrol:->'(A, B), H, K, (A1 -> B1)) :- !,
-    requalify_body(A, H, K, A1), requalify_body(B, H, K, B1).
-requalify_body('basiccontrol:\\+'(A), H, K, (\+ A1)) :- !,
-    requalify_body(A, H, K, A1).
-requalify_body('hiord_rt:call'(A), H, K, call(A1)) :- !,
-    requalify_body(A, H, K, A1).
-requalify_body(G, H, _K, Out) :-
+requalify_body_('basiccontrol:;'(A, B), H, K, (A1 ; B1)) :- !,
+    requalify_body_(A, H, K, A1), requalify_body_(B, H, K, B1).
+requalify_body_('basiccontrol:->'(A, B), H, K, (A1 -> B1)) :- !,
+    requalify_body_(A, H, K, A1), requalify_body_(B, H, K, B1).
+requalify_body_('basiccontrol:\\+'(A), H, K, (\+ A1)) :- !,
+    requalify_body_(A, H, K, A1).
+requalify_body_('hiord_rt:call'(A), H, K, call(A1)) :- !,
+    requalify_body_(A, H, K, A1).
+requalify_body_(G, H, _K, Out) :-
     '$unqualify_goal'(G, H, Out).
 
 requalify_conj(A, B, H, K, Out) :-
@@ -532,11 +538,11 @@ requalify_conj(A, B, H, K, Out) :-
     ( Mode == goal, nonvar(B), B = 'hiord_rt:call'(Y), X == Y ->
         metavar_form(K, V, Out)
     ; Mode == inside, var(X) ->
-        metavar_form(K, V, X), requalify_body(B, H, K, Out)
-    ; requalify_body(A, H, K, A1), requalify_body(B, H, K, B1), Out = (A1, B1)
+        metavar_form(K, V, X), requalify_body_(B, H, K, Out)
+    ; requalify_body_(A, H, K, A1), requalify_body_(B, H, K, B1), Out = (A1, B1)
     ).
 requalify_conj(A, B, H, K, Out) :-
-    requalify_body(A, H, K, A1), requalify_body(B, H, K, B1), Out = (A1, B1).
+    requalify_body_(A, H, K, A1), requalify_body_(B, H, K, B1), Out = (A1, B1).
 
 metavar_form(clause, V, call(V)).
 metavar_form(pattern, V, V).

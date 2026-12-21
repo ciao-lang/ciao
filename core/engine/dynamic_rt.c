@@ -196,48 +196,38 @@ static inline tagged_t callable_functor(tagged_t t) {
           TaggedToHeadfunctor(t));
 }
 
-/* '$unqualify_goal'(+Goal, +Head, ?G): G is the source form of the goal
-   Goal ('M:p'(...)) of a compiled clause of the predicate of Head:
-   p(...) if M is the module of Head or basiccontrol (the control
-   constructs), M:p(...) otherwise; Goal itself if it has no M.  */
-CBOOL__PROTO(unqualify_goal) {
-  ERR__FUNCTOR("internals:$unqualify_goal", 3);
-  tagged_t f, hf, g, gm;
+/* The source form of the goal Goal ('M:p'(...)) of a compiled clause
+   of the predicate whose functor is HF: p(...) if M is the module of HF
+   or basiccontrol (the control constructs), M:p(...) otherwise; Goal
+   itself if it has no M (or is not callable).  Built at *HP, with room
+   for at most (the arity of Goal)+4 cells. */
+static tagged_t unqualify_leaf(tagged_t goal, tagged_t hf, tagged_t **hp) {
+  tagged_t f, g, gm;
   tagged_t *h, *pt;
   char *s, *hs, *p;
   intmach_t n, m, ar, i;
   bool_t same;
 
-  DEREF(X(0),X(0));
-  DEREF(X(1),X(1));
-  if (IsVar(X(0)) || IsNumber(X(0))) {
-    ERROR_IN_ARG(X(0),1,ERR_type_error(atom));
-  }
-  if (IsVar(X(1)) || IsNumber(X(1))) {
-    ERROR_IN_ARG(X(1),2,ERR_type_error(callable));
-  }
-
-  f = callable_functor(X(0));
+  if (IsVar(goal) || IsNumber(goal)) return goal;
+  f = callable_functor(goal);
   s = GetString(f);
   n = GetAtomLen(f);
   p = memchr(s, ':', n); /* (as in '$module_split'/3) */
-  if (p == NULL) CBOOL__LASTUNIFY(X(0),X(2));
+  if (p == NULL) return goal;
   m = p - s;
 
-  hf = callable_functor(X(1));
   hs = GetString(hf);
   same = ((m == strlen("basiccontrol") && memcmp(s, "basiccontrol", m) == 0) ||
           (GetAtomLen(hf) > m && hs[m] == ':' && memcmp(s, hs, m) == 0));
 
-  ar = TaggedIsATM(X(0)) ? 0 : Arity(f);
+  ar = TaggedIsATM(goal) ? 0 : Arity(f);
   g = GET_ATOM_L(s + m + 1, n - m - 1);
   gm = same ? 0 : GET_ATOM_L(s, m);
 
-  TEST_HEAP_OVERFLOW(G->heap_top, (ar + 1 + 3)*sizeof(tagged_t)+CONTPAD, 3);
-  h = G->heap_top;
+  h = *hp;
   if (ar > 0) {
-    /* (X(0) is not a list: its functor has a ':') */
-    pt = TaggedToArg(X(0), 1);
+    /* (goal is not a list: its functor has a ':') */
+    pt = TaggedToArg(goal, 1);
     f = SetArity(g, ar);
     if (f == functor_lst) {
       g = Tagp(LST, h);
@@ -258,8 +248,129 @@ CBOOL__PROTO(unqualify_goal) {
     HeapPush(h, g);
     g = q;
   }
+  *hp = h;
+  return g;
+}
+
+/* '$unqualify_goal'(+Goal, +Head, ?G): G is the source form of the goal
+   Goal ('M:p'(...)) of a compiled clause of the predicate of Head (see
+   unqualify_leaf). */
+CBOOL__PROTO(unqualify_goal) {
+  ERR__FUNCTOR("internals:$unqualify_goal", 3);
+  tagged_t g, *h;
+  intmach_t ar;
+
+  DEREF(X(0),X(0));
+  DEREF(X(1),X(1));
+  if (IsVar(X(0)) || IsNumber(X(0))) {
+    ERROR_IN_ARG(X(0),1,ERR_type_error(atom));
+  }
+  if (IsVar(X(1)) || IsNumber(X(1))) {
+    ERROR_IN_ARG(X(1),2,ERR_type_error(callable));
+  }
+  ar = TaggedIsSTR(X(0)) ? Arity(TaggedToHeadfunctor(X(0))) : 2;
+  TEST_HEAP_OVERFLOW(G->heap_top, (ar + 1 + 3)*sizeof(tagged_t)+CONTPAD, 3);
+  h = G->heap_top;
+  g = unqualify_leaf(X(0), callable_functor(X(1)), &h);
   G->heap_top = h;
   CBOOL__LASTUNIFY(g, X(2));
+}
+
+/* The functors of the compiled control constructs, and of their source
+   forms */
+static tagged_t fc_and, fc_or, fc_ite, fc_not, fc_call, fc_rtexp;
+static tagged_t fs_or, fs_ite, fs_not, fs_call;
+
+static void init_body_functors(void) {
+  if (fc_and != 0) return;
+  fc_and = deffunctor("basiccontrol:,", 2);
+  fc_or = deffunctor("basiccontrol:;", 2);
+  fc_ite = deffunctor("basiccontrol:->", 2);
+  fc_not = deffunctor("basiccontrol:\\+", 1);
+  fc_call = deffunctor("hiord_rt:call", 1);
+  fc_rtexp = deffunctor("internals:rt_module_exp", 6);
+  fs_or = deffunctor(";", 2);
+  fs_ite = deffunctor("->", 2);
+  fs_not = deffunctor("\\+", 1);
+  fs_call = deffunctor("call", 1);
+}
+
+/* The source functor of the compiled control construct F (0 if F is
+   not one) */
+static tagged_t control_source(tagged_t f) {
+  return (f == fc_and ? functor_and :
+          f == fc_or ? fs_or :
+          f == fc_ite ? fs_ite :
+          f == fc_not ? fs_not :
+          f == fc_call ? fs_call : 0);
+}
+
+/* Cells for the source form of the compiled body B (FALSE if it has a
+   goal that is a variable, i.e., an 'internals:rt_module_exp'/6) */
+static bool_t body_cells(tagged_t b, intmach_t *cells) {
+  intmach_t i, ar;
+  tagged_t f;
+  DEREF(b, b);
+  if (IsVar(b) || IsNumber(b)) return TRUE;
+  if (!TaggedIsSTR(b)) { *cells += 2 + 4; return TRUE; } /* (atom or list) */
+  f = TaggedToHeadfunctor(b);
+  if (f == fc_rtexp) return FALSE;
+  ar = Arity(f);
+  if (control_source(f) != 0) {
+    *cells += ar + 1;
+    for (i = 1; i <= ar; i++) {
+      if (!body_cells(*TaggedToArg(b, i), cells)) return FALSE;
+    }
+  } else {
+    *cells += ar + 1 + 3;
+  }
+  return TRUE;
+}
+
+/* The source form of the compiled body B (with no rt_module_exp), built
+   at *HP (room from body_cells) */
+static tagged_t body_build(tagged_t b, tagged_t hf, tagged_t **hp) {
+  intmach_t i, ar;
+  tagged_t f, sf, r;
+  tagged_t args[2];
+  DEREF(b, b);
+  if (!TaggedIsSTR(b)) return unqualify_leaf(b, hf, hp);
+  f = TaggedToHeadfunctor(b);
+  sf = control_source(f);
+  if (sf == 0) return unqualify_leaf(b, hf, hp);
+  ar = Arity(f); /* (1 or 2) */
+  for (i = 1; i <= ar; i++) {
+    args[i-1] = body_build(*TaggedToArg(b, i), hf, hp);
+  }
+  r = Tagp(STR, *hp);
+  HeapPush(*hp, sf);
+  for (i = 0; i < ar; i++) HeapPush(*hp, args[i]);
+  return r;
+}
+
+/* '$unqualify_body'(+Body, +Head, ?B): B is the source form of the
+   compiled body Body of a clause of the predicate of Head, as
+   unqualify_goal for each goal and without the module of the control
+   constructs; it fails if a goal of Body is a variable (the forms of
+   'internals:rt_module_exp'/6, done in Prolog).  Costs a pass to count
+   the cells and another to build. */
+CBOOL__PROTO(unqualify_body) {
+  ERR__FUNCTOR("internals:$unqualify_body", 3);
+  intmach_t cells = 0;
+  tagged_t r, *h;
+
+  init_body_functors();
+  DEREF(X(1),X(1));
+  if (IsVar(X(1)) || IsNumber(X(1))) {
+    ERROR_IN_ARG(X(1),2,ERR_type_error(callable));
+  }
+  if (!body_cells(X(0), &cells)) CBOOL__FAIL;
+  TEST_HEAP_OVERFLOW(G->heap_top, cells*sizeof(tagged_t)+CONTPAD, 3);
+  DEREF(X(1),X(1));
+  h = G->heap_top;
+  r = body_build(X(0), callable_functor(X(1)), &h);
+  G->heap_top = h;
+  CBOOL__LASTUNIFY(r, X(2));
 }
 #endif
 

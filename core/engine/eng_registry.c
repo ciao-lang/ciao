@@ -2047,6 +2047,7 @@ void init_once(void) {
   define_c_mod_predicate("internals","$predicate_property",3,predicate_property);
   define_c_mod_predicate("internals","$current_clauses",2,current_clauses);
   define_c_mod_predicate("internals","$unqualify_goal",3,unqualify_goal);
+  define_c_mod_predicate("internals","$unqualify_body",3,unqualify_body);
   define_c_mod_predicate("internals","$module_split",3,prolog_module_split);
   define_c_mod_predicate("internals","$module_is_static",1,module_is_static);
   define_c_mod_predicate("internals","$set_currmod",1,set_currmod);

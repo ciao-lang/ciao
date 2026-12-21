@@ -22,6 +22,7 @@ CBOOL__PROTO(next_instance_conc, instance_t **ipp);
 
 CBOOL__PROTO(current_clauses);
 CBOOL__PROTO(unqualify_goal);
+CBOOL__PROTO(unqualify_body);
 
 /* static void relocate_table_clocks(hashtab_t *sw, instance_clock_t *clocks) */
 
