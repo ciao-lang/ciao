@@ -326,6 +326,8 @@ Engine:
    #104)
  - FIXED: `format/2,3` with `~Nf`, `~Ne` and `~Ng` writes the N
    digits asked for; at most 1023 were written (GitHub #105)
+ - FIXED: `float/1` of a large integer gives the nearest float (ties to
+   even); it could be one unit away (GitHub #77)
  - NEW: write option `variable_names/1` (ISO Cor.3): writes variables
    with the given names (GitHub #91)
  - FIXED: `atom_codes/2`, `atom_chars/2`, `number_codes/2`,

@@ -84,12 +84,26 @@ bn_same_operand :-
     Z*Z =:= 100000000000000000000000000000000000000000000000000000000000000,
     X // X =:= 1, X rem X =:= 0, X mod X =:= 0.
 
-% (GitHub #77: the bignum is not rounded to the nearest float)
+% (GitHub #77: the bignum was rounded once per word)
 :- export(bignum_to_float/1).
 :- test bignum_to_float(X) => (X == 1.6615349947311452e35)
-   + (not_fails, no_exception, xfail)
+   + (not_fails, no_exception)
    # "float/1 of a bignum is the nearest float".
 bignum_to_float(X) :- X is float(166153499473114502559719956244594689).
+
+:- export(bignum_to_float_ties/0).
+:- test bignum_to_float_ties + not_fails
+   # "float/1 of a bignum halfway between two floats rounds to the even
+      one, also negative; one more unit below rounds up".
+bignum_to_float_ties :-
+    % (^ of integers is an integer, ** a float)
+    % (2^53+1)*2^20: halfway between 2^73 and (2^53+2)*2^20, to 2^73
+    X1 is float((2^53+1)*2^20), X1 =:= 2.0**73,
+    X2 is float(-(2^53+1)*2^20), X2 =:= -(2.0**73),
+    % (2^53+3)*2^20: halfway, to the even (2^53+4)*2^20
+    X3 is float((2^53+3)*2^20), X3 =:= (2.0**53+4)*2.0**20,
+    % (2^53+1)*2^80+1: above halfway, rounds up
+    X4 is float((2^53+1)*2^80+1), X4 =:= (2.0**53+2)*2.0**80.
 
 % ---------------------------------------------------------------------------
 % Floats

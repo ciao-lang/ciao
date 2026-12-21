@@ -1136,28 +1136,75 @@ bignum_size_t bn_from_float(flt64_t f, bignum_t *z, bignum_t *zmax) {
   return 0;
 }
 
+/* Word I (1-based, as Bn/2) of the magnitude of BN, whose words are in
+   two's complement: for a negative number, -BN is ~BN+1, so the words
+   below K (the lowest nonzero word) stay 0, word K is negated and the
+   words above it are complemented. */
+static inline bignum_t bn_mag_word(bignum_t *bn, intmach_t i, bool_t neg, intmach_t k) {
+  if (!neg) return Bn(bn,i);
+  if (i < k) return 0;
+  if (i == k) return (bignum_t)(-Bn(bn,i));
+  return (bignum_t)~Bn(bn,i);
+}
+
+/* The float nearest to BN (ties to even), or an infinity if it is too
+   large.  The magnitude is rounded once: its 64 most significant bits,
+   with a sticky bit for the rest, are converted to a float (which
+   rounds them to 53 bits) and scaled.  Costs a pass over the words. */
 flt64_t bn_to_float(bignum_t *bn) {
-  intmach_t i = BignumLength(bn);
-  flt64_t f = (signed_bignum_t)Bn(bn,i);
-  while (i > 1) {
-    const bignum_t sbit = (bignum_t)1<<(8*sizeof(bignum_t)-1);
-#if LOG2_bignum_size == 5
-    const flt64_t norm2 = 4294967296.0; /* 2**32 */
-    const flt64_t norm2m1 = 2147483648.0; /* 2**31 */
-#elif LOG2_bignum_size == 6
-    const flt64_t p32 = 4294967296.0; /* 2**32 */
-    const flt64_t norm2 = p32*p32; /* 2**64 */
-    const flt64_t norm2m1 = p32*2147483648.0; /* 2**63 */
-#endif
-    i--;
-    bignum_t u = Bn(bn,i);
-    if (u & sbit) { /* trouble on some machines */
-      f = f*norm2 + norm2m1 + (u - sbit);
-    } else {
-      f = f*norm2 + u;
-    }
+  const int wbits = 8*sizeof(bignum_t);
+  intmach_t n = BignumLength(bn);
+  bool_t neg = (signed_bignum_t)Bn(bn,n) < 0;
+  intmach_t k = 1;
+  if (neg) {
+    while (k < n && Bn(bn,k) == 0) k++;
   }
-  return f;
+  /* the most significant nonzero word of the magnitude */
+  intmach_t top = n;
+  while (top > 1 && bn_mag_word(bn, top, neg, k) == 0) top--;
+  bignum_t wtop = bn_mag_word(bn, top, neg, k);
+  if (wtop == 0) return 0.0;
+  /* bit length of the magnitude */
+  int lz = __builtin_clzll((unsigned long long)wtop) - (64 - wbits);
+  intmach_t len = (intmach_t)(top-1)*wbits + (wbits - lz);
+  uint64_t t;
+  intmach_t s; /* the magnitude is about t*2^s */
+  if (len <= 64) {
+    /* fits in 64 bits: exact */
+    t = 0;
+    for (intmach_t i = top; i >= 1; i--) {
+#if LOG2_bignum_size == 6
+      t = (uint64_t)bn_mag_word(bn, i, neg, k);
+#else
+      t = (t << 32) | (uint64_t)bn_mag_word(bn, i, neg, k);
+#endif
+    }
+    s = 0;
+  } else {
+    /* bits [s, s+64) of the magnitude, and whether some bit below s is set */
+    s = len - 64;
+    intmach_t q = s / wbits; /* word (0-based) of bit s */
+    int off = (int)(s % wbits);
+    bool_t sticky = FALSE;
+    for (intmach_t i = 1; i <= q && !sticky; i++) {
+      if (bn_mag_word(bn, i, neg, k) != 0) sticky = TRUE;
+    }
+    uint64_t w0 = bn_mag_word(bn, q+1, neg, k);
+    if (off != 0 && (w0 & (((uint64_t)1 << off) - 1)) != 0) sticky = TRUE;
+#if LOG2_bignum_size == 6
+    uint64_t w1 = (q+2 <= top) ? bn_mag_word(bn, q+2, neg, k) : 0;
+    t = (off == 0) ? w0 : ((w0 >> off) | (w1 << (64 - off)));
+#else
+    uint64_t w1 = (q+2 <= top) ? bn_mag_word(bn, q+2, neg, k) : 0;
+    uint64_t w2 = (q+3 <= top) ? bn_mag_word(bn, q+3, neg, k) : 0;
+    t = (w0 >> off) | (w1 << (32 - off));
+    if (off != 0) t |= w2 << (64 - off);
+#endif
+    if (sticky) t |= 1; /* (below the rounding bit: 64 > 53+1) */
+  }
+  if (s > 2000) s = 2000; /* (already an infinity; s fits in an int) */
+  flt64_t f = ldexp((flt64_t)t, (int)s);
+  return neg ? -f : f;
 }
 
 /* Pre: x is a syntactically correct string denoting an integer */
