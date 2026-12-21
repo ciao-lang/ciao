@@ -308,6 +308,9 @@ Engine:
    and `copy_term/2` of a structure with many arguments (from about
    150,000) could crash or give a wrong term when the heap had to
    grow
+ - IMPROVED: `term_variables/2,3` takes time linear in the size of the
+   term (it was quadratic in the number of variables: 10,000 variables
+   took about 1 s), and ends for cyclic terms
  - NEW: write option `variable_names/1` (ISO Cor.3): writes variables
    with the given names (GitHub #91)
  - FIXED: `atom_codes/2`, `atom_chars/2`, `number_codes/2`,

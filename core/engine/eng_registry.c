@@ -1003,6 +1003,7 @@ CBOOL__PROTO(prolog_pipe_writer);
 CBOOL__PROTO(prolog_copy_term);
 CBOOL__PROTO(prolog_copy_term_nat);
 CBOOL__PROTO(prolog_cyclic_term);
+CBOOL__PROTO(prolog_term_variables);
 CBOOL__PROTO(prolog_unifiable);
 CBOOL__PROTO(prolog_unifyOC);
 /* internals.c */
@@ -1804,6 +1805,7 @@ void init_once(void) {
   define_c_mod_predicate("term_basic","copy_term",2,prolog_copy_term);
   define_c_mod_predicate("term_basic","copy_term_nat",2,prolog_copy_term_nat);
   define_c_mod_predicate("term_basic","cyclic_term",1,prolog_cyclic_term);
+  define_c_mod_predicate("term_basic","$term_variables",3,prolog_term_variables);
   define_c_mod_predicate("terms_check","unifiable",3,prolog_unifiable);
   define_c_mod_predicate("iso_misc","unify_with_occurs_check",2,prolog_unifyOC);
 

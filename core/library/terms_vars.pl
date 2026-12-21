@@ -5,6 +5,7 @@
 
 :- use_module(library(idlists), [memberchk/2, union_idlists/3]).
 :- use_module(library(sort)).
+:- use_module(engine(term_basic), ['$term_variables'/3]).
 
 :- doc(title, "Sets of variables in terms").
 
@@ -17,44 +18,22 @@
 
 :- pred term_variables(Term, Vars) + iso #
    "@var{Vars} is the list of all the variables in @var{Term}, ordered
-   as they appear in @var{Term} right-to-left depth-first (without
-   duplicates).".
+   as they appear in @var{Term} left-to-right depth-first (without
+   duplicates).  Costs as the size of @var{Term} (a subterm shared by
+   several places is visited from each); it ends for cyclic terms.".
 
 % TODO: check that second argument is partial list or list.
-% TODO: poor performance (JF)
 
 term_variables(Term, Vars) :- 
     term_variables(Term, Vars, []).
 
 :- doc(term_variables(Term, Vars, Tail), "@var{Vars}-@var{Tail} is
    the difference list of all the variables in @var{Term}, ordered as
-   they appear in @var{Term} right-to-left depth-first (without
+   they appear in @var{Term} left-to-right depth-first (without
    duplicates).").
 
 term_variables(Term, Vars, Tail) :- 
-    term_variables_2(Term, Vars0, Vars0, Tail), 
-    Vars = Vars0.
- 
-term_variables_2(X, Vars, Tail0, Tail) :-
-    var(X), !,
-    push_var(Vars, X, Tail0, Tail).
-term_variables_2(Term, Vars, Tail0, Tail) :-
-    functor(Term, _, N),
-    term_variables_3(1, N, Term, Vars, Tail0, Tail).
-
-term_variables_3(N0, N, Term, Vars, Tail0, Tail) :- N0 =< N, !,
-    arg(N0, Term, Arg),
-    term_variables_2(Arg, Vars, Tail0, Tail1),
-    N1 is N0 + 1,
-    term_variables_3(N1, N, Term, Vars, Tail1, Tail).
-term_variables_3(_, _, _, _, Tail, Tail).
-
-push_var(Vars, X, _, Tail) :-
-    var(Vars),
-    !,
-    Vars = [X|Tail].
-push_var([E|Vars], X, Tail0, Tail) :-
-    E==X -> Tail0 = Tail ; push_var(Vars, X, Tail0, Tail).
+    '$term_variables'(Term, Vars, Tail).
 
 %-------------------------------------------------------------------------
 

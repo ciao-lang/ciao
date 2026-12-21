@@ -157,3 +157,11 @@ non_empty_list([_|B]):-
 
 :- impl_defined(cyclic_term/1). 
 
+:- export('$term_variables'/3).
+:- doc(hide, '$term_variables'/3).
+:- pred '$term_variables'(Term, Vars, Tail) # "@var{Vars} is the
+   list of the variables of @var{Term}, in left-to-right depth-first
+   order and without repetitions, ending in @var{Tail}.  Costs as the
+   size of @var{Term}; it ends for cyclic terms.".
+:- impl_defined('$term_variables'/3).
+

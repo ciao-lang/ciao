@@ -545,6 +545,146 @@ CBOOL__PROTO(prolog_cyclic_term) {
 }
 
 /* --------------------------------------------------------------------------- */
+/* '$term_variables'(Term, Vars, Tail): Vars is the list of the
+   variables of Term, in left-to-right depth-first order and without
+   repetitions, ending in Tail.
+
+   Each free variable found is bound to [] (after a choicepoint, so
+   that every binding is trailed): it is not found again, and the trail
+   holds the variables in order.  Compound cells being visited are
+   marked as in c_cyclic_ptr, so that a cyclic term ends.  The list is
+   then built from the trail and the bindings undone.  Costs as the
+   size of the term (a subterm shared by several cells is visited from
+   each). */
+
+static CVOID__PROTO(termvars_ptr, tagged_t *pt);
+
+static CVOID__PROTO(termvars_bind, tagged_t v) {
+  if (TagOf(v) == CVA) {
+    BindCVANoWake(v, atom_nil); /* (attributes are not visited) */
+  } else {
+    BindHVA(v, atom_nil);
+  }
+}
+
+static CVOID__PROTO(termvars_ptr, tagged_t *pt) {
+  tagged_t *ptr1;
+  arity_t i;
+  TG_Let(ptr, pt);
+ start:
+  TG_Fetch(ptr);
+  switch(TagOf(TG_Val(ptr))){
+  case SVA:
+  case HVA:
+  case CVA:
+    ptr = TaggedToPointer(TG_Val(ptr));
+    if (*ptr == TG_Val(ptr)) { /* free variable */
+      CVOID__CALL(termvars_bind, TG_Val(ptr));
+      goto done;
+    }
+    goto start;
+  case LST:
+    if (TG_IsM(ptr)) goto done; /* (being visited: a cycle) */
+    ptr1 = TagpPtr(LST,TG_Val(ptr));
+    i = 2;
+    goto args;
+  case STR:
+    if (TG_IsM(ptr)) goto done;
+    ptr1 = TagpPtr(STR,TG_Val(ptr));
+    tagged_t hf = *ptr1;
+    if (FunctorIsBlob(hf)) goto done; /* large number */
+    i = Arity(hf);
+    ptr1++;
+    goto args;
+  default:
+    goto done;
+  }
+ args:
+  TG_SetM(ptr); /* mark cell */
+  for (; i > 1; i--, ptr1++) {
+    CVOID__CALL(termvars_ptr, ptr1);
+  }
+  ptr = ptr1;
+  goto start;
+ done:
+  CVOID__CALL(unmark_rightmost_branch, pt); /* ensure marks are removed */
+}
+
+CBOOL__PROTO(prolog_term_variables) {
+  tagged_t t, *ptr, *h, *tr0, last;
+  intmach_t n;
+  arity_t i;
+ retry:
+  t = X(0);
+  DerefSw_HVA_CVA_SVA_Other(t, {
+    goto var;
+  }, {
+    goto var;
+  }, {
+    goto var;
+  }, {
+  });
+  switch (TagOf(t)) {
+  case LST:
+    ptr = TagpPtr(LST,t);
+    i = 2;
+    break;
+  case STR:
+    ptr = TagpPtr(STR,t);
+    if (FunctorIsBlob(*ptr)) CBOOL__LASTUNIFY(X(1), X(2));
+    i = Arity(*ptr);
+    ptr++;
+    break;
+  default:
+    CBOOL__LASTUNIFY(X(1), X(2));
+  }
+  CVOID__CALL(push_choicept,fail_alt);
+  for (; i >= 1; i--, ptr++) {
+    CVOID__CALL(termvars_ptr, ptr);
+  }
+  tr0 = TrailTopUnmark(w->choice->trail_top);
+  n = TrailCharDifference(tr0, G->trail_top)/sizeof(tagged_t);
+  if (n == 0) {
+    CVOID__CALL(pop_choicept);
+    CBOOL__LASTUNIFY(X(1), X(2));
+  }
+  if (HeapCharAvailable(G->heap_top) < (n+1)*LSTCELLS*sizeof(tagged_t)+CONTPAD) {
+    /* undo, grow the heap, and walk again */
+    UntrailVals();
+    CVOID__CALL(pop_choicept);
+    CVOID__CALL(explicit_heap_overflow, ((n+1)*LSTCELLS*sizeof(tagged_t)+CONTPAD)*2, 3);
+    goto retry;
+  }
+  /* the list of the variables, ending in a new variable (Tail may be
+     a stack variable) */
+  h = G->heap_top;
+  t = Tagp(LST,h);
+  for (; n > 0; n--) {
+    HeapPush(h, *tr0); /* (the variable, as trailed) */
+    tr0++;
+    HeapPush(h, Tagp(LST,h+1));
+  }
+  last = Tagp(HVA,h-1);
+  *(h-1) = last;
+  G->heap_top = h;
+  UntrailVals();
+  CVOID__CALL(pop_choicept);
+  CBOOL__UNIFY(last, X(2));
+  CBOOL__LASTUNIFY(t, X(1));
+ var:
+  /* [Term|Tail] */
+  TEST_HEAP_OVERFLOW(G->heap_top, LSTCELLS*sizeof(tagged_t)+CONTPAD, 3);
+  t = X(0); /* (after a possible heap overflow) */
+  h = G->heap_top;
+  HeapPush(h, Tagp(HVA,h));
+  HeapPush(h, Tagp(HVA,h));
+  G->heap_top = h;
+  CBOOL__UNIFY(Tagp(HVA,h-2), t);
+  CBOOL__UNIFY(Tagp(HVA,h-1), X(2));
+  CBOOL__LASTUNIFY(Tagp(LST,h-2), X(1));
+}
+
+/* --------------------------------------------------------------------------- */
 /* unifiable(Term1, Term2, Unifier)
  *
  * Algortihm: tries unify Term1 and Term2, then untrail the
