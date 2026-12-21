@@ -58,6 +58,32 @@ To contribute code:
 5. **Submit a Pull Request (PR)**: Provide a clear description of your
    changes, referencing any related issues.
 
-Your contributions are invaluable, and we look forward to
-collaborating with you!
+## AI-assisted Development
 
+Contributions produced with the assistance of AI tools are welcome.
+However, contributors remain responsible for all submitted changes,
+regardless of the tools used to produce them.
+
+Before submitting a contribution, contributors are expected to:
+
+- Review their changes and ensure that they understand them.
+- Ensure that changes follow the project's coding conventions and
+  design principles.
+- Test their changes and report which tests have been run.
+- Provide a clear description of the problem addressed and the
+  proposed solution.
+- Be prepared to explain and justify their changes during review.
+
+AI tools must not be listed as authors or co-authors. Authors are
+responsible for the correctness and licensing compatibility of
+submitted contributions.
+
+Contributions that are incomplete or not ready for review should be
+clearly marked as work in progress (WIP).
+
+These guidelines are inspired by practices adopted by other open-source
+projects:
+
+- [Go: Contributions in the LLM Era](https://go.dev/blog/llm-era).
+- [LLVM: AI Tool Use Policy](https://llvm.org/docs/AIToolPolicy.html).
+- [Bytecode Alliance: AI Tool Use Policy](https://github.com/bytecodealliance/governance/blob/main/AI_TOOL_POLICY.md).
