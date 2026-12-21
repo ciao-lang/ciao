@@ -2429,37 +2429,43 @@ CBOOL__PROTO(prolog_display_string) {
  * total number of digits for some FORMATS.
  */
 
-#define MAX_OUTPUT_DIGITS 1023
 #define BUFF_SIZE         2048
 
 /* See format.pl documentation, using the underlying C printf
-   implementation is the expected behavior */
+   implementation is the expected behavior.  The text is written in a
+   buffer of BUFF_SIZE, or of its length if longer (e.g., many digits
+   after the point). */
 CBOOL__PROTO(prolog_format_print_float) {
   int precision;
   char fmtstr[16];
   char b[BUFF_SIZE];
   char format_ch;
   flt64_t f;
+  int len;
 
   DEREF(X(0),X(0));
   format_ch = TaggedToIntmach(X(0));
   DEREF(X(1),X(1));
   DEREF(X(2),X(2));
   precision = TaggedToIntmach(X(2));
-  
+
   f = TaggedToFloat(X(1));
 
-  /* Limit precision */
-  if (precision > 1023) {
-    precision = 1023;
-  } else if (precision<0) {
+  if (precision<0) {
     precision = 6; /* default printf precision */
   }
 
   /* Assume format_ch in {'e','E','f','g','G'} */
   snprintf(fmtstr, 16, "%%.%d%c", precision, format_ch);
-  snprintf(b, BUFF_SIZE, fmtstr, f);
-  CVOID__CALL(print_string, Output_Stream_Ptr, b);
+  len = snprintf(b, BUFF_SIZE, fmtstr, f);
+  if (len < BUFF_SIZE) {
+    CVOID__CALL(print_string, Output_Stream_Ptr, b);
+  } else {
+    char *p = checkalloc_ARRAY(char, len+1);
+    snprintf(p, len+1, fmtstr, f);
+    CVOID__CALL(print_string, Output_Stream_Ptr, p);
+    checkdealloc_ARRAY(char, len+1, p);
+  }
 
   CBOOL__PROCEED;
 }

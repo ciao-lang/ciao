@@ -324,6 +324,8 @@ Engine:
  - FIXED: in a toplevel query, `phrase/2,3` with a body known only
    when the query runs (e.g., `K = [], phrase(K, L)`) failed (GitHub
    #104)
+ - FIXED: `format/2,3` with `~Nf`, `~Ne` and `~Ng` writes the N
+   digits asked for; at most 1023 were written (GitHub #105)
  - NEW: write option `variable_names/1` (ISO Cor.3): writes variables
    with the given names (GitHub #91)
  - FIXED: `atom_codes/2`, `atom_chars/2`, `number_codes/2`,
