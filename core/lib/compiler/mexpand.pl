@@ -28,6 +28,12 @@ body_expansion(V, M, QM, Mode, NA) :- var(V), !,
     ; this_module(internals), \+ current_fact(goal_trans(M,_,_)) ->
         % (at run time: the expansion of hiord_rt:call(V) below, without
         % looking for call/1 among all the imports of M)
+        % TODO: then a variable goal works in a clause added at run time
+        %   to a module that does not import call/1, as the control
+        %   construct of ISO, while in compiled code it is an error
+        %   (call/1 undefined); make both agree (1.28).  The check of
+        %   the import could be cheap with a flag in the C struct of the
+        %   module ("hiord imported").
         meta_expansion_arg1(V, goal, M, -, Mode, true, NV, NA, 'hiord_rt:call'(NV))
     ; body_expansion(hiord_rt:call(V), M, QM, Mode, NA)
     ).
