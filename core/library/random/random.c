@@ -31,21 +31,31 @@ void srandom(unsigned seed);
 #endif
 
 
+/* random() gives RANDOM_BITS uniform bits: the units of the integers
+   drawn are made of them (no more bits must be declared than given,
+   or the bits would overlap) */
 #if defined(_WIN32) || defined(_WIN64) /* MinGW */
 /* No random() and srandom(): from rand() and srand(), whose rand()
-   gives 15 bits (RAND_MAX), two of them per value */
+   gives the bits of RAND_MAX */
+#define srandom srand
+#if RAND_MAX == 0x7fff
+/* two values of 15 bits (in a long of 32 bits) */
 static long win32_random(void) {
   long high = rand();
   return high * (RAND_MAX + 1L) + rand();
 }
 #define random win32_random
-#define srandom srand
-#define RANDOM_MAX ((RAND_MAX + 1L) * (RAND_MAX + 1L) - 1)
-#define RANDOM_BITS 30 /* (RAND_MAX is 2^15-1) */
-#else
-#define RANDOM_MAX 2147483647 /* the range of random() (POSIX) */
+#define RANDOM_BITS 30
+#elif RAND_MAX == 0x7fffffff
+#define random rand
 #define RANDOM_BITS 31
+#else
+#error "random.c: RAND_MAX is not 2^15-1 nor 2^31-1"
 #endif
+#else
+#define RANDOM_BITS 31 /* the range of random() is [0, 2^31-1] (POSIX) */
+#endif
+#define RANDOM_MAX (((int64_t)1 << RANDOM_BITS) - 1) /* (a long may have 32 bits) */
 
 /* This is for RANDOM in [0 1)
 #define RANDOM ((flt64_t) -random()/(-RANDOM_MAX-1))
