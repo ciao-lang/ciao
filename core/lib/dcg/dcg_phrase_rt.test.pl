@@ -45,17 +45,60 @@ with_select :-
 repeated2(Xs) :-
     phrase((select(X),select(X),!), Xs, _).
 
-% (GitHub #111: the error comes from functor/3, type_error(atom, 1))
+% (GitHub #111)
 :- export(noncallable/0).
 :- test noncallable
-   + (exception(error(type_error(callable, _), _)), xfail)
+   + exception(error(type_error(callable, 1), _))
    # "phrase/2 of a non-callable body".
 noncallable :- X = 1, phrase(X, []).
 
-% (GitHub #111: the expansion of the query raises the error, outside the
-% catch/3, and the query is aborted)
+% (Ulrich's phrase page, #2, #47 and #13: the culprit is the number)
+:- export(noncallable_alone/0).
+:- test noncallable_alone
+   + exception(error(type_error(callable, 1), _))
+   # "phrase/2 of a number".
+noncallable_alone :- X = 1, phrase(X, _).
+
+:- export(noncallable_last/0).
+:- test noncallable_last
+   + exception(error(type_error(callable, 1), _))
+   # "phrase/2 of a body that ends with a number".
+noncallable_last :- X = ({2}, 1), phrase(X, []).
+
+:- export(noncallable_after_fail/0).
+:- test noncallable_after_fail
+   + exception(error(type_error(callable, 1), _))
+   # "phrase/2 of a body with a number after {fail} raises the error
+      (the body is translated before it runs)".
+noncallable_after_fail :- X = ({fail}, 1), phrase(X, _).
+
+% (Ulrich's phrase page, #10: the body written in the goal is translated
+% at compile time; as phrase/2 calls the translated body with call/1,
+% the error is for the whole body, before running any of it)
+:- export(noncallable_goal_in_goal/0).
+:- test noncallable_goal_in_goal
+   + exception(error(type_error(callable, (_,_)), _))
+   # "phrase/2 of a body written in the goal with {1} after a terminal
+      that does not match".
+noncallable_goal_in_goal :- phrase(([a],{1}), []).
+
+:- export(noncallable_goal_first/0).
+:- test noncallable_goal_first
+   + exception(error(type_error(callable, (_,_)), _))
+   # "phrase/2 of a body written in the goal that starts with {2} (it
+      crashed the engine)".
+noncallable_goal_first :- phrase(({2},[a]), [a]).
+
+:- export(noncallable_goal_var/0).
+:- test noncallable_goal_var
+   + exception(error(type_error(callable, (_,_)), _))
+   # "the same body through a variable".
+noncallable_goal_var :- X = ({2},[a]), phrase(X, [a]).
+
+% (GitHub #111: the query is not translated, so that the error is
+% raised inside the catch/3)
 :- export(toplevel_noncallable/0).
-:- test toplevel_noncallable + (not_fails, no_exception, xfail)
+:- test toplevel_noncallable + (not_fails, no_exception)
    # "phrase/2 of a non-callable body in a toplevel query, caught".
 toplevel_noncallable :-
     toplevel("catch(phrase((1,{2}),[]),E,true), display(caught(E)), nl.\n",

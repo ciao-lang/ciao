@@ -311,6 +311,12 @@ Engine:
  - IMPROVED: `term_variables/2,3` takes time linear in the size of the
    term (it was quadratic in the number of variables: 10,000 variables
    took about 1 s), and ends for cyclic terms
+ - FIXED: `phrase/2,3` with a body that is not callable (e.g.,
+   `phrase((1,{2}),[])`) raise `type_error(callable,1)` (it was
+   `type_error(atom,1)`), and in a toplevel query `catch/3` catches it
+   (the query was aborted) (GitHub #111); a body with `{N}` gives the
+   same error written in the goal as through a variable (it failed, or
+   crashed the engine when `{N}` came first)
  - NEW: write option `variable_names/1` (ISO Cor.3): writes variables
    with the given names (GitHub #91)
  - FIXED: `atom_codes/2`, `atom_chars/2`, `number_codes/2`,

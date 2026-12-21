@@ -8,6 +8,7 @@
      isomodes]).
 
 :- use_module(library(terms), [copy_args/3]).
+:- use_module(library(dynamic/dynamic_rt), [wellformed_body/3]).
 
 :- doc(title,"Definite Clause Grammars (expansion module)").
 
@@ -118,6 +119,10 @@ dcg_and(X, Y, (X,Y)).
 % is_control(!).
 % is_control(if(_,_,_)).
 
+% (X is not a variable; a number is not callable: the error is raised
+% when translating, with the context of the caller unknown here)
+dcg_translate_dcg_atom(X, _, _, _) :- \+ callable(X), !,
+    throw(error(type_error(callable, X), _)).
 dcg_translate_dcg_atom(X, X1, S0, S) :-
     functor(X, F, A),
     A1 is A+1,
@@ -131,7 +136,20 @@ dcg_translate_dcg_atom(X, X1, S0, S) :-
 % Translate goals (for phrase/2, phrase/3)
 
 % TODO: missing check for module of phrase (use M for that)
+% The translation of phrase/2,3 when the body is known at compile time.
+% It must behave as phrase/2,3 called with that body, which call the
+% translated body with call/1: a non-callable nonterminal (a number) is
+% translated into raising the error, and a translated body with a goal
+% that is not callable (from {N}) is called with call/1, which raises
+% the error for the whole body before running any of it.  Otherwise the
+% translated body is inlined.
 dcg_translation_goal(phrase(X, S), G, M) :- nonvar(X),
-    dcg_translate_dcg(X, G, M, S, []).
+    dcg_translate_goal(X, G, M, S, []).
 dcg_translation_goal(phrase(X, S, S0), G, M) :- nonvar(X),
-    dcg_translate_dcg(X, G, M, S, S0).
+    dcg_translate_goal(X, G, M, S, S0).
+
+dcg_translate_goal(X, G, M, S, S0) :-
+    catch(dcg_translate_dcg(X, G0, M, S, S0),
+          error(type_error(callable, C), Ctx),
+          G0 = throw(error(type_error(callable, C), Ctx))),
+    ( wellformed_body(G0, +, _) -> G = G0 ; G = call(G0) ).
