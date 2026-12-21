@@ -331,6 +331,14 @@ retract_compiled_fact(Head) :-
     '$erase'(Ptr),
     '$unlock_predicate'(Root).
 
+% (a body with no variable goal is in the form of the stored bodies, as
+% both are module-expanded: they are unified directly, as for facts)
+retract_rule(Head, Body) :-
+    expanded_body(Body), !,
+    '$current_clauses'(Head, Root),
+    '$current_instance'(Head, Body, Root, Ptr, no_block),
+    '$erase'(Ptr),
+    '$unlock_predicate'(Root).
 retract_rule(Head, Body) :-
     '$current_clauses'(Head, Root),
     requalify_body(Body, Head, pattern, SrcBody),
@@ -532,6 +540,17 @@ requalify_conj(A, B, H, K, Out) :-
 
 metavar_form(clause, V, call(V)).
 metavar_form(pattern, V, V).
+
+% The expanded body B has no goal that is a variable (in the expanded
+% form, an 'internals:rt_module_exp'/6 goal, or B itself a variable)
+expanded_body(B) :- var(B), !, fail.
+expanded_body('basiccontrol:,'(A, B)) :- !, expanded_body(A), expanded_body(B).
+expanded_body('basiccontrol:;'(A, B)) :- !, expanded_body(A), expanded_body(B).
+expanded_body('basiccontrol:->'(A, B)) :- !, expanded_body(A), expanded_body(B).
+expanded_body('basiccontrol:\\+'(A)) :- !, expanded_body(A).
+expanded_body('hiord_rt:call'(A)) :- !, expanded_body(A).
+expanded_body('internals:rt_module_exp'(_, _, _, _, _, _)) :- !, fail.
+expanded_body(_).
 :- endif.
 
 :- if(defined(optim_comp)).
