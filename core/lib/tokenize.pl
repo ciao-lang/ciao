@@ -162,10 +162,22 @@ token('.').
     => (list(token,TokenList), dictionary(Dictionary)).
 
 read_tokens(TokenList, Dictionary) :-
+    read_tokens(TokenList, Dictionary, _).
+
+:- export(read_tokens/3).
+:- pred read_tokens(TokenList, Dictionary, Order) 
+    => (list(token,TokenList), dictionary(Dictionary))
+# "As @pred{read_tokens/2}; @var{Order} has a pair @tt{Name-Node} for
+   each variable name entered into @var{Dictionary}, in the order of
+   its first occurrence (@var{Node} is its value in the dictionary).
+   @var{Order} is open-ended, or ends in @tt{[]} if the tokenizer
+   stopped at a curly block (flag @tt{read_curly_blocks}).".
+
+read_tokens(TokenList, Dictionary, Order) :-
     getct1(Ch, Type),
     second_prompt(SP, SP),
     '$prompt'(Old, SP),
-    read_tokens(Type, Ch, Dictionary, TokenList),
+    read_tokens(Type, Ch, Dictionary, Order, TokenList),
     '$prompt'(_, Old).
 
 % The only difference between read_tokens_after_layout(Typ, Ch, D, Tokens)
@@ -174,24 +186,24 @@ read_tokens(TokenList, Dictionary) :-
 % how the parser can tell whether <atom> <paren> must be an operator
 % application or an ordinary function symbol application.
 
-read_tokens_after_layout(5, 0'(, Dict, Tokens) :- !,
+read_tokens_after_layout(5, 0'(, Dict, Order, Tokens) :- !,
     getct1(NextCh, NextTyp),
     ( NextCh = 0') ->
         Tokens = [atom('()')|Tokens_],
         getct(NextCh2, NextTyp2),
-        read_tokens(NextTyp2, NextCh2, Dict, Tokens_)
+        read_tokens(NextTyp2, NextCh2, Dict, Order, Tokens_)
     ;
         Tokens = [' ('|Tokens_],
-        read_tokens(NextTyp, NextCh, Dict, Tokens_)
+        read_tokens(NextTyp, NextCh, Dict, Order, Tokens_)
     ).
-read_tokens_after_layout(Typ, Ch, Dict, Tokens) :-
-    read_tokens(Typ, Ch, Dict, Tokens).
+read_tokens_after_layout(Typ, Ch, Dict, Order, Tokens) :-
+    read_tokens(Typ, Ch, Dict, Order, Tokens).
 
-read_tokens(-1, _, _, []).                      % end of file
-read_tokens(0, _, Dict, Tokens) :-              % layout
+read_tokens(-1, _, _, _, []).                   % end of file
+read_tokens(0, _, Dict, Order, Tokens) :-       % layout
     getct1(NextCh, NextTyp),
-    read_tokens_after_layout(NextTyp, NextCh, Dict, Tokens).
-read_tokens(1, Ch0, Dict, [Atom|Tokens]) :-     % small letter: atom
+    read_tokens_after_layout(NextTyp, NextCh, Dict, Order, Tokens).
+read_tokens(1, Ch0, Dict, Order, [Atom|Tokens]) :-  % small letter: atom
     S = [Ch0|S0],
     getct(Ch, Typ),
     read_name(Typ, Ch, S0, NextCh, NextTyp),
@@ -200,47 +212,46 @@ read_tokens(1, Ch0, Dict, [Atom|Tokens]) :-     % small letter: atom
         unquoted_atom_token(A, Atom)
     ; Atom = Atom0
     ),
-    read_tokens(NextTyp, NextCh, Dict, Tokens).
-read_tokens(2, Ch0, Dict, [var(Var,S)|Tokens]) :- % capital letter: variable
+    read_tokens(NextTyp, NextCh, Dict, Order, Tokens).
+read_tokens(2, Ch0, Dict, Order, [var(Var,S)|Tokens]) :- % capital letter: variable
     S = [Ch0|S0],
     getct(Ch, Typ),
     read_name(Typ, Ch, S0, NextCh, NextTyp),
     ( S = "_" ->                             % anonymous variable
-        true
-    ; dic_lookup(Dict, S, Node),            % lookup/enter in dictionary
-      check_singleton(Node, Var)
+        Order1 = Order
+    ; var_node(Dict, S, Var, Order, Order1) % lookup/enter in dictionary
     ),
-    read_tokens(NextTyp, NextCh, Dict, Tokens).
-read_tokens(3, Ch, Dict, [number(N)|Tokens]) :-  % number
-    read_number(Ch, N, Dict, Tokens).         % reads continuation too.
-read_tokens(4, 0'/, Dict, Tokens) :- !,          % comment if an '*' follows
+    read_tokens(NextTyp, NextCh, Dict, Order1, Tokens).
+read_tokens(3, Ch, Dict, Order, [number(N)|Tokens]) :-  % number
+    read_number(Ch, N, Dict, Order, Tokens).  % reads continuation too.
+read_tokens(4, 0'/, Dict, Order, Tokens) :- !,   % comment if an '*' follows
     getct(NextCh, NextTyp),
-    read_possible_comment(NextTyp, NextCh, Dict, Tokens).
-read_tokens(4, 0'., Dict, Tokens) :- !,          % end token or graphic atom
+    read_possible_comment(NextTyp, NextCh, Dict, Order, Tokens).
+read_tokens(4, 0'., Dict, Order, Tokens) :- !,   % end token or graphic atom
     getct(NextCh, NextTyp),         
-    read_fullstop(NextTyp, NextCh, Dict, Tokens).
-read_tokens(4, Ch, Dict, [Atom|Tokens]) :-       % graphic atom
+    read_fullstop(NextTyp, NextCh, Dict, Order, Tokens).
+read_tokens(4, Ch, Dict, Order, [Atom|Tokens]) :-  % graphic atom
     S = [Ch|Chars],
     getct(AnotherCh, Typ),
     read_symbol(Typ, AnotherCh, Chars, NextCh, NextTyp),
     atom_token(S, Atom),
-    read_tokens(NextTyp, NextCh, Dict, Tokens).
-read_tokens(5, Ch, Dict, Tokens) :-
+    read_tokens(NextTyp, NextCh, Dict, Order, Tokens).
+read_tokens(5, Ch, Dict, Order, Tokens) :-
     ( Ch > 0x7F -> % beyond ASCII: a symbol, a bracket or a quote (PIP 0112, 4.2, 4.3)
         '$rune_punct'(Ch, Kind, Partner),
-        read_tokens_punct(Kind, Ch, Partner, Dict, Tokens)
-    ; read_tokens_solo(Ch, Dict, Tokens)
+        read_tokens_punct(Kind, Ch, Partner, Dict, Order, Tokens)
+    ; read_tokens_solo(Ch, Dict, Order, Tokens)
     ).
 
-read_tokens(7, Ch, Dict, [Error|Tokens]) :- !,
+read_tokens(7, Ch, Dict, Order, [Error|Tokens]) :- !,
     % A character outside every syntax class (PIP 0112, 4.4.2): an
     % error token, and the clause is read to its end
     ( bidi_override(Ch) -> Error = bidi_override(Ch)
     ; Error = illegal_character(Ch)
     ),
     getct(NextCh, NextTyp),
-    read_tokens(NextTyp, NextCh, Dict, Tokens).
-read_tokens(6, Ch, Dict, [Token|Tokens]) :- !,
+    read_tokens(NextTyp, NextCh, Dict, Order, Tokens).
+read_tokens(6, Ch, Dict, Order, [Token|Tokens]) :- !,
     % Other Unicode XID_Continue is treated as 'solo' when it appears
     % as first character, but for the combining marks, ZWNJ and ZWJ,
     % which never start a token (PIP 0112, 4.4.2)
@@ -249,98 +260,100 @@ read_tokens(6, Ch, Dict, [Token|Tokens]) :- !,
       unquoted_atom_token(A, Token)
     ),
     getct(NextCh, NextTyp),
-    read_tokens(NextTyp, NextCh, Dict, Tokens).
+    read_tokens(NextTyp, NextCh, Dict, Order, Tokens).
 
-% read_possible_comment(Typ, Ch, Dict, Tokens)
+% read_possible_comment(Typ, Ch, Dict, Order, Tokens)
 % checks to see whether / + Ch is a / + * comment or a symbol.  If the
 % former, it skips the comment.  If the latter it just calls read_symbol.
 %
 % ('/' has been read)
-read_possible_comment(4, 0'*, Dict, Tokens) :- !,
-    read_comment(block, Dict, Tokens).
-read_possible_comment(Typ, Ch, Dict, [Atom|Tokens]) :-
+read_possible_comment(4, 0'*, Dict, Order, Tokens) :- !,
+    read_comment(block, Dict, Order, Tokens).
+read_possible_comment(Typ, Ch, Dict, Order, [Atom|Tokens]) :-
     read_symbol(Typ, Ch, Chars, NextCh, NextTyp), % might read 0 chars
     atom_token([0'/|Chars], Atom),
-    read_tokens(NextTyp, NextCh, Dict, Tokens).
+    read_tokens(NextTyp, NextCh, Dict, Order, Tokens).
 
 % A symbol, an atom by itself
-read_tokens_punct(0, Ch, _, Dict, [Atom|Tokens]) :-
+read_tokens_punct(0, Ch, _, Dict, Order, [Atom|Tokens]) :-
     atom_codes(A, [Ch]),
     unquoted_atom_token(A, Atom),
     getct(NextCh, NextTyp),
-    read_tokens(NextTyp, NextCh, Dict, Tokens).
+    read_tokens(NextTyp, NextCh, Dict, Order, Tokens).
 % An opening bracket
-read_tokens_punct(1, Ch, Close, Dict, [open_bracket(Ch, Close)|Tokens]) :-
+read_tokens_punct(1, Ch, Close, Dict, Order, [open_bracket(Ch, Close)|Tokens]) :-
     getct1(NextCh, NextTyp),
-    read_tokens(NextTyp, NextCh, Dict, Tokens).
+    read_tokens(NextTyp, NextCh, Dict, Order, Tokens).
 % A closing bracket
-read_tokens_punct(2, Ch, _, Dict, [close_bracket(Ch)|Tokens]) :-
+read_tokens_punct(2, Ch, _, Dict, Order, [close_bracket(Ch)|Tokens]) :-
     getct1(NextCh, NextTyp),
-    read_tokens(NextTyp, NextCh, Dict, Tokens).
+    read_tokens(NextTyp, NextCh, Dict, Order, Tokens).
 % A bracket with no pair (an error)
-read_tokens_punct(3, Ch, _, Dict, [unpaired_bracket(Ch)|Tokens]) :-
+read_tokens_punct(3, Ch, _, Dict, Order, [unpaired_bracket(Ch)|Tokens]) :-
     getct(NextCh, NextTyp),
-    read_tokens(NextTyp, NextCh, Dict, Tokens).
+    read_tokens(NextTyp, NextCh, Dict, Order, Tokens).
 % An opening quote: the text up to its closing quote, as a "..." text
 % (but the closing quote is never doubled, and it does not nest)
-read_tokens_punct(4, _, Close, Dict, Tokens) :-
+read_tokens_punct(4, _, Close, Dict, Order, Tokens) :-
     getct(Ch, Typ),
-    read_quoted(Typ, Ch, Close, Dict, Tokens).
+    read_quoted(Typ, Ch, Close, Dict, Order, Tokens).
 % A closing quote alone (an error)
-read_tokens_punct(5, Ch, _, Dict, [close_quote(Ch)|Tokens]) :-
+read_tokens_punct(5, Ch, _, Dict, Order, [close_quote(Ch)|Tokens]) :-
     getct(NextCh, NextTyp),
-    read_tokens(NextTyp, NextCh, Dict, Tokens).
+    read_tokens(NextTyp, NextCh, Dict, Order, Tokens).
 
-read_tokens_solo(0'!, Dict, [atom(!)|Tokens]) :-
+read_tokens_solo(0'!, Dict, Order, [atom(!)|Tokens]) :-
     getct(NextCh, NextTyp),
-    read_tokens(NextTyp, NextCh, Dict, Tokens).
-read_tokens_solo(0';, Dict, [atom(;)|Tokens]) :-
+    read_tokens(NextTyp, NextCh, Dict, Order, Tokens).
+read_tokens_solo(0';, Dict, Order, [atom(;)|Tokens]) :-
     getct(NextCh, NextTyp),
-    read_tokens(NextTyp, NextCh, Dict, Tokens).
-read_tokens_solo(0'%, Dict, Tokens) :-          % comment
-    read_comment(line, Dict, Tokens).
-read_tokens_solo(0'(, Dict, Tokens) :-
+    read_tokens(NextTyp, NextCh, Dict, Order, Tokens).
+read_tokens_solo(0'%, Dict, Order, Tokens) :-   % comment
+    read_comment(line, Dict, Order, Tokens).
+read_tokens_solo(0'(, Dict, Order, Tokens) :-
     getct1(NextCh, NextTyp),
     ( NextCh = 0') ->
         Tokens = [atom('()')|Tokens_],
         getct(NextCh2, NextTyp2),
-        read_tokens(NextTyp2, NextCh2, Dict, Tokens_)
+        read_tokens(NextTyp2, NextCh2, Dict, Order, Tokens_)
     ;
         Tokens = ['('|Tokens_],
-        read_tokens(NextTyp, NextCh, Dict, Tokens_)
+        read_tokens(NextTyp, NextCh, Dict, Order, Tokens_)
     ).
-read_tokens_solo(0'), Dict, [')'|Tokens]) :-
+read_tokens_solo(0'), Dict, Order, [')'|Tokens]) :-
     getct1(NextCh, NextTyp),
-    read_tokens(NextTyp, NextCh, Dict, Tokens).
-read_tokens_solo(0',, Dict, [','|Tokens]) :-
+    read_tokens(NextTyp, NextCh, Dict, Order, Tokens).
+read_tokens_solo(0',, Dict, Order, [','|Tokens]) :-
     getct1(NextCh, NextTyp),
-    read_tokens(NextTyp, NextCh, Dict, Tokens).
-read_tokens_solo(0'[, Dict, ['['|Tokens]) :-
+    read_tokens(NextTyp, NextCh, Dict, Order, Tokens).
+read_tokens_solo(0'[, Dict, Order, ['['|Tokens]) :-
     getct1(NextCh, NextTyp),
-    read_tokens(NextTyp, NextCh, Dict, Tokens).
-read_tokens_solo(0'], Dict, [']'|Tokens]) :-
+    read_tokens(NextTyp, NextCh, Dict, Order, Tokens).
+read_tokens_solo(0'], Dict, Order, [']'|Tokens]) :-
     getct1(NextCh, NextTyp),
-    read_tokens(NextTyp, NextCh, Dict, Tokens).
-read_tokens_solo(0'{, Dict, ['{'|Tokens]) :-
+    read_tokens(NextTyp, NextCh, Dict, Order, Tokens).
+read_tokens_solo(0'{, Dict, Order, ['{'|Tokens]) :-
     ( current_prolog_flag(read_curly_blocks, on) ->
         % When reading curly blocks, the tokenizer suspends
-        % when '{' is found (not only after '.').
-        Tokens = []
+        % when '{' is found (not only after '.').  The names of the
+        % block go to other dictionaries: close the order list.
+        Tokens = [],
+        Order = []
     ; getct1(NextCh, NextTyp),
-      read_tokens(NextTyp, NextCh, Dict, Tokens)
+      read_tokens(NextTyp, NextCh, Dict, Order, Tokens)
     ).
-read_tokens_solo(0'|, Dict, ['|'|Tokens]) :-
+read_tokens_solo(0'|, Dict, Order, ['|'|Tokens]) :-
     getct1(NextCh, NextTyp),
-    read_tokens(NextTyp, NextCh, Dict, Tokens).
-read_tokens_solo(0'}, Dict, ['}'|Tokens]) :-
+    read_tokens(NextTyp, NextCh, Dict, Order, Tokens).
+read_tokens_solo(0'}, Dict, Order, ['}'|Tokens]) :-
     getct1(NextCh, NextTyp),
-    read_tokens(NextTyp, NextCh, Dict, Tokens).
-read_tokens_solo(0'", Dict, Tokens) :-  % "string"
+    read_tokens(NextTyp, NextCh, Dict, Order, Tokens).
+read_tokens_solo(0'", Dict, Order, Tokens) :-  % "string"
     getct(Ch, Typ),
-    read_quoted(Typ, Ch, 0'", Dict, Tokens).
-read_tokens_solo(0''', Dict, Tokens) :- % 'atom'
+    read_quoted(Typ, Ch, 0'", Dict, Order, Tokens).
+read_tokens_solo(0''', Dict, Order, Tokens) :- % 'atom'
     getct(Ch, Typ),
-    read_quoted(Typ, Ch, 0''', Dict, Tokens).
+    read_quoted(Typ, Ch, 0''', Dict, Order, Tokens).
 
 % read_name(Typ, Char, String, LastCh, LastTyp)
 % reads a sequence of letters, digits, and underscores, and returns
@@ -372,64 +385,64 @@ read_symbol(4, Char, String, LastCh, LastTyp) :- !,
     read_symbol(NextTyp, NextCh, Chars, LastCh, LastTyp).
 read_symbol(LastTyp, LastCh, [], LastCh, LastTyp).
 
-% read_fullstop(Typ, Char, Dict, Tokens)
+% read_fullstop(Typ, Char, Dict, Order, Tokens)
 % looks at the next character after a full stop.  If the next character is
 % an end of file, a layout character or %, this is a clause terminator, else
 % this is just an ordinary symbol and we call read_symbol to process it.
 
-read_fullstop(-1, _, _, [.]) :- !. % end of file
-read_fullstop(0, _, _Dict, [.]) :- !. % END OF CLAUSE
-read_fullstop(5, 0'%, _, Tokens) :- !,          % END OF CLAUSE
+read_fullstop(-1, _, _, _, [.]) :- !. % end of file
+read_fullstop(0, _, _Dict, _, [.]) :- !. % END OF CLAUSE
+read_fullstop(5, 0'%, _, _, Tokens) :- !,       % END OF CLAUSE
     % TODO: read doccomment?
     skip_line_comment(Tokens, [.]).          % skip newline
-read_fullstop(Typ, Ch, Dict, [Atom|Tokens]) :-
+read_fullstop(Typ, Ch, Dict, Order, [Atom|Tokens]) :-
     read_symbol(Typ, Ch, S, NextCh, NextTyp),   % symbol
     atom_token([0'.|S], Atom),
-    read_tokens(NextTyp, NextCh, Dict, Tokens).
+    read_tokens(NextTyp, NextCh, Dict, Order, Tokens).
 
-% read_quoted(Typ, Ch, Quote, Dict, Tokens)
+% read_quoted(Typ, Ch, Quote, Dict, Order, Tokens)
 % reads an atom or string (delimited by Quote characters), then
 % continue reading tokens.
 
-read_quoted(Typ, Ch, Quote, Dict, Tokens) :-
-    read_quoted_(Typ, Ch, S, Quote, Dict, S, Tokens).
+read_quoted(Typ, Ch, Quote, Dict, Order, Tokens) :-
+    read_quoted_(Typ, Ch, S, Quote, Dict, Order, S, Tokens).
 
-read_quoted_(-1, _, [], Quote, _Dict, S, Tokens) :- !,
+read_quoted_(-1, _, [], Quote, _Dict, _, S, Tokens) :- !,
     % Not expected end_of_file in quoted atom or string
     quoted_token(Quote, S, Tokens, Tokens1),
     Tokens1 = [unexpected(-1)].
-read_quoted_(5, Quote, Chars, Quote, Dict, S, Tokens) :- !,
+read_quoted_(5, Quote, Chars, Quote, Dict, Order, S, Tokens) :- !,
     getct(Ch, Typ),                     % closing or doubled quote
-    read_quoted_end(Typ, Ch, Quote, Chars, Dict, S, Tokens).
-read_quoted_(4, 92, Chars, Quote, Dict, S, Tokens) :-
+    read_quoted_end(Typ, Ch, Quote, Chars, Dict, Order, S, Tokens).
+read_quoted_(4, 92, Chars, Quote, Dict, Order, S, Tokens) :-
     current_prolog_flag(character_escapes, CEF),     % escaped character
     CEF \== off,
     !,
     getct(Ch, Typ),                
     escape_error(Typ, Ch, CEF, Tokens, Tokens1),
     escape_sequence(Typ, Ch, CEF, Chars, RestChars, OtTyp, OtCh),
-    read_quoted_(OtTyp, OtCh, RestChars, Quote, Dict, S, Tokens1).
-read_quoted_(_Typ, Char, Chars, Quote, _Dict, S, Tokens) :-
+    read_quoted_(OtTyp, OtCh, RestChars, Quote, Dict, Order, S, Tokens1).
+read_quoted_(_Typ, Char, Chars, Quote, _Dict, _, S, Tokens) :-
     % Do not allow newline if quoting an atom
     Char = 0'\n, Quote = 0''', !,
     Chars = [],
     quoted_token(Quote, S, Tokens, Tokens1),
     Tokens1 = [unexpected(Char)].
-read_quoted_(7, Char, [Char|Chars], Quote, Dict, S, [bidi_override(Char)|Tokens]) :-
+read_quoted_(7, Char, [Char|Chars], Quote, Dict, Order, S, [bidi_override(Char)|Tokens]) :-
     bidi_override(Char), !,             % allowed only as an escape
     getct(Ch, Typ),
-    read_quoted_(Typ, Ch, Chars, Quote, Dict, S, Tokens).
-read_quoted_(_, Char, [Char|Chars], Quote, Dict, S, Tokens) :-
+    read_quoted_(Typ, Ch, Chars, Quote, Dict, Order, S, Tokens).
+read_quoted_(_, Char, [Char|Chars], Quote, Dict, Order, S, Tokens) :-
     getct(Ch, Typ),                     % ordinary character
-    read_quoted_(Typ, Ch, Chars, Quote, Dict, S, Tokens).
+    read_quoted_(Typ, Ch, Chars, Quote, Dict, Order, S, Tokens).
 
-read_quoted_end(5, Quote, Quote, [Quote|Chars], Dict, S, Tokens) :-
+read_quoted_end(5, Quote, Quote, [Quote|Chars], Dict, Order, S, Tokens) :-
     Quote =< 0x7F, !,
     getct(Ch, Typ),                     % doubled quote
-    read_quoted_(Typ, Ch, Chars, Quote, Dict, S, Tokens).
-read_quoted_end(NextTyp, NextCh, Quote, [], Dict, S, Tokens) :-
+    read_quoted_(Typ, Ch, Chars, Quote, Dict, Order, S, Tokens).
+read_quoted_end(NextTyp, NextCh, Quote, [], Dict, Order, S, Tokens) :-
     quoted_token(Quote, S, Tokens, Tokens0),
-    read_tokens(NextTyp, NextCh, Dict, Tokens0).
+    read_tokens(NextTyp, NextCh, Dict, Order, Tokens0).
 
 quoted_token(0''', S, Tokens, Tokens0) :- !,
     atom_token(S, Token), Tokens = [Token|Tokens0].
@@ -590,143 +603,140 @@ hexa_digit(1, D) :- D =< 0'f.
 %   0 x <hex-digits>                            hexadecimal integer
 %
 
-read_number(0'0, N, Dict, Tokens) :- !,
+read_number(0'0, N, Dict, Order, Tokens) :- !,
     getct(Ch, Typ),
-    read_after_0(Typ, Ch, N, Dict, Tokens).
-read_number(D, N, Dict, Tokens) :-
+    read_after_0(Typ, Ch, N, Dict, Order, Tokens).
+read_number(D, N, Dict, Order, Tokens) :-
     getct(Ch, Typ),
-    read_digits(Typ, Ch, S, [D|S], N, Dict, Tokens).
+    read_digits(Typ, Ch, S, [D|S], N, Dict, Order, Tokens).
 
-read_after_0(3, D, N, Dict, Tokens) :- !,
+read_after_0(3, D, N, Dict, Order, Tokens) :- !,
     getct(Ch, Typ),
-    read_digits(Typ, Ch, S, [D|S], N, Dict, Tokens).
-read_after_0(4, 0'., N, Dict, Tokens) :- !,
+    read_digits(Typ, Ch, S, [D|S], N, Dict, Order, Tokens).
+read_after_0(4, 0'., N, Dict, Order, Tokens) :- !,
     getct(Ch, Typ),
-    read_after_period(Typ, Ch, S, [0'0|S], N, Dict, Tokens).
-read_after_0(1, 0'b, N, Dict, Tokens) :- !,
+    read_after_period(Typ, Ch, S, [0'0|S], N, Dict, Order, Tokens).
+read_after_0(1, 0'b, N, Dict, Order, Tokens) :- !,
     read_based_int(2, S, EndTyp, EndCh),
-    based_int_or_atom(S, 2, 0'b, N, EndTyp, EndCh, Dict, Tokens).
-read_after_0(1, 0'o, N, Dict, Tokens) :- !,
+    based_int_or_atom(S, 2, 0'b, N, EndTyp, EndCh, Dict, Order, Tokens).
+read_after_0(1, 0'o, N, Dict, Order, Tokens) :- !,
     read_based_int(8, S, EndTyp, EndCh),
-    based_int_or_atom(S, 8, 0'o, N, EndTyp, EndCh, Dict, Tokens).
-read_after_0(1, 0'x, N, Dict, Tokens) :- !,
+    based_int_or_atom(S, 8, 0'o, N, EndTyp, EndCh, Dict, Order, Tokens).
+read_after_0(1, 0'x, N, Dict, Order, Tokens) :- !,
     read_based_int(16, S, EndTyp, EndCh),
-    based_int_or_atom(S, 16, 0'x, N, EndTyp, EndCh, Dict, Tokens).
-read_after_0(5, 0''', N, Dict, Tokens) :- !,
+    based_int_or_atom(S, 16, 0'x, N, EndTyp, EndCh, Dict, Order, Tokens).
+read_after_0(5, 0''', N, Dict, Order, Tokens) :- !,
     getct(Ch, Typ),
-    read_quoted_character(Typ, Ch, N, Dict, Tokens).
-read_after_0(Typ, Ch, 0, Dict, Tokens) :-
-    read_tokens(Typ, Ch, Dict, Tokens).
+    read_quoted_character(Typ, Ch, N, Dict, Order, Tokens).
+read_after_0(Typ, Ch, 0, Dict, Order, Tokens) :-
+    read_tokens(Typ, Ch, Dict, Order, Tokens).
 
-read_digits(3, D, [D|S], S0, N, Dict, Tokens) :- !,
+read_digits(3, D, [D|S], S0, N, Dict, Order, Tokens) :- !,
     getct(Ch, Typ),
-    read_digits(Typ, Ch, S, S0, N, Dict, Tokens).
-read_digits(4, 0'., S, S0, N, Dict, Tokens) :- !,
+    read_digits(Typ, Ch, S, S0, N, Dict, Order, Tokens).
+read_digits(4, 0'., S, S0, N, Dict, Order, Tokens) :- !,
     getct(Ch, Typ),
-    read_after_period(Typ, Ch, S, S0, N, Dict, Tokens).
-read_digits(5, 0''', [], S0, N, Dict, Tokens) :-
+    read_after_period(Typ, Ch, S, S0, N, Dict, Order, Tokens).
+read_digits(5, 0''', [], S0, N, Dict, Order, Tokens) :-
     number_codes(Base, 10, S0),
     Base >= 2,
     Base =< 36, !,
     read_based_int(Base, S1, EndTyp, EndCh),
-    based_int_or_quoted(S1, Base, N, EndTyp, EndCh, Dict, Tokens).
-read_digits(Typ, Ch, [], S0, N, Dict, Tokens) :-
+    based_int_or_quoted(S1, Base, N, EndTyp, EndCh, Dict, Order, Tokens).
+read_digits(Typ, Ch, [], S0, N, Dict, Order, Tokens) :-
     number_codes(N, 10, S0),
-    read_tokens(Typ, Ch, Dict, Tokens).
+    read_tokens(Typ, Ch, Dict, Order, Tokens).
 
-read_after_period(3, D, [0'.,D|S], S0, N, Dict, Tokens) :- !,
+read_after_period(3, D, [0'.,D|S], S0, N, Dict, Order, Tokens) :- !,
     getct(Ch, Typ),
-    read_after_float(Typ, Ch, S, S0, N, Dict, Tokens).
-read_after_period(2, 0'N, [], "0", Nan, Dict, Tokens) :- !,
+    read_after_float(Typ, Ch, S, S0, N, Dict, Order, Tokens).
+read_after_period(2, 0'N, [], "0", Nan, Dict, Order, Tokens) :- !,
     getct(Ch, Typ),
-    read_inf_or_nan(Ch, Typ, 0'N, Nan, Dict, Tokens).
-read_after_period(2, 0'I, [], "0", Inf, Dict, Tokens) :- !,
+    read_inf_or_nan(Ch, Typ, 0'N, Nan, Dict, Order, Tokens).
+read_after_period(2, 0'I, [], "0", Inf, Dict, Order, Tokens) :- !,
     getct(Ch, Typ),
-    read_inf_or_nan(Ch, Typ, 0'I, Inf, Dict, Tokens).
-read_after_period(Typ, Ch, [], S0, N, Dict, Tokens) :-
+    read_inf_or_nan(Ch, Typ, 0'I, Inf, Dict, Order, Tokens).
+read_after_period(Typ, Ch, [], S0, N, Dict, Order, Tokens) :-
     number_codes(N, 10, S0),
-    read_fullstop(Typ, Ch, Dict, Tokens).
+    read_fullstop(Typ, Ch, Dict, Order, Tokens).
 
-read_after_float(3, D, [D|S], S0, N, Dict, Tokens) :- !,
+read_after_float(3, D, [D|S], S0, N, Dict, Order, Tokens) :- !,
     getct(Ch, Typ),
-    read_after_float(Typ, Ch, S, S0, N, Dict, Tokens).
-read_after_float(1, 0'e, S, S0, N, Dict, Tokens) :- !,
+    read_after_float(Typ, Ch, S, S0, N, Dict, Order, Tokens).
+read_after_float(1, 0'e, S, S0, N, Dict, Order, Tokens) :- !,
     getct(Ch, Typ),
-    read_after_float_e(Typ, Ch, 0'e, S, S0, N, Dict, Tokens).
-read_after_float(2, 0'E, S, S0, N, Dict, Tokens) :- !,
+    read_after_float_e(Typ, Ch, 0'e, S, S0, N, Dict, Order, Tokens).
+read_after_float(2, 0'E, S, S0, N, Dict, Order, Tokens) :- !,
     getct(Ch, Typ),
-    read_after_float_e(Typ, Ch, 0'E, S, S0, N, Dict, Tokens).
-read_after_float(Typ, Ch, [], S0, N, Dict, Tokens) :-
+    read_after_float_e(Typ, Ch, 0'E, S, S0, N, Dict, Order, Tokens).
+read_after_float(Typ, Ch, [], S0, N, Dict, Order, Tokens) :-
     number_codes(N, 10, S0),
-    read_tokens(Typ, Ch, Dict, Tokens).
+    read_tokens(Typ, Ch, Dict, Order, Tokens).
 
-read_after_float_e(3, D, E, [E,D|S], S0, N, Dict, Tokens) :- !,
+read_after_float_e(3, D, E, [E,D|S], S0, N, Dict, Order, Tokens) :- !,
     getct(Ch, Typ),
-    read_after_exp(Typ, Ch, S, S0, N, Dict, Tokens).
-read_after_float_e(4, 0'+, E, S, S0, N, Dict, Tokens) :- !,
+    read_after_exp(Typ, Ch, S, S0, N, Dict, Order, Tokens).
+read_after_float_e(4, 0'+, E, S, S0, N, Dict, Order, Tokens) :- !,
     getct(Ch, Typ),
-    read_after_float_e_sign(Typ, Ch, E, 0'+, S, S0, N, Dict, Tokens).
-read_after_float_e(4, 0'-, E, S, S0, N, Dict, Tokens) :- !,
+    read_after_float_e_sign(Typ, Ch, E, 0'+, S, S0, N, Dict, Order, Tokens).
+read_after_float_e(4, 0'-, E, S, S0, N, Dict, Order, Tokens) :- !,
     getct(Ch, Typ),
-    read_after_float_e_sign(Typ, Ch, E, 0'-, S, S0, N, Dict, Tokens).
-read_after_float_e(Typ, Ch, E, [], S0, N, Dict, Tokens) :-
+    read_after_float_e_sign(Typ, Ch, E, 0'-, S, S0, N, Dict, Order, Tokens).
+read_after_float_e(Typ, Ch, E, [], S0, N, Dict, Order, Tokens) :-
     number_codes(N, 10, S0),
-    token_start_e(E, Typ, Ch, Dict, Tokens).
+    token_start_e(E, Typ, Ch, Dict, Order, Tokens).
 
-read_after_float_e_sign(3, D, E, Sign, [E,Sign,D|S], S0, N, Dict, Tokens):-!,
+read_after_float_e_sign(3, D, E, Sign, [E,Sign,D|S], S0, N, Dict, Order, Tokens):-!,
     getct(Ch, Typ),
-    read_after_exp(Typ, Ch, S, S0, N, Dict, Tokens). 
-read_after_float_e_sign(Typ, Ch, E, Sign, [], S0, N, Dict, Tokens) :-
+    read_after_exp(Typ, Ch, S, S0, N, Dict, Order, Tokens). 
+read_after_float_e_sign(Typ, Ch, E, Sign, [], S0, N, Dict, Order, Tokens) :-
     number_codes(N, 10, S0),
-    token_start_e_sign(E, Sign, Typ, Ch, Dict, Tokens).
+    token_start_e_sign(E, Sign, Typ, Ch, Dict, Order, Tokens).
 
-read_after_exp(3, D, [D|S], S0, N, Dict, Tokens) :- !,
+read_after_exp(3, D, [D|S], S0, N, Dict, Order, Tokens) :- !,
     getct(Ch, Typ),
-    read_after_exp(Typ, Ch, S, S0, N, Dict, Tokens).
-read_after_exp(Typ, Ch, [], S0, N, Dict, Tokens) :-
+    read_after_exp(Typ, Ch, S, S0, N, Dict, Order, Tokens).
+read_after_exp(Typ, Ch, [], S0, N, Dict, Order, Tokens) :-
     number_codes(N, 10, S0),
-    read_tokens(Typ, Ch, Dict, Tokens).
+    read_tokens(Typ, Ch, Dict, Order, Tokens).
 
-token_start_e(0'e, Typ, Ch, Dict, [Atom|Tokens]) :-
+token_start_e(0'e, Typ, Ch, Dict, Order, [Atom|Tokens]) :-
     read_name(Typ, Ch, S0, NextCh, NextTyp),
     atom_token([0'e|S0], Atom),
-    read_tokens(NextTyp, NextCh, Dict, Tokens).
-token_start_e(0'E, Typ, Ch, Dict, [var(Var,S)|Tokens]) :-
+    read_tokens(NextTyp, NextCh, Dict, Order, Tokens).
+token_start_e(0'E, Typ, Ch, Dict, Order, [var(Var,S)|Tokens]) :-
     S = [0'E|S0],
     read_name(Typ, Ch, S0, NextCh, NextTyp),
-    dic_lookup(Dict, S, Node),
-    check_singleton(Node, Var),
-    read_tokens(NextTyp, NextCh, Dict, Tokens).
+    var_node(Dict, S, Var, Order, Order1),
+    read_tokens(NextTyp, NextCh, Dict, Order1, Tokens).
 
-token_start_e_sign(0'e, Sign, Typ, Ch, Dict, [atom(e)|Tokens]) :-
-    token_start_sign(Sign, Typ, Ch, Dict, Tokens).
-token_start_e_sign(0'E, Sign, Typ, Ch, Dict, [var(Var,[0'E])|Tokens]) :-
-    dic_lookup(Dict, [0'E], Node),
-    check_singleton(Node, Var),
-    token_start_sign(Sign, Typ, Ch, Dict, Tokens).
+token_start_e_sign(0'e, Sign, Typ, Ch, Dict, Order, [atom(e)|Tokens]) :-
+    token_start_sign(Sign, Typ, Ch, Dict, Order, Tokens).
+token_start_e_sign(0'E, Sign, Typ, Ch, Dict, Order, [var(Var,[0'E])|Tokens]) :-
+    var_node(Dict, [0'E], Var, Order, Order1),
+    token_start_sign(Sign, Typ, Ch, Dict, Order1, Tokens).
 
-token_start_sign(Sign, Typ, Ch, Dict, [Atom|Tokens]) :- 
+token_start_sign(Sign, Typ, Ch, Dict, Order, [Atom|Tokens]) :- 
     read_symbol(Typ, Ch, Chars, NextCh, NextTyp),
     atom_token([Sign|Chars], Atom),
-    read_tokens(NextTyp, NextCh, Dict, Tokens).
+    read_tokens(NextTyp, NextCh, Dict, Order, Tokens).
 
 % Maybe read 0.Inf or 0.Nan ('0'+'.'+Char0 has been read)
-read_inf_or_nan(Ch, Typ, Char0, Num, Dict, Tokens) :- !,
+read_inf_or_nan(Ch, Typ, Char0, Num, Dict, Order, Tokens) :- !,
     S = [Char0|S0],
     read_name(Typ, Ch, S0, NextCh, NextTyp),
     ( S = "Nan" ->
         number_codes(Num,10,"0.Nan"), % Num is 0/0
-        Tokens = Tokens0
+        Tokens = Tokens0, Order1 = Order
     ; S = "Inf" ->
         number_codes(Num,10,"0.Inf"), % Num is 1/0
-        Tokens = Tokens0
+        Tokens = Tokens0, Order1 = Order
     ; % none, read as a 0+'.'+variable
       Num = 0,
-      dic_lookup(Dict, S, Node),
-      check_singleton(Node, Var),
+      var_node(Dict, S, Var, Order, Order1),
       Tokens = [atom(.),var(Var,S)|Tokens0]
     ),
-    read_tokens(NextTyp, NextCh, Dict, Tokens0).
+    read_tokens(NextTyp, NextCh, Dict, Order1, Tokens0).
 
 read_based_int(Base, S, EndTyp, EndCh) :-
     MaxDigit is 0'0+Base-1,
@@ -748,61 +758,69 @@ read_based_int_digits(1, D, MaxDigit, MaxLetter, [D|Ds], EndTyp, EndCh) :-
     read_based_int_digits(Typ, Ch, MaxDigit, MaxLetter, Ds, EndTyp, EndCh).
 read_based_int_digits(Typ, Ch, _, _, [], Typ, Ch).
 
-based_int_or_atom([], _, L, 0, Typ, Ch, Dict, [Atom|Tokens]) :- !,
+based_int_or_atom([], _, L, 0, Typ, Ch, Dict, Order, [Atom|Tokens]) :- !,
     read_name(Typ, Ch, S0, NextCh, NextTyp),    % not based int, start of
     atom_token([L|S0], Atom),                   % atom with letter L      
-    read_tokens(NextTyp, NextCh, Dict, Tokens).
-based_int_or_atom(S, Base, _, N, Typ, Ch, Dict, Tokens) :-
+    read_tokens(NextTyp, NextCh, Dict, Order, Tokens).
+based_int_or_atom(S, Base, _, N, Typ, Ch, Dict, Order, Tokens) :-
     number_codes(N, Base, S),
-    read_tokens(Typ, Ch, Dict, Tokens).
+    read_tokens(Typ, Ch, Dict, Order, Tokens).
 
-based_int_or_quoted([], Base, Base, Typ, Ch, Dict, Tokens) :- !,
+based_int_or_quoted([], Base, Base, Typ, Ch, Dict, Order, Tokens) :- !,
     % not based int, start of quoted atom
-    read_quoted(Typ, Ch, 0''', Dict, Tokens).
-based_int_or_quoted(S, Base, N, Typ, Ch, Dict, Tokens) :-
+    read_quoted(Typ, Ch, 0''', Dict, Order, Tokens).
+based_int_or_quoted(S, Base, N, Typ, Ch, Dict, Order, Tokens) :-
     number_codes(N, Base, S),
-    read_tokens(Typ, Ch, Dict, Tokens).
+    read_tokens(Typ, Ch, Dict, Order, Tokens).
 
-read_quoted_character(4, 92, N, Dict, Tokens) :- % backslash
+read_quoted_character(4, 92, N, Dict, Order, Tokens) :- % backslash
     current_prolog_flag(character_escapes, CEF),
     CEF \== off,
     !,
     getct(Ch, Typ),
     escape_error(Typ, Ch, CEF, Tokens, Tokens1),
     escape_sequence(Typ, Ch, CEF, Chars, [], OtTyp, OtCh),
-    continue_quoted_character(Chars, N, OtTyp, OtCh, Dict, Tokens1).
-read_quoted_character(5, 0''', 0''', Dict, Tokens) :-
+    continue_quoted_character(Chars, N, OtTyp, OtCh, Dict, Order, Tokens1).
+read_quoted_character(5, 0''', 0''', Dict, Order, Tokens) :-
     current_prolog_flag(character_escapes, iso),
     !,
     getct(Ch, Typ),
-    read_another_quote(Typ, Ch, Dict, Tokens).
-read_quoted_character(_, N, N, Dict, Tokens) :-
+    read_another_quote(Typ, Ch, Dict, Order, Tokens).
+read_quoted_character(_, N, N, Dict, Order, Tokens) :-
     getct(NextCh, NextTyp),
-    read_tokens(NextTyp, NextCh, Dict, Tokens).
+    read_tokens(NextTyp, NextCh, Dict, Order, Tokens).
 
-continue_quoted_character([], N, Typ, Ch, Dict, Tokens) :- !, % was null
-    read_quoted_character(Typ, Ch, N, Dict, Tokens).
-continue_quoted_character([N], N, Typ, Ch, Dict, Tokens) :-
+continue_quoted_character([], N, Typ, Ch, Dict, Order, Tokens) :- !, % was null
+    read_quoted_character(Typ, Ch, N, Dict, Order, Tokens).
+continue_quoted_character([N], N, Typ, Ch, Dict, Order, Tokens) :-
     % (an escape sequence may give a code that is not a character: an
     % error token after the number)
     ( scalar_value(N) -> Tokens = Tokens1
     ; Tokens = [badatom([N])|Tokens1]
     ),
-    read_tokens(Typ, Ch, Dict, Tokens1).
+    read_tokens(Typ, Ch, Dict, Order, Tokens1).
 
 % A Unicode scalar value (not a surrogate)
 scalar_value(C) :-
     C >= 0, C =< 0x10FFFF, \+ (C >= 0xD800, C =< 0xDFFF).
 
-read_another_quote(5, 0''', Dict, Tokens) :- !,
+read_another_quote(5, 0''', Dict, Order, Tokens) :- !,
     getct(Ch, Typ),
-    read_tokens(Typ, Ch, Dict, Tokens).
-read_another_quote(Typ, Ch, Dict, Tokens) :- % Accept also only a "'"
-    read_tokens(Typ, Ch, Dict, Tokens).
+    read_tokens(Typ, Ch, Dict, Order, Tokens).
+read_another_quote(Typ, Ch, Dict, Order, Tokens) :- % Accept also only a "'"
+    read_tokens(Typ, Ch, Dict, Order, Tokens).
 
-check_singleton(Node, Var) :-
-    var(Node), !, Node = [Var|_].
-check_singleton([Var|[]], Var). % The [] marks it is not singleton
+% The variable Var of the name S, in the dictionary Dict.  Order is the
+% open end of the list of names in the order of their first occurrence
+% (see read_tokens/3), Order1 its new end.  Node is [Var|Sing], Sing
+% unbound while the name is a singleton.
+var_node(Dict, S, Var, Order, Order1) :-
+    dic_lookup(Dict, S, Node),
+    ( var(Node) ->
+        Node = [Var|_], Order = [S-Node|Order1]
+    ; Node = [Var|[]], % The [] marks it is not singleton
+      Order1 = Order
+    ).
 
 % TODO: speedup - use some internal atom_codes/2 that fail
 atom_token(String, atom(Atom)) :-
@@ -837,28 +855,28 @@ doccomment_mark(0'!).
 doccomment_mark(0'<).
 
 % ('%' or '/'+'*' has been read)
-read_comment(Style, Dict, Tokens) :-
+read_comment(Style, Dict, Order, Tokens) :-
     getct(NextCh, NextTyp),
     ( valid_doccomment_mark(NextCh) -> % doccomment found
         read_doccomment(Style, NextCh, DocToken, Cont),
         doccomment_tokens(DocToken, Tokens, Tokens0)
     ; skip_comment(Style, NextTyp, NextCh, Cont, Tokens, Tokens0)
     ),
-    read_comment_cont(Cont, Dict, Tokens0).
+    read_comment_cont(Cont, Dict, Order, Tokens0).
 
 % Continue reading comments
-read_comment_cont(Cont, Dict, Tokens) :-
+read_comment_cont(Cont, Dict, Order, Tokens) :-
     ( Cont = cont_after_layout(Typ, Ch) -> % after_layout
-        read_tokens_after_layout(Typ, Ch, Dict, Tokens)
+        read_tokens_after_layout(Typ, Ch, Dict, Order, Tokens)
     ; Cont = cont_after_layout0 -> % read next and after_layout 
         getct1(Ch, Typ),
-        read_tokens_after_layout(Typ, Ch, Dict, Tokens)
+        read_tokens_after_layout(Typ, Ch, Dict, Order, Tokens)
     ; Cont = cont_eof_comment ->
         Tokens = ['/* ...']
     ; Cont = cont_doccomment(MarkCh), % another doccomment
       read_doccomment(line, MarkCh, DocToken, Cont0),
       doccomment_tokens(DocToken, Tokens, Tokens0),
-      read_comment_cont(Cont0, Dict, Tokens0)
+      read_comment_cont(Cont0, Dict, Order, Tokens0)
     ).
 
 % The doccomment token, after an error token if its text has a
