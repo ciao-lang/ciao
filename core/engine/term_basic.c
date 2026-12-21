@@ -177,6 +177,17 @@ static CVOID__PROTO(CopyTerm##__it, tagged_t *loc) { \
     SwStruct(hf, t1, { /* STR(blob) */ \
       COPY_BLOB; \
     },{ /* STR(struct) */ \
+      intmach_t req = (Arity(hf)+1)*sizeof(tagged_t)+CONTPAD; \
+      if (HeapCharAvailable(G->heap_top) < req) { \
+        /* make room for the structure first: the heap may move (loc \
+           is then kept relative to TopOfOldHeap if it is in the \
+           heap; otherwise it is the frame slot, which does not move) */ \
+        bool_t in_heap = !HeapYounger(Heap_Start,loc) && HeapYounger(G->heap_top,loc); \
+        intmach_t locrel = in_heap ? GetRelPtrOldHeap(loc) : 0; \
+        CVOID__CALL(heap_overflow,2*req); \
+        if (in_heap) loc = GetAbsPtr(locrel); \
+        goto start; \
+      } \
       /* copy the structure (first with same arguments) */ \
       pt1 = TaggedToArg(t1,1); \
       pt2 = G->heap_top; \
@@ -1216,7 +1227,7 @@ CBOOL__PROTO(bu2_univ, tagged_t term, tagged_t list) {
     BUILTIN_ERROR(ERR_type_error(list), list, 2);
   }
 
-  HeapMargin_GC((arity+1)*sizeof(tagged_t));
+  HeapMargin_GC((arity+1)*sizeof(tagged_t), term, cdr); /* (f is an atom, not collected) */
 
   f = SetArity(f,arity);
   argp = G->heap_top;
