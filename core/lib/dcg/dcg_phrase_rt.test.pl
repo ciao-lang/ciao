@@ -105,9 +105,9 @@ toplevel_noncallable :-
         Out),
     has(Out, "caught(error(type_error(callable,").
 
-% (GitHub #104: the query fails; in a module it succeeds)
+% (GitHub #104: the body is known only when the query runs)
 :- export(toplevel_bound_later/0).
-:- test toplevel_bound_later + (not_fails, no_exception, xfail)
+:- test toplevel_bound_later + (not_fails, no_exception)
    # "phrase/2 in a toplevel query of a body bound by an earlier goal".
 toplevel_bound_later :-
     toplevel("K = [], phrase(K, L), display(ok(L)), nl.\n", Out),

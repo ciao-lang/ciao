@@ -321,6 +321,9 @@ Engine:
    rule with a number) is a compilation error with the lines of the
    sentence (the compiler aborted), and a goal translation that gives a
    number as a goal is an error (the compiler crashed)
+ - FIXED: in a toplevel query, `phrase/2,3` with a body known only
+   when the query runs (e.g., `K = [], phrase(K, L)`) failed (GitHub
+   #104)
  - NEW: write option `variable_names/1` (ISO Cor.3): writes variables
    with the given names (GitHub #91)
  - FIXED: `atom_codes/2`, `atom_chars/2`, `number_codes/2`,

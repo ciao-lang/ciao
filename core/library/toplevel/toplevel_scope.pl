@@ -33,6 +33,13 @@
 
 '$shell_module'(ThisModule) :- this_module(ThisModule).
 
+% phrase/2,3 call the translated body of a grammar rule with this hook
+% in the caller's module; the dcg_phrase package defines it for each
+% module that uses it, which is not the case of the toplevel queries
+% (they run in this module)
+:- multifile('\6\call_in_module'/2).
+'\6\call_in_module'(M, G) :- '$shell_module'(M), !, call(G).
+
 :- if(defined(optim_comp)).
 :- use_module(engine(debugger_support), ['$start_trace'/0, '$stop_trace'/0]).
 % TODO: merge xsyntax support (see "support for 'after_mexp' toplevel clause translations")
