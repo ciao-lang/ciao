@@ -317,6 +317,10 @@ Engine:
    (the query was aborted) (GitHub #111); a body with `{N}` gives the
    same error written in the goal as through a variable (it failed, or
    crashed the engine when `{N}` came first)
+ - FIXED: an error raised by a sentence translation (e.g., a grammar
+   rule with a number) is a compilation error with the lines of the
+   sentence (the compiler aborted), and a goal translation that gives a
+   number as a goal is an error (the compiler crashed)
  - NEW: write option `variable_names/1` (ISO Cor.3): writes variables
    with the given names (GitHub #91)
  - FIXED: `atom_codes/2`, `atom_chars/2`, `number_codes/2`,

@@ -1314,7 +1314,7 @@ process_packages(Base, Module, Ln0, Ln1, Packages) :-
 process_sentence(Sentence, Base, Pl, Module) :-
     Sentence = sentence(RawData, VNs, Sings, Ln0, Ln1),
     asserta_fact(location(Pl, Ln0, Ln1), Ref),
-    ( expand_term_to_list(RawData, Module, VNs, DataList) ->
+    ( expand_term_to_list_c(RawData, Module, VNs, DataList, Ln0, Ln1) ->
         process_expanded_data_list(DataList, Base, Module, VNs, Sings,
           Pl, Ln0, Ln1)
     ; true
@@ -1323,7 +1323,7 @@ process_sentence(Sentence, Base, Pl, Module) :-
 
 process_end_of_file(Base, Pl, Module, Ln0, Ln1) :-
     asserta_fact(location(Pl, Ln0, Ln1), Ref),
-    ( expand_term_to_list(end_of_file, Module, [], Data0),
+    ( expand_term_to_list_c(end_of_file, Module, [], Data0, Ln0, Ln1),
       append(DataList, [end_of_file], Data0) ->
         process_expanded_data_list(DataList, Base, Module, [], [],
           Pl, Ln0, Ln1)
@@ -1379,6 +1379,16 @@ user_module_decl(Base, Packages, module(user(Name), [], Packages)) :-
 expand_term_to_list(Data0, M, VNs, Data) :-
     do_expand_term(Data0, M, VNs, Data1),
     expand_list_tail(Data1, Data).
+
+% expand_term_to_list/4, where an error raised by a sentence translation
+% is reported with the lines of the sentence (which is then skipped) and
+% aborts the compilation of the module
+expand_term_to_list_c(Data0, M, VNs, Data, Ln0, Ln1) :-
+    catch(expand_term_to_list(Data0, M, VNs, Data), error(E, C),
+          ( error_in_lns(Ln0, Ln1, error,
+                ['error in a sentence translation: ', ~~(error(E, C))]),
+            set_fact(module_error),
+            fail )).
 
 expand_list_tail(Data1, Data) :-
     ( var(Data1) ->
@@ -3235,6 +3245,8 @@ module_warning(Error) :-
 
 module_warning_mess(not_defined(F, N,_M), error,
     ['Predicate ',~~(F/N),' undefined in source']).
+module_warning_mess(noncallable(G), error,
+    ['Goal ',~~(G),' is not callable (in a body from a goal translation)']).
 module_warning_mess(not_imported(F, N,_M, QM), error,
     ['Bad module qualification of ',~~(F/N),
      ', predicate not imported from module ',QM]).

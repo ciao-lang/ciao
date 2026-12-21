@@ -35,6 +35,11 @@ body_expansion(QM:G, M, QM0, Mode, NG) :- !,
 body_expansion(A, _M, _QM, assert, _NA) :- number(A), !,
     % (not callable, in the body of a clause to assert: see expand_clause/5)
     throw('\6\noncallable'(A)).
+body_expansion(A, _M, _QM, compile, NA) :- number(A), !,
+    % (not callable, from a goal translation: written in a clause, it is a
+    % malformed body; NA is only a placeholder, as an error is reported)
+    module_warning(noncallable(A)),
+    NA = 'basiccontrol:fail'.
 %% (special for p_unit -- not needed with unexpand_control)
 %
 % body_expansion((A,B), M, QM, Mode, (NA,NB)):- ciaopp_expansion, !,
