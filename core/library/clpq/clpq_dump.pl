@@ -1,5 +1,5 @@
 :- module(clpq_dump, 
-    [clpqr_dump_constraints/3, dump_internal/3], 
+    [clpqr_dump_constraints/3, dump_internal/3, remeta_hom/4], 
     [dcg, library(clpq/clpq_src)]).
 
 :- include(library(clpqr/clpqr_ops)).

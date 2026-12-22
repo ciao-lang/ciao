@@ -312,3 +312,87 @@ portray(rat(N,D)) :-
     print(N/D).
 portray(eqn_var(Self,A,B,R,Nl)) :-
     print(eqn_var(Self,A,B,R,Nl)).
+
+%%% Copies
+
+:- use_module(library(lists), [length/2]).
+:- use_module(library(terms_vars), [varsbag/3]).
+
+% Linear forms are kept sorted by the standard order of their variables,
+% and a copy of a store (e.g., made by findall/3) may give these a
+% different order.
+% TODO: do not depend on this order: only the copies made by sr/bf and
+%   sr/af are repaired (see library(sr/sr_copy))
+
+:- pred unsorted_copy(Vs) # "Some linear form of the store reachable from
+   the variables @var{Vs} of a fresh copy is not sorted.".
+unsorted_copy(Vs) :-
+    unsorted_lins(Vs, [], [], [_|_]).
+
+:- pred resort_copy(Vs) # "Sorts again the linear forms of the store
+   reachable from the variables @var{Vs} of a fresh copy.".
+resort_copy(Vs) :-
+    unsorted_lins(Vs, [], [], Ls),
+    sort_lins(Ls).
+
+:- pred unsorted_lins(Vs, Cs, Fs, Ls) # "@var{Ls} are the unsorted linear
+   forms (the variables with them as attribute) of the classes of the
+   variables @var{Vs}, and of the variables of their delayed goals, but for
+   the classes @var{Cs} and the frozen variables @var{Fs} already seen.".
+unsorted_lins([], _, _, []).
+unsorted_lins([V|Vs], Cs, Fs, Ls) :-
+    ( get_attribute(V, eqn_var(_,_,_,Ref,_)) ->
+        ( in_eq(Ref, Cs) ->
+            unsorted_lins(Vs, Cs, Fs, Ls)
+        ; get_attribute(Ref, p(_,De,Det,In,Int)),
+          class_lins(De, Det, Gs, Gs1, Ls, Ls1),
+          class_lins(In, Int, Gs1, [], Ls1, Ls2),
+          varsbag(Gs, Vs1, Vs),
+          unsorted_lins(Vs1, [Ref|Cs], Fs, Ls2)
+        )
+    ; get_attribute(V, frozen(_,S,U)), \+ in_eq(V, Fs) ->
+        varsbag(S-U, Vs1, Vs),
+        unsorted_lins(Vs1, Cs, [V|Fs], Ls)
+    ; unsorted_lins(Vs, Cs, Fs, Ls)
+    ).
+
+:- pred class_lins(Xs, T, Gs, Gs0, Ls, Ls0) # "For the variables of the
+   difference list @var{Xs}-@var{T}, @var{Gs}-@var{Gs0} are their delayed
+   goals and @var{Ls}-@var{Ls0} their unsorted linear forms.".
+class_lins(Xs, T, Gs, Gs, Ls, Ls) :- Xs == T, !.
+class_lins([X|Xs], T, Gs, Gs0, Ls, Ls0) :-
+    ( var(X), get_attribute(X, eqn_var(_,_,Lin,_,Ga)) ->
+        ( var(Lin), get_attribute(Lin, _+Hom), \+ sorted_hom(Hom) ->
+            Ls = [Lin|Ls1]
+        ; Ls = Ls1
+        ),
+        ( var(Ga), get_attribute(Ga, (S,U)) -> Gs = [S-U|Gs1] ; Gs = Gs1 )
+    ; Gs = Gs1, Ls = Ls1
+    ),
+    class_lins(Xs, T, Gs1, Gs0, Ls1, Ls0).
+
+:- pred sort_lins(Ls) # "Sorts the linear forms @var{Ls}.".
+sort_lins([]).
+sort_lins([Lin|Ls]) :-
+    get_attribute(Lin, I+Hom),
+    length(Hom, N),
+    remeta_hom(N, Hom, [], Hom1),
+    update_attribute(Lin, I+Hom1),
+    sort_lins(Ls).
+
+:- pred sorted_hom(Hom) # "The variables of the linear form @var{Hom} are
+   in descending standard order.".
+sorted_hom([]).
+sorted_hom([V*_|Hs]) :-
+    sorted_hom_(Hs, V).
+
+:- pred sorted_hom_(Hom, V) # "As @pred{sorted_hom/1}, for @var{Hom} after
+   variable @var{V}.".
+sorted_hom_([], _).
+sorted_hom_([V*_|Hs], V0) :-
+    compare(>, V0, V),
+    sorted_hom_(Hs, V).
+
+:- pred in_eq(X, L) # "@var{X} is identical to an element of @var{L}.".
+in_eq(X, [Y|Ys]) :-
+    ( X == Y -> true ; in_eq(X, Ys) ).

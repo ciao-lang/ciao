@@ -17,7 +17,8 @@
 
 
 :- use_module(library(clpr/solver_r)).
-:- use_module(library(clpr/clpr_dump), [clpqr_dump_constraints/3]).
+:- use_module(library(clpr/clpr_dump),
+    [clpqr_dump_constraints/3, remeta_hom/4]).
 
 :- use_module(library(clpr/clpr_attr)).
 
@@ -28,6 +29,14 @@ free_or_number(X) :- var(X), !.
 free_or_number(X) :- number(X).
 
 :- include(library(clpqr/clpqr_attr_hooks)).
+
+% Copies of states made by the search rules (library(sr/sr_copy))
+:- multifile '$sr_copy_solver'/1.
+'$sr_copy_solver'(clpr).
+:- multifile '$sr_copy_broken'/2.
+'$sr_copy_broken'(clpr, Vs) :- unsorted_copy(Vs).
+:- multifile '$sr_copy_fix'/2.
+'$sr_copy_fix'(clpr, Vs) :- resort_copy(Vs).
 
 :- pred mixed_unification(V1, V2, E) # "@var{E} is the unification of
    @var{V1}, a variable of CLP(R), and @var{V2}, one of CLP(Q), with

@@ -627,6 +627,10 @@ Libraries:
    time)
  - FIXED: `sr/bf`, `sr/af`, `sr/bfall`, `sr/afall`: a variable as a goal
    of a body hung the compiler
+ - FIXED: `clpq`, `clpr` with `sr/bf` and `sr/af`: a constraint store
+   copied by these packages at each step could make later constraints
+   fail wrongly (its linear forms lost their order); they are now
+   sorted again in the copies that need it
 
 Toplevel:
 
