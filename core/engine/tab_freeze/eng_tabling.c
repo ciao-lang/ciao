@@ -1143,44 +1143,16 @@ CFUN__PROTO(complete, int,
 
    Completed tables reclaimed to the reuse free lists. */
 
-/* Free a complete table's answer-trie nodes back to
-   trie_node_freelist (reused by future answer tries).
+/* Free a complete table's answer trie back to the reuse lists (for future
+   answer tries), its root too: no residue.
 
    Native answer-trie leaves flag a stored answer with
    child==(TrNode)1, and a moded table's index leaves point at their entry
-   with bit 0 set (agg_store_c): neither is a level to descend into. Plain
-   tabling only; attributed (TCLP) tables are refused by
-   abolish_table_c. */
-#define TRIE_CHILD_IS_LEVEL(C) ((C) != NULL && !((uintptr_t)(C) & 1))
-static void free_answer_trie_level(TrNode x) {
-  if (IS_TRIE_HASH(x)) {
-    TrHash h = (TrHash)x;
-    TrNode *bkt = TrHash_buckets(h);
-    intmach_t nb = TrHash_num_buckets(h), i;
-    for (i = 0; i < nb; i++) {
-      TrNode n = bkt[i];
-      while (n != NULL) {
-        TrNode next = TrNode_next(n), c = TrNode_child(n);
-        if (TRIE_CHILD_IS_LEVEL(c)) free_answer_trie_level(c);
-        free_trie_node(&tab_store, n);
-        n = next;
-      }
-    }
-    trie_free_hash_buckets(&tab_store, (void **)bkt, nb); /* recycle the (variable-size) bucket array + header */
-    trie_free_hash(&tab_store, h);
-  } else {
-    TrNode n = x;
-    while (n != NULL) {
-      TrNode next = TrNode_next(n), c = TrNode_child(n);
-      if (TRIE_CHILD_IS_LEVEL(c)) free_answer_trie_level(c);
-      free_trie_node(&tab_store, n);
-      n = next;
-    }
-  }
-}
-static void free_answer_trie(TrNode root) {   /* also reclaim the root: no residue */
-  TrNode c = TrNode_child(root);
-  if (TRIE_CHILD_IS_LEVEL(c)) free_answer_trie_level(c);
+   with bit 0 set (agg_store_c): neither is a level to descend into
+   (TRIE_CHILD_IS_LEVEL). Plain tabling only; attributed (TCLP) tables are
+   refused by abolish_table_c. */
+static void free_answer_trie(TrNode root) {
+  trie_free_children(&tab_store, root);
   /* unlink the root from the global tries list (open_trie linked it
      at the head), then recycle it too */
   if (tab_store.TRIES == root) tab_store.TRIES = TrNode_next(root);

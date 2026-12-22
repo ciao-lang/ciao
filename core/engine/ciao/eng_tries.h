@@ -81,6 +81,10 @@ struct trie_node_ {
 #define TrNode_child(X)     ((X)->child)
 #define TrNode_next(X)      ((X)->next)
 
+/* A leaf's child is the client's: NULL, or a mark or pointer with bit 0 set
+   (native tabling's), which is not a level of the trie. */
+#define TRIE_CHILD_IS_LEVEL(C) ((C) != NULL && !((uintptr_t)(C) & 1))
+
 typedef struct trie_hash {
   tagged_t entry;  /* for compatibility with the trie_node data structure */
   intmach_t number_of_buckets;

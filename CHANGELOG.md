@@ -61,6 +61,10 @@ Engine:
    result unbound, or were a segmentation violation, when the heap had
    to grow to hold it; this also lost values of tables with
    `lattice(Join)` or `po(Leq)` (e.g., sets of some thousand elements)
+ - FIXED: `trie_destroy/1` was a segmentation violation if the trie had
+   a very long term (e.g., a list of 150000 elements), and so were
+   `abolish_table/1` with such an answer and the calls to tables with
+   `lattice(Join)` or `po(Leq)` with such a value
  - FIXED: a tabled call with constraints (`active_tclp`) lost answers,
    or was a segmentation violation, when the garbage collector ran or
    the heap was moved while the projection hooks of its store ran

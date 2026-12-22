@@ -34,8 +34,6 @@ static tagged_t functor_comma;
   } \
 } while(0)
 
-static void trie_free_level(trie_store_t *st, TrNode x);
-
 static int bucket_class(intmach_t num_buckets) {
   int k = 0; intmach_t n = num_buckets;
   while (n > BASE_HASH_BUCKETS && k < N_BUCKET_CLASSES - 1) { n >>= 1; k++; }
@@ -285,48 +283,53 @@ TrNode trie_open(trie_store_t *st)
 /* Free a trie's structure to the store's reuse lists: nodes to
    node_freelist, each level's header and bucket array to their size-class
    lists.  The caller first severs cross-trie leaf->child pointers (a key
-   leaf's value leaf), or the walk would free the other trie. */
+   leaf's value leaf), or the walk would free the other trie.
 
-/* Free every node at and below a child level:
-    - `x' is either a sibling-list head or a TrHash (its buckets hold sibling-list heads).
-    - next is read before the node is freed, since free_trie_node
-      overwrites it.
-*/
-static void trie_free_level(trie_store_t *st, TrNode x) {
-  if (IS_TRIE_HASH(x)) {
-    TrHash hash = (TrHash)x;
+   A trie is as deep as its longest term (a list of N elements has more than N
+   levels), so the walk is not recursive.  The sibling chains still to be freed
+   are linked through the `parent' of their first nodes, which nobody reads any
+   more: no memory is needed, whatever the shape of the trie. */
+
+/* Add to CHAINS those of a child level, and return the new CHAINS.  LEVEL is
+   either a sibling chain or a TrHash, with a chain per bucket, whose bucket
+   array and header are freed here. */
+static C_AINLINE TrNode trie_free_push_level(trie_store_t *st, TrNode level,
+                                             TrNode chains) {
+  if (IS_TRIE_HASH(level)) {
+    TrHash hash = (TrHash)level;
     TrNode *bucket = TrHash_buckets(hash);
     intmach_t nb = TrHash_num_buckets(hash);
     intmach_t i;
     for (i = 0; i < nb; i++) {
       TrNode n = bucket[i];
-      while (n != NULL) {
-        TrNode next = TrNode_next(n);
-        if (TrNode_child(n) != NULL) trie_free_level(st, TrNode_child(n));
-        free_trie_node(st, n);
-        n = next;
-      }
+      if (n != NULL) { TrNode_parent(n) = chains; chains = n; }
     }
-    trie_free_hash_buckets(st, (void **)bucket, nb);   /* recycle the bucket array and header */
+    trie_free_hash_buckets(st, (void **)bucket, nb);
     trie_free_hash(st, hash);
+    return chains;
   } else {
-    TrNode n = x;
-    while (n != NULL) {
-      TrNode next = TrNode_next(n);
-      if (TrNode_child(n) != NULL) trie_free_level(st, TrNode_child(n));
-      free_trie_node(st, n);
-      n = next;
-    }
+    TrNode_parent(level) = chains;
+    return level;
   }
 }
 
 /* Free all nodes under a trie root, leaving the root itself (it is linked into
    the global tries list) as a now-empty trie. */
 void trie_free_children(trie_store_t *st, TrNode root) {
+  TrNode chains = NULL;
   TrNode child = TrNode_child(root);
-  if (child != NULL) {
-    trie_free_level(st, child);
-    TrNode_child(root) = NULL;
+  if (TRIE_CHILD_IS_LEVEL(child)) chains = trie_free_push_level(st, child, chains);
+  TrNode_child(root) = NULL;
+  while (chains != NULL) {
+    TrNode n = chains;
+    chains = TrNode_parent(n);
+    while (n != NULL) {
+      TrNode next = TrNode_next(n);        /* free_trie_node overwrites it */
+      child = TrNode_child(n);
+      if (TRIE_CHILD_IS_LEVEL(child)) chains = trie_free_push_level(st, child, chains);
+      free_trie_node(st, n);
+      n = next;
+    }
   }
 }
 
