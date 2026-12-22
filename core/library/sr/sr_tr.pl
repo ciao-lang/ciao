@@ -100,6 +100,7 @@ cl_mismatch([]).
     
 % ---------------------------------------------------------------------------
 
+body_to_dl(G, [G|R], R) :- var(G), !.
 body_to_dl((A, B), [A|Bs], R):- !, body_to_dl(B, Bs, R).
 body_to_dl(true, R, R) :- !.
 body_to_dl(A, [A|R], R).

@@ -625,6 +625,8 @@ Libraries:
    `po(Leq)` can also be written as predicate indicators
    (`lattice(or/3)`, `po(leq/2)`; another arity is an error at compile
    time)
+ - FIXED: `sr/bf`, `sr/af`, `sr/bfall`, `sr/afall`: a variable as a goal
+   of a body hung the compiler
 
 Toplevel:
 

@@ -14,7 +14,7 @@
 
 '$expand_resolvent'([], _, X, X).
 '$expand_resolvent'([A|Rest], Goal, Us, Us_):-
-    ( '$bfpred'(A) ->
+    ( nonvar(A), '$bfpred'(A) ->
         aggregates:findall(u(Body,Goal), '$bfcl'(A, Body, Rest), Us, Us_)
     ; aggregates:findall(u(Rest,Goal), A, Us, Us_)
     ).

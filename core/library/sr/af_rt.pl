@@ -15,7 +15,7 @@
 '$expand_resolvent'(Rest, RestTail, _, X, Y) :-
     Rest == RestTail, !, X = Y.
 '$expand_resolvent'([A|Rest], Rest_, Goal, Us, Us_):-
-    ( '$bfpred'(A) ->
+    ( nonvar(A), '$bfpred'(A) ->
         aggregates:findall(u(Rest,T,Goal), '$bfcl'(A, Rest_, T), Us, Us_)
     ; aggregates:findall(u(Rest,Rest_,Goal), A, Us, Us_)
     ).
