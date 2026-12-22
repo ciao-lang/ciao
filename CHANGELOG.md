@@ -57,6 +57,9 @@ Engine:
    result unbound, or were a segmentation violation, when the heap had
    to grow to hold it; this also lost values of tables with
    `lattice(Join)` or `po(Leq)` (e.g., sets of some thousand elements)
+ - FIXED: a tabled call with constraints (`active_tclp`) lost answers,
+   or was a segmentation violation, when the garbage collector ran or
+   the heap was moved while the projection hooks of its store ran
  - NEW: `open/4` takes the ISO options `type/1` (`text`, the default, or
    `binary`), `alias/1` (the alias names the stream until it is closed,
    in every predicate that takes a stream), `eof_action/1` (`error`, the

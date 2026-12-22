@@ -344,11 +344,7 @@ expand_command_table_one(Pspec, Clauses0, Clauses) :-
         (
             tclp_actived ->
             Clauses0 = [( H :- 
-%                           tabled_call_attr(PredInit)
-                        lookup_trie(PredInit, Root, SF),
-                        lookup_attr_call(Root, SF, PGen, CallSpace, LPrune),
-                        execute_call(PredInit, SF, PGen, LPrune),
-                        consume_answer(SF, PGen, AnsSpace, AttrVars),
+                        tabled_call_attr(PredInit, SF, AnsSpace, AttrVars, CallSpace),
                         reinstall_gen_space(SF, CallSpace),
                         consume_attr_answer(AnsSpace, AttrVars)
                         )|Clauses]
@@ -476,27 +472,10 @@ convert_tabled_term_const(T, NT) :-
         (
             %           const_table_mod(_M),
             % NT = [tabled_call_attr(PredInit)]
-            NT = [  
-                     % display(counter(N)),nl,
-                     % T
-
-%                        tabled_call_attr(PredInit)
-
-                     lookup_trie(PredInit, Root, SF),
-%                        display(a(N, PredInit)),nl,
-                     lookup_attr_call(Root, SF, PGen, CallSpace, LPrune),
-%                        display(b(N)),nl,
-                     execute_call(PredInit, SF, PGen, LPrune),
-%                        display(c(N)),nl,
-                     consume_answer(SF, PGen, AnsSpace, AttrVars),
-%                        display(d(N)),nl,
-%                        display(s(SF,CallSpace, AnsSpace, AttrVars)),nl,
-%                        ground(CallSpace),
+            NT = [
+                     tabled_call_attr(PredInit, SF, AnsSpace, AttrVars, CallSpace),
                      reinstall_gen_space(SF, CallSpace),
-%                        display(display(PGen, CallSpace)),
-%                        display(e(N)),nl,
                      consume_attr_answer(AnsSpace, AttrVars)
-%                        display(f(N)),nl
                      ]
         )
     ;
@@ -508,7 +487,7 @@ convert_tabled_term_const(T, NT) :-
 % tabling_gen_start), as tabling over delimited control records it when the
 % worker returns (Desouter et al., TPLP 2015).  The slave's own last goal is
 % then a true last call.  (TCLP keeps new_answer_attr per clause: its
-% generators start through execute_call/4.)
+% generators start through tabled_call_attr/5.)
 convert_tabled_body([], []) :- !.
 
 convert_tabled_body([HBody|RBody], [NHBody|NRBody]) :-

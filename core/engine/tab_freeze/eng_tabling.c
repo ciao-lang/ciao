@@ -1496,7 +1496,7 @@ CBOOL__PROTO(tabled_call_c) {
 
   if (callid == NULL) //it is a generator
     {
-      /* An attributed call: TCLP's go through lookup_attr_call, so this one
+      /* An attributed call: TCLP's go through tabled_call_attr, so this one
          comes from a module compiled without `:- active_tclp', and nothing on
          this path handles one.  Its trie path numbers the attributed
          positions, so it is never a variant of an unattributed call, and a
@@ -1515,7 +1515,9 @@ CBOOL__PROTO(tabled_call_c) {
       //TODO: store this information in subgoal frame!! 
       Arg->choice->x[0] = PointerToTermOrZero(NULL); /* cons_list ptr -> GC-safe tagged */
       Arg->choice->x[1] = MakeSmall(NO_ATTR);        /* is_attr flag -> GC-safe tagged */
-      Arg->choice->x[2] = MakeSmall(0);              /* unused (arity 3) -> neutralise for GC */
+      Arg->choice->x[2] = MakeSmall(0);              /* unused -> neutralise for GC */
+      Arg->choice->x[3] = MakeSmall(0);              /* (AnsSpace, AttrVars: TCLP only) */
+      Arg->choice->x[4] = MakeSmall(0);
 
       //TODO - replicate for constraints
 
@@ -1708,224 +1710,139 @@ CBOOL__PROTO(agg_store_c) {
 #endif
 }
 
-//tabled_call version for TCLP mode 
-// + execute_call + consume_answer
-CBOOL__PROTO(lookup_trie_c) {
-#if defined(FROZEN_SEGMENTS)
-#if defined(DEBUG_ALL)
-  printf("\nlookup_trie START\n"); fflush(stdout);
-#endif
+/* The cells of SF (its vars, then its attrs) as a heap list whose tail
+   is the list of its attrs, and back: the list is a GC root where SF
+   is not, so a GC or a heap move in between relocates its cells. */
+static CVOID__PROTO(sf_to_list, struct sf *sf, tagged_t *cells, tagged_t *attrs) {
+  intmach_t i;
+  array_to_list(Arg, sf->attr_size, sf->attrs, attrs);
+  *cells = *attrs;
+  for (i = sf->size; i > 0; i--) MakeLST(*cells, sf->vars[i - 1], *cells);
+}
+static tagged_t sf_list_attrs(struct sf *sf, tagged_t cells) {
+  intmach_t i;
+  for (i = 0; i < sf->size; i++) cells = *TaggedToCdr(cells);
+  return cells;
+}
+static void sf_from_list(struct sf *sf, tagged_t cells) {
+  intmach_t i;
+  for (i = 0; i < sf->size; i++) {
+    sf->vars[i] = *TaggedToCar(cells); cells = *TaggedToCdr(cells);
+  }
+  for (i = 0; i < sf->attr_size; i++) {
+    sf->attrs[i] = *TaggedToCar(cells); cells = *TaggedToCdr(cells);
+  }
+}
 
+/* tabled_call_attr(+Call, -SF, -AnsSpace, -AttrVars, -CallSpace): the
+   tabled call of a module with `:- active_tclp' (tabled_call_c for
+   TCLP).  It looks up the call, and its store with the call hooks: a
+   variant call whose store is entailed by that of a generator is its
+   consumer, else it starts a generator (its answers are consumed when it
+   completes, by nd_resume_cons_c).  SF is the call's substitution factor
+   and CallSpace its l_gen, for reinstall_gen_space/2; AnsSpace and
+   AttrVars get the store and attributed variables of each answer, for
+   consume_attr_answer/2.
+
+   The hooks run Prolog, which may collect garbage or move the heap, and
+   SF is in no generator or choicepoint until the end: its cells are
+   kept meanwhile in a list that is a GC root (sf_to_list). */
+CBOOL__PROTO(tabled_call_attr_c) {
+#if defined(FROZEN_SEGMENTS)
   struct sf *sf;
   TrNode node;
-  TABLED_CALL(Arg, X(0), node, sf);
+  for (;;) {
+    TABLED_CALL(Arg, X(0), node, sf);
+    /* the list of its cells, the call structures of the hooks, on_exec */
+    intmach_t need = ((sf->size + sf->attr_size) * LSTCELLS + 16) * sizeof(tagged_t) + CONTPAD;
+    if (HeapCharAvailable(G->heap_top) >= need) break;
+    /* no SF while the heap grows: the call is looked up again */
+    checkdealloc_sf(sf);
+    TEST_HEAP_OVERFLOW(G->heap_top, need, 5);
+  }
+  CBOOL__UNIFY(X(1), PointerToTermOrZero(sf));
 
-#if defined(DEBUG_ALL)
-  printf("\nlookup_trie END\n"); fflush(stdout);
-#endif
-
-  CBOOL__UNIFY(X(1),PointerToTermOrZero(node));
-  CBOOL__LASTUNIFY(X(2),PointerToTermOrZero(sf));
-
-#else
-  printf("\nTABLING Flag must be activated\n");
-  return FALSE;
-#endif
-}
-
-CBOOL__PROTO(lookup_attr_call_c)
-{
-#if defined(FROZEN_SEGMENTS)
-#if defined(DEBUG_ALL)
-  printf("\nlookup_attr_call START\n"); fflush(stdout);
-#endif
-
-  /* X(2..4) are unified at the end */
-  TEST_HEAP_OVERFLOW(G->heap_top, 16*sizeof(tagged_t)+CONTPAD, 5); /* array_to_list below */
-  DEREF(X(0),X(0));
-  DEREF(X(1),X(1));
-
-  TrNode node =  TermToPointerOrNull(trie_node_t, X(0));
   struct l_gen *l_gen = (struct l_gen*) node->child;
-  struct sf *sf = TermToPointerOrNull(struct sf, X(1));
-  tagged_t list_of_attrs, attributes;
-  tagged_t x2 = X(2), x3 = X(3), x4 = X(4);
+  tagged_t call = X(0), ans_space = X(2), attr_vars = X(3), call_space = X(4);
+  tagged_t cells, list_of_attrs, attributes = atom_nil;
+  CVOID__CALL(sf_to_list, sf, &cells, &list_of_attrs);
 
-  // Maybe create this list previously and pass it as argument 
-  // (it is also used in loopup_attr_answer_c)
+  PROT_GC(exec_call_domain_projection(Arg, list_of_attrs, &attributes), call, ans_space, attr_vars, call_space, cells);
 
-  array_to_list(Arg, sf->attr_size, sf->attrs, &list_of_attrs); //if size == 0 -> list_of_attrs = atom_nil
-
-  PROT_GC(exec_call_domain_projection(Arg, list_of_attrs, &attributes), list_of_attrs, x2, x3, x4); //it should works for list_of_attrs == atom_nil
-
-  // Only mandatory to give the correct values to l_gen...
-  if (sf->attr_size == 0)
-    {
-      if (l_gen == NULL)
-        {         
-          ALLOC_GLOBAL_TABLE(l_gen, struct l_gen*, sizeof(struct l_gen));
-          l_gen->node = NULL;
-          l_gen->next = NULL;
-          node->child = (TrNode) l_gen;
-
-          PROT_GC(exec_current_store(Arg, &l_gen->orig_space), list_of_attrs, attributes, x2, x3, x4);
-          PROT_GC(exec_call_store_projection(Arg, list_of_attrs, attributes, &l_gen->space), list_of_attrs, attributes, x2, x3, x4);
-          l_gen->orig_attrs = save_term(Arg, attributes);
-        }
+  if (sf->attr_size > 0) {
+    for ( ; l_gen != NULL; l_gen = l_gen->next) {
+      bool_t entailed;
+      list_of_attrs = sf_list_attrs(sf, cells);
+      PROT_GC(entailed = exec_call_entail(Arg, list_of_attrs, attributes, l_gen->orig_attrs, l_gen->space), call, ans_space, attr_vars, call_space, cells, attributes);
+      if (entailed) break;
     }
-  else // sf->attr_size > 0
-    {
-      for ( ; l_gen != NULL; l_gen = l_gen->next)
-        {
-          bool_t entailed;
-          PROT_GC(entailed = exec_call_entail(Arg, list_of_attrs, attributes, l_gen->orig_attrs, l_gen->space), list_of_attrs, attributes, x2, x3, x4);
-          if (entailed)
-            {       
-              break;
-            }
-        }
+  }
+  if (l_gen == NULL) {
+    ALLOC_GLOBAL_TABLE(l_gen, struct l_gen*, sizeof(struct l_gen));
+    l_gen->node = NULL;
+    l_gen->next = (struct l_gen*) node->child;
+    node->child = (TrNode) l_gen;
 
-#if defined(DEBUG_ALL)
-      printf("\nLGEN = %p\n",l_gen);
-#endif
-      if (l_gen == NULL)
-        {
-          ALLOC_GLOBAL_TABLE(l_gen, struct l_gen*, sizeof(struct l_gen));
-          l_gen->node = NULL;
-          l_gen->next = (struct l_gen*) node->child;
-          node->child = (TrNode) l_gen;
+    PROT_GC(exec_current_store(Arg, &l_gen->orig_space), call, ans_space, attr_vars, call_space, cells, attributes);
+    list_of_attrs = sf_list_attrs(sf, cells);
+    PROT_GC(exec_call_store_projection(Arg, list_of_attrs, attributes, &l_gen->space), call, ans_space, attr_vars, call_space, cells, attributes);
+    l_gen->orig_attrs = save_term(Arg, attributes);
+  }
 
-          PROT_GC(exec_current_store(Arg, &l_gen->orig_space), list_of_attrs, attributes, x2, x3, x4);
-          PROT_GC(exec_call_store_projection(Arg, list_of_attrs, attributes, &l_gen->space), list_of_attrs, attributes, x2, x3, x4);
-          l_gen->orig_attrs = save_term(Arg, attributes);
-        }       
-    } // end if (sf->size == 0)
+  /* heap for on_exec below; then SF gets its cells back */
+  PROT_GC(TEST_HEAP_OVERFLOW(G->heap_top, 16*sizeof(tagged_t)+CONTPAD, 0), call, ans_space, attr_vars, call_space, cells);
+  sf_from_list(sf, cells);
+  CBOOL__UNIFY(call_space, PointerToTermOrZero(l_gen));
 
-#if defined(DEBUG_ALL)
-  printf("\nlookup_attr_call END\n"); fflush(stdout);
-#endif
+  struct gen **callid = &l_gen->node;
+  if (*callid == NULL) { /* a generator */
+    sf->isGen = 1;
+    tagged_t on_exec;
+    LoadHVA(on_exec, Arg->heap_top);
 
-  tagged_t l_prune = (tagged_t)NULL;
+    push_choicept(Arg, address_nd_resume_cons_c);
+    Arg->choice->x[0] = PointerToTermOrZero(NULL); /* cons_list ptr -> GC-safe tagged */
+    Arg->choice->x[1] = MakeSmall(ATTR);           /* is_attr flag -> GC-safe tagged */
+    Arg->choice->x[2] = MakeSmall(0);              /* unused -> neutralise for GC */
+    Arg->choice->x[3] = ans_space;                 /* for the answers at completion */
+    Arg->choice->x[4] = attr_vars;
 
-  
-  CBOOL__UNIFY(x2,PointerToTermOrZero((&(l_gen->node))));
-  CBOOL__UNIFY(x3,PointerToTermOrZero(l_gen));
-  CBOOL__LASTUNIFY(x4,PointerToTermOrZero(l_prune));
+    INIT_CALLID(Arg, callid, sf, on_exec);
 
-#else
-  printf("\nTABLING Flag must be activated\n");
-  return FALSE;
-#endif
-}
-
-CBOOL__PROTO(execute_call_c)
-{
-#if defined(FROZEN_SEGMENTS)
-#if defined(DEBUG_ALL)
-  printf("\nexecute_call START\n"); fflush(stdout);
-#endif
-
-  DEREF(X(0),X(0));
-  DEREF(X(1),X(1));
-  DEREF(X(2),X(2));
-  DEREF(X(3),X(3));
-
-  //TODO: pruning of LPrune (4th argument)
-  struct sf *sf = TermToPointerOrNull(struct sf, X(1));
-  struct gen **callid = TermToPointerOrNull(struct gen*, X(2));
-  if (*callid == NULL)
-    {
-      sf->isGen = 1;
-
-      tagged_t on_exec;
-
-      LoadHVA(on_exec, Arg->heap_top);
-
-      push_choicept(Arg, address_nd_resume_cons_c);
-      //TODO: storing this info in subgoal frame!
-      Arg->choice->x[0] = PointerToTermOrZero(NULL); /* cons_list ptr -> GC-safe tagged */
-      Arg->choice->x[1] = MakeSmall(ATTR);           /* is_attr flag -> GC-safe tagged */
-      Arg->choice->x[2] = MakeSmall(0);              /* unused (arity 3) -> neutralise for GC */
-
-
-      INIT_CALLID(Arg, callid, sf, on_exec);
-
-      if (tabling_trace == atom_on) {
-        (*callid)->realcall = X(0);
-        printf("Call id = %ld \t\t ", (long)(*callid)->id);
-        PRINT_TERM(Arg, " ", X(0)); 
-      }
-
-      PUSH_PTCP(*callid);
-#if defined(DEBUG_ALL)
-      printf("\nPUSH_PTCP %p\n",*callid);
-#endif
-      MAKE_UNDO_PUSH_PTCP(Arg,*callid);
-
-      EXECUTE_LASTCALL(Arg, X(0), *callid);
+    if (tabling_trace == atom_on) {
+      (*callid)->realcall = call;
+      printf("Call id = %ld \t\t ", (long)(*callid)->id);
+      PRINT_TERM(Arg, " ", call);
     }
-  else
-    sf->isGen = 0;
 
-  struct gen *leader = get_leader(*callid);
-  set_leader(*callid,leader);
-  if (is_executing(leader))             
-    {                                                                   
-      intmach_t i;
-      for (i = iptcp_stk - 1; i > 0; i--)
-        {
-          if (ptcp_stk[i]->leader->id <= leader->id) break;
-          ptcp_stk[i]->leader = leader;
-        }
-    }           
-  
-#if defined(DEBUG_ALL)
-  printf("\nexecute_call END\n"); fflush(stdout);
-#endif
+    PUSH_PTCP(*callid);
+    MAKE_UNDO_PUSH_PTCP(Arg,*callid);
 
-  return TRUE;
+    EXECUTE_LASTCALL(Arg, call, *callid);
+  }
 
-#else
-  printf("\nTABLING Flag must be activated\n");
-  return FALSE;
-#endif
-}
+  /* a consumer */
+  sf->isGen = 0;
+  struct gen *gen = *callid;
+  struct gen *leader = get_leader(gen);
+  set_leader(gen,leader);
+  if (is_executing(leader)) {
+    intmach_t i;
+    for (i = iptcp_stk - 1; i > 0; i--) {
+      if (ptcp_stk[i]->leader->id <= leader->id) break;
+      ptcp_stk[i]->leader = leader;
+    }
+  }
 
-CBOOL__PROTO(consume_answer_c) {
-#if defined(FROZEN_SEGMENTS)
-#if defined(DEBUG_ALL)
-  printf("\nconsume_answer START\n"); fflush(stdout);
-#endif
-
-  DEREF(X(0),X(0));
-  DEREF(X(1),X(1));
-  DEREF(X(2),X(2));
-  DEREF(X(3),X(3));
-
-  struct sf *sf = TermToPointerOrNull(struct sf, X(0));
-  struct gen *gen = *(TermToPointerOrNull(struct gen*, X(1)));
+  /* (CONSUME_ANSWER reads AnsSpace and AttrVars from X(2) and X(3)) */
+  DEREF(X(2), ans_space);
+  DEREF(X(3), attr_vars);
   struct cons_list* cons;
-
-  if (sf->isGen) {LastNodeTR = gen->last_node_tr;}
-
   CONSUME_ANSWER(Arg, gen, sf, ATTR); // push_choicept(nd_consume_answer_attr_c)
-
-  if (sf->isGen) {MAKE_CONSUMER(Arg, cons, gen, sf, gen);}
-  else {MAKE_CONSUMER(Arg, cons, gen, sf, MODE_CONSUMER);}
-
-  //TODO - I do not like this!
+  MAKE_CONSUMER(Arg, cons, gen, sf, MODE_CONSUMER);
   cons->cons->ans_space = X(2);
-  
-  PRINT_DEREF(Arg, "ans_space = X(2) = ", X(2));
   cons->cons->attr_vars = X(3);
-  PRINT_DEREF(Arg, "attr_vars = X(3) = ", X(3));
-
-#if defined(DEBUG_ALL)
-  printf("\nconsume_answer END\n"); fflush(stdout);
-#endif
-  
   return FALSE;
-
 #else
   printf("\nTABLING Flag must be activated\n");
   return FALSE;
@@ -2113,6 +2030,8 @@ CBOOL__PROTO(nd_resume_cons_c) {
   printf("\nRESUME CALLS FINISHING\n"); fflush(stdout);
 #endif
   complete(Arg, LAST_PTCP, LAST_PTCP);
+  /* AnsSpace and AttrVars of a TCLP generator (tabled_call_attr_c) */
+  tagged_t ans_space = Arg->choice->x[3], attr_vars = Arg->choice->x[4];
   pop_choicept(Arg);
 
 #if defined(DEBUG_ALL)
@@ -2139,11 +2058,20 @@ CBOOL__PROTO(nd_resume_cons_c) {
       return FALSE;
     }
 
-#if defined(DEBUG_ALL)
-  printf("\nnd_resume_cons END\n"); fflush(stdout);
-#endif
-
-  return TRUE;
+  /* a TCLP generator consumes its answers as a consumer of its own
+     (as tabled_call_attr_c for a consumer, with CONSUME_ANSWER's
+     AnsSpace and AttrVars in X(2) and X(3)) */
+  {
+    struct cons_list* cons;
+    DEREF(X(2), ans_space);
+    DEREF(X(3), attr_vars);
+    LastNodeTR = LAST_PTCP->last_node_tr;
+    CONSUME_ANSWER(Arg, LAST_PTCP, LAST_PTCP->sf, ATTR);
+    MAKE_CONSUMER(Arg, cons, LAST_PTCP, LAST_PTCP->sf, LAST_PTCP);
+    cons->cons->ans_space = X(2);
+    cons->cons->attr_vars = X(3);
+    return FALSE;
+  }
 
  consume_answer:
   // there is always an active answer at the end.
@@ -2479,7 +2407,7 @@ CVOID__PROTO(ensure_tabling_init) {
   address_nd_consume_answer_c = def_retry_c(nd_consume_answer_c,3);
   address_nd_consume_answer_attr_c = def_retry_c(nd_consume_answer_attr_c,5);
   //arity 3 for compatibility with consume answer
-  address_nd_resume_cons_c = def_retry_c(nd_resume_cons_c,3);
+  address_nd_resume_cons_c = def_retry_c(nd_resume_cons_c,5);
 
   //Initialize LastNodeTR
   INIT_NODE_TR(initial_node_tr);

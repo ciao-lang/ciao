@@ -11,14 +11,11 @@
     abolish_module_tables/1,
     tabled_call/1,
     tabled_call_attr/1,
+    tabled_call_attr/5,
     new_answer/0,
     new_answer_attr/0,
-    lookup_trie/3,
-    execute_call/4,
-    consume_answer/4,
     %% lookup_answer/2,
     %% new_attr_answer/3,
-    lookup_attr_call/5, % from diff_tab
     %% lookup_attr_answer/4,
     reinstall_gen_space/2,
     consume_attr_answer/2,
@@ -168,33 +165,19 @@ abolish_module_tables(Module) :-
 
 %% with attributes
 tabled_call_attr(PredInit) :-
-    lookup_trie(PredInit, Root, SF),
-    lookup_attr_call(Root, SF, PGen, CallSpace, LPrune),
-    execute_call(PredInit, SF, PGen, LPrune),
-    consume_answer(SF, PGen, AnsSpace, AttrVars),
+    tabled_call_attr(PredInit, SF, AnsSpace, AttrVars, CallSpace),
     reinstall_gen_space(SF, CallSpace),
     consume_attr_answer(AnsSpace, AttrVars).
 
-:- trust pred lookup_trie(+Call, -SF, -Root) :: cgoal * int * int
-   # "@pred{lookup_trie/3} instruments calls to the tabled predicate
-   @var{Call}. It checks if the call is a generator or a consumer
-   using a trie structure. @var{SF} is unified with the substitution
-   factor of @var{Call} and @var{Root} is unified with the trie node
-   of @var{Call}.".
-
-:- trust pred execute_call(+Call, +SF, +Node, -LNodePrune)
-   :: cgoal * int * int * list
-   # "@pred{execute_call/4} executes a tabled call and prunes
-   @var{LNodePrune} generators.  @var{SF} is the substitution factor
-   of @var{Call} and @var{Root} is the trie node of @var{Call}.".
-
-:- trust pred consume_answer(+SF, +Node, -Space, -AttrVars)
-   :: int * int * int * int
-   # "@pred{consume_answer/4} consumes answers from the
-   table. @var{SF} is the substitution factor of the tabled call,
-   @var{Node} is the tabled call frame. @var{Space} is a pointer to
-   the answer constraint store and @var{AttrVars} are the attributed
-   variables of the tabled goal.".
+:- trust pred tabled_call_attr(+Call, -SF, -AnsSpace, -AttrVars, -CallSpace)
+   :: cgoal * int * term * term * int
+   # "The tabled call @var{Call} in a module with @tt{:- active_tclp}:
+   it looks it up, with its constraint store, as a generator or a
+   consumer, and consumes its answers.  @var{SF} is its substitution
+   factor and @var{CallSpace} its call store, for
+   @pred{reinstall_gen_space/2}; @var{AnsSpace} and @var{AttrVars} get
+   the store and the attributed variables of each answer, for
+   @pred{consume_attr_answer/2}.".
 
 :- trust pred new_answer_attr
    # "@pred{new_answer_attr/0} looks for a previous answer which is
@@ -239,10 +222,6 @@ tabled_call_attr(PredInit) :-
    this is what the engine's untrail calls for @var{Back}.  In C: the ptcp
    moves run directly, any other goal (a TCLP solver's) is called.").
 :- impl_defined('$forward_trail'/2).
-
-:- trust pred lookup_attr_call(+Root, +SF, -Node, -CallSpace, -LNodePrune)
-   :: int * int * int * int *int
-   # "Looks up a constrain tabled call.".
 
 % :- trust pred lookup_attr_answer(+Root, +Attrs, -Space, -LPruneAns) ::
 %       int * int * int * int
@@ -291,13 +270,10 @@ abolish_all_tables :- agg_forget_all, '$abolish_all_tables'.
 :- impl_defined(new_answer/0).
 :- impl_defined('$gen_table'/1).
 :- impl_defined('$agg_store_c'/3).
-:- impl_defined(lookup_trie/3).
-:- impl_defined(execute_call/4).
-:- impl_defined(consume_answer/4).
+:- impl_defined(tabled_call_attr/5).
 :- impl_defined(new_answer_attr/0).
 :- impl_defined('$pop_ptcp'/0).
 :- impl_defined('$push_ptcp'/1).
-:- impl_defined(lookup_attr_call/5).
 :- impl_defined(reinstall_gen_space/2).
 :- impl_defined(consume_attr_answer/2).
 :- impl_defined(set_tabling_flag/2).
