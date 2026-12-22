@@ -570,9 +570,26 @@ literal_locator(LitKey,L):-
 %! # Saving and restoring data for libcache (lib_*)
 
 :- use_module(library(assertions/assrt_lib), [assertion_body/7]).
+:- use_module(library(bundle/bundle_paths), [reverse_bundle_path/3, bundle_path/3]).
+
+% The paths in the cache (the base of each module, the source of each
+% assertion and property clause) are saved relative to their bundle, as
+% at_bundle(Bundle, Rel), and made absolute again when restored: the
+% cache works wherever Ciao is (moved, or at /ciao in the browser), and
+% names no directory of the computer that made it.
+lib_rel_path(Path, Rel) :-
+    atom(Path), reverse_bundle_path(Path, Bundle, Rel0), !,
+    Rel = at_bundle(Bundle, Rel0).
+lib_rel_path(Path, Path).
+
+lib_abs_path(at_bundle(Bundle, Rel), Path) :- !,
+    bundle_path(Bundle, Rel, Path).
+lib_abs_path(Path, Path).
 
 % Dumping data (for saving)
-dump_lib_data(lib_defines_module(A,B)) :- defines_module(A,B), \+ fake_module_name(B).
+dump_lib_data(lib_defines_module(A1,B)) :-
+    defines_module(A,B), \+ fake_module_name(B),
+    lib_rel_path(A, A1).
 %
 dump_lib_data(lib_defines(A,B,C)) :- defines(A,B,C), \+ fake_module_name(C).
 dump_lib_data(lib_imports(A,B,C,D)) :- imports(A,B,C,D). % , \+ fake_module_name(B). % TODO: otherwise we get 'Unknown predicate' warnings in fixpo_ops
@@ -582,21 +599,30 @@ dump_lib_data(lib_meta(A,B)) :- meta(A,B), get_module_from_sg(A,M), \+ fake_modu
 dump_lib_data(lib_dynamic(A)) :- dynamic(A), get_module_from_sg(A,M), \+ fake_module_name(M).
 dump_lib_data(lib_impl_defines(A,B)) :- impl_defines(A,B).
 %
-dump_lib_data(lib_assertion_read(PD,M,Status,Type,Body1,Dict,S,LB,LE)) :-
+dump_lib_data(lib_assertion_read(PD,M,Status,Type,Body1,Dict,S1,LB,LE)) :-
     assertion_read(PD,M,Status,Type,Body,Dict,S,LB,LE),
     assertion_body(Pred,Compat,Call,Succ,Comp,_Comm,Body),
-    assertion_body(Pred,Compat,Call,Succ,Comp,"",Body1). %no comment is stored.
+    assertion_body(Pred,Compat,Call,Succ,Comp,"",Body1), %no comment is stored.
+    lib_rel_path(S, S1).
 %
-dump_lib_data(lib_prop_clause_read(M, Head, Body, VarNames, Source, LB, LE)) :-
-    prop_clause_read(M, Head, Body, VarNames, Source, LB, LE).
+dump_lib_data(lib_prop_clause_read(M, Head, Body, VarNames, Source1, LB, LE)) :-
+    prop_clause_read(M, Head, Body, VarNames, Source, LB, LE),
+    lib_rel_path(Source, Source1).
 %
 dump_lib_data(lib_regtype(Goal,Prop)) :- prop_regtype(Goal,Prop), get_module_from_sg(Goal,M), \+ fake_module_name(M). % TODO: \+ fake needed here?
 dump_lib_data(lib_native(Goal,Prop)) :- prop_native(Goal,Prop), get_module_from_sg(Goal,M), \+ fake_module_name(M). % TODO: \+ fake needed here?
 
 % Adding data (for restoring)
-add_lib_data(lib_defines_module(A,B)) :- !,
+add_lib_data(lib_defines_module(A0,B)) :- !,
+    lib_abs_path(A0, A),
     assertz_fact(lib_defines_module(A,B)),
     assertz_fact(lib_defines_module_rev_idx(B,A)).
+add_lib_data(lib_assertion_read(PD,M,Status,Type,Body,Dict,S0,LB,LE)) :- !,
+    lib_abs_path(S0, S),
+    assertz_fact(lib_assertion_read(PD,M,Status,Type,Body,Dict,S,LB,LE)).
+add_lib_data(lib_prop_clause_read(M, Head, Body, VarNames, Source0, LB, LE)) :- !,
+    lib_abs_path(Source0, Source),
+    assertz_fact(lib_prop_clause_read(M, Head, Body, VarNames, Source, LB, LE)).
 add_lib_data(Fact) :-
     assertz_fact(Fact). % TODO: meta!
 
