@@ -35,6 +35,10 @@ sources:
    relied on it to add `.pl`, or to find `Dir/Dir.pl` for a directory
    `Dir`, must use `absolute_file_name(Spec, F, [file_type(source)])`;
    `absolute_file_name/7` is removed (see its replacement in Engine).
+ - `library(iso_char)` is removed: `char_code/2`, `atom_chars/2`,
+   `number_chars/2`, `get_char/1,2`, `peek_char/1,2` and `put_char/1,2`
+   are builtins; delete the imports of it (`char_codes/2`, not ISO, is
+   gone).
 
 Unicode and source syntax:
 
