@@ -24,12 +24,12 @@ sources:
    Pattern_White_Space, the ASCII control characters other than TAB,
    LF, VT, FF and CR, fractions and circled digits (`½`, `①`), and the
    bidirectional overrides (also in quoted text and comments) are
-   syntax errors; bracket pairs such as `〈〉` read as `{}` does, and
+   syntax errors; bracket pairs such as `〈〉` read as `@{@}` does, and
    quote pairs such as `«»` and `‹›` around a text.  Sources that used
    them unquoted must quote them (or use escapes in quoted text).
- - An escape sequence that ISO does not define (e.g., `\q`, `\_`,
-   `\%`, `\=`) in quoted text is a syntax error: write the character
-   alone, or `\\` for a backslash (`'\\=='`, not `'\=='`); the flag
+ - An escape sequence that ISO does not define (e.g., `\\q`, `\\_`,
+   `\\%`, `\\=`) in quoted text is a syntax error: write the character
+   alone, or `\\\\` for a backslash (`'\\\\=='`, not `'\\=='`); the flag
    `character_escapes` set to `sicstus` keeps the old reading.
  - `absolute_file_name/2` no longer looks for a source: code that
    relied on it to add `.pl`, or to find `Dir/Dir.pl` for a directory
@@ -55,7 +55,7 @@ Unicode and source syntax:
    proposed in PIP 0112 (4.10)
  - NEW: the bracket pairs beyond ASCII (the opening and closing
    punctuation of BidiMirroring.txt, e.g. `〈〉`, `⟦⟧`, `「」`) read as
-   `{}` does, as in PIP 0112 (4.3): `〈a, b〉` is `'〈〉'((a, b))` and
+   `@{@}` does, as in PIP 0112 (4.3): `〈a, b〉` is `'〈〉'((a, b))` and
    `〈〉` the atom `'〈〉'`; `writeq/1` writes them so; an unmatched or
    mismatched bracket, or one with no pair (e.g. U+FE35), is a syntax
    error
@@ -64,7 +64,7 @@ Unicode and source syntax:
    text, as in PIP 0112 (4.3): `«a b»` is `'«»'(T)`,
    with `T` the term of `"a b"` by the flag `double_quotes`; escapes
    are as in `"..."`, but the closing quote is not doubled (it is
-   written `\»`); an unterminated text, or a closing quote alone, is a
+   written `\\»`); an unterminated text, or a closing quote alone, is a
    syntax error, and `writeq/1` quotes an atom of a quote alone; the
    curly quotes `‘’` and `“”`, which the PIP adds, are not quote
    pairs: editors write them for `'` and `"`, and such text would read
@@ -138,7 +138,7 @@ Unicode and source syntax:
    U+2066..2069) is a syntax error, "bidi override", wherever it is
    written as is: in code, in quoted atoms and strings, and in comments
    (a defence against Trojan Source, CVE-2021-42574, as in PIP 0112,
-   4.4.3); in quoted text it must be an escape (`'\x202E\'`), and
+   4.4.3); in quoted text it must be an escape (`'\\x202E\\'`), and
    `writeq/1` writes it so
  - CHANGED: of the other numbers (Unicode category No), only the
    super- and subscript digits (`¹²³⁰⁴`..`⁹`, `₀`..`₉`) continue a name,
@@ -146,16 +146,16 @@ Unicode and source syntax:
    circled digits and the like (`½`, `①`, 885 characters) are illegal
    characters outside quotes (`a½` was an atom), and `writeq/1` quotes
    atoms with them
- - CHANGED: the escapes `\uXXXX` and `\UXXXXXXXX` take exactly four and
+ - CHANGED: the escapes `\\uXXXX` and `\\UXXXXXXXX` take exactly four and
    eight hexadecimal digits, as in PIP 0112 (4.5) (with fewer they took
-   what there was: `'\u00e'` was `'\x0E\'`, `'\u00zz'` a NUL and `zz`), and
+   what there was: `'\\u00e'` was `'\\x0E\\'`, `'\\u00zz'` a NUL and `zz`), and
    `0'` followed by an escape that is not a character (a surrogate, or
    beyond U+10FFFF) is a syntax error, as it was in quoted atoms and
    strings (it read as that number)
- - CHANGED: an escape sequence that ISO does not define (`\` followed by
-   a character other than those of ISO and the extensions `\e`, `\s`,
-   `\d`, `\c`, `\^`, `\u`, `\U` and layout) is a syntax error, as ISO
-   says (the backslash was dropped: `'\=='` read as `'=='`); with the
+ - CHANGED: an escape sequence that ISO does not define (`\\` followed by
+   a character other than those of ISO and the extensions `\\e`, `\\s`,
+   `\\d`, `\\c`, `\\^`, `\\u`, `\\U` and layout) is a syntax error, as ISO
+   says (the backslash was dropped: `'\\=='` read as `'=='`); with the
    flag `character_escapes` set to `sicstus` the backslash is still
    dropped
  - CHANGED: the foreign interface type `string` is a list of character
@@ -377,7 +377,7 @@ ISO conformance:
  - FIXED: `number_codes/2` and `number_chars/2` accept what `read/1`
    accepts: comments before the number, layout after the minus sign
    (GitHub #132), all the escapes in a character code (e.g.,
-   `0'\x41\`, `0'\7\`) and the quote `0'''`
+   `0'\\x41\\`, `0'\\7\\`) and the quote `0'''`
  - FIXED: `atom_codes/2`, `atom_chars/2`, `number_codes/2`,
    `number_chars/2` and `name/2` do not loop with a cyclic list; they
    raise `representation_error(term)` (GitHub #132)
@@ -388,11 +388,11 @@ ISO conformance:
    the variables in the order of their first occurrence, as ISO
    requires; they were sorted by name (GitHub #23)
  - FIXED: `phrase/2,3` with a body that is not callable (e.g.,
-   `phrase((1,{2}),[])`) raises `type_error(callable,1)` (it was
+   `phrase((1,@{2@}),[])`) raises `type_error(callable,1)` (it was
    `type_error(atom,1)`), and in a toplevel query `catch/3` catches it
-   (the query was aborted) (GitHub #111); a body with `{N}` gives the
+   (the query was aborted) (GitHub #111); a body with `@{N@}` gives the
    same error written in the goal as through a variable (it failed, or
-   crashed the engine when `{N}` came first)
+   crashed the engine when `@{N@}` came first)
  - FIXED: in a toplevel query, `phrase/2,3` with a body known only
    when the query runs (e.g., `K = [], phrase(K, L)`) failed (GitHub
    #104)
@@ -515,10 +515,10 @@ Libraries:
    share variables, as in `instance(f(_,X), f(X,X))`, and took small
    integers for variables, as in `instance(f(_,0), f(Y,Y))` (both fail
    now)
- - CHANGED: JSON (`library(pillow/json)`): a `\u` escape is its code (a
+ - CHANGED: JSON (`library(pillow/json)`): a `\\u` escape is its code (a
    surrogate pair one code; it was the bytes of its UTF-8), and an
    unpaired surrogate is kept as its code (it was an error);
-   `json_to_string/2` writes surrogates as `\u` escapes, so that they
+   `json_to_string/2` writes surrogates as `\\u` escapes, so that they
    read back
  - CHANGED: HTML (`library(pillow/html)`): a character code in a term is
    any code point (it was 0..255)
@@ -626,7 +626,7 @@ Libraries:
    constraints posted on them, not only their domains, so that calling
    them constrains a copy as the original (e.g., `A #= B+1`, which was
    lost); they include the variables related to those copied
- - IMPROVED: `clpfd`: `abs(X-Y) #\= C`, with `C` an integer when it
+ - IMPROVED: `clpfd`: `abs(X-Y) #\\= C`, with `C` an integer when it
    is called, removes from the domain of `Y` the values at distance
    `C` of `X` as soon as `X` is known, and conversely.  In compiled
    constraints, a variable equal to an expression of `+`, `-` and `*`
