@@ -24,6 +24,7 @@
 :- use_module(library(system), [file_exists/1]).
 :- use_module(library(system_extra), [file_to_line/2]).
 :- use_module(library(terms), [atom_concat/2]).
+:- use_module(library(lists), [append/3, member/2]).
 :- use_module(library(pathnames), [path_concat/3]).
 
 :- use_module(engine(internals), ['$bundle_prop'/2]).
@@ -154,7 +155,6 @@ bundle_svn_repo_dir(Bundle, Path) :-
 % ---------------------------------------------------------------------------
 % Extract commit information (Git)
 
-:- use_module(library(version_strings), [version_split_patch/3]).
 :- use_module(library(vcs/vcs_git)).
 
 git_commit_info(branch, Bundle, Branch) :-
@@ -178,42 +178,45 @@ git_commit_info(date, Bundle, Date) :-
     bundle_git_output(Bundle, ['log', '-1', '--format=%ci'], Date0),
     !,
     Date = Date0.
+% The version of a build, from version/1 of the bundle (the next release
+% will be at least that version) and the last release tag (vX.Y.Z or
+% vX.Y.Z-PRE):
+%
+%  - at a commit with a release tag, Version, also for a release
+%    candidate (vX.Y.Z-rc.N): the final tag reuses its files
+%  - otherwise, Version-dev.N.gHASH, with N the commits since the last
+%    release tag (Version-dev.gHASH if there is none)
+%
+% This is a SemVer version that sorts below the release it leads to.
+% The commit goes in the pre-release part, not as build metadata
+% ("+"), since the result is also part of file names.
 git_commit_info(desc, Bundle, Desc) :-
-    % Describe the commit (see 'git describe')
-    ( bundle_git_output(Bundle, ['describe', '--tags'], Desc0) ->
-        Desc1 = Desc0
-    ; Desc1 = ''
-    ),
-    ( Desc1 = '' ->
-        % Create our own human-readable commit description using the
-        % branch name (this should not be needed if we have proper
-        % tags in our commit graph).
-        git_commit_info(short_id, Bundle, ShortId),
-        git_commit_info(branch, Bundle, Branch),
-        Desc2 = ~atom_concat([Branch, '-g', ShortId])
-    ; Desc2 = Desc1
-    ),
-    % Fix COMMIT_DESC (this assumes that we may include version
-    % and patch in tag and branch names, and removes redundant
-    % information)
     Version = ~bundle_version(Bundle),
-    version_split_patch(Version, VersionNopatch, _),
-    ( % Version in COMMIT_DESC, let us assume that is a
-      % particular code release (a commit with a tag, not a branch).
-      ( atom_concat(['v', Version, _], Desc2)
-      ; atom_concat([Version, _], Desc2)
-      ) ->
-        Desc = Version
-    ; % VersionNopatch in COMMIT_DESC, just use it (it is a
-      % develoment release).
-      atom_concat(['v', VersionNopatch, _], Desc2) ->
-        atom_concat('v', Desc, Desc2) % (remove 'v')
-    ; atom_concat([VersionNopatch, _], Desc2) ->
-        Desc = Desc2
-    ; % No version info in commit desc, just append it (also a
-      % development release).
-      Desc = ~atom_concat([VersionNopatch, '-', Desc2])
+    ( bundle_git_output(Bundle, ['describe', '--tags', '--long', '--match', 'v[0-9]*'], D),
+      describe_parts(D, _Tag, N, Hash) ->
+        ( N == '0' ->
+            Desc = Version
+        ; Desc = ~atom_concat([Version, '-dev.', N, '.', Hash])
+        )
+    ; git_commit_info(short_id, Bundle, ShortId),
+      Desc = ~atom_concat([Version, '-dev.g', ShortId])
     ).
+
+% describe_parts(+D, -Tag, -N, -Hash): D is TAG-N-gHASH (git describe
+% --long; TAG may contain '-')
+describe_parts(D, Tag, N, Hash) :-
+    atom_codes(D, Cs),
+    append(TagCs, "-"||Rest, Cs),
+    append(NCs, "-"||HashCs, Rest),
+    NCs = [_|_], all_digits(NCs),
+    HashCs = "g"||[_|_], \+ member(0'-, HashCs),
+    !,
+    atom_codes(Tag, TagCs),
+    atom_codes(N, NCs),
+    atom_codes(Hash, HashCs).
+
+all_digits([]).
+all_digits([C|Cs]) :- C >= 0'0, C =< 0'9, all_digits(Cs).
 
 % Execute a git_output on the source directory of the specified bundle
 bundle_git_output(Bundle, Args, R) :-
