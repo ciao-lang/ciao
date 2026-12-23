@@ -2,218 +2,53 @@
 
 ## [1.26.1] - Unreleased
 
-Upgrading: recompile the modules that use `clpr` (delete their `.po` and
-`.itf` files).  The names of its attributes changed, and those modules
-are not recompiled by themselves: with the old `.po` files they can give
-wrong answers or not terminate.
+Upgrading: every module is compiled again by itself (the `.po` and
+`.itf` version changed), except compiled foreign code: in a tree or
+workspace built before, delete `build/cache/*_<ARCH>*` and the `.po`
+files of the modules with foreign code (e.g., `library(sockets)`
+crashes with the old code).  Changes that may need edits of the
+sources:
 
-Also recompile the modules with a `:- table` declaration that aggregates
-a single argument with `lattice(Join)`: with the old `.po` files their
-tables have no answers.
+ - Character codes are Unicode code points (they were the bytes of
+   UTF-8): code that took code lists, `get_code/2` or `atom_length/2`
+   as bytes must use `string_bytes/2`, `atom_bytes/2` or the byte
+   input/output instead.
+ - The streams of `open/3,4` with no type, and the standard streams,
+   are text streams: byte input/output on them is a permission error;
+   open the file with `type(binary)` or `bytes(true)`, or call
+   `set_stream(S, bytes(true))`.
+ - Source text beyond ASCII is read as in PIP 0112 (Unicode support
+   for Prolog): a symbol beyond ASCII is an atom by itself (`≤≤` and
+   `=≤` are two atoms each: declare operators of one such character,
+   or quote longer ones); NBSP and the other spaces outside
+   Pattern_White_Space, the ASCII control characters other than TAB,
+   LF, VT, FF and CR, fractions and circled digits (`½`, `①`), and the
+   bidirectional overrides (also in quoted text and comments) are
+   syntax errors; bracket pairs such as `〈〉` read as `{}` does, and
+   quote pairs such as `«»` and `‹›` around a text.  Sources that used
+   them unquoted must quote them (or use escapes in quoted text).
+ - An escape sequence that ISO does not define (e.g., `\q`, `\_`,
+   `\%`, `\=`) in quoted text is a syntax error: write the character
+   alone, or `\\` for a backslash (`'\\=='`, not `'\=='`); the flag
+   `character_escapes` set to `sicstus` keeps the old reading.
+ - `absolute_file_name/2` no longer looks for a source: code that
+   relied on it to add `.pl`, or to find `Dir/Dir.pl` for a directory
+   `Dir`, must use `absolute_file_name(Spec, F, [file_type(source)])`;
+   `absolute_file_name/7` is removed (see its replacement in Engine).
 
-Character codes are Unicode code points (they were the bytes of UTF-8,
-see Engine): code that took code lists, `get_code/2` or `atom_length/2`
-as bytes must use `string_bytes/2`, `atom_bytes/2` or the byte
-input/output instead.  The layout of streams in the engine changed,
-and compiled foreign code is not compiled again by itself: in a build
-tree from before, delete `build/cache/*_<ARCH>*` and the `.po` files of
-the modules with foreign code (e.g., `library(sockets)` crashes with the
-old code).
+Unicode and source syntax:
 
-Source text beyond ASCII is read as in PIP 0112 (Unicode support for
-Prolog; see Engine): a symbol beyond ASCII is an atom by itself (`≤≤`
-and `=≤` are two atoms each: declare operators of one such character,
-or quote longer ones); NBSP and the other spaces outside
-Pattern_White_Space, the ASCII control characters other than TAB, LF,
-VT, FF and CR, fractions and circled digits (`½`, `①`), and the
-bidirectional overrides (also in quoted text and comments) are syntax
-errors; bracket pairs such as `〈〉` read as `{}` does, and quote pairs
-such as `«»` and `‹›` around a text.  Sources that used them unquoted
-must quote them (or use escapes in quoted text).
-
-An escape sequence that ISO does not define (e.g., `\q`, `\_`, `\%`,
-`\=`) in quoted text is a syntax error (see Engine): sources that relied
-on the backslash being dropped must write the character alone, or `\\`
-for a backslash (`'\\=='`, not `'\=='`); the flag `character_escapes`
-set to `sicstus` keeps the old reading.
-
-`absolute_file_name/2` no longer looks for a source (see Engine): code
-that relied on it to add `.pl`, or to find `Dir/Dir.pl` for a directory
-`Dir`, must use `absolute_file_name(Spec, F, [file_type(source)])`.
-
-`absolute_file_name/7` is removed (see Engine): for
-`absolute_file_name(Spec, Opt, Suffix, CurrDir, AbsFile, AbsBase,
-AbsDir)` use `absolute_file_name(Spec, AbsFile, [file_type(source),
-opt(Opt), suffix(Suffix), relative_to(CurrDir), base(AbsBase)])` and
-`path_dirname(AbsFile, AbsDir)` (`library(pathnames)`); add
-`access(read)` to check that the file exists, as `/7` did for an alias.
-
-Engine:
-
- - FIXED: after a query from C (e.g., `ciao_commit_call_term()` in
-   foreign code, or a call of a tabled predicate with constraints,
-   `active_tclp`), the next error of a builtin in C (e.g., a type error
-   in `is/2`) was a segmentation violation, also inside `catch/3`
- - FIXED: when the heap (or the local stack) was moved to a larger area
-   while a tabled call was evaluated, later bindings could be missed
-   when backtracking, and the call lost answers with no error
- - FIXED: `trie_lookup/3`, `trie_gen/2,3` and `trie_nth/3` left their
-   result unbound, or were a segmentation violation, when the heap had
-   to grow to hold it; this also lost values of tables with
-   `lattice(Join)` or `po(Leq)` (e.g., sets of some thousand elements)
- - FIXED: `trie_destroy/1` was a segmentation violation if the trie had
-   a very long term (e.g., a list of 150000 elements), and so were
-   `abolish_table/1` with such an answer and the calls to tables with
-   `lattice(Join)` or `po(Leq)` with such a value
- - FIXED: a tabled call with constraints (`active_tclp`) lost answers,
-   or was a segmentation violation, when the garbage collector ran or
-   the heap was moved while the projection hooks of its store ran
- - FIXED: `findall/3` and assert of a term with many variables could
-   crash the engine or make a wrong copy, if the trail had to grow (e.g.,
-   with a list of 5000 attributed variables) or, for attributed
-   variables, if the heap was nearly full; programs with large `clpq` or
-   `clpr` stores crashed, also with the search rules `sr/bf` and `sr/af`
- - FIXED: `findall/3` and assert of a term with more than about 245
-   variables that appear several times could give the error "term too
-   large in assert or record" (e.g., `length(L, 300), findall(L-L, true,
-   _)`)
- - NEW: `open/4` takes the ISO options `type/1` (`text`, the default, or
-   `binary`), `alias/1` (the alias names the stream until it is closed,
-   in every predicate that takes a stream), `eof_action/1` (`error`, the
-   default, `eof_code` or `reset`) and `reposition/1`; before, they were
-   only in the `iso_strict` package
- - CHANGED: reading past the end of a stream whose `eof_action` is
-   `eof_code` gives the end again (`-1`, `end_of_file`), and with
-   `reset` (the standard streams) it reads again: so reading past the
-   end of the standard input from a file or a pipe gives the end again
-   (before, `permission_error(input, past_end_of_stream, S)`);
-   `skip_code/1,2` stop at the end of such a stream
- - NEW: `stream_property/2`, `close/2` (with `force/1`) and
-   `set_stream_position/2`, as ISO says, in `engine(stream_basic)`;
-   before, they were only in the `iso_strict` package
- - CHANGED: `current_input/1` and `current_output/1` give the standard
-   streams as stream terms, as ISO says, not as the atoms `user_input`
-   and `user_output` (an alias can still be given wherever a stream is
-   expected); so `current_output(user_output)` fails: use
-   `current_output(S), stream_property(S, alias(user_output))`
- - CHANGED: `absolute_file_name(user, F)` gives the file `user` of the
-   current directory, as for any other name (it gave `user`)
- - NEW: `absolute_file_name/3` in `engine(stream_basic)`, with the
-   options `file_type(source)` (the search for the source of a module,
-   with `opt/1` and `suffix/1`, and `base/1` to get the name without
-   the suffix), `file_type(directory)`, `access/1`,
-   `file_errors/1` and `relative_to/1`; without `access/1` or
-   `file_type(directory)`, nothing is checked and the first candidate
-   is returned
- - CHANGED: `absolute_file_name/2` is `absolute_file_name/3` with no
-   options: the path as given, relative to the current directory, with
-   no suffix added (it was the search for the source of a module: `.pl`
-   added, `Dir/Dir.pl` for a directory `Dir`)
- - NEW: `absolute_file_name/3` takes the spec `at_bundle(Bundle, Path)`,
-   `Path` in the source directory of the bundle `Bundle`
- - REMOVED: `ext_absolute_file_name/3` and `ext_find_pl_filename/3` of
-   `library(bundle/bundle_paths)`: use `absolute_file_name/3`, which
-   takes `at_bundle/2` specs (with `relative_to/1`; for the source,
-   `file_type(source)`)
- - REMOVED: `fixed_absolute_file_name/3` of `engine(stream_basic)`:
-   use `absolute_file_name(Spec, F, [relative_to(Dir)])`, or
-   `absolute_file_name/2` when `Dir` is `'.'`
- - REMOVED: `absolute_file_name/7` of `engine(stream_basic)`: use
-   `absolute_file_name/3` with `file_type(source)` (see Upgrading)
- - CHANGED: the existence error for a module or file to load that is
-   not found names `find_pl_filename/5` (it named
-   `absolute_file_name/7`)
- - CHANGED: `open/4` gives the ISO errors for its options: an unknown
-   option is `domain_error(stream_option, Option)` (it was
-   `domain_error(open_option_list, Options)`), a non-list is
-   `type_error(list, Options)`; `open/3,4` with a wrong mode give the
-   error about the mode (it was `domain_error(source_sink, File)`)
- - CHANGED: the I/O predicates give the ISO permission errors: reading
-   from an output stream is `permission_error(input, stream, S)`,
-   writing to an input stream `permission_error(output, stream, S)`,
-   reading past the end of a stream `permission_error(input,
-   past_end_of_stream, S)` (they were `access` and `modify`); in the
-   forms without a stream argument (e.g., `get_code/1`) S is the current
-   input (it was `[]`)
- - CHANGED: `current_input/1` and `current_output/1` with an argument
-   that is not a stream give `domain_error(stream, X)`, as ISO says (it
-   was `domain_error(stream_or_alias, X)`)
- - CHANGED: `get_code/1,2`, `peek_code/1,2`, `get_byte/1,2`,
-   `peek_byte/1,2`, `get_char/1,2` and `peek_char/1,2` check the
-   argument that receives the input before reading, as ISO says (e.g.,
-   `get_code(p)` is `type_error(integer, p)`, `get_byte(300)`
-   `type_error(in_byte, 300)`, `get_char(1)` `type_error(in_character,
-   1)`; before, they read and then failed); `put_code/2` and
-   `put_byte/2` report an unbound argument before a wrong stream
- - CHANGED: a stream opened with `type(text)` or `type(binary)` is an
-   ISO text or binary stream: byte input/output on a text one, and
-   character input/output on a binary one (including `read/1,2`,
-   `write/1,2` and `display/1,2`), give `permission_error(input|output,
-   text_stream|binary_stream, S)`
- - CHANGED: a stream opened by `open/3,4` with no type, and the standard
-   streams (`user_input`, `user_output`, `user_error`), are text
-   streams, as ISO says: byte input/output on them (`get_byte/1,2`,
-   `peek_byte/1,2`, `put_byte/1,2`) is `permission_error(input|output,
-   text_stream, S)` (before, every stream allowed it).  Programs that
-   read or write bytes open the file with `type(binary)`, or with
-   `bytes(true)` to mix characters and bytes, or call
-   `set_stream(S, bytes(true))` (e.g., on `user_output`).  The streams
-   made by other libraries (pipes of `library(process)`, sockets,
-   memory streams) still allow bytes
- - NEW: the `open/4` option and stream property `bytes(Bool)` (whether
-   byte input/output is allowed on the stream), and `set_stream/2`, to
-   change `type/1` and `bytes/1` of an open stream (also of the
-   standard streams)
- - FIXED: `write/2`, `writeq/2`, `print/2`, `printq/2`,
-   `write_canonical/2`, `write_term/3`, `portray_clause/2` and
-   `format/3` restore the current output when the write raises an
-   exception (e.g., a wrong write option); `write/2` and the others
-   also when it fails
  - NEW: `atom_bytes/2`, the bytes (UTF-8) of the name of an atom
- - CHANGED: `string_bytes/2` is in C; a byte that is not part of valid
-   UTF-8 decodes as the code 0xDC00 plus the byte (it was 0xFFFD), and
-   that code encodes as the byte, so any list of bytes decodes and
-   encodes again to itself; a code that has no encoding (a surrogate,
-   above 0x10FFFF) is `representation_error(character_code)` (it was
-   encoded, or failed)
- - CHANGED: character codes are Unicode code points, as ISO says (they
-   were the bytes of UTF-8): the character input/output
-   (`get_code/2`, `peek_code/2`, `put_code/2`, `get_char/2`, ...) reads
-   and writes UTF-8; `atom_codes/2`, `atom_chars/2`, `char_code/2`,
-   `name/2`, `number_codes/2`, `atom_length/2`, `sub_atom/5` and
-   `atom_concat/3` take atoms by characters; a string in the source is a
-   list of code points; `line_position/2` and `character_count/2` count
-   characters.  E.g., `atom_length('é€', 2)` (it was 5),
-   `atom_codes('€', [8364])`, and `put_code(8364)` writes E2 82 AC (it
-   was a representation error).  A byte that is not valid UTF-8 reads
-   as 0xDC00 plus the byte, and writing that code gives the byte back,
-   so any file can be copied with `get_code/2` and `put_code/2`; such
-   escaped bytes written next to each other may form a character (e.g.,
-   joining atoms with `atom_concat/3`), see the note on character codes
-   in `io_basic`
- - CHANGED: the reader classifies characters by Unicode 18.0 (it was
-   13.0): letters, digits and symbols added since are read as such
-   (they were invalid characters), and the katakana middle dots
-   U+30FB and U+FF65 continue a name (`ア・イ` is one atom; they were
-   symbol characters)
- - IMPROVED: the class of a character beyond ASCII is read from a
-   four-level table, with no search: reading text in other scripts is
-   about 13% faster (the tables take 9.7 KB, 9.2 KB before)
+ - NEW: `char_type/2` and `code_type/2` (in `engine(io_basic)`, next to
+   `code_class/2`) classify characters as the reader does, with the
+   types of PIP 0112:
+   `prolog_layout`, `prolog_end_of_line`, `end_of_line`,
+   `pattern_syntax`, `paren(Close)`, `quote(Close)`, and
+   `prolog_var_start`, `prolog_atom_start`,
+   `prolog_identifier_continue`, `prolog_symbol`
  - NEW: the read-only flag `unicode_syntax_version`, the version of
    Unicode by which the reader classifies characters (`'18.0.0'`), as
    proposed in PIP 0112 (4.10)
- - CHANGED: the escapes `\uXXXX` and `\UXXXXXXXX` take exactly four and
-   eight hexadecimal digits, as in PIP 0112 (4.5) (with fewer they took
-   what there was: `'\u00e'` was `'\x0E\'`, `'\u00zz'` a NUL and `zz`), and
-   `0'` followed by an escape that is not a character (a surrogate, or
-   beyond U+10FFFF) is a syntax error, as it was in quoted atoms and
-   strings (it read as that number)
- - CHANGED: an escape sequence that ISO does not define (`\` followed by
-   a character other than those of ISO and the extensions `\e`, `\s`,
-   `\d`, `\c`, `\^`, `\u`, `\U` and layout) is a syntax error, as ISO
-   says (the backslash was dropped: `'\=='` read as `'=='`); with the
-   flag `character_escapes` set to `sicstus` the backslash is still
-   dropped
  - NEW: the bracket pairs beyond ASCII (the opening and closing
    punctuation of BidiMirroring.txt, e.g. `〈〉`, `⟦⟧`, `「」`) read as
    `{}` does, as in PIP 0112 (4.3): `〈a, b〉` is `'〈〉'((a, b))` and
@@ -243,6 +78,32 @@ Engine:
    `write_canonical/1,2` sets it
  - NEW: `open/4` accepts the option `encoding(utf8)`, the encoding of
    every text stream (other encodings are a domain error)
+ - CHANGED: character codes are Unicode code points, as ISO says (they
+   were the bytes of UTF-8): the character input/output
+   (`get_code/2`, `peek_code/2`, `put_code/2`, `get_char/2`, ...) reads
+   and writes UTF-8; `atom_codes/2`, `atom_chars/2`, `char_code/2`,
+   `name/2`, `number_codes/2`, `atom_length/2`, `sub_atom/5` and
+   `atom_concat/3` take atoms by characters; a string in the source is a
+   list of code points; `line_position/2` and `character_count/2` count
+   characters.  E.g., `atom_length('é€', 2)` (it was 5),
+   `atom_codes('€', [8364])`, and `put_code(8364)` writes E2 82 AC (it
+   was a representation error).  A byte that is not valid UTF-8 reads
+   as 0xDC00 plus the byte, and writing that code gives the byte back,
+   so any file can be copied with `get_code/2` and `put_code/2`; such
+   escaped bytes written next to each other may form a character (e.g.,
+   joining atoms with `atom_concat/3`), see the note on character codes
+   in `io_basic`
+ - CHANGED: `string_bytes/2` is in C; a byte that is not part of valid
+   UTF-8 decodes as the code 0xDC00 plus the byte (it was 0xFFFD), and
+   that code encodes as the byte, so any list of bytes decodes and
+   encodes again to itself; a code that has no encoding (a surrogate,
+   above 0x10FFFF) is `representation_error(character_code)` (it was
+   encoded, or failed)
+ - CHANGED: the reader classifies characters by Unicode 18.0 (it was
+   13.0): letters, digits and symbols added since are read as such
+   (they were invalid characters), and the katakana middle dots
+   U+30FB and U+FF65 continue a name (`ア・イ` is one atom; they were
+   symbol characters)
  - CHANGED: a symbol or punctuation character beyond ASCII (Unicode
    categories Sm, Sc, Sk, So, Pc, Pd, Po) is an atom by itself and
    never glues with the characters next to it, as `!` and `;`, as in
@@ -281,15 +142,47 @@ Engine:
    circled digits and the like (`½`, `①`, 885 characters) are illegal
    characters outside quotes (`a½` was an atom), and `writeq/1` quotes
    atoms with them
- - FIXED: reading a character outside every syntax class (e.g. U+00AD
-   SOFT HYPHEN, U+200B ZERO WIDTH SPACE, U+037A) outside quotes raises
-   a syntax error, "illegal character" (`read/1` failed silently); the
-   next read starts after the clause, as for other syntax errors
- - CHANGED: `put_byte/2` does not count characters (as `put_byte/1`)
+ - CHANGED: the escapes `\uXXXX` and `\UXXXXXXXX` take exactly four and
+   eight hexadecimal digits, as in PIP 0112 (4.5) (with fewer they took
+   what there was: `'\u00e'` was `'\x0E\'`, `'\u00zz'` a NUL and `zz`), and
+   `0'` followed by an escape that is not a character (a surrogate, or
+   beyond U+10FFFF) is a syntax error, as it was in quoted atoms and
+   strings (it read as that number)
+ - CHANGED: an escape sequence that ISO does not define (`\` followed by
+   a character other than those of ISO and the extensions `\e`, `\s`,
+   `\d`, `\c`, `\^`, `\u`, `\U` and layout) is a syntax error, as ISO
+   says (the backslash was dropped: `'\=='` read as `'=='`); with the
+   flag `character_escapes` set to `sicstus` the backslash is still
+   dropped
  - CHANGED: the foreign interface type `string` is a list of character
    codes, passed to C in UTF-8 (it was a byte per element; a code above
    255 was rejected); `c_uint8_list` checks bytes, with the new
    `ciao_is_byte_list()`
+ - FIXED: reading a character outside every syntax class (e.g. U+00AD
+   SOFT HYPHEN, U+200B ZERO WIDTH SPACE, U+037A) outside quotes raises
+   a syntax error, "illegal character" (`read/1` failed silently); the
+   next read starts after the clause, as for other syntax errors
+ - IMPROVED: the class of a character beyond ASCII is read from a
+   four-level table, with no search: reading text in other scripts is
+   about 13% faster (the tables take 9.7 KB, 9.2 KB before)
+
+Compiler:
+
+ - CHANGED: the `.po` and `.itf` version is 73 (every module is compiled
+   again by itself), and that of `.asr` 1.3.4; one step of the `.po`
+   defines a predicate with all its properties (it was one more for
+   each of `multifile`, `dynamic` and `concurrent`)
+ - FIXED: an error raised by a sentence translation (e.g., a grammar
+   rule with a number) is a compilation error with the lines of the
+   sentence (the compiler aborted), and a goal translation that gives a
+   number as a goal is an error (the compiler crashed)
+ - FIXED: user files (with no module declaration) and the toplevel call
+   multifile predicates that they do not declare, as in ISO, where the
+   directive is only needed to add clauses (they raised an existence
+   error); modules still need the declaration (GitHub #33)
+
+Engine:
+
  - CHANGED: `fast_write/1` writes the format version `D`: counted names
    and string records (a run of character codes in a list, in UTF-8,
    0 included; it was a byte per code 1..255), variable-length
@@ -301,56 +194,42 @@ Engine:
    variables overwrote the C stack, and a large term was read past the
    heap (1,000,000 integers read back as a longer list, 10,000,000
    crashed)
- - CHANGED: the `.po` and `.itf` version is 73 (every module is compiled
-   again), and that of `.asr` 1.3.4
- - FIXED: user files (with no module declaration) and the toplevel call
-   multifile predicates that they do not declare, as in ISO, where the
-   directive is only needed to add clauses (they raised an existence
-   error); modules still need the declaration (GitHub #33)
- - NEW: `predicate_property/2` gives `exported` for the predicates that
-   their module exports
- - IMPROVED: one step of the `.po` defines a predicate with all its
-   properties (it was one more for each of `multifile`, `dynamic` and
-   `concurrent`)
+ - NEW: `absolute_file_name/3` in `engine(stream_basic)`, with the
+   options `file_type(source)` (the search for the source of a module,
+   with `opt/1` and `suffix/1`, and `base/1` to get the name without
+   the suffix), `file_type(directory)`, `access/1`,
+   `file_errors/1` and `relative_to/1`; without `access/1` or
+   `file_type(directory)`, nothing is checked and the first candidate
+   is returned
+ - NEW: `absolute_file_name/3` takes the spec `at_bundle(Bundle, Path)`,
+   `Path` in the source directory of the bundle `Bundle`
+ - CHANGED: `absolute_file_name/2` is `absolute_file_name/3` with no
+   options: the path as given, relative to the current directory, with
+   no suffix added (it was the search for the source of a module: `.pl`
+   added, `Dir/Dir.pl` for a directory `Dir`)
+ - CHANGED: `absolute_file_name(user, F)` gives the file `user` of the
+   current directory, as for any other name (it gave `user`)
+ - CHANGED: the existence error for a module or file to load that is
+   not found names `find_pl_filename/5` (it named
+   `absolute_file_name/7`)
+ - REMOVED: `ext_absolute_file_name/3` and `ext_find_pl_filename/3` of
+   `library(bundle/bundle_paths)`: use `absolute_file_name/3`, which
+   takes `at_bundle/2` specs (with `relative_to/1`; for the source,
+   `file_type(source)`)
+ - REMOVED: `fixed_absolute_file_name/3` of `engine(stream_basic)`:
+   use `absolute_file_name(Spec, F, [relative_to(Dir)])`, or
+   `absolute_file_name/2` when `Dir` is `'.'`
+ - REMOVED: `absolute_file_name/7` of `engine(stream_basic)`: for
+   `absolute_file_name(Spec, Opt, Suffix, CurrDir, AbsFile, AbsBase,
+   AbsDir)` use `absolute_file_name(Spec, AbsFile, [file_type(source),
+   opt(Opt), suffix(Suffix), relative_to(CurrDir), base(AbsBase)])`
+   and `path_dirname(AbsFile, AbsDir)` (`library(pathnames)`); add
+   `access(read)` to check that the file exists, as `/7` did for an
+   alias
  - NEW: evaluable constants `e/0` and `epsilon/0` (the difference between
    1.0 and the next float) (GitHub #21)
- - IMPROVED: `between/3` leaves no choicepoint for the last value, nor
-   `sub_atom/5` for the last position; `sub_atom/5` computes the lengths
-   that it can instead of searching, and creates no atoms when the
-   sub-atom is known (GitHub #37)
- - FIXED: `arg/3` gives a domain error for any negative position (it
-   failed with big integers) (GitHub #129)
- - FIXED: `number_codes/2` and `number_chars/2` accept comments before the
-   number, and layout after the minus sign, as `read/1` (GitHub #132)
- - FIXED: `number_codes/2` and `number_chars/2` accept all the escapes in
-   a character code (e.g., `0'\x41\`, `0'\7\`) and the quote `0'''`, as
-   `read/1`
- - FIXED: an option of `write_term/2,3` or `open/4` with an unbound value
-   (e.g., `quoted(_)`, `type(_)`) gives an instantiation error (it was
-   taken as `true`, or gave a domain error)
- - FIXED: the read options `variable_names/1` and `singletons/1` list
-   the variables in the order of their first occurrence, as ISO
-   requires; they were sorted by name (GitHub #23)
- - FIXED: `T =.. L` with a long list `L` (from about 90,000 elements)
-   and `copy_term/2` of a structure with many arguments (from about
-   150,000) could crash or give a wrong term when the heap had to
-   grow
- - IMPROVED: `term_variables/2,3` takes time linear in the size of the
-   term (it was quadratic in the number of variables: 10,000 variables
-   took about 1 s), and ends for cyclic terms
- - FIXED: `phrase/2,3` with a body that is not callable (e.g.,
-   `phrase((1,{2}),[])`) raise `type_error(callable,1)` (it was
-   `type_error(atom,1)`), and in a toplevel query `catch/3` catches it
-   (the query was aborted) (GitHub #111); a body with `{N}` gives the
-   same error written in the goal as through a variable (it failed, or
-   crashed the engine when `{N}` came first)
- - FIXED: an error raised by a sentence translation (e.g., a grammar
-   rule with a number) is a compilation error with the lines of the
-   sentence (the compiler aborted), and a goal translation that gives a
-   number as a goal is an error (the compiler crashed)
- - FIXED: in a toplevel query, `phrase/2,3` with a body known only
-   when the query runs (e.g., `K = [], phrase(K, L)`) failed (GitHub
-   #104)
+ - NEW: `predicate_property/2` gives `exported` for the predicates that
+   their module exports
  - FIXED: `format/2,3` with `~Nf`, `~Ne` and `~Ng` writes the N
    digits asked for; at most 1023 were written (GitHub #105)
  - FIXED: `float/1` of a large integer gives the nearest float (ties to
@@ -360,104 +239,163 @@ Engine:
    0) and wide intervals; it fails if `Up < Low`.  The integers drawn
    after `srandom/1` with a given seed are not the same as before
    (GitHub #76)
- - NEW: write option `variable_names/1` (ISO Cor.3): writes variables
-   with the given names (GitHub #91)
- - FIXED: `atom_codes/2`, `atom_chars/2`, `number_codes/2`,
-   `number_chars/2` and `name/2` do not loop with a cyclic list; they
-   raise `representation_error(term)` (GitHub #132)
  - FIXED: the context of the errors of `tan/1`, `asin/1`, `acos/1`,
    `atan/2`, `atan2/2`, `(^)/2`, `div/2`, `max/2` and `min/2` is `is/2`,
    as for the other functions (it was an internal predicate)
+ - IMPROVED: `between/3` leaves no choicepoint for the last value, nor
+   `sub_atom/5` for the last position; `sub_atom/5` computes the lengths
+   that it can instead of searching, and creates no atoms when the
+   sub-atom is known (GitHub #37)
+ - IMPROVED: `term_variables/2,3` takes time linear in the size of the
+   term (it was quadratic in the number of variables: 10,000 variables
+   took about 1 s), and ends for cyclic terms
+ - FIXED: after a query from C (e.g., `ciao_commit_call_term()` in
+   foreign code, or a call of a tabled predicate with constraints,
+   `active_tclp`), the next error of a builtin in C (e.g., a type error
+   in `is/2`) crashed the engine, also inside `catch/3`
+ - FIXED: when the heap (or the local stack) was moved to a larger area
+   while a tabled call was evaluated, later bindings could be missed
+   when backtracking, and the call lost answers with no error
+ - FIXED: `trie_lookup/3`, `trie_gen/2,3` and `trie_nth/3` left their
+   result unbound, or crashed the engine, when the heap had
+   to grow to hold it; this also lost values of tables with
+   `lattice(Join)` or `po(Leq)` (e.g., sets of some thousand elements)
+ - FIXED: `trie_destroy/1` crashed the engine if the trie had a very
+   long term (e.g., a list of 150,000 elements), and so did
+   `abolish_table/1` with such an answer and the calls to tables with
+   `lattice(Join)` or `po(Leq)` with such a value
+ - FIXED: a tabled call with constraints (`active_tclp`) lost answers,
+   or crashed the engine, when the garbage collector ran or
+   the heap was moved while the projection hooks of its store ran
+ - FIXED: `findall/3` and assert of a term with many variables could
+   crash the engine or make a wrong copy, if the trail had to grow (e.g.,
+   with a list of 5000 attributed variables) or, for attributed
+   variables, if the heap was nearly full; programs with large `clpq` or
+   `clpr` stores crashed, also with the search rules `sr/bf` and `sr/af`
+ - FIXED: `findall/3` and assert of a term with more than about 245
+   variables that appear several times could give the error "term too
+   large in assert or record" (e.g., `length(L, 300), findall(L-L, true,
+   _)`)
+ - FIXED: `T =.. L` with a long list `L` (from about 90,000 elements)
+   and `copy_term/2` of a structure with many arguments (from about
+   150,000) could crash or give a wrong term when the heap had to
+   grow
 
-Libraries:
+ISO conformance:
 
- - FIXED: `variant/2` (`library(terms_check)`) gave wrong answers when
-   both terms share variables: `variant(f(_,X), f(X,X))` succeeded and
-   `variant(f(_,Y), f(Y,_))` failed; it does not bind attributed
-   variables (their hooks were called). It is also faster
- - FIXED: `subsumes_term/2` as in ISO Cor.2 when both terms share
-   variables: `subsumes_term(X, f(X))` and `subsumes_term(f(X,X), f(_,X))`
-   fail (they succeeded); the manual described it as an instance check
-   (GitHub #84)
- - FIXED: `instance/2` (and `ask/2`) gave wrong answers when both terms
-   share variables, as in `instance(f(_,X), f(X,X))`, and took small
-   integers for variables, as in `instance(f(_,0), f(Y,Y))` (both fail
-   now)
- - NEW: `char_type/2` and `code_type/2` (in `engine(io_basic)`, next to
-   `code_class/2`) classify characters as the reader does, with the
-   types of PIP 0112:
-   `prolog_layout`, `prolog_end_of_line`, `end_of_line`,
-   `pattern_syntax`, `paren(Close)`, `quote(Close)`, and
-   `prolog_var_start`, `prolog_atom_start`,
-   `prolog_identifier_continue`, `prolog_symbol`
- - The ISO predicates on characters are C builtins, next to their
-   code versions: `char_code/2`, `atom_chars/2` and `number_chars/2`
-   in `engine(atomic_basic)` (so available by default), and
-   `get_char/1,2`, `peek_char/1,2` and `put_char/1,2` in
+ - CHANGED: the ISO predicates on characters are C builtins, next to
+   their code versions: `char_code/2`, `atom_chars/2` and
+   `number_chars/2` in `engine(atomic_basic)` (so available by
+   default), and `get_char/1,2`, `peek_char/1,2` and `put_char/1,2` in
    `engine(io_basic)`; `library(iso_char)`, where they were written in
-   Prolog, is removed, and with it `char_codes/2` (not ISO, unused)
+   Prolog, is removed, and with it `char_codes/2` (not ISO)
+ - NEW: `open/4` takes the ISO options `type/1` (`text`, the default, or
+   `binary`), `alias/1` (the alias names the stream until it is closed,
+   in every predicate that takes a stream), `eof_action/1` (`error`, the
+   default, `eof_code` or `reset`) and `reposition/1`; before, they were
+   only in the `iso_strict` package
+ - NEW: `stream_property/2`, `close/2` (with `force/1`) and
+   `set_stream_position/2`, as ISO says, in `engine(stream_basic)`;
+   before, they were only in the `iso_strict` package
+ - NEW: the `open/4` option and stream property `bytes(Bool)` (whether
+   byte input/output is allowed on the stream), and `set_stream/2`, to
+   change `type/1` and `bytes/1` of an open stream (also of the
+   standard streams)
+ - CHANGED: a stream opened by `open/3,4` with no type, and the standard
+   streams (`user_input`, `user_output`, `user_error`), are text
+   streams, as ISO says: byte input/output on them (`get_byte/1,2`,
+   `peek_byte/1,2`, `put_byte/1,2`) is `permission_error(input|output,
+   text_stream, S)` (before, every stream allowed it).  Programs that
+   read or write bytes open the file with `type(binary)`, or with
+   `bytes(true)` to mix characters and bytes, or call
+   `set_stream(S, bytes(true))` (e.g., on `user_output`).  The streams
+   made by other libraries (pipes of `library(process)`, sockets,
+   memory streams) still allow bytes
+ - CHANGED: a stream opened with `type(text)` or `type(binary)` is an
+   ISO text or binary stream: byte input/output on a text one, and
+   character input/output on a binary one (including `read/1,2`,
+   `write/1,2` and `display/1,2`), give `permission_error(input|output,
+   text_stream|binary_stream, S)`
+ - CHANGED: reading past the end of a stream whose `eof_action` is
+   `eof_code` gives the end again (`-1`, `end_of_file`), and with
+   `reset` (the standard streams) it reads again: so reading past the
+   end of the standard input from a file or a pipe gives the end again
+   (before, `permission_error(input, past_end_of_stream, S)`);
+   `skip_code/1,2` stop at the end of such a stream
+ - CHANGED: `current_input/1` and `current_output/1` give the standard
+   streams as stream terms, as ISO says, not as the atoms `user_input`
+   and `user_output` (an alias can still be given wherever a stream is
+   expected); so `current_output(user_output)` fails: use
+   `current_output(S), stream_property(S, alias(user_output))`.  With
+   an argument that is not a stream they give `domain_error(stream,
+   X)` (it was `domain_error(stream_or_alias, X)`)
+ - CHANGED: `open/4` gives the ISO errors for its options: an unknown
+   option is `domain_error(stream_option, Option)` (it was
+   `domain_error(open_option_list, Options)`), a non-list is
+   `type_error(list, Options)`; `open/3,4` with a wrong mode give the
+   error about the mode (it was `domain_error(source_sink, File)`)
+ - CHANGED: the I/O predicates give the ISO permission errors: reading
+   from an output stream is `permission_error(input, stream, S)`,
+   writing to an input stream `permission_error(output, stream, S)`,
+   reading past the end of a stream `permission_error(input,
+   past_end_of_stream, S)` (they were `access` and `modify`); in the
+   forms without a stream argument (e.g., `get_code/1`) S is the current
+   input (it was `[]`)
+ - CHANGED: a stream argument that is an atom naming no stream raises
+   `existence_error(stream, A)` (it was `domain_error(stream_or_alias,
+   A)`), and `stream_property/2` fails for a closed stream (it raised
+   an existence error), as ISO says for queries
+ - CHANGED: `get_code/1,2`, `peek_code/1,2`, `get_byte/1,2`,
+   `peek_byte/1,2`, `get_char/1,2` and `peek_char/1,2` check the
+   argument that receives the input before reading, as ISO says (e.g.,
+   `get_code(p)` is `type_error(integer, p)`, `get_byte(300)`
+   `type_error(in_byte, 300)`, `get_char(1)` `type_error(in_character,
+   1)`; before, they read and then failed); `put_code/2` and
+   `put_byte/2` report an unbound argument before a wrong stream
+ - CHANGED: `put_byte/2` does not count characters, as `put_byte/1`
+ - FIXED: `write/2`, `writeq/2`, `print/2`, `printq/2`,
+   `write_canonical/2`, `write_term/3`, `portray_clause/2` and
+   `format/3` restore the current output when the write raises an
+   exception (e.g., a wrong write option); `write/2` and the others
+   also when it fails
+ - NEW: the ISO evaluable `div/2` (integer division rounding toward
+   negative infinity) and its operator, `op(400, yfx, div)`
+ - NEW: write option `variable_names/1` (ISO Cor.3): writes variables
+   with the given names (GitHub #91)
  - CHANGED: `number_chars/2` reads a list of characters as a number
    and unifies it with the first argument, also when that is bound (as
    in Cor.2): `number_chars(1, ['0','1'])` succeeds (it failed), and
    `number_chars(1, [a])` is a syntax error (it failed); `atom_chars/2`
    and `number_chars/2` check the elements of the list that are bound
    (`type_error(character, E)`, `type_error(list, L)`)
- - CHANGED: `clause/2`, `asserta/1`, `assertz/1`, `assert/1` and
-   `retract/1` raise the ISO errors: `instantiation_error` for a
-   variable head (`clause/2` and `retract/1` failed, `clause/2` with
-   a message), and `type_error(callable, X)` for a head or a body goal
-   X that is not callable, also inside control constructs (they
-   failed, raised `type_error(clause, _)`, or added a clause that
-   raised the error when called); `retract/1` of such a clause fails
-   (it raised `type_error(atom, X)`)
- - CHANGED: `clause/2` on a static procedure raises the ISO
-   `permission_error(access, private_procedure, F/A)` (it raised
-   `permission_error(modify, static_procedure, 'M:F'/A)`)
- - FIXED: `clause/2` and `retract/1` on a procedure that does not exist
-   fail and leave it undefined (they made it dynamic: a later call
-   failed instead of raising `existence_error`, and
-   `current_predicate/1` found it); `retractall/1` still creates it, as
-   ISO says
- - CHANGED: `abolish/1` on a static procedure (compiled, consulted or
-   built-in) raises the ISO `permission_error(modify, static_procedure,
-   F/A)` (it removed it, a built-in included); internal code that
-   removes static procedures uses `'$abolish'/1`
- - CHANGED: the `iso_strict` package only restricts which predicates a
-   module sees: they are those of the default dialect, which follow
-   ISO; `library(iso_incomplete)`, its own versions of the I/O, atom
-   and database predicates, is removed.  Its documentation lists the
-   known differences from ISO
- - NEW: the `iso` package (ISO-Prolog plus Ciao functionality that
-   does not conflict with it), and the `--iso` option of `ciaoc` and
-   `ciaosh`; it is what `iso_strict` was, and `iso_strict` is meant for
-   the strict mode of the standard.  The `iso` documentation describes
-   the ISO levels
- - FIXED: the default dialect (classic) has the ISO predicates
-   `term_variables/2`, `subsumes_term/2`, `acyclic_term/1`,
-   `callable/1` and `call/2..8`
- - CHANGED: an existence error for an undefined procedure has the ISO
-   predicate indicator as culprit (`foo/0`, it was `'m:foo'/0`); the
-   context keeps the module
- - CHANGED: a stream argument that is an atom naming no stream raises
-   `existence_error(stream, A)` (it was `domain_error(stream_or_alias,
-   A)`), and `stream_property/2` fails for a closed stream (it raised
-   an existence error), as ISO says for queries
- - FIXED: the error handler prints the ISO `evaluation_error/1` (e.g.,
-   `X is 1//0` at the toplevel printed "No handle found")
- - NEW: the ISO evaluable `div/2` (integer division rounding toward
-   negative infinity) and its operator, `op(400, yfx, div)`
+ - FIXED: `arg/3` gives a domain error for any negative position (it
+   failed with big integers) (GitHub #129)
+ - FIXED: `number_codes/2` and `number_chars/2` accept what `read/1`
+   accepts: comments before the number, layout after the minus sign
+   (GitHub #132), all the escapes in a character code (e.g.,
+   `0'\x41\`, `0'\7\`) and the quote `0'''`
+ - FIXED: `atom_codes/2`, `atom_chars/2`, `number_codes/2`,
+   `number_chars/2` and `name/2` do not loop with a cyclic list; they
+   raise `representation_error(term)` (GitHub #132)
+ - FIXED: an option of `write_term/2,3` or `open/4` with an unbound value
+   (e.g., `quoted(_)`, `type(_)`) gives an instantiation error (it was
+   taken as `true`, or gave a domain error)
+ - FIXED: the read options `variable_names/1` and `singletons/1` list
+   the variables in the order of their first occurrence, as ISO
+   requires; they were sorted by name (GitHub #23)
+ - FIXED: `phrase/2,3` with a body that is not callable (e.g.,
+   `phrase((1,{2}),[])`) raises `type_error(callable,1)` (it was
+   `type_error(atom,1)`), and in a toplevel query `catch/3` catches it
+   (the query was aborted) (GitHub #111); a body with `{N}` gives the
+   same error written in the goal as through a variable (it failed, or
+   crashed the engine when `{N}` came first)
+ - FIXED: in a toplevel query, `phrase/2,3` with a body known only
+   when the query runs (e.g., `K = [], phrase(K, L)`) failed (GitHub
+   #104)
  - FIXED: `round/1` rounds halves up, as ISO defines it
    (`floor(X + 1/2)`): `round(-2.5)` is `-2` (it was `-3`)
  - FIXED: the ISO flag `char_conversion` exists (always `off`; `on` is
    a `domain_error(flag_value, ...)`)
- - CHANGED: a module with the `iso_strict` package (or compiled with
-   `--iso-strict`) sees only the ISO predicates (not, e.g.,
-   `atom_number/2`, `length/2`, `format/2` or DCGs); flags, evaluable
-   functors and stream, read and write options are not restricted yet.
-   Use the `iso` package for ISO-Prolog with Ciao extensions
- - REMOVED: `copy_stream/3` of `library(stream_utils)` (it copied
-   bytes; hardly used: `file_to_string/2` and `write_string/1,2` copy
-   a text file)
  - CHANGED: `clause/2` returns the body in source form, as ISO says:
    goals of the predicate's module and control constructs unqualified,
    a goal G of another module M as `M:G`, a variable goal G as
@@ -466,10 +404,108 @@ Libraries:
    goal); `retract/1` matches the body of its clause against that
    form (it matched only a compiled body, so a variable body or a
    variable goal did not match)
- - CHANGED: `asserta/1`, `assertz/1`, `assert/1`, `retract/1` and
-   `retractall/1` on a static procedure raise
-   `permission_error(modify, static_procedure, F/A)` (F was
-   module-qualified, `'M:F'/A`)
+ - CHANGED: `clause/2`, `asserta/1`, `assertz/1`, `assert/1` and
+   `retract/1` raise the ISO errors: `instantiation_error` for a
+   variable head (`clause/2` and `retract/1` failed, `clause/2` with
+   a message), and `type_error(callable, X)` for a head or a body goal
+   X that is not callable, also inside control constructs (they
+   failed, raised `type_error(clause, _)`, or added a clause that
+   raised the error when called); `retract/1` of such a clause fails
+   (it raised `type_error(atom, X)`)
+ - CHANGED: on a static procedure, `clause/2` raises the ISO
+   `permission_error(access, private_procedure, F/A)` (it raised
+   `permission_error(modify, static_procedure, 'M:F'/A)`), and
+   `asserta/1`, `assertz/1`, `assert/1`, `retract/1` and
+   `retractall/1` raise `permission_error(modify, static_procedure,
+   F/A)` (F was module-qualified, `'M:F'/A`)
+ - CHANGED: `abolish/1` on a static procedure (compiled, consulted or
+   built-in) raises the ISO `permission_error(modify, static_procedure,
+   F/A)` (it removed it, a built-in included)
+ - CHANGED: `op/3` and `current_op/3` give the ISO errors, in the ISO
+   order: e.g., `op(max, xfy, ++)` is `type_error(integer, max)` (it was
+   a domain error), `op(100, 200, [a])` `type_error(atom, 200)`,
+   `op(100, xfx, [a|_])` an instantiation error; `current_op/3` checks
+   its arguments (`current_op(1201, _, _)` is
+   `domain_error(operator_priority, 1201)`, `current_op(_, _, 5)`
+   `type_error(atom, 5)`; they failed)
+ - CHANGED: an existence error for an undefined procedure has the ISO
+   predicate indicator as culprit (`foo/0`, it was `'m:foo'/0`); the
+   context keeps the module
+ - FIXED: `subsumes_term/2` as in ISO Cor.2 when both terms share
+   variables: `subsumes_term(X, f(X))` and `subsumes_term(f(X,X), f(_,X))`
+   fail (they succeeded); the manual described it as an instance check
+   (GitHub #84)
+ - FIXED: `clause/2` and `retract/1` on a procedure that does not exist
+   fail and leave it undefined (they made it dynamic: a later call
+   failed instead of raising `existence_error`, and
+   `current_predicate/1` found it); `retractall/1` still creates it, as
+   ISO says
+ - FIXED: `op/3` with `','` in a list of operators (e.g., `op(100, xfx,
+   [a, ','])`) redefined `','`; it is `permission_error(modify,
+   operator, ',')`, as for `','` alone
+ - FIXED: the error handler prints the ISO `evaluation_error/1` (e.g.,
+   `X is 1//0` at the toplevel printed "No handle found")
+ - NEW: the `iso` package (ISO-Prolog plus Ciao functionality that
+   does not conflict with it), and the `--iso` option of `ciaoc` and
+   `ciaosh`; it is what `iso_strict` was, and `iso_strict` is meant for
+   the strict mode of the standard.  The `iso` documentation describes
+   the ISO levels
+ - CHANGED: the `iso_strict` package (or compiling with
+   `--iso-strict`) only restricts which predicates a module sees: the
+   ISO predicates of the default dialect, which follow ISO (not, e.g.,
+   `atom_number/2`, `length/2`, `format/2` or DCGs); flags, evaluable
+   functors and stream, read and write options are not restricted yet.
+   `library(iso_incomplete)`, its own versions of the I/O, atom and
+   database predicates, is removed.  Its documentation lists the known
+   differences from ISO; use the `iso` package for ISO-Prolog with Ciao
+   extensions
+ - FIXED: the default dialect (classic) has the ISO predicates
+   `term_variables/2`, `subsumes_term/2`, `acyclic_term/1`,
+   `callable/1` and `call/2..8`
+
+Language extensions:
+
+ - FIXED: `hiord`, `hiordx`, `statevars`, `loops`:
+   `M:@{...@}` is the term `@{...@}` for the predicate `@{@}` of `M`, not a
+   block (it was a "bad module qualification" error) or a predicate
+   abstraction (`hiordx` ignored `M`, and `hiord` qualified with it the
+   first goal of the body: qualify the goals of the body instead)
+ - FIXED: `functional`: a relation can be qualified when
+   arithmetic is evaluated (e.g., `arithmetic:(X > 2)`; it was a "bad
+   module qualification" error)
+ - FIXED: `functional`: the arithmetic in the arguments of `=:=` is
+   not evaluated apart, as in the other comparisons, and `=:=`
+   is `.=.` with `fun_eval arith(clpq)` or `arith(clpr)` (`#=` with
+   `arith(clpfd)`)
+ - FIXED: `sr/bf`, `sr/af`, `sr/bfall`, `sr/afall`: a variable as a goal
+   of a body hung the compiler
+ - NEW: `tabling`: the join of `lattice(Join)` and the order of
+   `po(Leq)` can also be written as predicate indicators
+   (`lattice(or/3)`, `po(leq/2)`; another arity is an error at compile
+   time)
+ - FIXED: `tabling`: answer subsumption with `lattice(Join)` at a single
+   argument lost the value built by the join when it was neither the
+   old value nor the new one (e.g., a term `or(Old, New)`), and kept the
+   old one; with several lattice arguments, a call joined the answers
+   of the table again, which nested the old values into the result
+   (`or(or(a,or(a,b)),...)`) for a join that does not absorb them; and
+   two moded declarations with `lattice(Join)` in one module (or two
+   with `po(Leq)`) warned that the clauses of `tabling_rt:$agg_join/4`
+   (or `$agg_leq/3`) were discontiguous.  Since the value built is now
+   kept, a join that builds a larger term each time (`or(Old, New)`)
+   does not terminate where the derivations have a cycle: see the
+   documentation of `tabling` for what it needs of a join
+
+Libraries:
+
+ - FIXED: `variant/2` (`library(terms_check)`) gave wrong answers when
+   both terms share variables: `variant(f(_,X), f(X,X))` succeeded and
+   `variant(f(_,Y), f(Y,_))` failed; it does not bind attributed
+   variables (their hooks were called). It is also faster
+ - FIXED: `instance/2` (and `ask/2`) gave wrong answers when both terms
+   share variables, as in `instance(f(_,X), f(X,X))`, and took small
+   integers for variables, as in `instance(f(_,0), f(Y,Y))` (both fail
+   now)
  - CHANGED: JSON (`library(pillow/json)`): a `\u` escape is its code (a
    surrogate pair one code; it was the bytes of its UTF-8), and an
    unpaired surrogate is kept as its code (it was an error);
@@ -487,30 +523,14 @@ Libraries:
    (`form_decode_value/3`, `form_encode_value/3`, `http_parse_form/2`,
    cookies, multipart field names, file names and values) are decoded
    from and encoded to UTF-8 (they were bytes); `fetch_url/3` gives the
-   content as bytes, as before, and its users in SOAP, `dblp`,
-   `xdr_handle`, `provrml`, `xml_path` and `check_links` decode it
+   content as bytes, as before, and its users (e.g., `provrml` and
+   the `check_links` example of PiLLoW) decode it
  - CHANGED: `format_to_string/3` and `sformat/3` give code points;
    `writeq/1` writes each character of a string literally if
    `printable_char/1` accepts it (any code point, not only those below
    256); `pg_code_url/4` takes code points and encodes their UTF-8
- - CHANGED: `op/3` and `current_op/3` give the ISO errors, in the ISO
-   order: e.g., `op(max, xfy, ++)` is `type_error(integer, max)` (it was
-   a domain error), `op(100, 200, [a])` `type_error(atom, 200)`,
-   `op(100, xfx, [a|_])` an instantiation error; `current_op/3` checks
-   its arguments (`current_op(1201, _, _)` is
-   `domain_error(operator_priority, 1201)`, `current_op(_, _, 5)`
-   `type_error(atom, 5)`; they failed)
- - FIXED: `op/3` with `','` in a list of operators (e.g., `op(100, xfx,
-   [a, ','])`) redefined `','`; it is `permission_error(modify,
-   operator, ',')`, as for `','` alone
- - FIXED: `clpq` and `clpr` can be used by different modules of one
-   process: once both were loaded, both solvers ran on every binding of
-   a constrained variable, which gave extra or wrong solutions (or
-   none); now each solver acts only on its own variables, and answers
-   and `dump_constraints/3` give the constraints of both; a variable of
-   one meeting one of the other (unified, or given a constraint of the
-   other solver) is an error (`permission_error`, which gives the
-   unification and the constraints of both variables)
+ - REMOVED: `copy_stream/3` of `library(stream_utils)` (it copied
+   bytes): `file_to_string/2` and `write_string/1,2` copy a text file
  - NEW: `clpq`, `clpr`: `@{@}/1`, which posts constraints written with the
    ISO comparison operators (`@{2*X+Y =:= 10, X >= 1@}`; only for
    compatibility, as `statevars`, `loops`, etc. use `@{...@}` for blocks:
@@ -519,20 +539,20 @@ Libraries:
    `clpr_entailed/1`) and `dump_constraints/3`, as proposed in PIP 0113
    (P11); `clpq_entailed/1` and `clpr_entailed/1` also accept a single
    constraint, on which they failed
- - IMPROVED: `clpq`, `clpr`: qualified constraints with the dot operators
-   (`clpq_meta:(X .>. 3)`) are compiled, as the unqualified ones
- - FIXED: `hiord`, `hiordx`, `statevars`, `loops`, `fsyntaxplus`:
-   `M:@{...@}` is the term `@{...@}` for the predicate `@{@}` of `M`, not a
-   block (it was a "bad module qualification" error) or a predicate
-   abstraction (`hiordx` ignored `M`, and `hiord` qualified with it the
-   first goal of the body: qualify the goals of the body instead)
- - FIXED: `functional`, `fsyntaxplus`: a relation can be qualified when
-   arithmetic is evaluated (e.g., `arithmetic:(X > 2)`; it was a "bad
-   module qualification" error)
- - FIXED: `functional`, `fsyntaxplus`: the arithmetic in the arguments of
-   `=:=` is not evaluated apart, as in the other comparisons, and `=:=`
-   is `.=.` with `fun_eval arith(clpq)` or `arith(clpr)` (`#=` with
-   `arith(clpfd)`)
+ - CHANGED: `clpq`, `clpr`: unifying a constrained variable with a term
+   that is not a number does not evaluate the term: it fails if the
+   value of the variable is known, and otherwise raises
+   `type_error(number, T)`, as in `clpfd` (`clpr` evaluated it, e.g.,
+   `X .>. 3, X = 2+3` gave `X = 5.0`, or raised an error of `is/2`, and
+   `clpq` failed); to equate it with an expression, use `.=.`
+ - FIXED: `clpq` and `clpr` can be used by different modules of one
+   process: once both were loaded, both solvers ran on every binding of
+   a constrained variable, which gave extra or wrong solutions (or
+   none); now each solver acts only on its own variables, and answers
+   and `dump_constraints/3` give the constraints of both; a variable of
+   one meeting one of the other (unified, or given a constraint of the
+   other solver) is an error (`permission_error`, which gives the
+   unification and the constraints of both variables)
  - FIXED: `clpq`, `clpr`: `sup/2`, `inf/2`, `maximize/1` and `minimize/1`
    of an expression (e.g., `sup(2*X+Y, S)`), which failed if it was not a
    variable
@@ -541,35 +561,11 @@ Libraries:
    (`E = 1+2, X .=. E` gave `X = 1+2`), failed, or raised an error
    (`X = A+B, X .=. 3` in `clpr`); the compiled constraints now give
    the answers of `clpq_meta/1` (or `clpr_meta/1`)
- - CHANGED: `clpq`, `clpr`: unifying a constrained variable with a term
-   that is not a number does not evaluate the term: it fails if the
-   value of the variable is known, and otherwise raises
-   `type_error(number, T)`, as in `clpfd` (`clpr` evaluated it, e.g.,
-   `X .>. 3, X = 2+3` gave `X = 5.0`, or raised an error of `is/2`, and
-   `clpq` failed); to equate it with an expression, use `.=.`
- - CHANGED: `clpfd`: a malformed domain in `in/2` raises
-   `domain_error(clpfd_domain, D)`, and unifying an FD variable with a
-   non-integer `type_error(integer, T)` (both printed a message and
-   failed); `in/2` accepts `inf` and `sup` bounds (also in unions) and
-   evaluates ground arithmetic in bounds (`X in 0..N-1`)
- - FIXED: `clpfd`: the labeling options `ffc` and `random_variable/1`
-   failed, `random_value/1` raised an error, `enum` ignored `down`, and
-   labeling a variable with an infinite domain looped (it now raises an
-   instantiation error); an unknown option raises
-   `domain_error(labeling_option, O)` (was `label_option`)
- - CHANGED: `clpfd`: a term that is not an FD expression raises
-   `type_error(evaluable, F/N)` (e.g., `X #= 7/2`), and a float
-   `type_error(integer, F)`, instead of failing; FD expressions accept
-   unary minus, and a variable bound to an expression when the
-   constraint is called, in compiled code as at run time (e.g.,
-   `A = X+Y, A #> Z`)
- - FIXED: `clpfd`: multiplication failed with negative factors (e.g.,
-   `X #= -2*Y, Y = 2`, or `X #= Y*Z` with `Z` in `-3..3`), and raised
-   `type_error(evaluable, inf/0)` with unbounded ones (`X #= Y*Y,
-   Y = 3`); the bounds of products and quotients are computed with
-   interval arithmetic, which also prunes more with constant factors
-   (the crypta benchmark of `core/tests/test_clpfd` runs in less than
-   half the time)
+ - FIXED: `clpq`, `clpr` with `sr/bf` and `sr/af`: a constraint store
+   copied by these packages at each step could make later constraints
+   fail wrongly (its linear forms lost their order)
+ - IMPROVED: `clpq`, `clpr`: qualified constraints with the dot operators
+   (`clpq_meta:(X .>. 3)`) are compiled, as the unqualified ones
  - NEW: `clpfd`: `fd_var/1`, `fd_dom/2`, `fd_size/2`, `fd_min/2` and
    `fd_max/2`, with `fd_inf/2` and `fd_sup/2` as synonyms, as proposed in
    PIP 0113 (P9); domains, also in attribute goals, nest their unions
@@ -580,15 +576,38 @@ Libraries:
    (`abs(X) #= 3` gives `X in -3\\/3`), and `//` and `div/2` by a constant
    their dividend; a divisor of 0 makes the constraint fail
  - NEW: `clpfd`: reified constraints and the propositional connectives
-   of PIP 0113 (P3), `#\\`, `#/\\`, `#\\/`, `#\\` (exclusive or), `#==>`,
-   `#<==` and `#<==>`, with `#=>`, `#<=` and `#<=>` as synonyms and the
-   priorities of SICStus and SWI; the six relations and `in/2` can be
-   reified (e.g., `(X #= 1) #<==> B`)
+   of PIP 0113 (P3), `#\\` (negation), `#/\\`, `#\\/`, `#\\` (exclusive
+   or), `#==>`, `#<==` and `#<==>`, with `#=>`, `#<=` and `#<=>` as
+   synonyms (priorities from 760 for `#<==>` down to 710 for the
+   negation); the six relations and `in/2` can be reified (e.g.,
+   `(X #= 1) #<==> B`)
  - NEW: `clpfd`: labeling options for the order of the variables,
    `forward` (the default), `backward` and `inout` (from the middle
    out), which also decides how `ff`, `ffc`, `min` and `max` break ties
    (thanks to Paula Corral); `minimize/2` and `maximize/2` are
    documented
+ - CHANGED: `clpfd`: a malformed domain in `in/2` raises
+   `domain_error(clpfd_domain, D)`, and unifying an FD variable with a
+   non-integer `type_error(integer, T)` (both printed a message and
+   failed); `in/2` accepts `inf` and `sup` bounds (also in unions) and
+   evaluates ground arithmetic in bounds (`X in 0..N-1`)
+ - CHANGED: `clpfd`: a term that is not an FD expression raises
+   `type_error(evaluable, F/N)` (e.g., `X #= 7/2`), and a float
+   `type_error(integer, F)`, instead of failing; FD expressions accept
+   unary minus, and a variable bound to an expression when the
+   constraint is called, in compiled code as at run time (e.g.,
+   `A = X+Y, A #> Z`)
+ - FIXED: `clpfd`: the labeling options `ffc` and `random_variable/1`
+   failed, `random_value/1` raised an error, `enum` ignored `down`, and
+   labeling a variable with an infinite domain looped (it now raises an
+   instantiation error); an unknown option raises
+   `domain_error(labeling_option, O)` (was `label_option`)
+ - FIXED: `clpfd`: multiplication failed with negative factors (e.g.,
+   `X #= -2*Y, Y = 2`, or `X #= Y*Z` with `Z` in `-3..3`), and raised
+   `type_error(evaluable, inf/0)` with unbounded ones (`X #= Y*Y,
+   Y = 3`); the bounds of products and quotients are computed with
+   interval arithmetic, which also prunes more with constant factors
+   (a cryptarithmetic puzzle runs in less than half the time)
  - FIXED: `clpfd`: `minimize/2` and `maximize/2` find the optimum
    whatever its value (they only searched from 0 to 99999), raise an
    instantiation error if the variable is left unbounded, and no longer
@@ -598,6 +617,12 @@ Libraries:
    constraints posted on them, not only their domains, so that calling
    them constrains a copy as the original (e.g., `A #= B+1`, which was
    lost); they include the variables related to those copied
+ - IMPROVED: `clpfd`: `abs(X-Y) #\= C`, with `C` an integer when it
+   is called, removes from the domain of `Y` the values at distance
+   `C` of `X` as soon as `X` is known, and conversely.  In compiled
+   constraints, a variable equal to an expression of `+`, `-` and `*`
+   whose variables are integers when it is called (e.g., `D1 #= D0+1`)
+   gets its value, with no constraint posted
  - NEW: `unittest`: the test command `xfail` marks a test as
    expected to fail; it still runs, and counts as XFailed if it fails
    (with no details shown) or as XPassed if it passes, apart from the
@@ -607,34 +632,6 @@ Libraries:
  - FIXED: `unittest`: tests at the same lines of a module and of a file
    that it includes have each their own results (they shared them, and
    were counted twice: a failure in one showed in both)
- - IMPROVED: `clpfd`: `abs(X-Y) #\= C`, with `C` an integer when it
-   is called, removes from the domain of `Y` the values at distance
-   `C` of `X` as soon as `X` is known, and conversely.  In compiled
-   constraints, a variable equal to an expression of `+`, `-` and `*`
-   whose variables are integers when it is called (e.g., `D1 #= D0+1`)
-   gets its value, with no constraint posted
- - FIXED: `tabling`: answer subsumption with `lattice(Join)` at a single
-   argument lost the value built by the join when it was neither the
-   old value nor the new one (e.g., a term `or(Old, New)`), and kept the
-   old one; with several lattice arguments, a call joined the answers
-   of the table again, which nested the old values into the result
-   (`or(or(a,or(a,b)),...)`) for a join that does not absorb them; and
-   two moded declarations with `lattice(Join)` in one module (or two
-   with `po(Leq)`) warned that the clauses of `tabling_rt:$agg_join/4`
-   (or `$agg_leq/3`) were discontiguous.  Since the value built is now
-   kept, a join that builds a larger term each time (`or(Old, New)`)
-   does not terminate where the derivations have a cycle: see the
-   documentation of `tabling` for what it needs of a join
- - NEW: `tabling`: the join of `lattice(Join)` and the order of
-   `po(Leq)` can also be written as predicate indicators
-   (`lattice(or/3)`, `po(leq/2)`; another arity is an error at compile
-   time)
- - FIXED: `sr/bf`, `sr/af`, `sr/bfall`, `sr/afall`: a variable as a goal
-   of a body hung the compiler
- - FIXED: `clpq`, `clpr` with `sr/bf` and `sr/af`: a constraint store
-   copied by these packages at each step could make later constraints
-   fail wrongly (its linear forms lost their order); they are now
-   sorted again in the copies that need it
 
 Toplevel:
 
@@ -656,10 +653,6 @@ Builder and installation:
    the library), and a library that it needs and that is not found was
    not reported; the standard error of `ldd`, where the `ldd` of musl
    writes both, is now read, not shown
- - FIXED: `ciao wasm:install` of `ciaopp`, when its parallelizer (the
-   optional item `tr_parallel`, which is not distributed) is in the
-   tree: CiaoPP did not load in the playground, since it was packed
-   without it but compiled to use it
 
 Ciao emacs mode:
 
