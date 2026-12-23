@@ -477,6 +477,11 @@ Language extensions:
    not evaluated apart, as in the other comparisons, and `=:=`
    is `.=.` with `fun_eval arith(clpq)` or `arith(clpr)` (`#=` with
    `arith(clpfd)`)
+ - NEW: `pmrule`: predicates defined by pattern-matching rules
+   (`Head, Guard => Body`; `?=>` for a rule that does not commit), whose
+   heads match the call one way (they do not bind it); a call that no
+   rule matches raises `error(no_matching_head, Name/Arity)` when every
+   clause of the predicate is a `=>` rule, and fails otherwise
  - FIXED: `sr/bf`, `sr/af`, `sr/bfall`, `sr/afall`: a variable as a goal
    of a body hung the compiler
  - NEW: `tabling`: the join of `lattice(Join)` and the order of
