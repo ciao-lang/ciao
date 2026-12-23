@@ -1,5 +1,5 @@
 :- bundle(core).
-version('1.26.1').
+version('1.27.0').
 % Manifest file for Ciao core (engine, compiler, basic libraries,
 % extra libraries)
 alias_paths([
