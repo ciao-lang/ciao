@@ -3843,7 +3843,9 @@ do_on_abolish(Head) :- retract_fact(mod_pred(_M, Head)), !. % TODO: linear searc
 
 :- export(abolish_module/1).
 abolish_module(Module) :-
-    '$rtexp_cache_empty'(Module),
+    % (every module: the cache of a module may point into this one,
+    % e.g., a call not expanded as a meta predicate)
+    '$rtexp_cache_empty'(_),
     retract_fact(initialized(Module)),
     fail.
 abolish_module(Module) :-
