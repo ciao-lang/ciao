@@ -166,6 +166,8 @@ expand_clause(Phase, H, B, M, Dict, H1, B1) :-
 
 :- include(library(compiler/add_goal_trans)).
 
+goal_trans_changed(_). % (translations of the compiler)
+
 % ---------------------------------------------------------------------------
 
 do_translations([], X, _, X).

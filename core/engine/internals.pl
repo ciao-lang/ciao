@@ -934,6 +934,15 @@ ciaopp_expansion :- fail.
 :- export(clause_translations/3).
 :- data clause_translations/3.
 
+:- compilation_fact(mexpand_runtime_cache).
+:- trust pred '$mexp_cached'(M, QM, A, NA, MF).
+:- impl_defined('$mexp_cached'/5).
+:- trust pred '$mexp_cache_put'(M, QM, A, MF).
+:- impl_defined('$mexp_cache_put'/4).
+:- trust pred '$mexp_import_cached'(M, F, N, EM).
+:- impl_defined('$mexp_import_cached'/4).
+:- trust pred '$mexp_import_put'(M, F, N, EM).
+:- impl_defined('$mexp_import_put'/4).
 :- include(library(compiler/mexpand)).
 mexpand_meta_args(M, P) :-
     '$meta_args'(M, P).
@@ -999,8 +1008,113 @@ rt_module_exp(QM:T, Type, M,_QM, Pr, NT) :- !,
     ; rt_module_exp(T, Type, M, QM, Pr, NT)
     ).
 rt_module_exp(T, Type, M, QM, Pr, NT) :-
-    do_module_exp(QM, T, M, Pr, Type, NT), !.
+    QM == (-),
+    rtexp_cached(Type, T, M, NX), !,
+    term_to_meta_or_primitive(Pr, NX, NT).
+rt_module_exp(T, Type, M, QM, Pr, NT) :-
+    do_module_exp(QM, T, M, Pr, Type, NT), !,
+    ( QM == (-) -> rtexp_cache_store(Type, T, M, NT) ; true ).
 rt_module_exp(T,_Type,_M,_QM,_Pr, T).
+
+% Cache of the run-time module expansion (see rt_exp.c): the name of
+% the predicate of a goal of F/A called with no qualification from a
+% module.  The goal (type goal) or the predicate abstraction (type
+% pred(N), for call/N) is built from it as do_module_exp/6 does.
+
+:- trust pred '$rtexp_cached_goal'(M, G, NG).
+:- impl_defined('$rtexp_cached_goal'/3).
+:- trust pred '$rtexp_cached_name'(M, G, N, MF).
+:- impl_defined('$rtexp_cached_name'/4).
+:- trust pred '$rtexp_cache_put'(M, G, N, MF).
+:- impl_defined('$rtexp_cache_put'/4).
+:- export('$rtexp_cache_empty'/1).
+:- trust pred '$rtexp_cache_empty'(M) # "Empty the cache of the run-time
+   module expansion of the module @var{M} (of every module if @var{M}
+   is a variable): to be called when its imports, multifile or meta
+   predicates, or goal translations change.".
+:- impl_defined('$rtexp_cache_empty'/1).
+
+rtexp_cached(goal, T, M, NX) :-
+    '$rtexp_cached_goal'(M, T, NX).
+rtexp_cached(pred(N), T, M, NX) :-
+    integer(N), N > 0,
+    '$rtexp_cached_name'(M, T, N, MF),
+    rtexp_pred_abs(T, N, MF, NX).
+
+% The predicate abstraction of P with N more arguments, for the
+% predicate of name MF
+rtexp_pred_abs(P, N, MF, 'PAEnv'(P, 'PA'(Sh, H, B))) :-
+    copy_term_nat(P, Sh),
+    functor(H, '', N),
+    functor(Sh, _, A),
+    A1 is A+N,
+    functor(B, MF, A1),
+    rtexp_args(1, A, Sh, 0, B),
+    rtexp_args(1, N, H, A, B).
+
+% The arguments I..N of T are those I+Off..N+Off of G
+rtexp_args(I, N, _, _, _) :- I > N, !.
+rtexp_args(I, N, T, Off, G) :-
+    arg(I, T, X),
+    J is I+Off,
+    arg(J, G, X),
+    I1 is I+1,
+    rtexp_args(I1, N, T, Off, G).
+
+% Keep the expansion NT of T (of type Type, from M) if it depends only
+% on M and the functor of T: the name of a predicate that is defined
+% (or imported, or multifile) and is not a meta predicate, in a module
+% with no goal translations, and the arguments of T unchanged
+rtexp_cache_store(Type, T, M, NT) :-
+    \+ current_fact(goal_trans(M,_,_)),
+    ( NT = '$:'(NX) -> true ; NX = NT ),
+    rtexp_cacheable(Type, T, M, NX, N, MF), !,
+    '$rtexp_cache_put'(M, T, N, MF).
+rtexp_cache_store(_, _, _, _).
+
+rtexp_cacheable(goal, T, M, NX, 0, MF) :-
+    rtexp_callable(T), rtexp_callable(NX),
+    functor(T, F, A),
+    functor(NX, MF, A),
+    rtexp_same_args(1, A, T, 0, NX),
+    rtexp_resolved(MF, F, A, M).
+rtexp_cacheable(pred(N), T, M, NX, N, MF) :-
+    integer(N), N > 0,
+    rtexp_callable(T),
+    NX = 'PAEnv'(P, 'PA'(Sh, H, B)),
+    P == T,
+    functor(T, F, A),
+    functor(Sh, F, A),
+    functor(H, '', N),
+    A1 is A+N,
+    rtexp_callable(B),
+    functor(B, MF, A1),
+    rtexp_same_args(1, A, Sh, 0, B),
+    rtexp_same_args(1, N, H, A, B),
+    rtexp_resolved(MF, F, A1, M).
+
+rtexp_callable(X) :- atom(X), !.
+rtexp_callable(X) :- nonvar(X), functor(X, _, A), A > 0.
+
+rtexp_same_args(I, N, _, _, _) :- I > N, !.
+rtexp_same_args(I, N, T, Off, G) :-
+    arg(I, T, X),
+    J is I+Off,
+    arg(J, G, Y),
+    X == Y,
+    I1 is I+1,
+    rtexp_same_args(I1, N, T, Off, G).
+
+% MF is EM:F, the predicate F/A of EM that F/A refers to from M (not an
+% undefined one, which warns at each expansion) and not a meta predicate
+rtexp_resolved(MF, F, A, M) :-
+    atom(MF),
+    '$module_split'(MF, EM, F),
+    functor(Meta, F, A),
+    \+ mexpand_meta_args(EM, Meta),
+    ( EM \== M -> true
+    ; mexpand_defines(M, F, A)
+    ).
 
 do_module_exp(QM, T, M, Primitive, Type, NT) :-
     nonvar(QM),
@@ -1689,6 +1803,7 @@ glue_suffix(gluecode_so, '').
     ; true
     ),
     set_prolog_flag(fileerrors, OldFE),
+    '$rtexp_cache_empty'(Module),
     check_module_loaded(Module, File),
     check_itf_hash(Module, File, Caller, Hash).
 

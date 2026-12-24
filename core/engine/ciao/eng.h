@@ -1947,6 +1947,7 @@ struct hashtab_node_ {
     atom_t *atomp;               /* Info on atoms and main functors  */
     void *proc;                /* C function pointer (CFUN or CBOOL) */
     void *as_ptr;                /* C pointer (needs casting) */
+    tagged_t as_tagged;                                /* a term */
   } value;
 };
 

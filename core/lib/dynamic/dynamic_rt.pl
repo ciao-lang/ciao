@@ -714,11 +714,19 @@ current_predicate_check(Spec) :-
    name @var{F} is uninstatiated, a new, unique, predicate name is
    generated at runtime.").
 
+:- if(defined(optim_comp)).
+rtexp_changed(_).
+:- else.
+% (see internals:'$rtexp_cache_empty'/1)
+rtexp_changed(Mod) :- '$rtexp_cache_empty'(Mod).
+:- endif.
+
 dynamic(F/A, Mod) :-
     atom(F), !,
     module_concat(Mod, F, MF),
     functor(Head, MF, A), !,
     asserta_fact('$imports'(Mod, Mod, F, A, Mod)), % defines/3 in not dynamic
+    rtexp_changed(Mod),
     dynamic1(Head, dynamic/2).
 dynamic(F/A, Mod) :-
     var(F), !,
@@ -742,6 +750,7 @@ data(F/A, Mod) :-
     module_concat(Mod, F, MF),
     functor(Head, MF, A), !,
     asserta_fact('$imports'(Mod, Mod, F, A, Mod)), % defines/3 in not dynamic
+    rtexp_changed(Mod),
     dynamic1(Head, data/2).
 data(F/A, Mod) :-
     var(F), !,

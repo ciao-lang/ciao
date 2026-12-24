@@ -2,6 +2,8 @@
 % requires:
 %   goal_trans/3
 %   clause_translations/3
+%   goal_trans_changed/1 (called when the goal translations of a module
+%     change)
 
 % Good priority for a translation
 % TODO: allow symbolic priorities?
@@ -43,11 +45,13 @@ add_goal_trans(M, S, Prior) :-
     findall(K-V, goal_trans(M, V, K), KVs0),
     retractall_fact(goal_trans(M,_,_)),
     pqueue_insert(KVs0, Prior, Tr, KVs),
-    add_all_goal_trans(KVs, M).
+    add_all_goal_trans(KVs, M),
+    goal_trans_changed(M).
  
 % (exported)
 del_goal_trans(M) :-
-    retractall_fact(goal_trans(M,_,_)).
+    retractall_fact(goal_trans(M,_,_)),
+    goal_trans_changed(M).
 
 add_all_goal_trans([], _).
 add_all_goal_trans([Prior-Tr|KVs], M) :-

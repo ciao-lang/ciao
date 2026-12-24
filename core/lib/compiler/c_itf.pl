@@ -60,7 +60,7 @@
     '$module_is_static'/1,
     '$unlock_predicate'/1, dynlink/2, dynunlink/1,
     poversion/1, '$qread'/2, '$push_qlinfo'/0, '$pop_qlinfo'/0,
-    '$fast_write_hash'/2,
+    '$fast_write_hash'/2, '$rtexp_cache_empty'/1,
     % Used by mexpand
     module_concat/3, term_to_meta/2]).
 :- use_module(engine(internals), [ciao_root/1]).
@@ -3343,7 +3343,8 @@ multifile(F/A, Mod) :-
     % TODO: make sure that this is added only once!
     functor(_P, F, A), % Check if valid
 %    compile_clause(interpreted, 'multifile:$multifile'(Mod, F, A), 'basiccontrol:true', Mod). % TODO:[oc-merge] conflict with dynamic $multifile
-    assert_clause('multifile:$multifile'(Mod, F, A), 'basiccontrol:true').
+    assert_clause('multifile:$multifile'(Mod, F, A), 'basiccontrol:true'),
+    '$rtexp_cache_empty'(Mod).
 :- else.
 multifile(F/A, Mod) :-
     % TODO: make sure that this is added only once!
@@ -3353,7 +3354,8 @@ multifile(F/A, Mod) :-
 %     '$set_currmod'(FlatModule), % TODO: push/pop?
 %     compile_clause(interpreted, 'multifile:$multifile'(Mod, F, A), 'basiccontrol:true', Mod),
 %     '$set_currmod'(0).
-    assert_clause('multifile:$multifile'(Mod, F, A), 'basiccontrol:true').
+    assert_clause('multifile:$multifile'(Mod, F, A), 'basiccontrol:true'),
+    '$rtexp_cache_empty'(Mod).
 :- endif.
 
 :- set_prolog_flag(multi_arity_warnings, on).
@@ -3520,6 +3522,7 @@ include_dyn_imports(M, IM, B) :-
       assert_clause('multifile:$imports'(M, IM, F, N, EM), 'basiccontrol:true'),
     fail.
 include_dyn_imports(M, IM, _) :-
+    '$rtexp_cache_empty'(M),
     asserta_fact(dyn_imports(M, IM)).
 
 :- data load_action/4.
@@ -3585,6 +3588,7 @@ compute_load_action(Base, Module, Mode, Load_Action) :-
         %   itf_follow_reexports(Base),
         generate_multifile_data(Base, Module),
         qload_dyn(PoName, Module),
+        '$rtexp_cache_empty'(Module),
         retractall_fact(multifile(_,_,_,_)),
         asserta_fact(needs_ini(Module)),
         module_loaded_now(Module, Base, Mode),
@@ -3839,11 +3843,13 @@ do_on_abolish(Head) :- retract_fact(mod_pred(_M, Head)), !. % TODO: linear searc
 
 :- export(abolish_module/1).
 abolish_module(Module) :-
+    '$rtexp_cache_empty'(Module),
     retract_fact(initialized(Module)),
     fail.
 abolish_module(Module) :-
     retract_fact(dyn_imports(M, Module)),
     retract_clause('multifile:$imports'(M, Module, _, _, _), 'basiccontrol:true'),
+    '$rtexp_cache_empty'(M),
     fail.
 :- if(defined(use_renamed_multifile)).
 abolish_module(Module) :-

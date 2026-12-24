@@ -250,6 +250,14 @@ Engine:
    `sub_atom/5` for the last position; `sub_atom/5` computes the lengths
    that it can instead of searching, and creates no atoms when the
    sub-atom is known (GitHub #37)
+ - IMPROVED: the module expansion at run time (of goals known only at
+   run time, in `call/1`, `call/N`, `findall/3`, `\\+/1`, ..., and of
+   the bodies of clauses given to `assert/1` and the like) keeps what
+   each predicate refers to from each module, instead of looking it up
+   among all the imports of the module each time: in a module with 545
+   imports, a call to an imported predicate takes about 0.2 us instead
+   of 20 us, a qualified one 0.9 us instead of 12 us, and asserting a
+   clause whose body calls two imported predicates 6 us instead of 65 us
  - IMPROVED: `term_variables/2,3` takes time linear in the size of the
    term (it was quadratic in the number of variables: 10,000 variables
    took about 1 s), and ends for cyclic terms

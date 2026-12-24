@@ -124,7 +124,7 @@ atom_expansion_add_goals('$meta_exp'(Metatype, P, E), M, -, Mode, NCall, G, G) :
     meta_expansion_arg1(P, Metatype, M, -, Mode, fail, NP, NCall, 'term_basic:='(NP,E)).
 atom_expansion_add_goals(Call, M, QM, Mode, NCall, G, G) :-
     functor(Call, call, N), N > 1, % call/n
-    ( mexpand_imports(M, _, call, 2, HM) -> HM = hiord_rt ),
+    ( mexpand_import_first(M, call, 2, HM) -> HM = hiord_rt ),
     !,
     Call =.. [_, P| LAs],
     As =.. [''| LAs],
@@ -139,17 +139,66 @@ accessible_in(M, M, _, _) :- !.
 accessible_in(M, EM, F, A) :-
     mexpand_imports(M, _, F, A, EM).
 
-atom_expansion(_, F, _, _, _, NA, error) :- number(F), !, NA = F.
-atom_expansion(A, F, N, M, -, NA, RM) :- !,
+:- if(defined(mexpand_runtime_cache)).
+% (at run time: the predicate that F/N refers to from M is kept, see
+% rt_exp.c; not if it is undefined, which warns at each expansion)
+atom_expansion(A, F, _, M, QM, NA, RM) :-
+    \+ number(F),
+    '$mexp_cached'(M, QM, A, NA, MF), !,
+    mexp_module(MF, M, RM).
+atom_expansion(A, F, N, M, QM, NA, RM) :-
+    atom_expansion_(A, F, N, M, QM, NA, RM),
+    mexp_store(A, F, N, M, QM, NA).
+
+% The module RM of the predicate of name MF from M (see atom_expansion_/7)
+mexp_module(MF, M, RM) :-
+    '$module_split'(MF, EM, _),
+    ( EM == multifile -> RM = M
+    ; EM == user, M = user(_) -> RM = M
+    ; RM = EM
+    ).
+
+mexp_store(A, F, N, M, QM, NA) :-
+    \+ number(F),
+    ( QM == (-) -> true ; atom(QM) ),
+    functor(NA, MF, _),
+    atom(MF),
+    '$module_split'(MF, EM, F),
+    EM \== '$bad_qualification$',
+    ( EM \== M -> true
+    ; mexpand_defines(M, F, N)
+    ), !,
+    '$mexp_cache_put'(M, QM, A, MF).
+mexp_store(_, _, _, _, _, _).
+
+% EM is the module of the first import of F/N in M
+mexpand_import_first(M, F, N, EM) :-
+    '$mexp_import_cached'(M, F, N, EM0), !,
+    EM = EM0.
+mexpand_import_first(M, F, N, EM) :-
+    mexpand_imports(M, _, F, N, EM0), !,
+    '$mexp_import_put'(M, F, N, EM0),
+    EM = EM0.
+:- else.
+atom_expansion(A, F, N, M, QM, NA, RM) :-
+    atom_expansion_(A, F, N, M, QM, NA, RM).
+
+mexpand_import_first(M, F, N, EM) :-
+    mexpand_imports(M, _, F, N, EM0), !,
+    EM = EM0.
+:- endif.
+
+atom_expansion_(_, F, _, _, _, NA, error) :- number(F), !, NA = F.
+atom_expansion_(A, F, N, M, -, NA, RM) :- !,
     unqualified_atom_expansion(A, F, N, M, NA, RM).
-atom_expansion(A, F, N, M, M, NA, RM) :- !,
+atom_expansion_(A, F, N, M, M, NA, RM) :- !,
     atom_expansion_here(A, F, N, M, NA),
     RM = M.
-atom_expansion(A, F, N, M, QM, NA, RM) :-
+atom_expansion_(A, F, N, M, QM, NA, RM) :-
     M = user(_), QM = user, !,
     atom_expansion_here(A, F, N, M, NA),
     RM = M.
-atom_expansion(A, F, N, M, QM, NA, RM) :-
+atom_expansion_(A, F, N, M, QM, NA, RM) :-
     ( mexpand_imports(M, QM, F, N, EM) -> true
     ; module_warning(not_imported(F, N, M, QM)),
       EM = '$bad_qualification$'

@@ -334,7 +334,8 @@ eng_goal_id(GoalId):-
     module_concat/3,
     '$predicate_property'/3,
     '$define_predicate'/2,
-    '$set_property'/2]).
+    '$set_property'/2,
+    '$rtexp_cache_empty'/1]).
 
 :- doc(doinclude, concurrent/1).
 :- export(concurrent/1).
@@ -366,6 +367,7 @@ concurrent(F/A, Mod) :-
     module_concat(Mod,F,MF),
     functor(Head,MF,A), !,
     asserta_fact('$imports'(Mod,Mod,F,A,Mod)), % defines/3 in not dynamic
+    '$rtexp_cache_empty'(Mod),
     concurrent1(Head, concurrent/2).
 
 concurrent1(F, Goal) :-

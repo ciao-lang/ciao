@@ -946,6 +946,7 @@ void init_locks(void){
 #if defined(USE_THREADS)
   Init_slock(prolog_predicates_l);
   Init_slock(prolog_modules_l);
+  Init_slock(rtexp_cache_l);
 #if defined(DEBUG_TRACE)
   Init_slock(ops_counter_l);
 #endif
@@ -2038,6 +2039,14 @@ void init_once(void) {
   define_c_mod_predicate("runtime_control","current_atom",1,current_atom);
   define_c_mod_predicate("stream_basic","current_stream",3,current_stream);
   define_c_mod_predicate("internals","$current_predicate",2,current_predicate);
+  define_c_mod_predicate("internals","$rtexp_cached_goal",3,rtexp_cached_goal);
+  define_c_mod_predicate("internals","$rtexp_cached_name",4,rtexp_cached_name);
+  define_c_mod_predicate("internals","$rtexp_cache_put",4,rtexp_cache_put);
+  define_c_mod_predicate("internals","$rtexp_cache_empty",1,rtexp_cache_empty);
+  define_c_mod_predicate("internals","$mexp_cached",5,mexp_cached);
+  define_c_mod_predicate("internals","$mexp_cache_put",4,mexp_cache_put);
+  define_c_mod_predicate("internals","$mexp_import_cached",4,mexp_import_cached);
+  define_c_mod_predicate("internals","$mexp_import_put",4,mexp_import_put);
   define_c_mod_predicate("internals","$predicate_property",3,predicate_property);
   define_c_mod_predicate("internals","$current_clauses",2,current_clauses);
   define_c_mod_predicate("internals","$unqualify_goal",3,unqualify_goal);
