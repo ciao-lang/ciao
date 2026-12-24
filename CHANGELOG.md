@@ -1,6 +1,6 @@
 # Changelog
 
-## [1.27.0] - Unreleased
+## [1.27.0] - 2026-12-24
 
 Upgrading: every module is compiled again by itself (the `.po` and
 `.itf` version changed), except compiled foreign code: in a tree or
