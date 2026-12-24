@@ -2,12 +2,16 @@
 
 ## [1.27.0] - 2026-12-24
 
-Upgrading: every module is compiled again by itself (the `.po` and
-`.itf` version changed), except compiled foreign code: in a tree or
-workspace built before, delete `build/cache/*_<ARCH>*` and the `.po`
-files of the modules with foreign code (e.g., `library(sockets)`
-crashes with the old code).  Changes that may need edits of the
-sources:
+Upgrading: from 1.26.0, install 1.27.0 afresh, with the installer
+(`curl https://ciao-lang.org/boot -sSfL | sh`) or in a new clone, and
+fetch the extra bundles again (`ciao get ...`); do not use
+`./ciao-boot.sh update`, which stops when it builds the fetched
+bundles (e.g., `lpdoc`, `ciaopp`) at their old versions.  Every
+module is compiled again by itself (the `.po` and `.itf` version
+changed), except compiled foreign code: in a workspace of your own
+built before, delete `build/cache/*_<ARCH>*` and the `.po` files of
+the modules with foreign code (e.g., `library(sockets)` crashes with
+the old code).  Changes that may need edits of the sources:
 
  - Character codes are Unicode code points (they were the bytes of
    UTF-8): code that took code lists, `get_code/2` or `atom_length/2`
