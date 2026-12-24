@@ -245,8 +245,11 @@ Ciao itself and the downloaded bundles are updated with:
 @begin{itemize}
 @item @tt{ciao-boot.sh update}: updates Ciao, which must be a git
   clone without local changes and on a branch (@tt{git pull
-  --ff-only}); then it rebuilds the bootstrap, installs Ciao in place
-  again (@tt{local-install}), and runs @tt{ciao update}.
+  --ff-only}); then it rebuilds the bootstrap, moves the downloaded
+  bundles to their commits (@tt{ciao update --no-build}), installs
+  Ciao in place again (@tt{local-install}), which builds everything
+  with the new sources, and records that the downloaded bundles are up
+  to date (@tt{ciao update --record-only}).
 @item @tt{ciao-boot.sh update REF}: the same, but switching first to
   @tt{REF}, a branch (e.g., @tt{master}) or a tag (a snapshot,
   @tt{snapshot/NAME}, or a release, @tt{vX.Y.Z}).

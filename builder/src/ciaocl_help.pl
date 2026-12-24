@@ -179,7 +179,10 @@ cmd_usage(update, "", [
     "Update the downloaded bundles (to the commits",
     "in ciao.lock, if any, else master), and build",
     "the affected ones (use 'ciao-boot.sh update'",
-    "when Ciao itself has updates)"
+    "when Ciao itself has updates); --no-build",
+    "moves them without building them, and",
+    "--record-only only records that they are up",
+    "to date"
 ]) :- \+ help_mode(_, boot).
 %
 cmd_grp(get, management).

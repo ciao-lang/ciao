@@ -254,6 +254,10 @@ EOF
 
 # Update Ciao itself (a git clone), then the fetched bundles
 cmd_update() {
+    if [ x"$1" = x"--after-switch" ]; then
+        cmd_update_after_switch
+        exit $?
+    fi
     if ! git -C "$ciaoroot" rev-parse --git-dir > /dev/null 2>&1; then
         echo "ERROR: updating needs a git clone of Ciao ($ciaoroot is not one)" 1>&2
         exit 1
@@ -294,19 +298,41 @@ cmd_update() {
             exit 1
         fi
     fi
-    # The rest with the new scripts (this one may have changed), as
-    # separate processes; exit before reading more of this file.  The
-    # update is of the bundles fetched by 'ciao-boot.sh fetch', in the
-    # root: the top workspace of the boot builder (CIAOPATH, see
-    # build_car.sh), not the default one
+    # The rest is done by the new version of this script (the steps of
+    # an update may change from one version to the next): every later
+    # version must accept 'update --after-switch'.  Exit before reading
+    # more of this file, which git may have just replaced.
+    "$ciaoroot"/ciao-boot.sh update --after-switch
+    exit $?
+}
+
+# 'update --after-switch' (internal, run by the 'update' of the
+# previous version): the rest of 'update', once Ciao itself is at its
+# new commit.  The downloaded bundles ('ciao-boot.sh fetch') are moved
+# to their new commits before anything is built: the new Ciao may not
+# compile their old versions.
+cmd_update_after_switch() {
+    # Rebuild the bootstrap (the builder) from the new sources
+    "$ciaoroot"/ciao-boot.sh boot-build || exit 1
+    # Move the downloaded bundles to the commits in ciao.lock (or to
+    # their master branch), without building them
+    boot_builder_update --no-build || exit 1
+    # Build and install everything
+    "$ciaoroot"/ciao-boot.sh local-install || exit 1
+    # Record that the bundles are up to date with this commit of Ciao
+    # (else the next 'ciao update' builds them all again)
+    boot_builder_update --record-only
+}
+
+# 'ciao update' with the boot builder, for the bundles downloaded into
+# the root (the top workspace of the boot builder, see build_car.sh)
+boot_builder_update() { # OPTS
     local ciaopath="$ciaoroot"
     case "`uname -s`" in
         MINGW*) ciaopath=`cygpath -w "$ciaoroot"` ;;
     esac
-    "$ciaoroot"/ciao-boot.sh boot-build && \
-        "$ciaoroot"/ciao-boot.sh local-install && \
-        CIAOPATH="$ciaopath" "$ciaoroot"/build/bin/ciao update
-    exit $?
+    CIAOPATH="$ciaopath" eng_name=$eng_name eng_cfg=`boot_eng_cfg` \
+        autoboot_exec "$boot_builddir" "$builddir" "$builder_mod" update "$@"
 }
 
 # ---------------------------------------------------------------------------

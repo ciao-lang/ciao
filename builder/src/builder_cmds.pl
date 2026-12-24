@@ -70,6 +70,10 @@ set_opt(opt(no_activate)) :- !,
     set_builder_flag(activate, no).
 set_opt(opt(src)) :- !,
     set_builder_flag(info_src, true).
+set_opt(opt(no_build)) :- !,
+    set_builder_flag(update_no_build, true).
+set_opt(opt(record_only)) :- !,
+    set_builder_flag(update_record_only, true).
 set_opt(opt(r)) :- !,
     set_builder_flag(recursive, same_workspace).
 set_opt(opt(x)) :- !,
@@ -136,10 +140,21 @@ builder_cmd_nobndl(list) :- !,
 :- use_module(ciaobld(bundle_update), [bundle_update/1, bundle_update_done/0]).
 :- use_module(ciaobld(messages_aux), [normal_message/2]).
 
-% Update the bundles fetched with get (see bundle_update.pl), and
-% configure, build and install the affected ones
+% Update the downloaded bundles (see bundle_update.pl), then configure,
+% build and install those affected, and record that they are up to
+% date.  ciao-boot.sh update does these steps apart, because it builds
+% everything in between: --no-build only moves the bundles, and
+% --record-only only records the update.
 builder_cmd_nobndl(update) :- !,
-    bundle_update(Rebuild),
+    ( get_builder_flag(update_record_only, true) ->
+        bundle_update_done
+    ; bundle_update(Rebuild),
+      ( get_builder_flag(update_no_build, true) -> true
+      ; update_build(Rebuild)
+      )
+    ).
+
+update_build(Rebuild) :-
     ( Rebuild = [] ->
         normal_message("fetched bundles are up to date", [])
     ; maybe_enable_default_grades,
