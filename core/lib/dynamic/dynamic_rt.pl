@@ -291,7 +291,20 @@ wellformed_body(Goal, _, Goal) :-
 retract(CL) :-
     canonical_clause(CL, Head, Body), 
     dynamic_head(Head, modify, retract/1),
+    retract_body(Head, Body).
+
+% (a body with no variable goal is in the form of the stored bodies:
+% they are unified directly; otherwise the source forms are matched, as
+% in retract_rule/2)
+retract_body(Head, Body) :-
+    expanded_body(Body), !,
     '$erase_nb'(Head, Body).
+retract_body(Head, Body) :-
+    requalify_body(Body, Head, pattern, SrcBody),
+    '$current_nb_ref'(Head, RawBody, Ref),
+    requalify_body(RawBody, Head, clause, SrcBody0),
+    SrcBody0 = SrcBody,
+    '$erase_ref'(Ref).
 :- else.
 % (often called once for each clause to retract: the expanded clause,
 % '$:'(CL) as in term_to_meta/2, and facts are recognised by indexing,
@@ -483,8 +496,10 @@ abolish_data_of(_).
 :- if(defined(optim_comp)).
 clause(Head, Body) :-
     nonvar(Head),
+    ( nonvar(Body), \+ callable(Body) -> throw(error(type_error(callable, Body), clause/2-2)) ; true ),
     dynamic_head(Head, access, clause/2),
-    '$current_nb'(Head, Body).
+    '$current_nb'(Head, RawBody),
+    requalify_body(RawBody, Head, clause, Body).
 :- else.
 clause(HEAD, Body) :-
     ( var(HEAD) -> throw(error(instantiation_error, clause/2-1)) ; true ),
@@ -496,6 +511,8 @@ clause(HEAD, Body) :-
     '$current_instance'(Head, RawBody, Root, _, no_block),
     '$unlock_predicate'(Root),
     requalify_body(RawBody, Head, clause, Body).
+
+:- endif.
 
 % requalify_body(RawBody, Head, K, Body): Body is the source form of the
 % compiled body RawBody of a predicate (the one of Head) of module M.
@@ -513,6 +530,10 @@ clause(HEAD, Body) :-
 % TODO: drop GM: when G alone resolves to the same predicate in M (as
 %   written in the source); needs the module system's import and
 %   export declarations at run time.
+% (optim_comp compiles a variable goal V, or call(V), to
+% 'rt_exp:rt_pgcall'(V, M), and a body known only at run time B to
+% 'rt_exp:rt_pgcall'(B, M): V becomes call(V) in a stored body and stays
+% V in a pattern, and B stays B)
 requalify_body('basiccontrol:true', _H, _K, Out) :- !, Out = true. % (a fact)
 requalify_body(RawBody, H, K, Out) :-
     ( '$unqualify_body'(RawBody, H, Out0) -> Out = Out0 % (no variable goal)
@@ -530,6 +551,10 @@ requalify_body_('basiccontrol:\\+'(A), H, K, (\+ A1)) :- !,
     requalify_body_(A, H, K, A1).
 requalify_body_('hiord_rt:call'(A), H, K, call(A1)) :- !,
     requalify_body_(A, H, K, A1).
+:- if(defined(optim_comp)).
+requalify_body_('rt_exp:rt_pgcall'(V, _), _H, K, Out) :- !,
+    ( var(V) -> metavar_form(K, V, Out) ; Out = V ).
+:- endif.
 requalify_body_(G, H, _K, Out) :-
     '$unqualify_goal'(G, H, Out).
 
@@ -556,8 +581,8 @@ expanded_body('basiccontrol:->'(A, B)) :- !, expanded_body(A), expanded_body(B).
 expanded_body('basiccontrol:\\+'(A)) :- !, expanded_body(A).
 expanded_body('hiord_rt:call'(A)) :- !, expanded_body(A).
 expanded_body('internals:rt_module_exp'(_, _, _, _, _, _)) :- !, fail.
+expanded_body('rt_exp:rt_pgcall'(_, _)) :- !, fail. % (optim_comp)
 expanded_body(_).
-:- endif.
 
 :- if(defined(optim_comp)).
 :- meta_predicate clause(primitive(fact),?,?).

@@ -188,7 +188,14 @@ int_info_t *find_int_info(tagged_t head) {
 }
 #endif
 
-#if !defined(OPTIM_COMP)
+/* (also in optim_comp, see requalify_body/4 in dynamic_rt.pl) */
+#if defined(OPTIM_COMP)
+#include <string.h> /* memchr, memcmp */
+extern tagged_t functor__colon;
+#define functor_colon functor__colon
+#define RefHeapNext(To,From) { To = *(From)++; }
+#endif
+
 /* The functor (an atom, with or without arity) of the callable T */
 static inline tagged_t callable_functor(tagged_t t) {
   return (TaggedIsATM(t) ? t :
@@ -276,10 +283,11 @@ CBOOL__PROTO(unqualify_goal) {
   CBOOL__LASTUNIFY(g, X(2));
 }
 
-/* The functors of the compiled control constructs, and of their source
-   forms */
-static tagged_t fc_and, fc_or, fc_ite, fc_not, fc_call, fc_rtexp;
-static tagged_t fs_or, fs_ite, fs_not, fs_call;
+/* The functors of the compiled control constructs, of the compiled
+   variable goals (rt_module_exp/6 in Ciao, rt_pgcall/2 in optim_comp),
+   and of the source forms of the control constructs */
+static tagged_t fc_and, fc_or, fc_ite, fc_not, fc_call, fc_rtexp, fc_pgcall;
+static tagged_t fs_and, fs_or, fs_ite, fs_not, fs_call;
 
 static void init_body_functors(void) {
   if (fc_and != 0) return;
@@ -289,6 +297,8 @@ static void init_body_functors(void) {
   fc_not = deffunctor("basiccontrol:\\+", 1);
   fc_call = deffunctor("hiord_rt:call", 1);
   fc_rtexp = deffunctor("internals:rt_module_exp", 6);
+  fc_pgcall = deffunctor("rt_exp:rt_pgcall", 2);
+  fs_and = deffunctor(",", 2);
   fs_or = deffunctor(";", 2);
   fs_ite = deffunctor("->", 2);
   fs_not = deffunctor("\\+", 1);
@@ -298,7 +308,7 @@ static void init_body_functors(void) {
 /* The source functor of the compiled control construct F (0 if F is
    not one) */
 static tagged_t control_source(tagged_t f) {
-  return (f == fc_and ? functor_and :
+  return (f == fc_and ? fs_and :
           f == fc_or ? fs_or :
           f == fc_ite ? fs_ite :
           f == fc_not ? fs_not :
@@ -306,7 +316,8 @@ static tagged_t control_source(tagged_t f) {
 }
 
 /* Cells for the source form of the compiled body B (FALSE if it has a
-   goal that is a variable, i.e., an 'internals:rt_module_exp'/6) */
+   goal that is a variable: an 'internals:rt_module_exp'/6, or an
+   'rt_exp:rt_pgcall'/2 in optim_comp) */
 static bool_t body_cells(tagged_t b, intmach_t *cells) {
   intmach_t i, ar;
   tagged_t f;
@@ -314,7 +325,7 @@ static bool_t body_cells(tagged_t b, intmach_t *cells) {
   if (IsVar(b) || IsNumber(b)) return TRUE;
   if (!TaggedIsSTR(b)) { *cells += 2 + 4; return TRUE; } /* (atom or list) */
   f = TaggedToHeadfunctor(b);
-  if (f == fc_rtexp) return FALSE;
+  if (f == fc_rtexp || f == fc_pgcall) return FALSE;
   ar = Arity(f);
   if (control_source(f) != 0) {
     *cells += ar + 1;
@@ -352,8 +363,9 @@ static tagged_t body_build(tagged_t b, tagged_t hf, tagged_t **hp) {
    compiled body Body of a clause of the predicate of Head, as
    unqualify_goal for each goal and without the module of the control
    constructs; it fails if a goal of Body is a variable (the forms of
-   'internals:rt_module_exp'/6, done in Prolog).  Costs a pass to count
-   the cells and another to build. */
+   'internals:rt_module_exp'/6, or 'rt_exp:rt_pgcall'/2 in optim_comp,
+   done in Prolog).  Costs a pass to count the cells and another to
+   build. */
 CBOOL__PROTO(unqualify_body) {
   ERR__FUNCTOR("internals:$unqualify_body", 3);
   intmach_t cells = 0;
@@ -372,7 +384,6 @@ CBOOL__PROTO(unqualify_body) {
   G->heap_top = h;
   CBOOL__LASTUNIFY(r, X(2));
 }
-#endif
 
 #if !defined(OPTIM_COMP)
 /* builtin '$current_clauses'/2 */

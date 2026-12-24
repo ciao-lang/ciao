@@ -340,6 +340,11 @@ body((X,Xs)) :- cgoal(X), body(Xs).
 :- '$props'('$current_nb'/2, [impnat=cinsnp(prolog_current_nb)]).
 :- export('$current_nb_ref'/3).
 :- '$props'('$current_nb_ref'/3, [impnat=cinsnp(prolog_current_nb_ref)]).
+% (see '$unqualify_goal'/3 and '$unqualify_body'/3 below)
+:- export('$unqualify_goal'/3).
+:- '$props'('$unqualify_goal'/3, [impnat=cbool(unqualify_goal)]).
+:- export('$unqualify_body'/3).
+:- '$props'('$unqualify_body'/3, [impnat=cbool(unqualify_body)]).
 :- else. % (not optim_comp)
 % (old version)
 :- export('$erase'/1).
