@@ -656,6 +656,16 @@ Libraries:
 
 Toplevel:
 
+ - CHANGED: a query that starts with goals that load code or declare
+   predicates (`use_module/1,2`, `ensure_loaded/1`, `consult/1`,
+   `compile/1`, `[File|Files]`, `use_package/1`, `multifile/1`,
+   `dynamic/1`, `data/1`) runs them first, as directives, and then the
+   rest, so the rest can use what they load or declare, e.g.,
+   `?- use_module(library(lists)), lists:append(X, Y, [a]).`; before,
+   the whole query was resolved before it ran, and such calls failed
+   (or, for a predicate exported by two loaded modules, called the one
+   imported before the query); only for such goals at the start of a
+   query (see "Shell interaction" in the toplevel manual)
  - IMPROVED: the culprit of permission errors is written with its
    operators (`lists:append/3`; before, `/(lists:append,3)`)
 

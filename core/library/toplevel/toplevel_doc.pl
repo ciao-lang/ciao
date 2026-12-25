@@ -91,6 +91,24 @@ available to be executed directly are all predicates defined by loaded
 user files (files with no module declaration), and imported predicates from
 modules by the use of @tt{use_module}.
 
+A query is resolved as a whole before it runs, as the body of a clause
+would be: the predicates it refers to are those visible when it
+starts.  For convenience, a query that starts with goals that change
+which predicates are visible, or how goals are translated
+(@pred{use_module/1,2}, @pred{ensure_loaded/1}, @pred{consult/1},
+@pred{compile/1}, @tt{[File|Files]}, @pred{use_package/1},
+@pred{multifile/1}, @pred{dynamic/1} and @pred{data/1}), runs those
+goals first, once, as directives, and only then resolves and runs the
+rest:
+
+@begin{verbatim}
+?- use_module(library(lists)), lists:append(X, Y, [a]).
+@end{verbatim}
+
+This applies only to such goals at the start of a query, not inside
+other constructs (e.g., @tt{( use_module(M) -> ... ; ... )}) or in the
+body of a predicate.
+
 The possible answers of the shell, after executing an internal command or
 query, are:
 

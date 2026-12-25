@@ -40,23 +40,43 @@
 :- multifile('\6\call_in_module'/2).
 '\6\call_in_module'(M, G) :- '$shell_module'(M), !, call(G).
 
+% (for convenience: the goals at the start of a query that change the
+% data of the module expansion run first, see "Shell interaction" in
+% toplevel_doc.pl)
+'$shell_call'(Q0) :-
+    '$shell_query_trans'(Q0, Q, QCont), !,
+    call(Q), !, % (once, as a directive)
+    '$shell_call'(QCont).
+'$shell_call'(Q) :-
+    '$shell_call_'(Q).
+
+:- multifile '$changes_mexpand_data'/1.
+
+% Q0 is Q followed by the query QCont (the toplevel calls queries
+% wrapped in srcdbg_spy/7 for the source debugger)
+'$shell_query_trans'(srcdbg_spy(G, Pred, Src, L0, L1, D, Number), Q, QCont) :- !,
+    nonvar(G), G = (Q, G2), nonvar(Q), '$changes_mexpand_data'(Q),
+    QCont = srcdbg_spy(G2, Pred, Src, L0, L1, D, Number).
+'$shell_query_trans'(G, Q, QCont) :-
+    nonvar(G), G = (Q, QCont), nonvar(Q), '$changes_mexpand_data'(Q).
+
 :- if(defined(optim_comp)).
 :- use_module(engine(debugger_support), ['$start_trace'/0, '$stop_trace'/0]).
 % TODO: merge xsyntax support (see "support for 'after_mexp' toplevel clause translations")
 :- '$pragma'(allow_runtime_expansions).
-'$shell_call'(X) :- '$start_trace', call(X), '$stop_trace'.
+'$shell_call_'(X) :- '$start_trace', call(X), '$stop_trace'.
 :- else.
 :- if(defined(no_toplevel_clause_translation)).
-'$shell_call'(X) :- call(X).
+'$shell_call_'(X) :- call(X).
 :- else.
 % support for 'after_mexp' toplevel clause translations
 :- use_module(engine(hiord_rt), ['$meta_exp'/3]).
 % TODO: allow more advanced query compilation; relate with wellformed body check
 % TODO: should 'goal' expansion do '\6\query' too?
-'$shell_call'(srcdbg_spy(Goal, Pred, Src, L0, L1, D, Number)) :- !,
+'$shell_call_'(srcdbg_spy(Goal, Pred, Src, L0, L1, D, Number)) :- !,
     '$meta_exp'('\6\query', Goal, Goal2),
     call(srcdbg_spy(Goal2, Pred, Src, L0, L1, D, Number)).
-'$shell_call'(Goal) :-
+'$shell_call_'(Goal) :-
     '$meta_exp'('\6\query', Goal, Goal2),
     call(Goal2).
 

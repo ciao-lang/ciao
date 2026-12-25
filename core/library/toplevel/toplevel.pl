@@ -334,6 +334,21 @@ validate_solution(Dict, Solution) :-
 :- use_module(library(compiler/exemaker), [make_exec/2]).
 :- endif.
 
+% Goals that change the data of the module expansion of queries (run
+% before the rest of a query, see '$shell_call'/1 in toplevel_scope.pl;
+% the list is in "Shell interaction", toplevel_doc.pl)
+:- multifile '$changes_mexpand_data'/1.
+'$changes_mexpand_data'(use_module(_)).
+'$changes_mexpand_data'(use_module(_, _)).
+'$changes_mexpand_data'(ensure_loaded(_)).
+'$changes_mexpand_data'(consult(_)).
+'$changes_mexpand_data'(compile(_)).
+'$changes_mexpand_data'([_|_]).
+'$changes_mexpand_data'(use_package(_)).
+'$changes_mexpand_data'(multifile(_)).
+'$changes_mexpand_data'(dynamic(_)).
+'$changes_mexpand_data'(data(_)).
+
 :- export(use_module/1).
 use_module(M) :-
     get_shell_module(ShMod),
