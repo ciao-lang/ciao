@@ -74,6 +74,30 @@
      list (ISO: @tt{type_error(list, L)}).
    @end{itemize}
 
+   @section{Modules and the standard}
+
+   ISO/IEC 13211-1 has no modules: a program is a single database of
+   procedures.  In Ciao, a goal in a module refers to a predicate of
+   that module or to one that it imports, and the reference is
+   resolved when the module is compiled, not when the goal runs.  A
+   qualified goal @tt{M:G} refers to a predicate that module @tt{M}
+   exports, and @tt{M} must be imported.
+
+   A goal that refers to a predicate that is not defined, or not
+   imported, is not an error when the module is compiled: as the
+   standard asks, the goal does what the flag @tt{unknown} says when it
+   runs (by default, an @tt{existence_error(procedure, Name/Arity)}),
+   and nothing happens if it never runs.  Such a goal without a
+   qualification refers to a predicate of its own module, so it runs
+   the clauses that are added to the module at run time (e.g., by
+   @pred{assertz/1}).  This holds for goals in clause bodies and in the
+   arguments of meta-predicates (e.g., @tt{abolish(foo/2)} or
+   @tt{predicate_property(foo, P)}).
+
+   The packages @lib{iso} and @lib{iso_strict} get this by setting the
+   flag @flag{unresolved_preds} to @tt{silent} (in other modules such
+   a goal is an error by default, see @ref{The module system}).
+
    @section{Implementation-defined features}
 
    The standard (ISO/IEC 13211-1, see also @cite{iso-prolog}) leaves

@@ -53,6 +53,39 @@
    qualification cannot be used for gaining access to predicates that
    have not been imported, nor for defining clauses of other modules.
 
+   @section{Goals that refer to no visible predicate}
+
+   The predicate that a goal refers to is found by the rules above
+   when the module is compiled.  A goal may refer to no visible
+   predicate: one that is not defined or not imported, or qualified
+   with a module that is not imported.  This includes the goals in
+   the arguments of meta-predicates (e.g., @tt{abolish(foo/2)}).  What
+   the compiler does is given by the @concept{prolog flag}
+   @flag{unresolved_preds}, set for a module (or @tt{user} file) by
+   the directive @tt{:- set_prolog_flag(unresolved_preds, Mode)}
+   anywhere in it:
+
+   @begin{description}
+   @item{@tt{error}} The goal is an error, and the module is not
+     compiled.  This is the default.
+   @item{@tt{warning}} The goal is reported with a warning, and the
+     module is compiled.
+   @item{@tt{silent}} The module is compiled with no message.  The
+     packages @lib{iso} and @lib{iso_strict} set this value, as the
+     standard asks.
+   @end{description}
+
+   With @tt{warning} or @tt{silent}, such a goal does what the flag
+   @flag{unknown} says when it runs (by default, an
+   @tt{existence_error(procedure, Name/Arity)}), and nothing happens
+   if it never runs.  If it has no qualification, it refers to a
+   predicate of its own module, so it runs the clauses that are added
+   to the module at run time (e.g., by @pred{assertz/1}).
+
+   Only that directive sets the value for a module: setting the flag
+   at run time (e.g., in the toplevel, whose queries are compiled
+   when they run) does not change how modules are compiled.
+
    @section{Files with no module declaration ('user' files)}
 
    All predicates defined in files with no module declaration belong
