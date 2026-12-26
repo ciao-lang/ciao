@@ -1,4 +1,8 @@
 :- package(iso_strict).
+% (a goal that refers to a predicate that is not defined, or not
+% imported, compiles with no message and does what the unknown flag says
+% when it runs, as ISO has it)
+:- set_prolog_flag(unresolved_preds, silent).
 % The predicates of ISO-Prolog (ISO/IEC 13211-1 and its technical
 % corrigenda) and nothing else.  The compiler does not add the prelude
 % for this package (see no_prelude/1 in c_itf): its ISO predicates are

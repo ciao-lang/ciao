@@ -119,6 +119,9 @@ define_flag(read_assertions,        [yes, no],  yes).
 % or refused (static: the ciaocs of the boot, whose compilation modules
 % are all linked in, see ciaoc --static-comp-modules)
 define_flag(compilation_modules,    [load, static], load).
+% Goals that refer to no visible predicate; each module takes its value
+% from its own directive (see pragma/2), not from this flag
+define_flag(unresolved_preds,       [error, warning, silent], error).
 
 % runtime checks related flags:
 define_flag(runtime_checks,          [yes, no],                no).
@@ -412,11 +415,18 @@ store_reexport(Bad, _, _, Ln0, Ln1) :-
 :- pred meta_pred(Base, F, A, Meta).
 :- data meta_pred/4.
 
+:- pred pragma(Base, Pragma) # "The module of @var{Base} has the
+   setting @var{Pragma} for its whole compilation: only
+   @tt{unresolved_preds(Mode)}, from @tt{:- set_prolog_flag(unresolved_preds,
+   Mode)} (see @pred{module_warning/1})".
+:- data pragma/2.
+
 :- export(dyn_decl/4).
 :- pred dyn_decl(Base, F, A, Decl). % Does not contain multifile preds.
 :- data dyn_decl/4.
 
 delete_file_data(Base) :-
+    retractall_fact(pragma(Base,_)),
     retractall_fact(clause_of(Base,_,_,_,_,_,_)),
     retractall_fact(qualified_head(Base,_,_,_,_,_)),
     retractall_fact(package(Base,_)),
@@ -2407,7 +2417,7 @@ warn_not_defined(_,    yes).
 
 check_not_defined(no, yes, F, N, M) :-
     !,
-    module_warning(not_defined(F, N, M)).
+    module_warning_(not_defined(F, N, M)). % (an assertion, not a goal: not unresolved_preds)
 check_not_defined(_, _, _, _, _).
 
 assrt_module_expansion(M, Type, Body, Dict, Defined, H, Props) :-
@@ -3225,8 +3235,28 @@ translation_error(Msg) :-
     ; message(error, Msg)
     ).
 
-% This predicate is called from mexpand
+% This predicate is called from mexpand.  A goal that refers to a
+% predicate that is not defined, or qualified with a module that is not
+% imported, is an error that aborts the compilation, unless the module
+% sets unresolved_preds (a warning, or nothing): the goal is compiled
+% anyway, and does what the unknown flag says when it runs (the iso and
+% iso_strict packages set it to silent)
 module_warning(Error) :-
+    unresolved_pred(Error, M), !,
+    ( defines_module(Base, M), current_fact(pragma(Base, unresolved_preds(Mode))) -> true
+    ; Mode = error
+    ),
+    ( Mode = error -> module_warning_(Error)
+    ; Mode = warning -> module_warning_(warning(Error))
+    ; true % (silent)
+    ).
+module_warning(Error) :-
+    module_warning_(Error).
+
+unresolved_pred(not_defined(_, _, M), M).
+unresolved_pred(not_imported(_, _, M, _), M).
+
+module_warning_(Error) :-
     module_warning_mess(Error, Type, MessL),
     ( put_doing(Type),
       current_fact(location(Src,L0,L1)) ->
@@ -3243,6 +3273,8 @@ module_warning(Error) :-
       )
     ).
 
+module_warning_mess(warning(Error), warning, MessL) :- !, % (unresolved_preds)
+    module_warning_mess(Error, _, MessL).
 module_warning_mess(not_defined(F, N,_M), error,
     ['Predicate ',~~(F/N),' undefined in source']).
 module_warning_mess(noncallable(G), error,

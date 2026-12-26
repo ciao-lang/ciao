@@ -182,7 +182,7 @@ assert(Clause, Ref) :-
 :- if(defined(optim_comp)).
 dynamic_clauses(CL, Head, Body, Goal) :-
     ( canonical_clause(CL, Head, Body) ->
-        dynamic_head(Head, modify, Goal)
+        dynamic_head_new(Head, Goal)
     ; CL = '\6\clause_error'(H, X), callable(H) ->
         % (a body goal X not callable, see 'peval metacast<clause>')
         dynamic_head(H, modify, Goal),
@@ -673,7 +673,8 @@ clause(HEAD, Body, Ref) :-
 
 :- if(defined(optim_comp)).
 %
-:- use_module(engine(rt_exp), ['$check_dynamic'/2, '$predicate_property'/3]).
+:- use_module(engine(rt_exp), ['$check_dynamic'/2, '$predicate_property'/3,
+    '$define_predicate'/2]).
 
 % The predicate of Head is dynamic; if it is static, the ISO
 % permission error of Action (modify or access); fails if it is not
@@ -688,6 +689,14 @@ dynamic_head(Head, Action, Goal) :-
         throw(error(permission_error(access, private_procedure, F/A), Goal))
     ; throw(error(permission_error(modify, static_procedure, F/A), Goal))
     ).
+
+% As dynamic_head/3 for modify, but a procedure that does not exist is
+% created, dynamic (to assert its first clause)
+dynamic_head_new(Head, Goal) :-
+    dynamic_head(Head, modify, Goal), !.
+dynamic_head_new(Head, _) :-
+    functor(Head, MF, A),
+    '$define_predicate'(MF/A, 2'01). % (dynamic, see ensure_pred_props/6 in rt_exp.pl)
 :- reexport(engine(rt_exp), [
     current_predicate/1,
     current_predicate/2,

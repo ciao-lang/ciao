@@ -965,14 +965,12 @@ mexpand_multifile(M, F, N) :-
 
 redefining(_,_,_). % Avoid imported_needs_qual warnings
 
-module_warning(not_defined(F, N, M)) :- !,
-    ( '$unknown'(fail,fail) -> true
-    ; message(warning, ['Predicate ',~~(F/N),' undefined in module ',M])
-    ).
-module_warning(not_imported(F, N, M, QM)) :- !,
-    message(error, ['Bad module qualification of ',~~(F/N),
-                    ', module ',M,
-                    ' does not import the predicate from module ',QM]).
+% (no message for a predicate that is not defined or not imported: the
+% expansion names a predicate that does not exist, and a call to it does
+% what the unknown flag says when it runs, e.g., an existence error;
+% the goal may never run, or the error be caught)
+module_warning(not_defined(_, _, _)) :- !.
+module_warning(not_imported(_, _, _, _)) :- !.
 %% TODO: add prolog flag?
 % module_warning(imported_needs_qual(F, N, M0, M)) :- !,
 %     message(warning, ['Unqualified predicate call to ',~~(F/N),

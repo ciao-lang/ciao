@@ -1,4 +1,8 @@
 :- package(iso).
+% (a goal that refers to a predicate that is not defined, or not
+% imported, compiles with no message and does what the unknown flag says
+% when it runs, as ISO has it)
+:- set_prolog_flag(unresolved_preds, silent).
 
 :- use_package(dcg).
 %:- use_package('dcg/dcg_phrase').

@@ -491,6 +491,14 @@ atom_or_atom_list([A|L]) :-
 
 % set_prolog_flag/2 - Set a compilation flag
 decl__treatDom(set_prolog_flag(_, _)).
+decl__treat(set_prolog_flag(unresolved_preds, Mode), Base,_M,_VNs, Ln0, Ln1) :- !,
+    % (not a flag: a setting of the module for its whole compilation,
+    % see module_warning/1)
+    ( atom(Mode), ( Mode = error ; Mode = warning ; Mode = silent ) ->
+        retractall_fact(pragma(Base, unresolved_preds(_))),
+        assertz_fact(pragma(Base, unresolved_preds(Mode)))
+    ; warning_failed_decl(Ln0, Ln1, set_prolog_flag(unresolved_preds, Mode))
+    ).
 decl__treat(set_prolog_flag(Flag, Value), Base,_M,_VNs, Ln0, Ln1) :- !,
     do_set_pl_flag(Flag, Value, Base, Ln0, Ln1).
 
