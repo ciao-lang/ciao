@@ -188,6 +188,20 @@ Compiler:
    multifile predicates that they do not declare, as in ISO, where the
    directive is only needed to add clauses (they raised an existence
    error); modules still need the declaration (GitHub #33)
+ - NEW: the Prolog flag `unresolved_preds` (`error`, the default,
+   `warning` or `silent`) says what the compiler does with a goal that
+   refers to no visible predicate (not defined, not imported, or
+   qualified with a module that is not imported, also in the arguments
+   of meta-predicates, e.g., `abolish(foo/2)`): an error, as before, a
+   warning, or nothing.  The directive
+   `:- set_prolog_flag(unresolved_preds, Mode)` sets it for the module
+   or user file where it is; setting the flag at run time does not
+   change how modules are compiled.  With `warning` or `silent`, such a
+   goal does what the flag `unknown` says when it runs (by default,
+   `existence_error(procedure, Name/Arity)`), and nothing if it never
+   runs; without a qualification it refers to a predicate of its own
+   module, so it runs the clauses asserted at run time.  See "Goals that
+   refer to no visible predicate" in the module system chapter
 
 Engine:
 
@@ -296,6 +310,12 @@ Engine:
    and `copy_term/2` of a structure with many arguments (from about
    150,000) could crash or give a wrong term when the heap had to
    grow
+ - FIXED: a goal that refers to no visible predicate, when it is
+   expanded at run time (by `call/N`, in toplevel queries), printed a
+   "Bad module qualification" or "not defined" message; it now only
+   does what the flag `unknown` says when it runs, e.g., in the
+   toplevel, `predicate_property(lists:append(_,_,_), P)` with `lists`
+   not imported fails with no message (GitHub #134)
 
 ISO conformance:
 
@@ -478,6 +498,11 @@ ISO conformance:
  - FIXED: the default dialect (classic) has the ISO predicates
    `term_variables/2`, `subsumes_term/2`, `acyclic_term/1`,
    `callable/1` and `call/2..8`
+ - CHANGED: the `iso` and `iso_strict` packages set
+   `unresolved_preds` to `silent`, as the standard asks: a goal that
+   refers to no visible predicate compiles with no message, and does
+   what the flag `unknown` says when it runs (it was a compilation
+   error).  See "Modules and the standard" in the `iso` documentation
 
 Language extensions:
 
